@@ -1,0 +1,67 @@
+id: s3.m02.u07
+title: Subqueries, HAVING, and SQL operators
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s3.m02.u02
+- s3.m02.u01
+objectives:
+- Choose between WHERE and HAVING and explain when each one runs.
+- Write IN, NOT IN, EXISTS, and scalar subqueries.
+- Predict how NULL breaks NOT IN and fix it.
+- Use CASE and BETWEEN to label and filter values.
+skills:
+- sql.having
+- sql.subquery
+- sql.case-between
+- sql.null-handling
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite expressions (IN, EXISTS, CASE, BETWEEN)
+  url: https://www.sqlite.org/lang_expr.html
+- kind: official_doc
+  title: SQLite SELECT (GROUP BY and HAVING)
+  url: https://www.sqlite.org/lang_select.html
+- kind: official_doc
+  title: SQLite aggregate functions
+  url: https://www.sqlite.org/lang_aggfunc.html
+vocab:
+- en: subquery
+  ja: 副問い合わせ
+- en: scalar subquery
+  ja: 値を1つ返す副問い合わせ
+- en: correlated subquery
+  ja: 外側の行を使う副問い合わせ
+- en: HAVING
+  ja: グループへの条件
+- en: EXISTS
+  ja: 行が存在するかの判定
+- en: IN
+  ja: 一覧に含まれるかの判定
+- en: NOT IN
+  ja: 一覧に含まれないかの判定
+- en: CASE
+  ja: 条件で値を分ける式
+- en: BETWEEN
+  ja: 範囲内（両端を含む）の判定
+- en: inclusive
+  ja: 両端を含む
+- en: unknown
+  ja: 真でも偽でもない結果
+- en: expression
+  ja: 式
+- en: threshold
+  ja: しきい値
+- en: bucket
+  ja: 区分

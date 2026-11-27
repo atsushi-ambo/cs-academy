@@ -1,0 +1,65 @@
+id: s3.m02.u02
+title: JOIN and GROUP BY
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s3.m02.u01
+objectives:
+- Combine two or three tables with INNER JOIN and LEFT JOIN.
+- Group rows and summarize them with COUNT, SUM, and AVG.
+- Avoid the missing-row trap of LEFT JOIN with WHERE and COUNT(*).
+- Explain how COUNT(*), COUNT(column), SUM, and AVG treat NULL.
+skills:
+- sql.join
+- sql.group-by
+- sql.aggregates
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite SELECT (JOIN and GROUP BY)
+  url: https://www.sqlite.org/lang_select.html
+- kind: official_doc
+  title: SQLite aggregate functions
+  url: https://www.sqlite.org/lang_aggfunc.html
+- kind: official_doc
+  title: Python sqlite3
+  url: https://docs.python.org/3.13/library/sqlite3.html
+vocab:
+- en: join
+  ja: 表の結合
+- en: INNER JOIN
+  ja: 両方に一致する行だけの結合
+- en: LEFT JOIN
+  ja: 左の表を全部残す結合
+- en: ON clause
+  ja: 結合の条件
+- en: alias
+  ja: 別名
+- en: GROUP BY
+  ja: 行をまとめる指定
+- en: group
+  ja: まとまり
+- en: aggregate function
+  ja: 集計関数
+- en: COUNT
+  ja: 数える関数
+- en: SUM
+  ja: 合計の関数
+- en: AVG
+  ja: 平均の関数
+- en: unmatched row
+  ja: 相手がない行
+- en: foreign key column
+  ja: 他の表を指す列
+- en: ambiguous
+  ja: どちらか分からない

@@ -1,0 +1,67 @@
+id: s3.m02.u04
+title: Indexes and EXPLAIN
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s3.m02.u03
+- s3.m02.u02
+- s2.m02.u01
+objectives:
+- Read EXPLAIN QUERY PLAN output and tell SCAN from SEARCH.
+- Create single-column and composite indexes, and choose the column order.
+- Spot queries that cannot use an index.
+- Explain the write cost of every extra index.
+skills:
+- sql.indexes
+- sql.explain
+- sql.query-performance
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite CREATE INDEX
+  url: https://www.sqlite.org/lang_createindex.html
+- kind: official_doc
+  title: SQLite EXPLAIN QUERY PLAN
+  url: https://www.sqlite.org/eqp.html
+- kind: official_doc
+  title: SQLite query planner and indexes
+  url: https://www.sqlite.org/queryplanner.html
+vocab:
+- en: index
+  ja: 索引（検索を速くする仕組み）
+- en: full table scan
+  ja: 全行を順に読むこと
+- en: SCAN
+  ja: 全行を読む実行計画
+- en: SEARCH
+  ja: 索引で行を探す実行計画
+- en: query plan
+  ja: 実行計画
+- en: EXPLAIN QUERY PLAN
+  ja: 実行計画を表示する命令
+- en: composite index
+  ja: 複数列の索引
+- en: leftmost prefix
+  ja: 索引の左端から続く列
+- en: covering index
+  ja: 必要な列がすべて入った索引
+- en: selectivity
+  ja: 絞り込みの強さ
+- en: write cost
+  ja: 書き込み時の追加の手間
+- en: B-tree
+  ja: B木（索引で使う木構造）
+- en: range
+  ja: 範囲
+- en: planner
+  ja: 実行計画を選ぶ部分

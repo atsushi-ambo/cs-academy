@@ -1,0 +1,5 @@
+# Test-only: one edit per try step, in step order, that makes the try check pass.
+- find: '>= 3'
+  replace: '>= 2'
+- find: minutes > (
+  replace: minutes < (

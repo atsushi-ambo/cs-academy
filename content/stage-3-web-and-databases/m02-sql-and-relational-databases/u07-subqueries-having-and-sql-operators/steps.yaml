@@ -1,0 +1,465 @@
+unit: s3.m02.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Questions that need a second step
+  body: |
+    "Which servers had at least three incidents?" You must count first, then filter on the count.
+    "Which servers never had an incident?" You must look at a second table inside your filter.
+    SQL has tools for both. **HAVING** filters groups. A **subquery** is a SELECT inside another SELECT.
+    You will also use CASE to label values and BETWEEN to test a range.
+    These tools make powerful reports, and each has a trap. You will meet the traps on purpose.
+- id: st02
+  type: predict
+  title: WHERE first, then HAVING
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE incidents (server TEXT, severity INTEGER)")
+    db.executemany("INSERT INTO incidents VALUES (?, ?)",
+                   [("a", 1), ("a", 2), ("a", 2), ("b", 1), ("c", 3)])
+    sql = ("SELECT server, COUNT(*) FROM incidents WHERE severity <= 2 "
+           "GROUP BY server HAVING COUNT(*) >= 2 ORDER BY server")
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[(''a'', 3), (''b'', 1), (''c'', 1)]'
+    why: This applies neither test. WHERE removes severity 3, and HAVING removes small groups.
+  - text: '[(''a'', 3), (''b'', 1)]'
+    why: WHERE removed c, but HAVING COUNT(*) >= 2 also removes b, which has one row.
+  - text: '[(''a'', 3)]'
+    why: WHERE keeps the severity 1 and 2 rows. Then a has 3 rows and b has 1. HAVING keeps only a.
+  - text: '[(''a'', 2)]'
+    why: Rows with severity 1 and 2 both pass WHERE, so a has 3 rows, not 2.
+  answer: 2
+  hint_levels:
+  - Apply WHERE to the rows first.
+  - Count the rows per server that are left.
+  - Then apply HAVING to those counts.
+- id: st03
+  type: try
+  title: Lower the threshold
+  task: Change the HAVING test so two servers pass. The script should print 2.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE incidents (server TEXT)")
+    db.executemany("INSERT INTO incidents VALUES (?)", [("a",), ("a",), ("a",), ("b",), ("b",), ("c",)])
+    rows = db.execute("SELECT server, COUNT(*) FROM incidents GROUP BY server HAVING COUNT(*) >= 3").fetchall()
+    print(len(rows))
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: HAVING, BETWEEN, and IN lists
+  body: |
+    SQL runs a query in this order: FROM and JOIN, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.
+    WHERE runs before the groups exist, so it cannot use COUNT or SUM. HAVING runs after, so it can.
+    Use WHERE for row tests. Use HAVING only for tests on aggregates.
+    `x BETWEEN a AND b` means `x >= a AND x <= b`. It is **inclusive**: both ends count.
+    `x IN (1, 2, 3)` means x equals one of the listed values. An **expression** is anything that gives a value.
+    A **threshold** is the value where a test changes from false to true.
+- id: st05
+  type: predict
+  title: Both ends count
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE t (n INTEGER)")
+    db.executemany("INSERT INTO t VALUES (?)", [(1,), (5,), (8,), (10,), (12,)])
+    print([row[0] for row in db.execute("SELECT n FROM t WHERE n BETWEEN 5 AND 10 ORDER BY n")])
+  choices:
+  - text: '[8]'
+    why: This leaves out both ends. BETWEEN includes them.
+  - text: '[5, 8]'
+    why: The top end is included too. 10 passes.
+  - text: '[8, 10]'
+    why: The bottom end is included too. 5 passes.
+  - text: '[5, 8, 10]'
+    why: BETWEEN is inclusive on both ends, so 5 and 10 both pass.
+  answer: 3
+  hint_levels:
+  - BETWEEN a AND b means >= a and <= b.
+  - Does 5 pass?
+  - Does 10 pass?
+- id: st06
+  type: parsons
+  title: A grouped query with HAVING
+  task: Put the lines in order. Build the table, then keep only servers with at least two incidents.
+  lines:
+  - import sqlite3
+  - db = sqlite3.connect(":memory:")
+  - db.execute("CREATE TABLE incidents (server TEXT, severity INTEGER)")
+  - db.executemany("INSERT INTO incidents VALUES (?, ?)", [("a", 1), ("a", 2), ("b", 1)])
+  - sql = "SELECT server, COUNT(*) FROM incidents GROUP BY server HAVING COUNT(*) >= 2"
+  - print(db.execute(sql).fetchall())
+  expected_stdout: '[(''a'', 2)]'
+  hint_levels:
+  - Open the database first.
+  - Create the table before the insert.
+  - The query string must exist before it runs.
+  accepted_orders:
+  - - 0
+    - 4
+    - 1
+    - 2
+    - 3
+    - 5
+  - - 0
+    - 1
+    - 4
+    - 2
+    - 3
+    - 5
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+    - 5
+- id: st07
+  type: code
+  title: Servers with many incidents
+  task: |
+    busy_servers(db, min_incidents) returns (hostname, incident_count) tuples for servers that have at least min_incidents incidents.
+    db has servers(id, hostname, team_id, env, cpu_cores) and incidents(id, server_id, severity, opened_at, resolved_at, minutes_down).
+    Sort by count from biggest to smallest, then hostname A to Z. Use GROUP BY and HAVING. Bind min_incidents. Run one statement. Make no writes.
+    Example: web-01 with 3 incidents and db-01 with 2 incidents, with min 2, return [("web-01", 3), ("db-01", 2)].
+    Only servers that have an incident are counted. Incidents with a NULL server_id belong to no server.
+  exercise: exercises/practice.py
+  function: busy_servers
+  test_class: BusyServers
+  hint_levels:
+  - Join servers to incidents, group by server, then filter the groups.
+  - GROUP BY s.id, s.hostname HAVING COUNT(*) >= ? ORDER BY the count DESC, hostname.
+  - sql = "SELECT s.hostname, COUNT(*) AS n FROM servers s JOIN incidents i ON i.server_id = s.id GROUP BY s.id, s.hostname HAVING COUNT(*) >= ? ORDER BY n DESC, s.hostname"; pass (min_incidents,).
+- id: st08
+  type: read
+  title: A query inside a query
+  body: |
+    A **subquery** is a SELECT in parentheses inside another query. The inner query gives a result to the outer query.
+    `WHERE id IN (SELECT server_id FROM incidents)` keeps servers whose id is in the list. A server appears once, even if the list repeats its id.
+    A **scalar subquery** gives one value, such as `(SELECT AVG(minutes_down) FROM incidents)`. You can compare a column with it.
+    A **correlated subquery** uses a column of the outer row: `WHERE EXISTS (SELECT 1 FROM incidents i WHERE i.server_id = s.id)`.
+    EXISTS is true if the inner query returns at least one row. It does not care about the values.
+    NOT EXISTS is true if the inner query returns no rows.
+- id: st09
+  type: predict
+  title: IN does not multiply rows
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER, hostname TEXT)")
+    db.execute("CREATE TABLE incidents (server_id INTEGER, severity INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "web-02"), (3, "db-01")])
+    db.executemany("INSERT INTO incidents VALUES (?, ?)", [(1, 1), (1, 2), (3, 3)])
+    joined = db.execute("SELECT s.hostname FROM servers s JOIN incidents i ON i.server_id = s.id").fetchall()
+    inside = db.execute("SELECT hostname FROM servers WHERE id IN (SELECT server_id FROM incidents)").fetchall()
+    print(len(joined), len(inside))
+  choices:
+  - text: 3 3
+    why: The join repeats web-01 for each of its incidents. IN does not repeat it.
+  - text: 2 2
+    why: The join has one output row per incident, so it is 3, not 2.
+  - text: 3 2
+    why: 'The join gives one row per matching incident: web-01 twice and db-01 once. IN checks each server once, so two servers pass.'
+  - text: 2 3
+    why: The numbers are swapped. The join is the one that repeats rows.
+  answer: 2
+  hint_levels:
+  - How many incidents match a server?
+  - A join creates one output row per matching pair.
+  - IN only asks if the id is in the list.
+- id: st10
+  type: predict
+  title: NOT IN with a NULL in the list
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER, hostname TEXT)")
+    db.execute("CREATE TABLE incidents (server_id INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "web-02")])
+    db.executemany("INSERT INTO incidents VALUES (?)", [(1,), (None,)])
+    sql = "SELECT hostname FROM servers WHERE id NOT IN (SELECT server_id FROM incidents)"
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[]'
+    why: The list contains NULL. For web-02, 'is 2 not equal to NULL?' is unknown, so no row passes.
+  - text: '[(''web-02'',)]'
+    why: This is the answer you would expect without the NULL. With a NULL in the list, the test becomes unknown.
+  - text: '[(''web-01'',), (''web-02'',)]'
+    why: web-01 is in the list, so NOT IN is false for it.
+  - text: '[(''web-01'',)]'
+    why: web-01 is in the list, so NOT IN removes it.
+  answer: 0
+  hint_levels:
+  - What is 2 <> NULL?
+  - NOT IN means not equal to every value in the list.
+  - One unknown makes the whole test unknown.
+- id: st11
+  type: fix
+  title: Servers that never had an incident
+  task: |
+    servers_without_incidents(db) returns one-item tuples with the hostnames of servers that have no incident, sorted A to Z.
+    db has servers(id, hostname) and incidents(id, server_id). Some incidents have a NULL server_id. The starter returns an empty list when such a row exists. Fix it. Make no writes.
+    Example: web-02 and db-01 have no incident, so [("db-01",), ("web-02",)].
+  starter: |
+    def servers_without_incidents(db):
+        sql = "SELECT hostname FROM servers WHERE id NOT IN (SELECT server_id FROM incidents) ORDER BY hostname"
+        return db.execute(sql).fetchall()
+  solution: |
+    def servers_without_incidents(db):
+        sql = ("SELECT s.hostname FROM servers s "
+               "WHERE NOT EXISTS (SELECT 1 FROM incidents i WHERE i.server_id = s.id) "
+               "ORDER BY s.hostname")
+        return db.execute(sql).fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, hostname TEXT)")
+    db.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, server_id INTEGER)")
+    assert servers_without_incidents(db) == []
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "web-02"), (3, "db-01")])
+    db.executemany("INSERT INTO incidents VALUES (?, ?)", [(1, 1), (2, 1)])
+    assert servers_without_incidents(db) == [("db-01",), ("web-02",)]
+    db.execute("INSERT INTO incidents VALUES (3, NULL)")
+    assert servers_without_incidents(db) == [("db-01",), ("web-02",)]
+    db.execute("INSERT INTO incidents VALUES (4, 3)")
+    db.execute("INSERT INTO incidents VALUES (5, 2)")
+    assert servers_without_incidents(db) == []
+    assert db.execute("SELECT count(*) FROM incidents").fetchone() == (5,)
+  hint_levels:
+  - The query works until one incident has no server.
+  - NOT EXISTS ignores NULL in the inner rows.
+  - Use WHERE NOT EXISTS (SELECT 1 FROM incidents i WHERE i.server_id = s.id), or remove NULL from the list.
+  explanation: 'NOT EXISTS asks whether any inner row matches, so a NULL row can never make the test unknown. Without an index on server_id this scans incidents for each server: O(n x m) time. With an index it is about O(n log m). Result space is O(k).'
+- id: st12
+  type: code
+  title: Servers with an open incident
+  task: |
+    servers_with_open_incident(db) returns one-item tuples with the hostnames of servers that have at least one open incident. Sort A to Z.
+    db has servers(id, hostname, team_id, env, cpu_cores) and incidents(id, server_id, severity, opened_at, resolved_at, minutes_down).
+    An incident is open when resolved_at is NULL. A server with several open incidents appears once. Use a subquery with EXISTS. Run one statement. Make no writes.
+    Example: web-01 has an incident with resolved_at NULL, so [("web-01",)].
+  exercise: exercises/practice.py
+  function: servers_with_open_incident
+  test_class: ServersWithOpenIncident
+  hint_levels:
+  - Ask, for each server, whether a matching open incident exists.
+  - WHERE EXISTS (SELECT 1 FROM incidents i WHERE i.server_id = s.id AND i.resolved_at IS NULL).
+  - sql = "SELECT s.hostname FROM servers s WHERE EXISTS (SELECT 1 FROM incidents i WHERE i.server_id = s.id AND i.resolved_at IS NULL) ORDER BY s.hostname".
+- id: st13
+  type: read
+  title: CASE turns values into labels
+  body: |
+    CASE is an expression that picks a value. `CASE WHEN test THEN value ... ELSE value END`.
+    SQL checks the WHEN tests from top to bottom. The first true test wins. Later tests are not used.
+    Without ELSE, a row that matches nothing gets NULL.
+    A NULL value makes every comparison unknown, so it never matches a WHEN test. Put `WHEN x IS NULL` first, or it falls into ELSE.
+    Use CASE to build a **bucket**, a named range, such as short, medium, and long.
+- id: st14
+  type: predict
+  title: First match wins
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE t (n INTEGER)")
+    db.executemany("INSERT INTO t VALUES (?)", [(0,), (3,), (7,), (12,)])
+    sql = ("SELECT n, CASE WHEN n >= 10 THEN 'big' WHEN n >= 5 THEN 'mid' "
+           "WHEN n >= 1 THEN 'small' END FROM t ORDER BY n")
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[(0, ''small''), (3, ''small''), (7, ''mid''), (12, ''big'')]'
+    why: 0 matches no WHEN test. With no ELSE, the result is NULL, not small.
+  - text: '[(0, None), (3, ''small''), (7, ''mid''), (12, ''mid'')]'
+    why: 12 passes n >= 10 first, so it gets big. CASE stops at the first true test.
+  - text: '[(0, None), (3, ''small''), (7, ''mid''), (12, ''big'')]'
+    why: 0 matches nothing, so NULL (None). 12 meets the first test. 7 fails the first and meets the second.
+  - text: '[(0, None), (3, ''small''), (7, ''small''), (12, ''small'')]'
+    why: CASE does not use the last true test. It uses the first one.
+  answer: 2
+  hint_levels:
+  - Go top to bottom for each n.
+  - What does CASE return with no match and no ELSE?
+  - Stop at the first true WHEN.
+- id: st15
+  type: code
+  title: Label each incident by downtime
+  task: |
+    downtime_bucket(db) returns (id, bucket) tuples for every incident, sorted by id.
+    db has incidents(id, server_id, severity, opened_at, resolved_at, minutes_down). minutes_down can be NULL.
+    bucket is "unknown" if minutes_down is NULL, "short" for 0 to 29, "medium" for 30 to 99, and "long" for 100 or more. Use CASE and BETWEEN. Run one statement. Make no writes.
+    Example: 29 returns "short", 30 returns "medium", and 100 returns "long". An empty table returns [].
+  exercise: exercises/practice.py
+  function: downtime_bucket
+  test_class: DowntimeBucket
+  hint_levels:
+  - Test NULL first, then the ranges from small to large.
+  - CASE WHEN minutes_down IS NULL THEN 'unknown' WHEN minutes_down BETWEEN 0 AND 29 THEN 'short' ... ELSE 'long' END.
+  - sql = "SELECT id, CASE WHEN minutes_down IS NULL THEN 'unknown' WHEN minutes_down BETWEEN 0 AND 29 THEN 'short' WHEN minutes_down BETWEEN 30 AND 99 THEN 'medium' ELSE 'long' END FROM incidents ORDER BY id".
+- id: st16
+  type: fix
+  title: Incidents inside a date window
+  task: |
+    incidents_between(db, start, end) returns one-item tuples with the ids of incidents opened from start to end, both days included. Sort by id.
+    db has incidents(id, opened_at). Dates are text like "2026-02-01", which sort in date order. The starter leaves out incidents on the first or last day. Fix it. Keep the bound values.
+    Example: start "2026-02-01" and end "2026-02-09" include incidents opened on both of those days.
+  starter: |
+    def incidents_between(db, start, end):
+        sql = "SELECT id FROM incidents WHERE opened_at > ? AND opened_at < ? ORDER BY id"
+        return db.execute(sql, (start, end)).fetchall()
+  solution: |
+    def incidents_between(db, start, end):
+        sql = "SELECT id FROM incidents WHERE opened_at BETWEEN ? AND ? ORDER BY id"
+        return db.execute(sql, (start, end)).fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, opened_at TEXT)")
+    assert incidents_between(db, "2026-01-01", "2026-12-31") == []
+    db.executemany("INSERT INTO incidents VALUES (?, ?)",
+                   [(1, "2026-01-31"), (2, "2026-02-01"), (3, "2026-02-05"), (4, "2026-02-09"), (5, "2026-02-10")])
+    assert incidents_between(db, "2026-02-01", "2026-02-09") == [(2,), (3,), (4,)]
+    assert incidents_between(db, "2026-02-05", "2026-02-05") == [(3,)]
+    assert incidents_between(db, "2026-02-09", "2026-02-01") == []
+    assert incidents_between(db, "2027-01-01", "2027-12-31") == []
+    assert db.execute("SELECT count(*) FROM incidents").fetchone() == (5,)
+  hint_levels:
+  - The test drops rows exactly on the two boundary dates.
+  - Which operator includes both ends?
+  - Use opened_at BETWEEN ? AND ?.
+  explanation: 'BETWEEN is the same as >= start AND <= end, so both boundary days stay in. With ISO dates the text order equals the date order. Without an index this scans the table: O(n) time and O(k log k) for sorting k matches.'
+- id: st17
+  type: try
+  title: Below the average
+  task: Change the comparison so the script counts incidents below the average. It should print 2.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE incidents (minutes INTEGER)")
+    db.executemany("INSERT INTO incidents VALUES (?)", [(10,), (20,), (90,)])
+    sql = "SELECT COUNT(*) FROM incidents WHERE minutes > (SELECT AVG(minutes) FROM incidents)"
+    print(db.execute(sql).fetchone()[0])
+  check:
+    stdout_line: '2'
+- id: st18
+  type: predict
+  title: EXISTS and NOT EXISTS
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER, hostname TEXT)")
+    db.execute("CREATE TABLE incidents (server_id INTEGER, severity INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "web-02"), (3, "db-01")])
+    db.executemany("INSERT INTO incidents VALUES (?, ?)", [(1, 1), (1, 3), (2, 3), (2, 3)])
+    inner = "SELECT 1 FROM incidents i WHERE i.server_id = s.id AND i.severity = 1"
+    print(db.execute("SELECT hostname FROM servers s WHERE EXISTS (" + inner + ") ORDER BY hostname").fetchall())
+    print(db.execute("SELECT hostname FROM servers s WHERE NOT EXISTS (" + inner + ") ORDER BY hostname").fetchall())
+  choices:
+  - text: |-
+      [('web-01',), ('web-02',)]
+      [('db-01',)]
+    why: web-02 has incidents, but none has severity 1. The inner query for web-02 returns no row.
+  - text: |-
+      [('web-01',)]
+      [('db-01',)]
+    why: NOT EXISTS keeps every server without a severity 1 incident, not only servers with no incidents at all.
+  - text: |-
+      [('db-01',), ('web-02',)]
+      [('web-01',)]
+    why: The two lines are swapped.
+  - text: |-
+      [('web-01',)]
+      [('db-01',), ('web-02',)]
+    why: Only web-01 has a severity 1 incident. NOT EXISTS keeps the other two.
+  answer: 3
+  hint_levels:
+  - Run the inner query for each server.
+  - Which servers have a severity 1 row?
+  - NOT EXISTS keeps all the others.
+- id: st19
+  type: predict
+  title: Unknown, not false
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    print(db.execute("SELECT 2 IN (1, NULL), 2 NOT IN (1, NULL), 1 IN (1, NULL)").fetchone())
+  choices:
+  - text: (0, 1, 1)
+    why: 2 is not in the list, but NULL might be 2. SQL cannot say 'not in', so the answer is unknown.
+  - text: (None, None, 1)
+    why: 1 is in the list, so the last value is true. For 2, the NULL could be anything, so IN and NOT IN are both unknown (None).
+  - text: (0, 0, 1)
+    why: False needs proof that 2 is not in the list. A NULL stops that proof.
+  - text: (None, 1, 1)
+    why: NOT IN is unknown for the same reason IN is unknown.
+  answer: 1
+  hint_levels:
+  - Which values do you know for sure?
+  - Could the NULL be a 2?
+  - Unknown shows up as None in Python.
+- id: st20
+  type: code
+  title: 'Checkpoint: downtime per team'
+  task: |
+    worst_teams(db, min_minutes) returns (team_name, total_minutes) tuples for teams whose incidents add up to at least min_minutes of downtime.
+    db has teams(id, name), servers(id, hostname, team_id, env, cpu_cores), and incidents(id, server_id, severity, opened_at, resolved_at, minutes_down). minutes_down can be NULL.
+    Join incidents to servers to teams, group by team, and keep teams with SUM(minutes_down) >= min_minutes. Sort by total from biggest to smallest, then team name A to Z.
+    Bind min_minutes. Run one statement. Make no writes. Incidents with no server, and servers with no team, are ignored.
+    Example: ops with 30 + 120 minutes (and one NULL) and min 100 returns [("ops", 150)].
+  exercise: exercises/practice.py
+  function: worst_teams
+  test_class: WorstTeams
+  hint_levels:
+  - Three tables, one group per team, and a test on a total.
+  - incidents JOIN servers JOIN teams, GROUP BY t.id, t.name, HAVING SUM(i.minutes_down) >= ?, ORDER BY the total DESC, name.
+  - Select t.name, SUM(i.minutes_down) AS total ... HAVING SUM(i.minutes_down) >= ? ORDER BY total DESC, t.name; pass (min_minutes,).
+- id: st21
+  type: explain
+  title: Explain WHERE and HAVING to a teammate
+  prompt: Write 2-4 English sentences. A teammate wrote WHERE COUNT(*) >= 3 and got an error. Explain why, and say how to fix it. Add one example of a row test that stays in WHERE.
+  rubric:
+  - Say that WHERE runs before grouping, so no counts exist yet.
+  - Name HAVING as the test for groups.
+  - Give one row test for WHERE, such as severity or env.
+  model_answer: WHERE runs before the rows are grouped, so it cannot see COUNT(*). HAVING runs after GROUP BY, so it can test the count of each group. A row test such as severity <= 2 stays in WHERE.
+- id: st22
+  type: terminal
+  title: 'Hands-on: The NOT IN trap'
+  guide: handson.md
+  check: Run the sample and match the four output lines.
+- id: st23
+  type: boss
+  title: 'Module checkpoint: subqueries and groups'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st14
+  - st18
+  - st19
+  - st20
+  pass_rule: Get five of seven predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st14
+  - st18
+  - st19
+  vocab: true
