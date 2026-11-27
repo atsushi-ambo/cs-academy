@@ -95,7 +95,7 @@ def definition(source, kind, name):
 
 
 def function_source(source, name):
-    node = definition(source, ast.FunctionDef, name)
+    node = definition(source, (ast.FunctionDef, ast.ClassDef), name)
     return ast.get_source_segment(source, node) + "\n"
 
 

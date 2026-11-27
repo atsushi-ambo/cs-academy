@@ -1,0 +1,61 @@
+id: s5.m05.u04
+title: Abstract classes and interfaces (ABC and Protocol)
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s5.m05.u03
+- s1.m06.u01
+objectives:
+- Define an interface with abc.ABC and abstractmethod, and explain why an abstract class cannot be created.
+- Describe the same interface with typing.Protocol, and explain duck typing and structural typing.
+- Write a Storage interface with a memory and a file implementation, plus a wrapper that depends only on the interface.
+skills:
+- python.abstract-base-classes
+- python.protocols
+- design.program-to-an-interface
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: abc - Abstract Base Classes
+  url: https://docs.python.org/3.13/library/abc.html
+- kind: official_doc
+  title: typing.Protocol
+  url: https://docs.python.org/3.13/library/typing.html#typing.Protocol
+- kind: official_doc
+  title: Glossary - duck-typing
+  url: https://docs.python.org/3.13/glossary.html#term-duck-typing
+vocab:
+- en: abstract class
+  ja: 抽象クラス（そのままでは作れない未完成のクラス）
+- en: abstract method
+  ja: 抽象メソッド（子が必ず実装するメソッド）
+- en: interface
+  ja: インターフェース（使い方の約束）
+- en: implementation
+  ja: 実装
+- en: concrete
+  ja: 具象（完成している）
+- en: duck typing
+  ja: ダックタイピング（メソッドがあれば使える）
+- en: structural typing
+  ja: 構造的型付け（形が合えばよい）
+- en: Protocol
+  ja: プロトコル（形を書いた型）
+- en: type hint
+  ja: 型ヒント
+- en: contract
+  ja: 約束（契約）
+- en: wrapper
+  ja: ラッパー（包んで機能を足すもの）
+- en: backend
+  ja: 裏側の実装（バックエンド）

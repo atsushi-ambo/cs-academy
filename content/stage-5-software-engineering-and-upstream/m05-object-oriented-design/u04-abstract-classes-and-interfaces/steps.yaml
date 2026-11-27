@@ -1,0 +1,555 @@
+unit: s5.m05.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Write the promise before the code
+  body: |
+    A monitoring tool saves results: sometimes in memory, sometimes in a file, later in a database.
+    The rest of the tool should not care which one it uses.
+    An **interface** is a list of methods that every storage must offer, such as `save` and `load`.
+    This unit shows two ways to write one in Python: an **abstract class** and a **Protocol**.
+    A quick recap of a **class**:
+
+        class MemoryStorage:
+            def __init__(self):
+                self.data = {}
+
+            def save(self, key, value):
+                self.data[key] = value
+
+            def load(self, key):
+                return self.data.get(key)
+
+    `__init__` sets up the object. `self` is the object. `save` and `load` are methods.
+    A class that fills in a promise is an **implementation** of it.
+- id: st02
+  type: predict
+  title: An abstract class cannot be created
+  code: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def save(self, key, value):
+            pass
+
+    try:
+        Storage()
+        result = "created"
+    except TypeError:
+        result = "blocked"
+    print(result)
+  choices:
+  - text: created
+    why: A class with an abstract method is incomplete, so Python refuses to make an object.
+  - text: blocked
+    why: Python raises TypeError when you create an object of a class with unfilled abstract methods.
+  - text: NotImplementedError
+    why: Nothing raises that here. The TypeError is caught and the program prints a word.
+  - text: AttributeError
+    why: The method exists. The problem is that it has no body that does work.
+  answer: 1
+- id: st03
+  type: read
+  title: abc, ABC, and abstractmethod
+  body: |
+    Import them from the `abc` module: `from abc import ABC, abstractmethod`.
+    A class that inherits from `ABC` can mark methods with `@abstractmethod`. These are **abstract methods**: they name a promise and have no real body.
+    You cannot create an object of the class until every abstract method has been filled in by a subclass.
+    A method with real code is **concrete**. A concrete method in the base class can call the abstract ones. All subclasses get it for free.
+    Python checks this when you create the object, not when you call the method. The error comes early.
+    A **type hint** such as `text: str` or `-> str` is a label for people and tools. Python does not check it.
+- id: st04
+  type: predict
+  title: A half-finished subclass
+  code: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def save(self, key, value):
+            pass
+
+        @abstractmethod
+        def load(self, key):
+            pass
+
+    class HalfStorage(Storage):
+        def save(self, key, value):
+            pass
+
+    try:
+        HalfStorage()
+        print("created")
+    except TypeError:
+        print("missing methods")
+  choices:
+  - text: created
+    why: load is still abstract, so the subclass is still incomplete.
+  - text: AttributeError
+    why: The error comes when creating the object, and it is a TypeError.
+  - text: None
+    why: Both branches print a word. Nothing prints None.
+  - text: missing methods
+    why: Every abstract method must be implemented. HalfStorage left load open.
+  answer: 3
+- id: st05
+  type: predict
+  title: A concrete method calls an abstract one
+  code: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def load(self, key):
+            pass
+
+        def load_or(self, key, default):
+            value = self.load(key)
+            return default if value is None else value
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {"a": "1"}
+
+        def load(self, key):
+            return self.data.get(key)
+
+    store = MemoryStorage()
+    print(store.load_or("a", "?"), store.load_or("b", "?"))
+  choices:
+  - text: 1 ?
+    why: load_or is inherited. It calls the subclass's load and falls back to the default for a miss.
+  - text: '? ?'
+    why: Key a exists, so the stored value comes back.
+  - text: None None
+    why: load_or returns the default for a miss. It never returns None here.
+  - text: TypeError
+    why: MemoryStorage fills in load, so it can be created.
+  answer: 0
+- id: st06
+  type: try
+  title: Fill in the missing method
+  starter: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def save(self, key, value):
+            pass
+
+        @abstractmethod
+        def load(self, key):
+            pass
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {}
+
+        def save(self, key, value):
+            self.data[key] = value
+
+    try:
+        store = MemoryStorage()
+        store.save("a", "1")
+        print("created")
+    except TypeError:
+        print("blocked")
+  task: MemoryStorage never fills in the abstract load method, so the program prints blocked. Add a load method that returns self.data.get(key) so it prints created.
+  check:
+    stdout_line: created
+- id: st07
+  type: parsons
+  title: Define a promise and keep it
+  task: Use every line to define an abstract Notifier, a subclass that fills it in, and print the result.
+  lines:
+  - from abc import ABC, abstractmethod
+  - 'class Notifier(ABC):'
+  - '    @abstractmethod'
+  - '    def send(self, text):'
+  - '        pass'
+  - 'class Email(Notifier):'
+  - '    def send(self, text) -> str:'
+  - '        return "email: " + text'
+  - print(Email().send("down"))
+  expected_stdout: 'email: down'
+  hint_levels:
+  - The import comes first and the print comes last.
+  - The decorator line sits directly above the def it marks.
+  - The subclass comes after the abstract class and returns a string.
+- id: st08
+  type: fix
+  title: Make Storage truly abstract
+  task: 'Storage must not be creatable. A subclass that leaves save or load open must also not be creatable. MemoryStorage,
+    which fills both in, must still work. Example: Storage() raises TypeError.'
+  starter: |
+    class Storage:
+        def save(self, key, value):
+            raise NotImplementedError
+
+        def load(self, key):
+            raise NotImplementedError
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {}
+
+        def save(self, key, value):
+            self.data[key] = value
+
+        def load(self, key):
+            return self.data.get(key)
+  solution: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def save(self, key, value):
+            pass
+
+        @abstractmethod
+        def load(self, key):
+            pass
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {}
+
+        def save(self, key, value):
+            self.data[key] = value
+
+        def load(self, key):
+            return self.data.get(key)
+  tests: |
+    try:
+        Storage()
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("Storage can be created")
+
+    class Half(Storage):
+        def save(self, key, value):
+            pass
+
+    try:
+        Half()
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("a half-finished subclass can be created")
+
+    store = MemoryStorage()
+    store.save("a", "1")
+    assert store.load("a") == "1"
+    assert isinstance(store, Storage)
+  hint_levels:
+  - Raising NotImplementedError only fails later, when a method is called.
+  - Use the abc module so Python refuses early.
+  - Import ABC and abstractmethod, inherit from ABC, and put @abstractmethod above save and load.
+  explanation: The check happens once when an object is created, in O(1) time and space. Subclasses stay unchanged.
+- id: st09
+  type: code
+  title: Write the Storage abstract class
+  task: 'Write the class Storage as an abstract class. `ABC` and `abstractmethod` are already imported for you. It has four
+    abstract methods: save(key, value), load(key), delete(key), and keys(). It also has two concrete methods built
+    only from those four. load_or(key, default) returns the loaded value, or default when load gives None.
+    copy_to(other) saves every key from keys() into other and returns how many it copied.
+    Example: Storage() raises TypeError, and a subclass that leaves keys open also raises TypeError.'
+  exercise: exercises/practice.py
+  function: Storage
+  test_class: StorageTests
+  hint_levels:
+  - Storage lists the promises. Inherit from ABC and mark each promise with the decorator.
+  - Write class Storage(ABC). Put @abstractmethod above save, load, delete, and keys. Each body is just pass.
+  - load_or calls self.load. copy_to loops over self.keys() and calls other.save(key, self.load(key)).
+- id: st09b
+  type: code
+  title: Implement Storage in memory
+  task: 'Write the class MemoryStorage, a subclass of Storage. Storage is already defined for you with the four abstract methods
+    save(key, value), load(key), delete(key), keys(), plus load_or and copy_to. MemoryStorage keeps values in a dict.
+    load of a missing key gives None. delete returns True if the key existed, else False. keys() returns a sorted list.
+    Each object has its own dict. Example: after save("b", "2") and save("a", "1"), keys() is ["a", "b"].'
+  exercise: exercises/practice.py
+  function: MemoryStorage
+  test_class: MemoryStorageTests
+  hint_levels:
+  - The subclass must fill in all four abstract methods. Keep the data in a dict.
+  - Create the dict in __init__ so objects do not share it. Use sorted() for keys.
+  - For delete, test if key in self._data. Delete it and return True, otherwise return False. keys returns sorted(self._data).
+- id: st10
+  type: read
+  title: Duck typing and Protocol
+  body: |
+    **Duck typing**: "if it walks like a duck and quacks like a duck, it is a duck".
+    If an object has the methods you call, you can use it. It does not need a shared parent class.
+    A **Protocol** writes this shape down. `from typing import Protocol`, then list the methods, with `...` as the body:
+
+        class Saver(Protocol):
+            def save(self, key: str, value: str) -> None: ...
+
+    A class matches if it has these methods. It does not inherit from `Saver`. This is **structural typing**: the shape decides.
+    Tools such as mypy check the match before you run the program. At run time Python does not check, unless you add `@runtime_checkable`.
+    Then `isinstance(obj, Saver)` is True when the methods exist. It looks only at the names, not at the arguments.
+    A Protocol class itself cannot be created.
+- id: st11
+  type: predict
+  title: Does the shape match?
+  code: |
+    from typing import Protocol, runtime_checkable
+
+    @runtime_checkable
+    class Saver(Protocol):
+        def save(self, key, value): ...
+
+    class Memory:
+        def save(self, key, value):
+            pass
+
+    class Broken:
+        def store(self, key):
+            pass
+
+    print(isinstance(Memory(), Saver), isinstance(Broken(), Saver))
+  choices:
+  - text: False False
+    why: Memory has a save method, so its shape matches even without inheritance.
+  - text: True True
+    why: Broken has store, not save, so it does not match.
+  - text: True False
+    why: Memory has save and matches. Broken has only store and does not.
+  - text: False True
+    why: It is the other way round. Memory matches and Broken does not.
+  answer: 2
+- id: st12
+  type: predict
+  title: ABC needs a parent, Protocol needs a shape
+  code: |
+    from abc import ABC, abstractmethod
+    from typing import Protocol, runtime_checkable
+
+    class StorageABC(ABC):
+        @abstractmethod
+        def save(self, key, value):
+            pass
+
+    @runtime_checkable
+    class StorageProto(Protocol):
+        def save(self, key, value): ...
+
+    class Memory:
+        def save(self, key, value):
+            pass
+
+    memory = Memory()
+    print(isinstance(memory, StorageABC), isinstance(memory, StorageProto))
+  choices:
+  - text: True True
+    why: Memory does not inherit from StorageABC, so the ABC test fails.
+  - text: False True
+    why: The ABC test needs inheritance. The Protocol test needs only a matching save method.
+  - text: True False
+    why: It is the other way round. The ABC test is the one that needs inheritance.
+  - text: False False
+    why: The Protocol test looks at the shape, and Memory has save.
+  answer: 1
+- id: st13
+  type: predict
+  title: A Protocol is not an implementation
+  code: |
+    from typing import Protocol
+
+    class Saver(Protocol):
+        def save(self, key, value): ...
+
+    try:
+        Saver()
+        print("created")
+    except TypeError:
+        print("protocol only")
+  choices:
+  - text: protocol only
+    why: A Protocol only describes a shape. Python refuses to create an object of it.
+  - text: created
+    why: A Protocol class has no real behavior, so Python raises TypeError.
+  - text: None
+    why: Both branches print a word. Nothing prints None.
+  - text: AttributeError
+    why: Creating the object fails with TypeError, and the except catches that.
+  answer: 0
+- id: st14
+  type: fix
+  title: A base method must use only the interface
+  task: 'load_or(key, default) in Storage must work for every subclass. It must call load and return default only when load
+    gives None, so a stored empty string is returned as it is. Example: ConstantStorage().load_or("x", "d") gives "const".'
+  starter: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def load(self, key):
+            pass
+
+        def load_or(self, key, default):
+            return self.data.get(key, default)
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {}
+
+        def load(self, key):
+            return self.data.get(key)
+
+    class ConstantStorage(Storage):
+        def load(self, key):
+            return "const"
+  solution: |
+    from abc import ABC, abstractmethod
+
+    class Storage(ABC):
+        @abstractmethod
+        def load(self, key):
+            pass
+
+        def load_or(self, key, default):
+            value = self.load(key)
+            return default if value is None else value
+
+    class MemoryStorage(Storage):
+        def __init__(self):
+            self.data = {}
+
+        def load(self, key):
+            return self.data.get(key)
+
+    class ConstantStorage(Storage):
+        def load(self, key):
+            return "const"
+  tests: |
+    memory = MemoryStorage()
+    memory.data["a"] = "1"
+    memory.data["empty"] = ""
+    assert memory.load_or("a", "d") == "1"
+    assert memory.load_or("zz", "d") == "d"
+    assert memory.load_or("empty", "d") == ""
+    assert ConstantStorage().load_or("x", "d") == "const"
+  hint_levels:
+  - Storage does not know about self.data. Only subclasses may have it.
+  - Use the abstract method load instead of reaching into the subclass.
+  - value = self.load(key), then return default if value is None else value.
+  explanation: One load call takes the cost of the subclass's load, plus O(1) extra time and space. The base class now relies only on the interface.
+- id: st15
+  type: read
+  title: A file implementation, with safe keys
+  body: |
+    A file-based storage saves each key as one file inside a directory.
+    A recap of the file tools you need:
+
+        with open(path, "w") as f:
+            f.write(text)
+        with open(path) as f:
+            text = f.read()
+
+    `with` closes the file for you. Other tools: `os.path.join(directory, name)` makes a path,
+    `os.path.isfile(path)` tests for a file, `os.remove(path)` deletes one, and `os.listdir(directory)` lists names.
+    Never put a key into a path without checking it. A key like `../secret` would leave the directory.
+    Allow only letters, digits, `-`, and `_`, and raise `ValueError` for anything else.
+- id: st16
+  type: predict
+  title: Which keys are safe?
+  code: |
+    def safe(key):
+        if key == "":
+            return False
+        for ch in key:
+            if not (ch.isalnum() or ch in "-_"):
+                return False
+        return True
+
+    print([safe(key) for key in ["web-01", "../x", "", "a b"]])
+  choices:
+  - text: "[True, True, False, False]"
+    why: The key ../x contains dots and a slash, so it is rejected.
+  - text: "[True, False, False, True]"
+    why: The key a b contains a space, so it is rejected.
+  - text: "[True, False, False, False]"
+    why: Only web-01 has letters, digits, and dashes. The others have unsafe characters or are empty.
+  - text: "[False, False, False, False]"
+    why: A dash is allowed, so web-01 passes.
+  answer: 2
+- id: st17
+  type: code
+  title: Write a file-based storage
+  task: 'Write the class FileStorage(directory). `os` is already imported for you. It does not inherit from anything.
+    The directory already exists. It has the same four methods as before. save(key, value) writes the string value to
+    a file named key. load(key) returns the text, or None when there is no such file. delete(key) removes the file
+    and returns True, or returns False when it is missing. keys() returns the sorted file names. A key must be
+    non-empty and use only letters, digits, "-", and "_". Anything else raises ValueError in save, load, and
+    delete, and nothing is written outside the directory. Example: after save("b", "2") and save("a", "1"),
+    keys() is ["a", "b"].'
+  exercise: exercises/practice.py
+  function: FileStorage
+  test_class: FileStorageTests
+  hint_levels:
+  - Write one private helper that checks a key and builds the path.
+  - Use the imported os. A helper like _path(key) raises ValueError for a bad key, then returns os.path.join.
+  - load and delete test os.path.isfile first. keys uses os.listdir and sorted.
+- id: st18
+  type: read
+  title: Choose the right tool
+  body: |
+    Use an **ABC** when you own the family of classes. You get shared concrete methods and an early error for missing methods.
+    Use a **Protocol** when you want to accept classes you did not write, or when you do not want to force a parent class.
+    Both let the caller depend on the interface, not on one class. This makes it easy to swap a file for a database or a test fake.
+    A wrapper can add features around any storage, for example a cache. It holds a backend and calls only the interface methods.
+    Keep interfaces small. A class should not have to implement methods it does not need.
+- id: st19
+  type: code
+  title: Cache any storage
+  task: 'Write the class CachedStorage(backend). The backend is any object with save, load,
+    delete, and keys; it may not inherit from anything. CachedStorage has the same four methods. save writes through to the
+    backend and keeps the value in a cache dict. load returns the cached value without touching the backend; otherwise it
+    calls backend.load and caches the answer unless it is None. delete removes the key from the cache and returns backend.delete(key).
+    keys() returns backend.keys(). Example: two loads of the same saved key call backend.load zero times, and a loaded
+    miss is not cached.'
+  exercise: exercises/practice.py
+  function: CachedStorage
+  test_class: CachedStorageTests
+  hint_levels:
+  - The wrapper has a backend and a dict. It uses only the four methods.
+  - In load, check the cache first. Only on a miss ask the backend.
+  - After backend.load, store the value only if it is not None. In delete, use self._cache.pop(key, None) and return backend.delete(key).
+- id: st20
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. What is the difference between an abstract base class and a Protocol? Use a Storage with a memory and a file
+    version as the example. Compare with the model answer after writing.
+  rubric:
+  - Say that an ABC needs inheritance and a Protocol only needs matching methods.
+  - Explain one benefit of depending on the interface.
+  model_answer: An abstract base class needs subclasses to inherit from it, and Python refuses to create the object
+    until every abstract method is filled in. A Protocol only describes the methods, so any class with them matches,
+    even if it does not inherit. If my code uses only the Storage interface, I can swap a memory version for a file version,
+    or a test fake, without changing it.
+- id: st21
+  type: terminal
+  title: 'Hands-on: ABC versus Protocol'
+  guide: handson.md
+  check: The sample prints the expected output in the guide.
+- id: st22
+  type: boss
+  title: 'Mini boss: interfaces'
+  time_limit_minutes: 15
+  draws_from: [st02, st04, st05, st11, st12, st16, st09, st19]
+  pass_rule: Get four of six predicts right and pass the selected Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st05
+  - st11
+  - st12
+  - st13
+  - st16
+  vocab: true

@@ -1,0 +1,470 @@
+unit: s5.m05.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A child class reuses its parent
+  body: |
+    Your monitor sends alerts, and some alerts are special. A page alert wakes a person.
+    **Inheritance** lets a new class start from an existing one. A quick recap of a **class**:
+
+        class Alert:
+            def __init__(self, text):
+                self.text = text
+
+            def label(self):
+                return "ALERT: " + self.text
+
+    `Alert("disk full")` makes an object. `__init__` sets it up. `self` is the object. `label` is a method.
+    A **subclass** names its parent in parentheses. The parent is the **superclass**.
+
+        class PageAlert(Alert):
+            pass
+
+    `PageAlert` **is an** `Alert`. It gets the parent's attributes and methods without writing them again.
+- id: st02
+  type: predict
+  title: The child inherits everything
+  code: |
+    class Alert:
+        def __init__(self, text):
+            self.text = text
+
+        def label(self):
+            return "ALERT: " + self.text
+
+    class PageAlert(Alert):
+        pass
+
+    print(PageAlert("disk full").label())
+  choices:
+  - text: 'PageAlert: disk full'
+    why: label is inherited unchanged. It always starts with ALERT.
+  - text: AttributeError
+    why: The child also inherits __init__, so text is set.
+  - text: None
+    why: label returns a string. It does not return None.
+  - text: 'ALERT: disk full'
+    why: The empty subclass runs the parent's __init__ and label.
+  answer: 3
+- id: st03
+  type: read
+  title: Override a method and call super()
+  body: |
+    A subclass can **override** a method: it defines one with the same name, and Python uses the child's version.
+    To keep the parent's behavior and add to it, call `super()`. It reaches the parent class:
+
+        class PageAlert(Alert):
+            def __init__(self, text, oncall):
+                super().__init__(text)
+                self.oncall = oncall
+
+            def label(self):
+                return "PAGE " + super().label()
+
+    If you override `__init__`, call `super().__init__(...)`. Otherwise the parent's setup never runs.
+    The parent's attributes will then be missing.
+- id: st04
+  type: predict
+  title: Add to the parent's label
+  code: |
+    class Alert:
+        def __init__(self, text):
+            self.text = text
+
+        def label(self):
+            return "ALERT " + self.text
+
+    class PageAlert(Alert):
+        def label(self):
+            return "PAGE " + super().label()
+
+    print(PageAlert("disk").label())
+  choices:
+  - text: ALERT disk
+    why: The child overrides label, so its version runs, not the parent's alone.
+  - text: PAGE disk
+    why: super().label() runs the parent's label, which adds ALERT.
+  - text: PAGE ALERT disk
+    why: The child's label runs, and super().label() inside it returns the parent's text.
+  - text: RecursionError
+    why: super() reaches the parent. A call on self would recurse. This is not that case.
+  answer: 2
+- id: st05
+  type: try
+  title: Call the parent constructor
+  starter: |
+    class Job:
+        def __init__(self, name):
+            self.name = name
+
+        def describe(self):
+            return "job " + self.name
+
+    class NightlyJob(Job):
+        def __init__(self, name, hour):
+            self.hour = hour
+
+        def describe(self):
+            return super().describe() + " at " + str(self.hour)
+
+    print(NightlyJob("backup", 2).describe())
+  task: This program fails because Job.__init__ never ran. Add the line super().__init__(name) before self.hour = hour, so it prints job backup at 2.
+  check:
+    stdout_line: 'job backup at 2'
+- id: st06
+  type: fix
+  title: Call the parent, not yourself
+  task: 'PageAlert.label must return the parent label plus " (page)". Example: PageAlert().label() is "ALERT (page)".
+    Alert().label() must stay "ALERT".'
+  starter: |
+    class Alert:
+        def label(self):
+            return "ALERT"
+
+    class PageAlert(Alert):
+        def label(self):
+            return self.label() + " (page)"
+  solution: |
+    class Alert:
+        def label(self):
+            return "ALERT"
+
+    class PageAlert(Alert):
+        def label(self):
+            return super().label() + " (page)"
+  tests: |
+    assert Alert().label() == "ALERT"
+    assert PageAlert().label() == "ALERT (page)"
+  hint_levels:
+  - self.label() inside label calls the child's own method again.
+  - You want the parent's version of the method.
+  - Replace self.label() with super().label().
+  explanation: The call to super().label() runs once per label call, in O(1) time and O(1) space. A call on self would recurse without end.
+- id: st07
+  type: code
+  title: Write the PageAlert subclass
+  task: 'Write the class PageAlert, a subclass of Alert. Alert is already defined for you: Alert(text) keeps text, its severity()
+    returns 1, and its label() returns "[" + severity + "] " + text. PageAlert(text, oncall) must call
+    super().__init__ and super().label(). Its severity() returns 3, and its label() returns the parent label plus
+    " -> " plus oncall. Example: PageAlert("disk", "sam").label() is "[3] disk -> sam", and it is still an Alert.'
+  exercise: exercises/practice.py
+  function: PageAlert
+  test_class: PageAlertTests
+  hint_levels:
+  - Write class PageAlert(Alert). Override only what changes.
+  - Override __init__, severity, and label. Use super() in __init__ and in label.
+  - In label write super().label() + " -> " + self.oncall. Alert.label calls self.severity(), so the child's severity shows up.
+- id: st08
+  type: read
+  title: One call, many behaviors
+  body: |
+    **Polymorphism** means "many forms". You call the same method on different objects and each does its own thing.
+    Python **dispatches** the call: it looks at the real class of the object and runs that class's method.
+    A loop over a list of channels can call `channel.send(text)` without asking what each one is.
+    You do not need `if type(channel) == Email` chains. A new subclass works without changing the loop.
+    Use `isinstance(x, Alert)` to ask "is x an Alert or a subclass of it?". Avoid `type(x) is Alert`, which rejects subclasses.
+    Inside a parent method, `self` is still the real object. A call like `self.step()` runs the child's override.
+- id: st09
+  type: predict
+  title: Send through every channel
+  code: |
+    class Notifier:
+        def send(self, text):
+            return "log: " + text
+
+    class Email(Notifier):
+        def send(self, text):
+            return "email: " + text
+
+    class Pager(Notifier):
+        def send(self, text):
+            return "page: " + text
+
+    channels = [Notifier(), Email(), Pager()]
+    print([channel.send("down") for channel in channels])
+  choices:
+  - text: "['log: down', 'email: down', 'page: down']"
+    why: Each object runs the send of its own class.
+  - text: "['log: down', 'log: down', 'log: down']"
+    why: Subclasses override send, so the parent's version does not run for them.
+  - text: "['email: down', 'email: down', 'email: down']"
+    why: The list holds three different classes, not three emails.
+  - text: TypeError
+    why: Every class has a send method with one argument.
+  answer: 0
+- id: st10
+  type: predict
+  title: self still means the real object
+  code: |
+    class Base:
+        def run(self):
+            return self.step()
+
+        def step(self):
+            return "base"
+
+    class Child(Base):
+        def step(self):
+            return "child"
+
+    print(Base().run(), Child().run())
+  choices:
+  - text: base base
+    why: run is inherited, but self is a Child, so self.step() finds the override.
+  - text: base child
+    why: Inside the inherited run, self is the real object, so Child's step runs.
+  - text: child child
+    why: Base().run() is a plain Base, so its step returns base.
+  - text: AttributeError
+    why: Both classes define step, and run is inherited.
+  answer: 1
+- id: st11
+  type: predict
+  title: Ask the type, the right way
+  code: |
+    class Alert:
+        pass
+
+    class PageAlert(Alert):
+        pass
+
+    page = PageAlert()
+    print(isinstance(page, Alert), isinstance(Alert(), PageAlert), type(page) is Alert)
+  choices:
+  - text: True True True
+    why: A plain Alert is not a PageAlert, and type(page) is exactly PageAlert.
+  - text: True False True
+    why: type(page) is PageAlert, not Alert, so the last test is False.
+  - text: True False False
+    why: A subclass object passes isinstance for the parent. The parent object is not a PageAlert, and the exact type differs.
+  - text: False False False
+    why: isinstance accepts subclass objects, so the first test is True.
+  answer: 2
+- id: st12
+  type: parsons
+  title: Loop over different checks
+  task: Use every line to define a Check class, a slower subclass, and a loop that calls run on both.
+  lines:
+  - 'class Check:'
+  - '    def run(self):'
+  - '        return "ok"'
+  - 'class SlowCheck(Check):'
+  - '    def run(self, delay=0):'
+  - '        return "slow"'
+  - 'for check in [Check(), SlowCheck()]:'
+  - '    print(check.run())'
+  expected_stdout: |
+    ok
+    slow
+  hint_levels:
+  - The parent must exist before the child that names it.
+  - Each def sits directly under its class line. The loop is last.
+  - The body of the loop is indented under the for line.
+- id: st13
+  type: code
+  title: Broadcast to any channel
+  task: 'Write broadcast(channels, message). Call channel.send(message) on each channel and return a list of the results,
+    in order. If a send raises an Exception, store "error: " plus str(error) for that channel and keep going. Do not
+    ask what class a channel has: no isinstance, type, or __class__. Example: with Email and Pager channels the
+    result is ["email: down", "page: down"].'
+  exercise: exercises/practice.py
+  function: broadcast
+  test_class: BroadcastTests
+  hint_levels:
+  - Let each object decide how to send. You only call send.
+  - Build a result list in a loop. Wrap the call in try and except Exception as error.
+  - 'results.append(channel.send(message)) inside try. In except, append "error: " + str(error). Return results.'
+- id: st14
+  type: read
+  title: A child must keep the parent's promises
+  body: |
+    The **Liskov substitution principle** says: code that works with a parent must also work with any subclass.
+    A subclass is **substitutable** if it keeps the parent's **contract**: what the method accepts and promises.
+    A child may do more. It must not demand more or promise less.
+    A classic trap: `Square` as a subclass of a mutable `Rectangle`. A caller sets the width and expects the height to stay.
+    A square must change both sides, so the caller's expectation breaks.
+    Another trap: `ReadOnlyFile` inherits `write` from a file class and overrides it to raise an error.
+    A function that writes to "a file" now crashes on some files. If a subclass must remove a parent's feature, the hierarchy is wrong.
+- id: st15
+  type: predict
+  title: The Square surprises the caller
+  code: |
+    class Rectangle:
+        def __init__(self, width, height):
+            self.width = width
+            self.height = height
+
+        def set_width(self, width):
+            self.width = width
+
+        def area(self):
+            return self.width * self.height
+
+    class Square(Rectangle):
+        def __init__(self, side):
+            super().__init__(side, side)
+
+        def set_width(self, width):
+            self.width = width
+            self.height = width
+
+    def stretch(shape):
+        shape.set_width(10)
+        return shape.area()
+
+    print(stretch(Rectangle(2, 3)), stretch(Square(2)))
+  choices:
+  - text: 30 20
+    why: That assumes the square keeps its height of 2. Its override also changes the height.
+  - text: 30 100
+    why: The square sets both sides to 10, so the area is 100. The caller expected 20.
+  - text: 30 30
+    why: The height of the square is its own side, not the rectangle's 3.
+  - text: 100 100
+    why: The rectangle has height 3, so its area is 30.
+  answer: 1
+- id: st16
+  type: predict
+  title: One read-only file breaks the loop
+  code: |
+    class LogFile:
+        def __init__(self):
+            self.lines = []
+
+        def write(self, line):
+            self.lines.append(line)
+
+    class ReadOnlyLogFile(LogFile):
+        def write(self, line):
+            raise PermissionError("read only")
+
+    def save_all(files):
+        for log in files:
+            log.write("saved")
+        return "all saved"
+
+    try:
+        print(save_all([LogFile(), ReadOnlyLogFile()]))
+    except PermissionError:
+        print("crashed")
+  choices:
+  - text: crashed
+    why: The subclass breaks the promise that write works, so a function written for LogFile fails.
+  - text: all saved
+    why: The second file raises when it is written, so the function never returns.
+  - text: PermissionError
+    why: The except block catches it and prints the word crashed.
+  - text: None
+    why: save_all returns a string or raises. It never returns None.
+  answer: 0
+- id: st17
+  type: fix
+  title: Do not let a Square change its shape
+  task: 'Rectangle(width, height).with_width(w) returns a new rectangle with width w and the same height. Square(side)
+    must work wherever a Rectangle works. So Square(2).with_width(10) must have width 10 and height 2.
+    Example: with_width(10) gives area 30 for Rectangle(2, 3) and area 20 for Square(2).'
+  starter: |
+    class Rectangle:
+        def __init__(self, width, height):
+            self.width = width
+            self.height = height
+
+        def area(self):
+            return self.width * self.height
+
+        def with_width(self, width):
+            return Rectangle(width, self.height)
+
+    class Square(Rectangle):
+        def __init__(self, side):
+            super().__init__(side, side)
+
+        def with_width(self, width):
+            return Square(width)
+  solution: |
+    class Rectangle:
+        def __init__(self, width, height):
+            self.width = width
+            self.height = height
+
+        def area(self):
+            return self.width * self.height
+
+        def with_width(self, width):
+            return Rectangle(width, self.height)
+
+    class Square(Rectangle):
+        def __init__(self, side):
+            super().__init__(side, side)
+  tests: |
+    for shape, height in ((Rectangle(2, 3), 3), (Square(2), 2)):
+        wider = shape.with_width(10)
+        assert wider.width == 10
+        assert wider.height == height
+        assert wider.area() == 10 * height
+        assert shape.width == 2
+    assert isinstance(Square(2), Rectangle)
+    assert Square(3).area() == 9
+  hint_levels:
+  - Compare what the caller expects from with_width with what Square returns.
+  - Square.with_width keeps the shape a square, which changes the height.
+  - Delete the with_width override in Square. The inherited one keeps the height.
+  explanation: Building a new shape takes O(1) time and O(1) space. The child now keeps the parent's contract.
+- id: st18
+  type: read
+  title: Fix the design, not the child
+  body: |
+    When a subclass wants to remove or weaken something, change the hierarchy.
+    Put only the shared promises in the parent. Add extra abilities in a child.
+    A `ReadableFile` has `read`. A `WritableFile` is a subclass that adds `write`.
+    Code that only reads accepts either. Code that writes asks for a `WritableFile`, and a read-only file is never passed to it.
+    Another fix is composition: hold the other object and expose only the methods you want.
+    Use inheritance for a real is-a that keeps the contract. Otherwise prefer has-a.
+- id: st19
+  type: code
+  title: Add write in a subclass
+  task: 'Write the class WritableFile, a subclass of ReadableFile. ReadableFile is already defined for you: ReadableFile(text="")
+    keeps text, and read() returns it. It has no write method. WritableFile starts from the same text. write(text)
+    appends to the end, and the inherited read() returns everything written so far. Do not define read again.
+    Any function that needs only read must work with both classes. Example: f = WritableFile("a"); f.write("b"); f.read() is "ab".'
+  exercise: exercises/practice.py
+  function: WritableFile
+  test_class: WritableFileTests
+  hint_levels:
+  - Only the child may have write. The parent has just read.
+  - Write class WritableFile(ReadableFile) and add one method.
+  - In WritableFile.write do self._text = self._text + text. Do not define read again.
+- id: st20
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. What does it mean for a subclass to be substitutable for its parent? Use Square and Rectangle, or ReadOnlyFile and File, as the example.
+    Compare with the model answer after writing.
+  rubric:
+  - Say that code written for the parent must work with the child.
+  - Give one concrete broken promise and a better design.
+  model_answer: A subclass is substitutable if any code that works with the parent also works with the child.
+    A mutable Square breaks this, because code that sets the width expects the height to stay the same. A ReadOnlyFile
+    that raises in write also breaks it. A better design puts only the shared promises in the parent, such as read,
+    and adds write only in a WritableFile subclass.
+- id: st21
+  type: terminal
+  title: 'Hands-on: dispatch and super'
+  guide: handson.md
+  check: The sample prints the expected output in the guide.
+- id: st22
+  type: boss
+  title: 'Mini boss: override and substitute'
+  time_limit_minutes: 15
+  draws_from: [st02, st04, st09, st10, st11, st15, st07, st19]
+  pass_rule: Get four of six predicts right and pass the selected Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st09
+  - st10
+  - st11
+  - st15
+  - st16
+  vocab: true

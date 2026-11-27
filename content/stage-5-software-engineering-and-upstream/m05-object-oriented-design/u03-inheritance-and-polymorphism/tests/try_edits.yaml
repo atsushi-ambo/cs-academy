@@ -1,0 +1,2 @@
+- find: "        self.hour = hour"
+  replace: "        super().__init__(name)\n        self.hour = hour"
