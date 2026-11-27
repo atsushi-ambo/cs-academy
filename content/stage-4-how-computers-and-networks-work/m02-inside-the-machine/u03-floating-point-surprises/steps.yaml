@@ -1,0 +1,398 @@
+unit: s4.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: When 0.1 + 0.2 is not 0.3
+  body: |
+    A shop adds 0.1 and 0.2 and expects 0.3. Python gives 0.30000000000000004.
+    This is not a Python bug. Almost every language and every CPU does the same.
+
+    In a billing script, a check like `total == 0.3` can fail. A sum of many
+    small prices can drift by a cent. A latency average can compare wrongly.
+
+    In this unit you will see why floats are slightly off. You will then learn
+    safe habits: compare with a tolerance and keep money in whole cents.
+- id: st02
+  type: predict
+  title: Add two tenths and two tenths again
+  code: |
+    print(0.1 + 0.2)
+  choices:
+  - text: '0.3'
+    why: Python prints the stored float. The sum is a tiny bit above 0.3, and Python shows it.
+  - text: '0.30000000000000004'
+    why: The nearest floats to 0.1 and 0.2 add up to a float just above 0.3.
+  - text: '0.3000000000000000'
+    why: Python never pads with zeros like this. It prints the shortest text that identifies the float.
+  - text: '0.30'
+    why: Two decimals is a display choice. print does not round to two places.
+  answer: 1
+- id: st03
+  type: read
+  title: Why a float is slightly off
+  body: |
+    A **float** stores a number in binary. Some fractions cannot be written
+    exactly in binary. In decimal, 1/3 is 0.3333... and never ends. In binary,
+    0.1 is 0.0001100110011... and repeats forever.
+
+    A float has 64 bits: 1 for the sign, 11 for the **exponent** and 52 for the
+    **fraction**. It must cut the repeating digits. It stores the nearest value,
+    which is slightly off. The error is about one part in 10 ** 16.
+
+    Fractions made of powers of two are exact: 0.5, 0.25 and 0.75.
+    Whole numbers are exact too, up to 2 ** 53.
+- id: st04
+  type: predict
+  title: Which comparison is exact?
+  code: |
+    print(0.1 + 0.2 == 0.3, 0.5 + 0.25 == 0.75)
+  choices:
+  - text: True True
+    why: The first sum is slightly above 0.3, so it is not equal to the float 0.3.
+  - text: False False
+    why: 0.5, 0.25 and 0.75 are all powers-of-two fractions, so their sum is exact.
+  - text: False True
+    why: 0.1 and 0.2 are inexact, but 0.5 + 0.25 is exactly 0.75.
+  - text: True False
+    why: The results are the wrong way round. The exact sum is the second one.
+  answer: 2
+- id: st05
+  type: read
+  title: Compare with a tolerance
+  body: |
+    Never compare floats with `==`. Check that they are close.
+    The **tolerance** is how big a difference you accept.
+    `abs(a - b) < 0.000001` says that a and b differ by less than a millionth.
+    `abs` gives the size of a number without its sign.
+
+    Python has `math.isclose(a, b)`. Use `import math` first. It uses a
+    relative tolerance of 1e-09, which scales with the size of the numbers.
+    Near zero, relative checks fail. Add `abs_tol`, for example
+    `math.isclose(x, 0.0, abs_tol=1e-9)`.
+- id: st06
+  type: predict
+  title: Close to zero is a special case
+  code: |
+    import math
+
+    print(math.isclose(0.1 + 0.2, 0.3), math.isclose(1e-10, 0.0))
+  choices:
+  - text: True False
+    why: The sum is within the relative tolerance of 0.3. A tiny number is never relatively close to 0.
+  - text: True True
+    why: A relative tolerance of 1e-09 times zero is zero. Only exactly 0.0 would match 0.0.
+  - text: False False
+    why: isclose treats 0.30000000000000004 and 0.3 as close. That is its purpose.
+  - text: False True
+    why: The two results are swapped. The first pair is close and the second is not.
+  answer: 0
+- id: st07
+  type: try
+  title: Replace == with a tolerance
+  starter: |
+    total = 0.1 + 0.2
+    print(total == 0.3)
+  task: Change the comparison so it checks that total is within 0.000001 of 0.3. The program must print True.
+  check:
+    stdout_line: 'True'
+- id: st08
+  type: read
+  title: Rounding and cutting
+  body: |
+    `round(x)` gives the nearest whole number. For an exact tie, Python picks
+    the nearest **even** number. So round(0.5) is 0, round(1.5) is 2 and
+    round(2.5) is 2. This is called banker's rounding. It avoids always rounding up.
+
+    `round(x, 2)` keeps two decimals, but the float can still be slightly off.
+    For example round(2.675, 2) gives 2.67, because 2.675 is stored as 2.67499999...
+
+    `int(x)` does not round. It cuts off the part after the dot.
+    `int(2.9)` is 2.
+- id: st09
+  type: predict
+  title: Rounding ties
+  code: |
+    print(round(0.5), round(1.5), round(2.5))
+  choices:
+  - text: 1 2 3
+    why: That is round-half-up, as taught in school. Python rounds ties to the even number.
+  - text: 0 1 2
+    why: That cuts down every tie. 1.5 goes to the even number 2.
+  - text: 1 2 2
+    why: round(0.5) goes to the even number 0, not 1.
+  - text: 0 2 2
+    why: Ties go to the nearest even numbers, which are 0, 2 and 2.
+  answer: 3
+- id: st10
+  type: predict
+  title: Dollars to cents without rounding
+  code: |
+    print(int(19.99 * 100), round(19.99 * 100))
+  choices:
+  - text: 1999 1999
+    why: 19.99 * 100 is 1998.9999999999998. int cuts it down to 1998.
+  - text: 1998 1999
+    why: int cuts off the part after the dot, so it loses a cent. round goes to the nearest whole number.
+  - text: 1998 1998
+    why: round picks the nearest whole number, which is 1999.
+  - text: 1999 1998
+    why: The two results are swapped. int is the one that cuts.
+  answer: 1
+- id: st11
+  type: fix
+  title: Do not lose a cent
+  task: |2
+
+    Return a float price in dollars as a whole number of cents.
+    Input: a float from 0 to 10000 with at most two decimals.
+    Sample: float_to_cents(0.29) -> 29
+  starter: |
+    def float_to_cents(price):
+        return int(price * 100)
+  solution: |
+    def float_to_cents(price):
+        return round(price * 100)
+  tests: |
+    assert float_to_cents(19.99) == 1999
+    assert float_to_cents(0.29) == 29
+    assert float_to_cents(1.15) == 115
+    assert float_to_cents(2.5) == 250
+    assert float_to_cents(0.0) == 0
+    assert isinstance(float_to_cents(4.35), int)
+    assert float_to_cents(4.35) == 435
+  hint_levels:
+  - Print price * 100 for 0.29. It is just below 29.
+  - int cuts the decimals off. You want the nearest whole number.
+  - Use round(price * 100).
+  explanation: One multiplication and one rounding take O(1) time and O(1) space.
+- id: st12
+  type: read
+  title: Keep money as whole cents
+  body: |
+    For money, store whole **cents** as an integer. 19.99 dollars is 1999
+    cents. Integer sums are exact, so 1999 + 1 is always 2000.
+
+    Read a price from text without a float. `'19.99'.split('.')` gives
+    ['19', '99']. Then cents = int(dollars) * 100 + int(rest).
+
+    To show cents again, use `cents // 100` for dollars and `cents % 100`
+    for the rest. `str(5).zfill(2)` pads with zeros to width 2, so it gives '05'.
+    So 1905 cents shows as '19.05'.
+- id: st13
+  type: parsons
+  title: Read a price into cents
+  task: Use all lines. Split the price text at the dot. Combine the parts into whole cents.
+    Output is 1999.
+  lines:
+  - text = "19.99"
+  - dollars, rest = text.split(".")
+  - total = int(dollars) * 100 + int(rest)
+  - print(total)
+  expected_stdout: '1999'
+  hint_levels:
+  - Start with the text. Split it before you use the parts.
+  - The two parts are text. Turn each into an int.
+  - Print the total last.
+- id: st14
+  type: code
+  title: Parse a price without a float
+  task: |
+    Return a price text as whole cents. The text is whole dollars like '5',
+    or dollars and exactly two decimals like '19.99' or '0.07'.
+    Do not use float, round, Decimal or the / operator.
+    Example: to_cents('19.99') gives 1999 and to_cents('5') gives 500.
+  exercise: exercises/practice.py
+  function: to_cents
+  test_class: ToCents
+  hint_levels:
+  - Check whether the text has a dot. Handle the no-dot case first.
+  - Split at the dot. Dollars times 100 plus the cents part.
+  - 'If "." not in text: return int(text) * 100. Otherwise use text.split(".").'
+- id: st15
+  type: code
+  title: Split a bill without losing a cent
+  task: |
+    Split total_cents between people (at least 1) as a list of whole cents.
+    The shares must add up to total_cents. They may differ by at most one cent.
+    Put the larger shares first. Input: total_cents from 0 to 10 ** 9.
+    Do not use float or the / operator.
+    Example: split_bill(100, 3) gives [34, 33, 33].
+  exercise: exercises/practice.py
+  function: split_bill
+  test_class: SplitBill
+  hint_levels:
+  - Every person pays the same base amount. Some cents are left over.
+  - The base is total // people. The leftover is total % people.
+  - The first leftover people pay one cent more. Build the list in a loop.
+- id: st16
+  type: code
+  title: Show cents as dollars
+  task: |
+    Return whole cents as dollars text with exactly two decimals.
+    Input: an integer from 0 to 10 ** 9.
+    Do not use float, round, format or the / operator.
+    Example: format_cents(1999) gives '19.99' and format_cents(5) gives '0.05'.
+  exercise: exercises/practice.py
+  function: format_cents
+  test_class: FormatCents
+  hint_levels:
+  - Split the cents into dollars and the rest.
+  - Use // 100 and % 100. The rest needs two characters.
+  - Return str(cents // 100) + "." + str(cents % 100).zfill(2).
+- id: st17
+  type: read
+  title: Decimal, for exact decimal math
+  body: |
+    Python has `decimal.Decimal` for exact decimal arithmetic.
+    Write `from decimal import Decimal` first. Make a Decimal from **text**:
+    `Decimal("0.1") + Decimal("0.2")` is exactly `Decimal("0.3")`.
+
+    Be careful. `Decimal(0.1)` starts from the float and keeps its error.
+    It holds 0.1000000000000000055511151231257827... Always pass a string.
+
+    Decimal is slower than float. Use it when you need decimal rounding rules.
+    Whole cents as integers are simpler and faster.
+- id: st18
+  type: predict
+  title: Decimal from text and from a float
+  code: |
+    from decimal import Decimal
+
+    print(Decimal("0.1") + Decimal("0.2"))
+    print(Decimal(0.1) == Decimal("0.1"))
+  choices:
+  - text: |-
+      0.3
+      True
+    why: Decimal(0.1) is built from a float. It keeps the float's error, so it differs from Decimal("0.1").
+  - text: |-
+      0.30000000000000004
+      True
+    why: Decimals made from text add exactly, so the first line is 0.3 and not the float result.
+  - text: |-
+      0.3
+      False
+    why: The text-based sum is exactly 0.3. The float-based Decimal is not equal to the text-based one.
+  - text: |-
+      0.30000000000000004
+      False
+    why: Decimal does not add float error when built from text. The first line is exactly 0.3.
+  answer: 2
+- id: st19
+  type: fix
+  title: Build each Decimal from text
+  task: |2
+
+    Add up price texts exactly and return a Decimal.
+    Input: a list of texts such as '0.10', up to 1,000 items.
+    Sample: decimal_total(['0.1', '0.2']) -> Decimal('0.3')
+  starter: |
+    from decimal import Decimal
+
+
+    def decimal_total(texts):
+        total = Decimal("0")
+        for text in texts:
+            total = total + Decimal(float(text))
+        return total
+  solution: |
+    from decimal import Decimal
+
+
+    def decimal_total(texts):
+        total = Decimal("0")
+        for text in texts:
+            total = total + Decimal(text)
+        return total
+  tests: |
+    assert decimal_total(["0.1", "0.2"]) == Decimal("0.3")
+    assert decimal_total([]) == Decimal("0")
+    assert decimal_total(["19.99", "0.01"]) == Decimal("20.00")
+    assert decimal_total(["0.1"] * 10) == Decimal("1.0")
+    assert decimal_total(["0.07", "0.07", "0.07"]) == Decimal("0.21")
+  hint_levels:
+  - Print Decimal(float("0.1")) and compare it with Decimal("0.1").
+  - Converting the text to a float first brings the float error back.
+  - Pass the text straight to Decimal(text).
+  explanation: One pass over n texts gives O(n) time, ignoring the cost of long numbers, and O(1) extra space.
+- id: st20
+  type: read
+  title: Special values and big numbers
+  body: |
+    Floats have special values. `float("inf")` is infinity. `1e308 * 10` also gives inf.
+    `float("nan")` means "not a number". The result of inf - inf is nan.
+    A nan is not equal to anything, even to itself, so `nan == nan` is False.
+    Test for it with `math.isnan(x)`.
+
+    Floats also lose whole-number precision above 2 ** 53, about nine quadrillion.
+    Above that, a float cannot store every integer.
+    So do not use floats for IDs, byte counts or counters.
+- id: st21
+  type: predict
+  title: Infinity and not-a-number
+  code: |
+    print(float("inf") > 10 ** 308, float("nan") == float("nan"))
+  choices:
+  - text: True False
+    why: Infinity is larger than every finite number. A nan is not equal to anything, even itself.
+  - text: True True
+    why: A nan is not equal to anything, so this comparison is False.
+  - text: False False
+    why: Infinity is above any finite number, including 10 ** 308.
+  - text: False True
+    why: Both results are wrong. Infinity is the larger value, and nan is never equal to nan.
+  answer: 0
+- id: st22
+  type: predict
+  title: One past the exact range
+  code: |
+    print(float(2 ** 53 + 1))
+  choices:
+  - text: '9007199254740993.0'
+    why: Above 2 ** 53 a float cannot store every whole number. It goes to a neighbour.
+  - text: '9.007199254740993e+15'
+    why: Python would print this form only for much larger values. The value is rounded first.
+  - text: '9007199254740993'
+    why: float() returns a float, so Python prints a decimal point, and the value is also rounded.
+  - text: '9007199254740992.0'
+    why: 2 ** 53 + 1 is not storable. It rounds to the nearest even neighbour, 2 ** 53.
+  answer: 3
+- id: st23
+  type: code
+  title: A tolerant comparison
+  task: |
+    Return True when a and b are equal or differ by at most tolerance.
+    Inputs are floats, and they can be inf or nan. A nan is never close to anything.
+    Equal infinities count as close. Do not use math or isclose.
+    Example: nearly_equal(0.1 + 0.2, 0.3, 1e-9) gives True.
+  exercise: exercises/practice.py
+  function: nearly_equal
+  test_class: NearlyEqual
+  hint_levels:
+  - The difference between the two numbers must be small. Use abs.
+  - Compare abs(a - b) with the tolerance. Equal infinities need a separate check.
+  - Return a == b or abs(a - b) <= tolerance. nan makes both parts False.
+- id: st24
+  type: explain
+  title: Explain 0.1 + 0.2 to a teammate
+  prompt: Write 2–4 English sentences. Why is 0.1 + 0.2 not exactly 0.3 in Python? What
+    do you do instead when you add up prices?
+  rubric:
+  - Say that some decimal fractions repeat forever in binary.
+  - Say that a float stores only the nearest value.
+  - Name a safe fix, such as integer cents or Decimal made from text.
+  model_answer: A float stores numbers in binary, and 0.1 repeats forever in binary,
+    so Python stores only a nearby value. The two small errors show up in 0.1 + 0.2.
+    For prices I keep whole cents as integers, or I use Decimal built from text.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st06
+  - st09
+  - st10
+  - st18
+  - st21
+  - st22
+  vocab: true

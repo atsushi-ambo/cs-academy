@@ -1,0 +1,55 @@
+id: s2.m01.u03
+title: Number bases and bits
+stage: 2
+module: Math You Need
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s2.m01.u02
+- s0.m01.u03
+- s1.m02.u03
+objectives:
+- Read and write numbers in hexadecimal and octal.
+- Use the bitwise operators &, |, ^, << and >>.
+- Test, set and clear flags with masks, as in Unix file permissions.
+- Explain the idea of two's complement for negative numbers.
+skills:
+- computing.number-bases
+- python.bitwise-operators
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Built-in functions (hex, oct, bin, int)
+  url: https://docs.python.org/3.13/library/functions.html
+- kind: official_doc
+  title: Bitwise operations on integers
+  url: https://docs.python.org/3.13/library/stdtypes.html#bitwise-operations-on-integer-types
+- kind: official_doc
+  title: chmod (file mode bits, os.chmod)
+  url: https://docs.python.org/3.13/library/os.html#os.chmod
+vocab:
+- en: hexadecimal
+  ja: 十六進数
+- en: octal
+  ja: 八進数
+- en: bitwise
+  ja: ビット単位の
+- en: mask
+  ja: マスク（対象のビットだけ1にした数）
+- en: flag
+  ja: フラグ（1ビットの真偽）
+- en: shift
+  ja: シフト（ビットをずらす）
+- en: permission
+  ja: 権限
+- en: two's complement
+  ja: 2の補数
+- en: toggle
+  ja: 反転させる

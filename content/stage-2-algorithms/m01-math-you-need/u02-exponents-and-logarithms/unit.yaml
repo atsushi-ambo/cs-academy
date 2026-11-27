@@ -1,0 +1,52 @@
+id: s2.m01.u02
+title: Exponents and logarithms (why log n is small)
+stage: 2
+module: Math You Need
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s1.m02.u03
+- s1.m04.u01
+- s0.m01.u03
+objectives:
+- Use powers of two and read them as repeated doubling.
+- Explain a base-2 logarithm as the number of halvings.
+- Count halvings, digits and doublings with a loop.
+- Link log n to binary search and the height of a tree.
+skills:
+- math.exponents-logarithms
+- python.while-loops-counting
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: math module (log2, log10, isclose)
+  url: https://docs.python.org/3.13/library/math.html
+- kind: official_doc
+  title: Numeric types (power operator, floor division)
+  url: https://docs.python.org/3.13/library/stdtypes.html#numeric-types-int-float-complex
+vocab:
+- en: power
+  ja: べき乗
+- en: exponent
+  ja: 指数
+- en: logarithm
+  ja: 対数
+- en: halving
+  ja: 半分にすること
+- en: doubling
+  ja: 2倍にすること
+- en: digit
+  ja: 桁
+- en: tree height
+  ja: 木の高さ
+- en: level
+  ja: 段（階層）
+- en: probe
+  ja: 一回の確認
