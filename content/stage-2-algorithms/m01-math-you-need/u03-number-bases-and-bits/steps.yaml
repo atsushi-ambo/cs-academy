@@ -1,0 +1,431 @@
+unit: s2.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: One number, many spellings
+  body: |
+    The same number can be written in many ways. 255 in binary is 11111111.
+    That is long and hard to read. Programmers use shorter bases:
+    **hexadecimal** (base 16) and **octal** (base 8).
+
+    You meet them every day. A colour like #ff8800, a MAC address and a memory
+    address are hex. The command `chmod 755 file` uses octal.
+
+    Computers also work on single bits. **Bitwise** operators test, set and clear
+    individual bits. One small number can hold many yes-or-no settings.
+    You will build helpers that decode file permissions and handle flags.
+- id: st02
+  type: predict
+  title: Hex and octal spellings
+  code: |
+    print(hex(255), oct(8))
+  choices:
+  - text: 0xff 0o8
+    why: Octal has only the digits 0 to 7. Eight is written 10 in base 8.
+  - text: ff 10
+    why: hex and oct return text with a prefix, so the output starts with 0x and 0o.
+  - text: 0xff 0o10
+    why: 255 is 15 × 16 + 15, so two f digits. Eight is one eight and no ones, so 10.
+  - text: 0xf 0o10
+    why: One f is only fifteen. 255 needs a second f.
+  answer: 2
+- id: st03
+  type: read
+  title: Bases, digits and prefixes
+  body: |
+    A **base** says how many digits a number system has. Base 10 has ten digits.
+    Hexadecimal has sixteen: 0 to 9, then a, b, c, d, e, f for ten to fifteen.
+    Octal has eight: 0 to 7.
+
+    Place values grow by the base. In hex the places are 1, 16, 256.
+    So ff is 15 × 16 + 15 = 255.
+
+    One hex digit is exactly four bits. One octal digit is exactly three bits.
+    So 1111 1111 in binary is f f in hex. Conversion is easy.
+
+    Python prefixes are `0x` for hex, `0o` for octal and `0b` for binary.
+    `hex(255)` gives '0xff'. `int('ff', 16)` gives 255.
+- id: st04
+  type: predict
+  title: The same text in three bases
+  code: |
+    print(int("10", 16), int("10", 8), int("10", 2))
+  choices:
+  - text: 16 8 2
+    why: The text 10 means one base and no ones, so its value is the base itself.
+  - text: 10 10 10
+    why: The second argument sets the base. It changes how the text is read.
+  - text: 1 1 1
+    why: The digit 1 is in the second place, so it is worth the base, not 1.
+  - text: 100 64 4
+    why: Those are the squares of the bases. The text has two digits, so only one place is above 1.
+  answer: 0
+- id: st05
+  type: try
+  title: Show 4095 in hex
+  starter: |
+    n = 255
+    print(hex(n))
+  task: Change n so the program prints the hex text for 4095.
+  check:
+    stdout_line: '0xfff'
+- id: st06
+  type: read
+  title: Convert to any base by dividing
+  body: |
+    Halving works for any base. Divide by the base and keep the remainder.
+    For hex the remainders go from 0 to 15, so each needs one character.
+    Keep them in a text: `digits = "0123456789abcdef"`.
+    A number in square brackets picks one character, counting from 0.
+    So `digits[11]` is 'b'.
+
+    Example: 255 in base 16.
+    255 % 16 is 15, which is 'f'. Then 255 // 16 is 15.
+    15 % 16 is 15, which is 'f'. Then 15 // 16 is 0. Stop.
+    The result is 'ff'. New digits go on the left, as in binary.
+- id: st07
+  type: parsons
+  title: Build ff from 255
+  task: Use all lines. Convert 255 to hex by dividing by 16. Output is ff.
+  lines:
+  - digits = "0123456789abcdef"
+  - n = 255
+  - out = ""
+  - 'while n > 0:'
+  - '    out = digits[n % 16] + out'
+  - '    n = n // 16'
+  - print(out)
+  expected_stdout: ff
+  hint_levels:
+  - The three set-up lines come before the loop. Their order among themselves is flexible.
+  - The loop adds a digit, then divides.
+  - Print the text after the loop.
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 1
+    - 2
+    - 0
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+    - 5
+    - 6
+- id: st08
+  type: code
+  title: Write your own to_base
+  task: |
+    Return n written in the given base (2 to 16), with lowercase digits and no prefix.
+    to_base(0, base) is '0'. Input: n from 0 to 10 ** 9.
+    Do not use bin, hex, oct, format, or int with a base.
+    Example: to_base(255, 16) gives 'ff' and to_base(8, 8) gives '10'.
+  exercise: exercises/practice.py
+  function: to_base
+  test_class: ToBase
+  hint_levels:
+  - Keep a text of all digit characters. Divide by the base until n is 0.
+  - Each pass, put digits[n % base] on the left of the result and set n = n // base.
+  - Return '0' first when n is 0. Then loop while n > 0.
+- id: st09
+  type: read
+  title: The bitwise operators
+  body: |
+    Bitwise operators work on the binary digits of integers, one place at a time.
+    `a & b` (AND) keeps a bit only when both have a 1.
+    `a | b` (OR) keeps a bit when either has a 1.
+    `a ^ b` (XOR) keeps a bit when exactly one has a 1.
+    `a << k` **shifts** the bits k places left. It multiplies by 2 ** k.
+    `a >> k` shifts right and drops the lowest bits. It divides by 2 ** k, rounding down.
+
+        6     = 110
+        3     = 011
+        6 & 3 = 010 = 2
+        6 | 3 = 111 = 7
+        6 ^ 3 = 101 = 5
+- id: st10
+  type: predict
+  title: AND, OR and XOR of 6 and 3
+  code: |
+    print(6 & 3, 6 | 3, 6 ^ 3)
+  choices:
+  - text: 2 5 7
+    why: OR and XOR are swapped. OR keeps any 1, so 110 and 011 give 111, which is 7.
+  - text: 2 7 5
+    why: AND 010 = 2, OR 111 = 7, XOR 101 = 5.
+  - text: 2 7 7
+    why: XOR drops the bit where both have a 1. 110 and 011 give 101, not 111.
+  - text: 9 3 18
+    why: These are arithmetic results. Bitwise operators work on binary digits.
+  answer: 1
+- id: st11
+  type: predict
+  title: Shift left and right
+  code: |
+    print(1 << 4, 64 >> 3)
+  choices:
+  - text: 5 67
+    why: Shifts do not add. They move bits by that many places.
+  - text: 4 8
+    why: The 4 in 1 << 4 is the number of places to shift. The result is 16, not 4.
+  - text: 16 61
+    why: A right shift by 3 divides by 8, so 64 gives 8.
+  - text: 16 8
+    why: 1 << 4 is 2 ** 4, and 64 >> 3 is 64 // 2 ** 3.
+  answer: 3
+- id: st12
+  type: try
+  title: Turn on one flag
+  starter: |
+    flags = 0b0101
+    print(flags & 0b0010)
+  task: Change flags so the bit worth 2 is on. The program must print 2.
+  check:
+    stdout_line: '2'
+- id: st13
+  type: read
+  title: Flags, masks and file permissions
+  body: |
+    A **flag** is one bit that means yes or no. A **mask** is a number with a 1
+    only in the bits you care about. Use masks to work with flags.
+
+    Test a flag: `(value & mask) != 0` is true when the flag is on.
+    Set a flag: `value | mask`.
+    Clear a flag: `value & ~mask`. The `~` flips every bit of the mask.
+    Toggle a flag: `value ^ mask`.
+
+    Unix **permissions** work like this. Read is 4, write is 2, execute is 1.
+    The number 0o755 gives the owner 7 (4+2+1, rwx), the group 5 (r-x)
+    and everyone else 5 (r-x). So `chmod 755` means rwxr-xr-x.
+    Each octal digit is exactly three bits.
+- id: st14
+  type: predict
+  title: Read the permissions of 0o644
+  code: |
+    mode = 0o644
+    print((mode & 0o200) != 0, (mode & 0o001) != 0)
+  choices:
+  - text: False False
+    why: The owner can write. 0o644 gives the owner 6, which is read plus write.
+  - text: True True
+    why: Anyone else can only read. 0o644 ends in 4, so the execute bit is off.
+  - text: True False
+    why: The owner digit 6 has write (2) on. The last digit 4 has execute (1) off.
+  - text: False True
+    why: The two answers are swapped. The owner can write and others cannot execute.
+  answer: 2
+- id: st15
+  type: fix
+  title: Test a flag with AND
+  task: |2
+
+    Return True when the flag bit is on in value, otherwise False.
+    Input: non-negative integers, and flag has exactly one bit on.
+    Sample: has_flag(5, 4) -> True
+  starter: |
+    def has_flag(value, flag):
+        return (value | flag) != 0
+  solution: |
+    def has_flag(value, flag):
+        return (value & flag) != 0
+  tests: |
+    assert has_flag(5, 4) is True
+    assert has_flag(5, 1) is True
+    assert has_flag(5, 2) is False
+    assert has_flag(0, 1) is False
+    assert has_flag(0b1000, 0b0100) is False
+    assert has_flag(0b1100, 0b0100) is True
+  hint_levels:
+  - Think about which operator keeps only the bits both numbers share.
+  - OR turns bits on. AND keeps the common ones.
+  - Use (value & flag) != 0.
+  explanation: One AND and one comparison take O(1) time and O(1) space.
+- id: st16
+  type: fix
+  title: Clear a flag that may already be off
+  task: |2
+
+    Return value with the flag bit turned off. If it is already off, return value unchanged.
+    Input: non-negative integers, and flag has exactly one bit on.
+    Sample: clear_flag(7, 2) -> 5 and clear_flag(5, 2) -> 5
+  starter: |
+    def clear_flag(value, flag):
+        return value ^ flag
+  solution: |
+    def clear_flag(value, flag):
+        return value & ~flag
+  tests: |
+    assert clear_flag(7, 2) == 5
+    assert clear_flag(5, 2) == 5
+    assert clear_flag(0, 1) == 0
+    assert clear_flag(0b1111, 0b1000) == 7
+    assert clear_flag(0b1000, 0b1000) == 0
+  hint_levels:
+  - Try a value where the flag is already off.
+  - XOR flips the bit, so it turns an off flag on.
+  - Use value & ~flag.
+  explanation: Both operators run in O(1) time with O(1) space. The fix changes toggling into clearing.
+- id: st17
+  type: predict
+  title: Toggle twice
+  code: |
+    flags = 5
+    flags = flags ^ 2
+    flags = flags ^ 2
+    print(flags)
+  choices:
+  - text: '5'
+    why: XOR with the same mask twice flips the bit on and then off. You are back at 5.
+  - text: '7'
+    why: That is the value after the first XOR only. The second XOR flips the bit back.
+  - text: '2'
+    why: XOR does not replace the value with the mask. It flips the mask's bits.
+  - text: '0'
+    why: The value is not cleared. Two flips return the original value.
+  answer: 0
+- id: st18
+  type: code
+  title: Decode a permission mode
+  task: |
+    Turn a mode from 0 to 0o777 into the nine-letter text that ls -l shows.
+    Order: owner, group, others. For each, r then w then x, or - when the bit is off.
+    Test the bits with &. Do not use oct, bin or format.
+    Example: describe_mode(0o755) gives 'rwxr-xr-x' and describe_mode(0o640) gives 'rw-r-----'.
+  exercise: exercises/practice.py
+  function: describe_mode
+  test_class: DescribeMode
+  hint_levels:
+  - There are nine bits. The first letter matches the highest bit, 0o400.
+  - Loop over the nine positions with the letters 'rwxrwxrwx'. Bit number 8 - i belongs to letter i.
+  - 'For each i: mask = 1 << (8 - i). If (mode & mask) != 0 add letters[i], else add -.'
+- id: st19
+  type: code
+  title: Set some flags and clear others
+  task: |
+    Return value after turning on every bit of turn_on, then turning off every bit of turn_off.
+    A bit in both turn_on and turn_off ends up off. Inputs are non-negative integers.
+    Use bitwise operators.
+    Example: update_flags(0b0101, 0b0010, 0b0100) gives 3.
+  exercise: exercises/practice.py
+  function: update_flags
+  test_class: UpdateFlags
+  hint_levels:
+  - Two steps in order. First set bits, then clear bits.
+  - OR sets bits. AND with a flipped mask clears them.
+  - Return (value | turn_on) & ~turn_off.
+- id: st20
+  type: read
+  title: Scan the bits of a number
+  body: |
+    To count the 1 bits in a number, look at the lowest bit with `n & 1`.
+    It is 1 when the lowest bit is on and 0 when it is off.
+    Then drop that bit with `n >> 1` and repeat until n is 0.
+
+    A number that is k bits long takes k passes. This is the same halving
+    idea as in binary conversion, because `n >> 1` is `n // 2`.
+- id: st21
+  type: code
+  title: Count the 1 bits
+  task: |
+    Return how many bits are 1 in the binary form of n. Input: an integer from 0 to 2 ** 64.
+    Scan the bits yourself. Do not use bin, format, bit_count, count, hex or oct.
+    Example: count_bits(13) gives 3 because 13 is 1101.
+  exercise: exercises/practice.py
+  function: count_bits
+  test_class: CountBits
+  hint_levels:
+  - Check the lowest bit, then discard it. Repeat while n is above 0.
+  - Add n & 1 to a total, then set n = n >> 1.
+  - Loop while n > 0 and return the total at the end.
+- id: st22
+  type: read
+  title: Negative numbers in a fixed number of bits
+  body: |
+    How does a computer store a negative number in a fixed number of bits?
+    The common answer is **two's complement**. In 8 bits, the top bit counts as
+    -128 instead of +128. So 11111111 is -128 + 127 = -1. And 10000000 is -128.
+    And 01111111 is 127.
+
+    Another way to see it: if the top bit is 1, the signed value is the plain
+    value minus 256. For example 255 - 256 = -1.
+
+    Python integers have no fixed size, so -1 is not stored as eight 1s.
+    To see the 8-bit pattern, mask with `& 0xFF`. The mask 0xFF has the lowest
+    eight bits on.
+- id: st23
+  type: predict
+  title: Keep only the low eight bits
+  code: |
+    print(-1 & 0xFF, 255 & 0xFF, 256 & 0xFF)
+  choices:
+  - text: -1 255 0
+    why: The mask removes the sign. The low eight bits of -1 are all ones, which is 255.
+  - text: 255 255 0
+    why: -1 has all low bits on. 256 has only bit 8 on, which the mask removes.
+  - text: 1 255 1
+    why: The pattern of -1 is eight ones, not a single one.
+  - text: 255 255 256
+    why: 256 is above the mask. Its bit 8 is removed, leaving 0.
+  answer: 1
+- id: st24
+  type: code
+  title: Read a signed byte
+  task: |
+    value is an unsigned number that fits in the given number of bits (1 to 64).
+    Return the number it stands for in two's complement.
+    Example: to_signed(255, 8) gives -1, to_signed(128, 8) gives -128 and to_signed(127, 8) gives 127.
+    Do not use struct, ctypes or from_bytes.
+  exercise: exercises/practice.py
+  function: to_signed
+  test_class: ToSigned
+  hint_levels:
+  - Check whether the top bit is on.
+  - The top bit is worth 2 ** (bits - 1). If value reaches it, the number is negative.
+  - If value >= 2 ** (bits - 1), return value - 2 ** bits. Otherwise return value.
+- id: st25
+  type: explain
+  title: Explain a mask to a teammate
+  prompt: Write 2–4 English sentences. How can one number hold many yes-or-no settings?
+    Say how you test one setting and how you turn it off.
+  rubric:
+  - Say that each setting is one bit.
+  - Explain that AND with a mask tests a bit.
+  - Explain that AND with a flipped mask clears a bit.
+  model_answer: Each setting is one bit of the number, so one integer can store many
+    flags. To test a flag I use value & mask and check that the result is not zero.
+    To turn it off I use value & ~mask, which keeps all other bits.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st11
+  - st14
+  - st17
+  - st23
+  vocab: true

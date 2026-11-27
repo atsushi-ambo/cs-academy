@@ -1,0 +1,68 @@
+id: s3.m02.u01
+title: SELECT, WHERE, ORDER BY
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m03.u01
+- s1.m02.u02
+objectives:
+- Read rows from a table with SELECT, WHERE, and ORDER BY.
+- Use LIMIT, DISTINCT, LIKE, and comparison operators correctly.
+- Handle NULL with IS NULL and predict how it changes a filter.
+- Run a parameterized query from Python with sqlite3.
+skills:
+- sql.select-where
+- sql.null-handling
+- sql.parameters
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite SELECT
+  url: https://www.sqlite.org/lang_select.html
+- kind: official_doc
+  title: SQLite expressions (LIKE, IS NULL)
+  url: https://www.sqlite.org/lang_expr.html
+- kind: official_doc
+  title: Python sqlite3
+  url: https://docs.python.org/3.13/library/sqlite3.html
+vocab:
+- en: table
+  ja: 表（行と列のデータ）
+- en: row
+  ja: 行（1件分のデータ）
+- en: column
+  ja: 列（項目）
+- en: query
+  ja: 問い合わせ
+- en: SELECT
+  ja: 取り出す列を選ぶ命令
+- en: WHERE
+  ja: 行を絞り込む条件
+- en: ORDER BY
+  ja: 並べ替えの指定
+- en: LIMIT
+  ja: 返す行数の上限
+- en: DISTINCT
+  ja: 重複を除くこと
+- en: 'NULL'
+  ja: 値がない・不明という印
+- en: pattern
+  ja: 文字列の型（パターン）
+- en: wildcard
+  ja: 任意の文字を表す記号
+- en: operator
+  ja: 演算子（比較や計算の記号）
+- en: cursor
+  ja: カーソル（問い合わせの結果を持つ物）
+- en: placeholder
+  ja: 値の差し込み位置

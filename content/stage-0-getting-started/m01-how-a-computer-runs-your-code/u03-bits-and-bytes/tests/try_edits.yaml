@@ -1,0 +1,5 @@
+# Test-only: one edit per try step, in step order, that makes the try check pass.
+- find: n = 5
+  replace: n = 10
+- find: '"1011"'
+  replace: '"11111111"'

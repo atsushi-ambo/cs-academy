@@ -1,0 +1,70 @@
+id: s3.m02.u03
+title: 'Designing tables: keys and normalization'
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s3.m02.u01
+- s3.m02.u02
+- s3.m02.u07
+objectives:
+- Create tables with CREATE TABLE, PRIMARY KEY, UNIQUE, NOT NULL, and CHECK.
+- Link tables with FOREIGN KEY and turn on PRAGMA foreign_keys in SQLite.
+- Split a repeated, denormalized table into 1NF, 2NF, and 3NF tables.
+- Change data safely with INSERT, UPDATE, and DELETE, and always use WHERE.
+skills:
+- sql.ddl
+- sql.constraints
+- sql.normalization
+- sql.dml
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite CREATE TABLE
+  url: https://www.sqlite.org/lang_createtable.html
+- kind: official_doc
+  title: SQLite foreign key support
+  url: https://www.sqlite.org/foreignkeys.html
+- kind: official_doc
+  title: Python sqlite3
+  url: https://docs.python.org/3.13/library/sqlite3.html
+vocab:
+- en: schema
+  ja: 表の設計全体
+- en: DDL
+  ja: 表を作る・変える命令
+- en: DML
+  ja: データを入れる・変える命令
+- en: primary key
+  ja: 主キー（行を一意に決める列）
+- en: foreign key
+  ja: 外部キー（他の表を指す列）
+- en: constraint
+  ja: 制約（守らせるルール）
+- en: UNIQUE
+  ja: 重複を許さない指定
+- en: NOT NULL
+  ja: 空を許さない指定
+- en: CHECK
+  ja: 値の条件を検査する指定
+- en: integrity
+  ja: データの整合性
+- en: normalization
+  ja: 正規化（重複を減らす設計）
+- en: redundancy
+  ja: 同じ情報の重複
+- en: atomic
+  ja: これ以上分けない1つの値
+- en: dependency
+  ja: ある列が別の列で決まる関係
+- en: update anomaly
+  ja: 更新時の食い違い

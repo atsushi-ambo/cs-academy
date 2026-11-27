@@ -1,0 +1,5 @@
+# Test-only: one edit per try step, in step order, that makes the try check pass.
+- find: n = 255
+  replace: n = 4095
+- find: '0b0101'
+  replace: '0b0111'

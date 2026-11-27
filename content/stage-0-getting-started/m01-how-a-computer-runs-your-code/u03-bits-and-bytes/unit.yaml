@@ -1,0 +1,50 @@
+id: s0.m01.u03
+title: 'Bits and bytes: numbers in binary'
+stage: 0
+module: How a Computer Runs Your Code
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s0.m01.u02
+objectives:
+- Explain what a bit and a byte are.
+- Read and write small numbers in binary.
+- Work out how many values n bits can hold.
+- Convert between binary text and numbers with your own functions.
+skills:
+- computing.binary-numbers
+- python.divmod-loops
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Built-in functions (bin, int)
+  url: https://docs.python.org/3.13/library/functions.html
+- kind: official_doc
+  title: Numeric types (int, floor division, remainder)
+  url: https://docs.python.org/3.13/library/stdtypes.html#numeric-types-int-float-complex
+vocab:
+- en: bit
+  ja: ビット
+- en: byte
+  ja: バイト
+- en: binary
+  ja: 二進数
+- en: place value
+  ja: 位取り
+- en: remainder
+  ja: 余り
+- en: leading zero
+  ja: 先頭のゼロ
+- en: pattern
+  ja: 並びの型
+- en: prefix
+  ja: 接頭辞
+- en: base
+  ja: 基数

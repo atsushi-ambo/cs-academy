@@ -1,0 +1,57 @@
+id: s4.m02.u03
+title: Floating point surprises
+stage: 4
+module: Inside the Machine
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s2.m01.u03
+- s1.m01.u01
+- s1.m04.u01
+objectives:
+- Explain why 0.1 + 0.2 is not exactly 0.3.
+- Compare floats with a tolerance and never with ==.
+- Keep money in whole cents, or use decimal.Decimal built from text.
+- Recognise rounding rules, inf and nan.
+skills:
+- computing.floating-point
+- python.decimal-and-money
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Floating-point arithmetic issues and limitations
+  url: https://docs.python.org/3.13/tutorial/floatingpoint.html
+- kind: official_doc
+  title: math.isclose
+  url: https://docs.python.org/3.13/library/math.html#math.isclose
+- kind: official_doc
+  title: decimal module
+  url: https://docs.python.org/3.13/library/decimal.html
+vocab:
+- en: float
+  ja: 浮動小数点数
+- en: precision
+  ja: 精度
+- en: tolerance
+  ja: 許容誤差
+- en: rounding
+  ja: 丸め
+- en: cent
+  ja: セント（通貨の最小単位）
+- en: Decimal
+  ja: 十進数の正確な数値型
+- en: infinity
+  ja: 無限大
+- en: NaN
+  ja: 数値でない値
+- en: exponent
+  ja: 指数部
+- en: fraction
+  ja: 小数部（仮数）

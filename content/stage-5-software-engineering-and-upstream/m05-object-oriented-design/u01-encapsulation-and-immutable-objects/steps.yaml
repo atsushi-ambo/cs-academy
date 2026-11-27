@@ -1,0 +1,526 @@
+unit: s5.m05.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep the data and its rules together
+  body: |
+    A server object should never hold the port -5.
+    **Encapsulation** means an object keeps its data and the rules for that data in one place.
+    Other code uses the object's methods, so it cannot skip the rules.
+    A rule that must always be true is an **invariant**. Example: a port is between 1 and 65535.
+    A quick recap of a Python **class**:
+
+        class Server:
+            def __init__(self, name, port):
+                self.name = name
+                self.port = port
+
+            def address(self):
+                return self.name + ":" + str(self.port)
+
+    `Server("web01", 80)` makes an object. Python runs `__init__` for you.
+    `self` is the new object. `self.name` and `self.port` are its **attributes**.
+    `address` is a **method**. Call it with a dot: `web.address()`.
+- id: st02
+  type: predict
+  title: A plain attribute accepts anything
+  code: |
+    class Server:
+        def __init__(self, name, port):
+            self.name = name
+            self.port = port
+
+    web = Server("web01", 80)
+    web.port = -5
+    print(web.port)
+  choices:
+  - text: '80'
+    why: The assignment replaced the old value. Nothing undid it.
+  - text: '-5'
+    why: A plain attribute stores any value. No rule runs, so the invariant breaks.
+  - text: ValueError
+    why: Python does not know the port rule. Only code you write can check it.
+  - text: None
+    why: The attribute was set in __init__ and then changed. It still holds a number.
+  answer: 1
+- id: st03
+  type: read
+  title: Guard the door with a method
+  body: |
+    Python has no truly private attributes. By **convention**, a name that starts with `_` means "internal".
+    `self._port` tells other programmers to use a method instead of touching it.
+    This is **private by convention**. The underscore is only a signal. Code can still read `web._port`.
+    To reject a bad value, **raise** an error: `raise ValueError("bad port")` stops the method.
+    The caller can catch it with `try` and `except ValueError`.
+    This is **validation**: check first, then store. A failed call must change nothing.
+- id: st04
+  type: predict
+  title: A failed call changes nothing
+  code: |
+    class Counter:
+        def __init__(self):
+            self._count = 0
+
+        def add(self, amount):
+            if amount < 0:
+                raise ValueError("negative")
+            self._count += amount
+
+    c = Counter()
+    c.add(2)
+    try:
+        c.add(-1)
+        outcome = "accepted"
+    except ValueError:
+        outcome = "rejected"
+    print(outcome, c._count)
+  choices:
+  - text: rejected 2
+    why: The guard raised before changing anything. The underscore name is still readable.
+  - text: rejected 1
+    why: The rejected call never subtracts. The count stays at 2.
+  - text: rejected 0
+    why: The first add worked, so the count is 2, not 0.
+  - text: AttributeError
+    why: The underscore does not block reading. It only signals intent.
+  answer: 0
+- id: st05
+  type: try
+  title: Give the guard a legal port
+  starter: |
+    class Server:
+        def __init__(self, name):
+            self.name = name
+            self._port = 80
+
+        def set_port(self, port):
+            if not 1 <= port <= 65535:
+                raise ValueError("port must be 1-65535")
+            self._port = port
+
+        def port(self):
+            return self._port
+
+    web = Server("web01")
+    web.set_port(70000)
+    print(web.port())
+  task: The guard rejects 70000 with a ValueError. Change it to a legal port, 8080, so the program prints 8080.
+  check:
+    stdout_line: '8080'
+- id: st06
+  type: read
+  title: Make a method look like an attribute
+  body: |
+    A **property** is a method that callers use like an attribute.
+    `@property` marks the getter. `@port.setter` marks the setter.
+
+        class Server:
+            def __init__(self, port):
+                self.port = port
+
+            @property
+            def port(self):
+                return self._port
+
+            @port.setter
+            def port(self, value):
+                if not 1 <= value <= 65535:
+                    raise ValueError("bad port")
+                self._port = value
+
+    Callers write `web.port = 8080` and read `web.port`. The setter runs on every assignment.
+    That includes `self.port = port` inside `__init__`, so one guard covers everything.
+    A property with no setter is **read-only**. Assigning to it raises AttributeError.
+    `isinstance(value, int)` is True when `value` is an integer. Use it to check a type.
+- id: st07
+  type: predict
+  title: The setter also guards the constructor
+  code: |
+    class Server:
+        def __init__(self, port):
+            self.port = port
+
+        @property
+        def port(self):
+            return self._port
+
+        @port.setter
+        def port(self, value):
+            if value < 1:
+                raise ValueError("bad port")
+            self._port = value
+
+    try:
+        Server(0)
+        created = "created"
+    except ValueError:
+        created = "blocked"
+    web = Server(80)
+    web.port = 8080
+    print(created, web.port)
+  choices:
+  - text: created 8080
+    why: __init__ assigns self.port, so the setter runs and rejects 0.
+  - text: blocked 80
+    why: The later assignment to 8080 is valid and replaces 80.
+  - text: blocked 8080
+    why: Server(0) fails inside the setter. The valid object then gets port 8080.
+  - text: created 80
+    why: The guard blocks 0, and the second object is changed to 8080.
+  answer: 2
+- id: st08
+  type: parsons
+  title: Build a read-only property
+  task: Use every line to build a Box class with a read-only size property. Then make one box and print its size.
+  lines:
+  - 'class Box:'
+  - '    def __init__(self, size):'
+  - '        self._size = size'
+  - '    @property'
+  - '    def size(self):'
+  - '        return self._size'
+  - box = Box(3)
+  - print(box.size)
+  accepted_orders:
+  - [0, 3, 4, 5, 1, 2, 6, 7]
+  expected_stdout: '3'
+  hint_levels:
+  - The class line comes first and the two uses come last.
+  - The constructor stores _size. The property returns it.
+  - The decorator line sits directly above the def it marks.
+- id: st09
+  type: fix
+  title: Make Limit reject negative numbers
+  task: 'A Limit holds a non-negative integer in `value`. A negative number must raise ValueError, both in the
+    constructor and in the setter. After a failed assignment the old value stays. Example: Limit(3), then
+    setting value to -1 raises ValueError and value is still 3.'
+  starter: |
+    class Limit:
+        def __init__(self, value):
+            self._value = value
+
+        @property
+        def value(self):
+            return self._value
+
+        @value.setter
+        def value(self, new_value):
+            self._value = new_value
+  solution: |
+    class Limit:
+        def __init__(self, value):
+            self.value = value
+
+        @property
+        def value(self):
+            return self._value
+
+        @value.setter
+        def value(self, new_value):
+            if new_value < 0:
+                raise ValueError("limit must not be negative")
+            self._value = new_value
+  tests: |
+    limit = Limit(3)
+    assert limit.value == 3
+    limit.value = 0
+    assert limit.value == 0
+    try:
+        limit.value = -1
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("the setter accepted -1")
+    assert limit.value == 0
+    try:
+        Limit(-5)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("the constructor accepted -5")
+  hint_levels:
+  - Two places can store a value. Which of them skips the check?
+  - Put the check in the setter. Make __init__ assign through the property.
+  - In __init__ write self.value = value. In the setter, raise ValueError when new_value < 0 before storing.
+  explanation: Assigning through the property in __init__ reuses one guard. Each check takes O(1) time and O(1) space.
+- id: st10
+  type: code
+  title: Write a Port class with a guarded value
+  task: 'Write the class Port. Port(value) stores an integer from 1 to 65535 in
+    the property `value`. Anything else raises ValueError: 0, 65536, the string "80", and None. Setting
+    `value` later uses the same rule, and a rejected value leaves the old one. The method is_privileged()
+    returns True when the value is below 1024. Example: Port(80).is_privileged() is True and Port(8080).is_privileged()
+    is False.'
+  exercise: exercises/practice.py
+  function: Port
+  test_class: PortTests
+  hint_levels:
+  - Put the rule in one place, the setter, and let __init__ use it.
+  - In the setter, check the type with isinstance(new_value, int) and the range before storing in self._value.
+  - Raise ValueError if not isinstance(new_value, int) or not 1 <= new_value <= 65535. Then store it.
+- id: st11
+  type: read
+  title: Do not hand out your insides
+  body: |
+    A getter that returns an internal list gives callers a handle to your private data.
+    They can change it and bypass every rule. Return a copy or an immutable view instead.
+    A **defensive copy** is a copy you make so outside code cannot reach your inner state.
+    Copy on the way in, too. If the constructor keeps the caller's list, the caller can still change it later.
+    A tuple is **immutable**: it cannot change after creation. A list is **mutable**: it can.
+    Copying n items takes O(n) time and O(n) space.
+- id: st12
+  type: predict
+  title: A getter leaks the list
+  code: |
+    class Pool:
+        def __init__(self):
+            self._hosts = ["web01"]
+
+        def hosts(self):
+            return self._hosts
+
+    pool = Pool()
+    view = pool.hosts()
+    view.append("evil")
+    print(pool.hosts())
+  choices:
+  - text: "['web01']"
+    why: hosts() returns the same list object, not a copy, so the append changed it.
+  - text: "['evil']"
+    why: The append adds to the list. It does not replace the old item.
+  - text: AttributeError
+    why: The underscore does not block access, and the method is public anyway.
+  - text: "['web01', 'evil']"
+    why: The caller got the real list. Its append changed the pool's private state.
+  answer: 3
+- id: st13
+  type: code
+  title: Write a Server that protects its state
+  task: 'Write the class Server(name, port, tags=()). name must be a non-empty
+    string with some non-space character, else ValueError. name is read-only: assigning to it raises AttributeError.
+    port is a property that must be an integer from 1 to 65535, in the constructor and in the setter, else
+    ValueError, and a rejected value leaves the old one. tags is a read-only property returning a tuple copy.
+    The constructor copies the tags it is given. add_tag(tag) appends a non-empty string once and ignores
+    duplicates, else ValueError for an empty or non-string tag. address() returns name:port, for example
+    "web01:80".'
+  exercise: exercises/practice.py
+  function: Server
+  test_class: ServerTests
+  hint_levels:
+  - Keep _name, _port, and _tags inside. Give out only properties and methods.
+  - Name has a getter only. Port has a getter and a validating setter. Store tags in a list and return tuple(self._tags).
+  - In __init__ validate the name, assign self.port = port, and set self._tags = list(tags). add_tag checks the type and skips tags already present.
+- id: st14
+  type: read
+  title: Objects that never change
+  body: |
+    An **immutable** object cannot change after it is created. A **value object** is an immutable object
+    that is defined by its fields, like a port number or an address.
+    Two services can share an immutable object safely. Neither can change it behind the other's back.
+    A `@dataclass` writes `__init__`, `__repr__`, and `__eq__` from annotated fields.
+    `@dataclass(frozen=True)` is a **frozen dataclass**. Assigning to a field raises `FrozenInstanceError`, a kind of AttributeError.
+    It also adds `__hash__`. A **hashable** object can be a set member or a dict key.
+    A normal `@dataclass` has no hash, so a set of them raises TypeError.
+    Equal frozen objects have equal hashes, so duplicates collapse in a set.
+- id: st15
+  type: predict
+  title: Two names, one mutable object
+  code: |
+    class Config:
+        def __init__(self, timeout):
+            self.timeout = timeout
+
+    shared = Config(5)
+    api = shared
+    worker = shared
+    api.timeout = 30
+    print(worker.timeout)
+  choices:
+  - text: '5'
+    why: Both names refer to the same object. The change is visible through every name.
+  - text: '30'
+    why: api and worker point at one Config. A change through one name shows through the other.
+  - text: None
+    why: The object keeps its attribute. Nothing deletes it.
+  - text: AttributeError
+    why: Config has a timeout attribute, so reading it is fine.
+  answer: 1
+- id: st16
+  type: predict
+  title: Frozen objects block assignment
+  code: |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Endpoint:
+        host: str
+        port: int
+
+    ep = Endpoint("web01", 80)
+    try:
+        ep.port = 8080
+        result = "changed"
+    except AttributeError:
+        result = "blocked"
+    print(result, ep.port)
+  choices:
+  - text: blocked 80
+    why: FrozenInstanceError is an AttributeError. The assignment fails and the old port stays.
+  - text: changed 8080
+    why: A frozen dataclass does not allow the assignment to succeed.
+  - text: blocked 8080
+    why: A blocked assignment stores nothing, so the port is still 80.
+  - text: changed 80
+    why: If the assignment worked, the port would be 8080. It cannot be both.
+  answer: 0
+- id: st17
+  type: predict
+  title: Equal frozen objects collapse in a set
+  code: |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Endpoint:
+        host: str
+        port: int
+
+    seen = {Endpoint("web", 80), Endpoint("web", 80), Endpoint("db", 5432)}
+    print(len(seen))
+  choices:
+  - text: '3'
+    why: Frozen dataclasses compare by field values and hash by field values. Two are equal.
+  - text: '1'
+    why: The db endpoint has different fields, so it is a separate member.
+  - text: '2'
+    why: Equal fields give equal hashes and equal objects. The two web endpoints count once.
+  - text: TypeError
+    why: frozen=True adds a hash, so these objects can go in a set.
+  answer: 2
+- id: st18
+  type: predict
+  title: Frozen is shallow
+  code: |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Job:
+        name: str
+        steps: list
+
+    job = Job("deploy", ["build"])
+    job.steps.append("test")
+    print(job.steps)
+  choices:
+  - text: "['build']"
+    why: Frozen blocks assigning the field. It does not freeze the list inside.
+  - text: AttributeError
+    why: The code never assigns to job.steps. It changes the list that steps refers to.
+  - text: TypeError
+    why: Reading and appending work. Only hashing this object would fail.
+  - text: "['build', 'test']"
+    why: The field still names the same mutable list, and append changed that list.
+  answer: 3
+- id: st19
+  type: fix
+  title: Turn Region into a value object
+  task: 'Region(name, zone) must not change after creation and must work as a set member or dict key. Equal
+    regions count once. Example: Region("eu", "a") equals another Region("eu", "a"), and assigning to
+    region.name raises AttributeError.'
+  starter: |
+    from dataclasses import dataclass
+
+    @dataclass
+    class Region:
+        name: str
+        zone: str
+  solution: |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Region:
+        name: str
+        zone: str
+  tests: |
+    region = Region("eu", "a")
+    try:
+        region.name = "us"
+    except AttributeError:
+        pass
+    else:
+        raise AssertionError("the region was changed")
+    assert region.name == "eu"
+    assert len({Region("eu", "a"), Region("eu", "a"), Region("us", "b")}) == 2
+    assert {region: 1}[Region("eu", "a")] == 1
+  hint_levels:
+  - Look at the options of the dataclass decorator.
+  - One option blocks assignment and gives the class a hash.
+  - Write @dataclass(frozen=True).
+  explanation: frozen=True blocks assignment and adds a hash built from the fields. Hashing reads k fields in O(k) time and O(1) space.
+- id: st20
+  type: read
+  title: Change by making a new object
+  body: |
+    To "change" an immutable object, build a new one. `dataclasses.replace` copies every field and applies your changes:
+
+        from dataclasses import dataclass, replace
+
+        old = Endpoint("web01", 80)
+        new = replace(old, port=8080)
+
+    `old` is unchanged. Anyone who still holds `old` sees the same values as before.
+    Immutability also protects dict keys. If a key could change after you stored it, its hash would change.
+    The dict could then no longer find it.
+    You can also write a value object by hand. Use read-only properties, then add two methods:
+    `__eq__(self, other)` says when two objects are equal, and `__hash__(self)` returns `hash((self._host, self._port))`.
+    Python calls them for `==`, for sets, and for dict keys. Equal objects must have equal hashes.
+    A frozen dataclass writes all of this for you. Validation still matters: check the port in `__init__`.
+- id: st21
+  type: code
+  title: Write an immutable Endpoint class
+  task: 'Write the class Endpoint(host, port). host and port are read-only properties:
+    assigning to either raises AttributeError. Two endpoints with equal host and port are equal and
+    have equal hashes, so they collapse in a set. address() returns host:port. with_port(port) returns a
+    new Endpoint and leaves the original unchanged. A port outside 1-65535 raises ValueError, in the constructor
+    and in with_port. Example: Endpoint("web01", 80).with_port(8080).address() is "web01:8080".'
+  exercise: exercises/practice.py
+  function: Endpoint
+  test_class: EndpointTests
+  hint_levels:
+  - Store _host and _port, and expose them with properties that have no setter.
+  - Write __eq__ to compare both fields and __hash__ to hash the pair of fields. Validate the port in __init__.
+  - '__eq__: return isinstance(other, Endpoint) and self._host == other._host and self._port == other._port. __hash__: return hash((self._host, self._port)). with_port returns Endpoint(self._host, port).'
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why should a Server class check the port inside the class and not in every caller?
+    Why is a frozen Endpoint safe to share between two services? Compare with the model answer after writing.
+  rubric:
+  - Name the invariant and say where the rule lives.
+  - Explain what can go wrong with a shared mutable object.
+  model_answer: If every caller checks the port, one caller can forget, and the object can hold a bad value.
+    A property setter checks the rule in one place, so the invariant always holds. A frozen Endpoint cannot
+    change after creation, so two services can share it and neither can surprise the other. It is also hashable,
+    so it works as a dict key.
+- id: st23
+  type: terminal
+  title: 'Hands-on: freeze an endpoint'
+  guide: handson.md
+  check: The sample prints the expected output in the guide.
+- id: st24
+  type: boss
+  title: 'Mini boss: guard and freeze'
+  time_limit_minutes: 15
+  draws_from: [st02, st04, st07, st12, st16, st18, st13, st21]
+  pass_rule: Get four of six predicts right and pass the selected Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st15
+  - st16
+  - st17
+  - st18
+  vocab: true
