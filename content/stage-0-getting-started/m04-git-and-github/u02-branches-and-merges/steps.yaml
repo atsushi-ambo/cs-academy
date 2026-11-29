@@ -1,0 +1,308 @@
+unit: s0.m04.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Try a server change on its own branch
+  body: |
+    You change a server time limit. A teammate updates the error message.
+    Git lets you save each line of work on its own **branch**.
+    A **branch tip** is the commit that branch names. Creating a branch gives a commit another name.
+
+    `git branch tune` creates a branch at HEAD. It leaves you on the current branch.
+    `git switch tune` makes tune current. In a clean workspace, files now match that branch.
+    When you commit, Git updates the current branch tip.
+    Our model keeps the current branch name as text and stores tips in a dictionary.
+- id: st02
+  type: predict
+  title: Create a branch, then commit on main
+  code: |
+    tips = {"main": "A"}
+    current = "main"
+    tips["tune"] = tips[current]
+    tips[current] = "B"
+    print(tips["main"], tips["tune"])
+  choices:
+  - text: B B
+    why: The new branch kept the ID A. It does not follow main.
+  - text: B A
+    why: HEAD stays on main. Only main moves to B.
+  - text: A B
+    why: This would fit a commit after switching to tune.
+  - text: A A
+    why: The new commit advances the current branch.
+  answer: 1
+- id: st03
+  type: try
+  title: Move only tune
+  task: Change current to tune before the model commits B.
+  starter: |
+    tips = {"main": "A", "tune": "A"}
+    current = "main"
+    tips[current] = "B"
+    print(tips["main"], tips["tune"])
+  check:
+    stdout_line: A B
+- id: st04
+  type: read
+  title: Move a branch forward when history is shared
+  body: |
+    A **merge** brings changes from one branch into the current branch.
+    A commit is an **ancestor** if you can reach it by following parents back.
+    For our checks, a commit also counts as its own ancestor.
+    If the current tip is an older ancestor of the other tip, Git can **fast-forward**.
+    That moves the current branch to the other tip. It needs no new commit.
+
+    `git merge --ff-only tune` allows a fast-forward or a no-op when already up to date.
+    It stops if both branches have new commits after their shared start.
+    `git rev-list --count HEAD` counts commits that HEAD can reach, including HEAD.
+- id: st05
+  type: predict
+  title: Count after a fast-forward
+  code: |
+    # Replay from the home lab: git merge --ff-only tune, then git rev-list --count HEAD
+    # main starts at A. tune is at B with one parent, A.
+    observed_count = 2
+    print(observed_count)
+  choices:
+  - text: '1'
+    why: Main moved from A to B, so the count includes B.
+  - text: '3'
+    why: A fast-forward creates no extra merge commit.
+  - text: '0'
+    why: The count includes HEAD itself and its reachable parents.
+  - text: '2'
+    why: HEAD is B after the merge. Both B and A are counted.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Create a name at the starting commit
+  task: Set the tips and current branch. Set tune to the current tip. Then print both tips.
+  lines:
+  - 'tips = {"main": "A"}'
+  - current = "main"
+  - tips["tune"] = tips[current]
+  - print(tips[current], tips["tune"])
+  expected_stdout: |
+    A A
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: fix
+  title: Advance the current branch
+  task: "\n    Return a copy of tips after a fast-forward. current and incoming are keys\n    in\
+    \ that map. The caller has checked ancestry. Only current may move.\n    Example: advance({'main':\
+    \ 'A', 'tune': 'B'}, 'main', 'tune') gives both B.\n    "
+  starter: |
+    def advance(tips, current, incoming):
+        updated = tips.copy()
+        updated[incoming] = tips[current]
+        return updated
+  solution: |
+    def advance(tips, current, incoming):
+        updated = tips.copy()
+        updated[current] = tips[incoming]
+        return updated
+  tests: |
+    tips = {"main": "A", "tune": "B", "docs": "Q"}
+    assert advance(tips, "main", "tune") == {"main": "B", "tune": "B", "docs": "Q"}
+    assert tips == {"main": "A", "tune": "B", "docs": "Q"}
+    assert advance({"stay": "A"}, "stay", "stay") == {"stay": "A"}
+  hint_levels:
+  - Which branch is the merge target?
+  - Read incoming's tip first. Set the current branch in the copy.
+  - Use updated[current] = tips[incoming].
+  explanation: A fast-forward changes the current pointer. This model copies the branch map in O(b)
+    time and extra space for b branch names.
+- id: st08
+  type: read
+  title: Walk a graph of parents
+  body: |
+    A **graph** is a group of points and links. In this graph, commits link to parents.
+    A regular commit has one parent, or zero if it starts history.
+    A **merge commit** can have two parents. Look at both links when you check ancestry.
+
+    Use a list called pending as a **stack**. Add IDs with append and take the last one with pop.
+    Use `while pending:` to keep going while the list has work.
+    For each ID, skip it if you saw it before. Record each new ID in a visited dictionary.
+    Use `for parent in parents[commit]:` to put each parent on the stack.
+    The visited check matters when two paths lead back to the same commit.
+- id: st09
+  type: predict
+  title: Follow the second parent as well
+  code: |
+    parents = {"M": ["B", "C"], "B": ["A"], "C": ["A"], "A": []}
+    pending = ["M"]
+    visited = {}
+    while pending:
+        commit = pending.pop()
+        if commit in visited:
+            continue
+        visited[commit] = True
+        for parent in parents[commit]:
+            pending.append(parent)
+    print("C" in visited, "A" in visited)
+  choices:
+  - text: True True
+    why: The walk visits the second parent C and the shared root A.
+  - text: False True
+    why: This would miss C by following only the first parent.
+  - text: True False
+    why: Each parent path leads to the root, A.
+  - text: False False
+    why: The walk starts at M but keeps adding its parents.
+  answer: 0
+- id: st10
+  type: code
+  title: Find out whether one commit is an ancestor
+  exercise: exercises/practice.py
+  function: is_ancestor
+  test_class: IsAncestor
+  hint_levels:
+  - Walk backward from tip and mark what you have seen.
+  - Pop an ID. Check for a match, or skip a repeat. Otherwise add its parents.
+  - Start pending with [tip]. Return False only when pending runs out.
+- id: st11
+  type: read
+  title: Compare three snapshots when branches split
+  body: |
+    Two branches **diverge** when each has work the other cannot reach.
+    A **merge base** is a shared earlier commit Git uses for comparison. Here there is one.
+    A **three-way merge** compares the base with the current tip and the incoming tip.
+    If only one side changes a file, the merge can keep that change.
+    If both change the same bit of text in different ways, a **conflict** can stop the merge.
+
+    The first clean model uses one value for a whole file.
+    The final model records the two tips as parents of the new commit.
+    In `parents["merge"] = [current, incoming]`, the current tip goes first.
+    `[0]` reads the first list item. In a test, `is` checks if two names refer to one Python object.
+- id: st12
+  type: predict
+  title: Name the shared starting point
+  code: |
+    parents = {"A": [], "B": ["A"], "C": ["A"]}
+    print(parents["B"][0], parents["C"][0])
+  choices:
+  - text: B C
+    why: Those are the two tips. The print looks up each tip's parent.
+  - text: A C
+    why: C also has A as its parent.
+  - text: A A
+    why: Both branches split after A. Their first parent is the same commit.
+  - text: C B
+    why: The two tips do not point to each other.
+  answer: 2
+- id: st13
+  type: fix
+  title: Keep the edit from the side that changed
+  task: "\n    Return the merged text for one file with a change on at most one side.\n    base,\
+    \ current, and incoming are strings. At least one side matches base.\n    Example: pick_clean('old',\
+    \ 'west', 'old') returns 'west'.\n    "
+  starter: |
+    def pick_clean(base, current, incoming):
+        return incoming
+  solution: |
+    def pick_clean(base, current, incoming):
+        if current == base:
+            return incoming
+        return current
+  tests: |
+    assert pick_clean("old", "west", "old") == "west"
+    assert pick_clean("old", "old", "east") == "east"
+    assert pick_clean("old", "old", "old") == "old"
+  hint_levels:
+  - Ask which side still matches the base.
+  - If current matches base, keep incoming. Otherwise keep current.
+  - 'Use if current == base: return incoming. End with return current.'
+  explanation: Only one side can differ from the base in this exercise. Comparing strings costs O(n)
+    time for up to n characters and O(1) extra space.
+- id: st14
+  type: predict
+  title: Keep both lines of history
+  code: |
+    current = "B"
+    incoming = "C"
+    parents = {"M": [current, incoming]}
+    print(parents["M"][0], parents["M"][1])
+  choices:
+  - text: B C
+    why: The merge commit links first to the old current tip, then to the incoming tip.
+  - text: A B
+    why: The shared base is further back. It is not a direct parent in this example.
+  - text: C B
+    why: The model stores current first.
+  - text: M C
+    why: The new commit cannot list itself as a parent.
+  answer: 0
+- id: st15
+  type: code
+  title: Classify a merge from two reachable lists
+  exercise: exercises/practice.py
+  function: merge_kind
+  test_class: MergeKind
+  hint_levels:
+  - First check if current already has the incoming work.
+  - Test incoming in from_current. Then test current in from_incoming.
+  - Return 'three-way' after both tests fail.
+- id: st16
+  type: try
+  title: Give the merge a second parent
+  task: Add incoming after current in the merge's parent list.
+  starter: |
+    current = "B"
+    incoming = "C"
+    parents = [current]
+    print(len(parents))
+  check:
+    stdout_line: '2'
+- id: st17
+  type: code
+  title: Attach a clean merge commit
+  exercise: exercises/practice.py
+  function: record_merge
+  test_class: RecordMerge
+  hint_levels:
+  - Read the old current tip before you move it.
+  - Copy both maps. Store the two parents under new_id, then advance current in the copied tips.
+  - Use [tips[current], tips[incoming]] for the parent list and return the two new maps.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. When can main fast-forward to tune? What changes if both
+    tips have new work?
+  rubric:
+  - Say which tip must be an ancestor for a fast-forward.
+  - Explain what moves in a fast-forward.
+  - Explain why both tips matter after a split.
+  model_answer: Main can fast-forward when its tip is an older ancestor of tune. Git moves main to
+    tune's tip. If both branches have new work, a clean three-way merge can save a new commit with
+    both tips as parents.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Compare two ways to merge'
+  guide: handson.md
+  check: Count the commits after each merge. Check the final commit has two parents.
+- id: st20
+  type: boss
+  title: 'Unit challenge: Branches and merges'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st13
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st13 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  vocab: true

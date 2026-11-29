@@ -1,0 +1,314 @@
+unit: s0.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Find a report on a server
+  body: |
+    A **file** keeps data, such as the text in a server report.
+    A **folder**, or **directory**, groups files and other folders.
+    A **path** gives directions to a file or folder by name.
+
+    On macOS and Linux, the **root** is the top directory, written `/`.
+    An **absolute path** starts at the root, like `/team/reports/today.txt`.
+    A **relative path** starts at the current **working directory**, like `reports/today.txt`.
+    From `/team`, both examples point to the same file.
+
+    A **string** is text inside quotes. A **variable** gives a value a name.
+    Use `=` to save a value and `+` to join two strings.
+    `print(value)` shows a value. `path.startswith("/")` checks the first part of the text.
+    Python prints `True` for yes and `False` for no.
+- id: st02
+  type: predict
+  title: The first slash
+  code: |
+    path = "team/reports/today.txt"
+    print(path.startswith("/"))
+  choices:
+  - text: 'True'
+    why: A slash inside the name does not make it absolute.
+  - text: 'False'
+    why: The first character is t. This path starts at the working directory.
+  - text: /team/reports/today.txt
+    why: The check gives a yes or no result. It adds no slash.
+  - text: today.txt
+    why: The check looks at the start. It does not take out the last name.
+  answer: 1
+- id: st03
+  type: try
+  title: Open a report under a different folder
+  task: Change folder to /team/weekly.
+  starter: |
+    folder = "/team/daily"
+    print(folder + "/status.txt")
+  check:
+    stdout_line: /team/weekly/status.txt
+- id: st04
+  type: read
+  title: Follow the path one name at a time
+  body: |
+    The **parent directory** is one level up. In a path, `..` asks for the parent.
+    A single `.` means stay in the current directory.
+    At the root, `..` leaves you at the root.
+
+    `path.split("/")` makes a **list**, a sequence of values between square brackets.
+    For example, `"/ops/".split("/")` gives `["", "ops", ""]`.
+    `"/".join(["ops", "log"])` puts slashes between the names and gives `"ops/log"`.
+
+    A **function** groups steps. In `def join_name(folder, name):`, the names in brackets are inputs.
+    Indent the body by four spaces. Use `return` to give a value back to the caller.
+    `if` runs its indented lines when a condition is true. `==` checks if two values are equal.
+    An early `return` ends the function before later lines run.
+- id: st05
+  type: predict
+  title: Keep an absolute path
+  code: |
+    def show_path(folder, path):
+        if path.startswith("/"):
+            return path
+        return folder + "/" + path
+
+    print(show_path("/team", "/shared/oncall.txt"))
+  choices:
+  - text: /team/shared/oncall.txt
+    why: That would use the working directory as a prefix.
+  - text: shared/oncall.txt
+    why: The function keeps the first slash in an absolute path.
+  - text: /team//shared/oncall.txt
+    why: The early return skips the expression that adds a slash.
+  - text: /shared/oncall.txt
+    why: The input begins with /. The function returns it as-is.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Write a full path
+  task: Set both names before printing the full path.
+  lines:
+  - folder = "/team/reports"
+  - file_name = "night.txt"
+  - print(folder + "/" + file_name)
+  expected_stdout: |
+    /team/reports/night.txt
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+- id: st07
+  type: fix
+  title: Join a name at root
+  task: 'Join a folder and one file name. The folder is / or an absolute path with no final slash.
+    The file name is nonempty and has no slashes. Example: join_name(''/'', ''boot.log'') returns
+    ''/boot.log''.'
+  starter: |
+    def join_name(folder, name):
+        return folder + "/" + name
+  solution: |
+    def join_name(folder, name):
+        if folder == "/":
+            return folder + name
+        return folder + "/" + name
+  tests: |
+    assert join_name("/", "boot.log") == "/boot.log"
+    assert join_name("/team", "report.txt") == "/team/report.txt"
+    assert join_name("/a/b", "c") == "/a/b/c"
+  hint_levels:
+  - Count the slashes already in the root path.
+  - Add a special case when folder equals '/'.
+  - Return folder + name for root. Keep the old line for other folders.
+  explanation: Root already ends in a slash. The join copies the result text. Time and extra space
+    are O(n) for n characters.
+- id: st08
+  type: read
+  title: Build a path from folder names
+  body: |
+    To **normalize** a path, give it one clear spelling in our model.
+    Walk through names from left to right. Start with an empty list of names.
+    Skip empty names and dots. For `..`, remove the last name if there is one.
+    For any other name, add it at the end.
+
+    `for piece in path.split("/"):` visits each text piece in order.
+    `parts.append(piece)` adds a value. `parts.pop()` removes the last value.
+    Use `if parts:` to check that the list has something to remove.
+    `elif` checks another condition. `else` runs when the earlier checks fail.
+    `or` is true when at least one condition is true. `continue` jumps to the next piece.
+
+    **Time complexity** says how the work grows. **Extra space** says how much new memory we use.
+    O(n) means they grow at most in proportion to n, the number of input characters here.
+- id: st09
+  type: predict
+  title: Go up from the root
+  code: |
+    parts = []
+    for piece in "/../team/old/../new".split("/"):
+        if piece == "" or piece == ".":
+            continue
+        if piece == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(piece)
+    print("/" + "/".join(parts))
+  choices:
+  - text: /team/new
+    why: The first .. stays at root. The second removes old.
+  - text: /new
+    why: The second .. removes just old. It keeps team.
+  - text: /team/old/new
+    why: The second .. removes old before new is added.
+  - text: /../team/new
+    why: At root there is no name to remove. The model skips that first ...
+  answer: 0
+- id: st10
+  type: code
+  title: Anchor a path at its starting folder
+  exercise: exercises/practice.py
+  function: anchor_path
+  test_class: AnchorPath
+  hint_levels:
+  - Decide if the path already has a starting point.
+  - Keep absolute paths. For relative paths, join with cwd and one slash.
+  - Check path.startswith('/') first. Check cwd == '/' before the normal join.
+- id: st11
+  type: read
+  title: A folder model with a dictionary
+  body: |
+    A **dictionary** stores values under names called **keys**.
+        Write `files = {"/blank": "", "/run": "ready"}` to make a tiny file store.
+        `files.get(path, "MISSING")` returns the stored text when the key exists.
+        It uses `"MISSING"` as a **fallback** when the key is absent.
+        `path in files` checks whether the key exists. `not` flips a yes or no result.
+        `print` with two inputs prints them with a space.
+
+        Our model uses text keys. Real disks have file types and access rules.
+        A **symbolic link** points to another path. Real path lookup follows links as it walks.
+        Removing `..` from text can give a different answer when links are present.
+        A line that begins with `#` is a note that Python skips.
+- id: st12
+  type: predict
+  title: The same name in two folders
+  code: |
+    # Replay the captured line from: cd "$lab/blue" && cat ./state.txt
+    # The lab writes "green" in red/state.txt and "ready" in blue/state.txt.
+    captured = "ready"
+    print(captured)
+  choices:
+  - text: green
+    why: That line is in red/state.txt. The command runs inside blue.
+  - text: ./state.txt
+    why: cat shows file contents. The path is its input.
+  - text: ready
+    why: The dot means the current folder, so cat reads blue/state.txt.
+  - text: blue
+    why: cd selects the folder. The next command reads the file.
+  answer: 2
+- id: st13
+  type: fix
+  title: Read an empty file correctly
+  task: 'The dictionary stores text under absolute path keys. Return the file text or ''MISSING''
+    for an absent path. Keep empty text as ''''. Example: read_file({''/blank'': ''''}, ''/blank'')
+    returns ''''.'
+  starter: |
+    def read_file(files, path):
+        text = files.get(path, "")
+        if text == "":
+            return "MISSING"
+        return text
+  solution: |
+    def read_file(files, path):
+        return files.get(path, "MISSING")
+  tests: |
+    assert read_file({"/blank": ""}, "/blank") == ""
+    assert read_file({"/p": "done"}, "/p") == "done"
+    assert read_file({}, "/p") == "MISSING"
+  hint_levels:
+  - A file can exist with nothing in it.
+  - Let get choose the fallback only for a missing key.
+  - Return files.get(path, 'MISSING').
+  explanation: The dictionary uses the path key, so it treats empty text as data. Average lookup
+    is O(1) in file count. Hashing a new path takes O(n) for n characters. Extra space is O(1).
+- id: st14
+  type: predict
+  title: Empty and absent are different
+  code: |
+    files = {"/empty": ""}
+    print("/empty" in files, "/gone" in files)
+  choices:
+  - text: True False
+    why: The empty file still has a key. The gone path has no key.
+  - text: False False
+    why: The first check looks for a key, even if its value is empty.
+  - text: True True
+    why: A path name in the code does not add it to the dictionary.
+  - text: False True
+    why: The dictionary contains /empty and has no /gone entry.
+  answer: 0
+- id: st15
+  type: code
+  title: Normalize a small absolute path
+  exercise: exercises/practice.py
+  function: normalize_path
+  test_class: NormalizePath
+  hint_levels:
+  - Track the names you have kept so far.
+  - Split on /. Handle empty, dot, parent, and normal pieces in order.
+  - Skip '' and '.'. Pop for '..' when names is nonempty. Append other pieces and join with /.
+- id: st16
+  type: try
+  title: Read a name from the model
+  task: Change path to /team/checks/empty.txt. The file exists and has no text.
+  starter: |
+    files = {"/team/checks/empty.txt": ""}
+    path = "/team/checks/news.txt"
+    if path in files:
+        print("found")
+    else:
+        print("missing")
+  check:
+    stdout_line: found
+- id: st17
+  type: code
+  title: Read a file from a chosen folder
+  exercise: exercises/practice.py
+  function: open_from
+  test_class: OpenFrom
+  hint_levels:
+  - Make the absolute key before reading the dictionary.
+  - Join cwd and name. Use one slash, even when cwd is the root.
+  - Build path, then return files.get(path) with no fallback.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. From /team/logs, where does ../alerts.txt point? What changes
+    if the name starts with /?
+  rubric:
+  - Say where the lookup starts for a relative path.
+  - Explain what .. does.
+  - Explain how / changes the starting point.
+  model_answer: The relative path starts at /team/logs. The two dots move up to /team, so the path
+    points to /team/alerts.txt. With a leading slash, the lookup starts at the root.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Find two files with the same name'
+  guide: handson.md
+  check: Check that cat shows different text from each folder.
+- id: st20
+  type: boss
+  title: 'Unit challenge: Files, folders, and paths'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st13
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st13 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  vocab: true

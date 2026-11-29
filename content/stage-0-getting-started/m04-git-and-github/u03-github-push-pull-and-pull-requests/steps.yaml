@@ -1,0 +1,296 @@
+unit: s0.m04.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep track of three tips
+  body: |
+    You fix an alert in your local Git repository. Your team keeps a shared copy on **GitHub**.
+    A **remote** names another repository. Git often calls the remote you copied from `origin`.
+
+    Your local `main` can differ from the server's `main`.
+    Your local `origin/main` is a **remote-tracking branch**. It records the last known remote tip.
+    It can be stale after a teammate pushes new work.
+    `git fetch origin` brings new commits and updates remote-tracking branches for this setup.
+    Fetch alone leaves your local main and working files where they are.
+- id: st02
+  type: predict
+  title: Fetch moves one local reference
+  code: |
+    local_main = "A"
+    tracking_main = "A"
+    server_main = "B"
+    tracking_main = server_main
+    print(local_main, tracking_main, server_main)
+  choices:
+  - text: B B B
+    why: Fetch updates the tracking name. It leaves local main alone.
+  - text: A B B
+    why: The local note now says B, while local main is still A.
+  - text: A A B
+    why: That would be the state before the fetch.
+  - text: A B A
+    why: Fetch reads the server. It does not move the server tip.
+  answer: 1
+- id: st03
+  type: try
+  title: Refresh the tracking note
+  task: Change the assignment to read the server tip. The local main should stay A.
+  starter: |
+    local_main = "A"
+    server_main = "C"
+    tracking_main = local_main
+    print(local_main, tracking_main)
+  check:
+    stdout_line: A C
+- id: st04
+  type: read
+  title: Read which side has new commits
+  body: |
+    If a branch can reach a commit that the other cannot, it is **ahead** by that commit.
+    It is **behind** for each commit reachable only from the other branch.
+    In `git rev-list --count main..origin/main`, only commits on the second side count.
+    The two dots mean to leave out any commit reachable from the first side.
+
+    `git pull` first fetches, then brings new work into the current branch.
+    How it combines work depends on the selected mode. This unit uses `git pull --ff-only`.
+    If the local branch can fast-forward, it moves. If histories split, the pull stops after fetching.
+- id: st05
+  type: predict
+  title: Count what fetch found
+  code: |
+    # Replay: git fetch origin; git rev-list --count main..origin/main
+    # The server has B whose parent is A. Our local main still points to A.
+    captured_count = 1
+    print(captured_count)
+  choices:
+  - text: '0'
+    why: Fetch did not move local main to B. B remains reachable only from origin/main.
+  - text: '2'
+    why: The range leaves out A because local main can already reach it.
+  - text: B
+    why: --count prints a number rather than the ID.
+  - text: '1'
+    why: The tracking branch reaches one extra commit, B.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Observe tips before integrating
+  task: Set local and server tips, copy the server tip to tracking, then print both local refs.
+  lines:
+  - local = "A"
+  - server = "B"
+  - tracking = server
+  - print(local, tracking)
+  expected_stdout: |
+    A B
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 1
+    - 2
+    - 0
+    - 3
+- id: st07
+  type: fix
+  title: Do not move local main on fetch
+  task: "\n    Return an ordered pair (local tip, new tracking tip).\n    Inputs are commit IDs.\
+    \ server is what the server reports at fetch time.\n    Example: fetch_tips('A', 'A', 'C') returns\
+    \ ('A', 'C').\n    "
+  starter: |
+    def fetch_tips(local, tracking, server):
+        return (server, server)
+  solution: |
+    def fetch_tips(local, tracking, server):
+        return (local, server)
+  tests: |
+    assert fetch_tips("A", "A", "C") == ("A", "C")
+    assert fetch_tips("B", "A", "C") == ("B", "C")
+    assert fetch_tips("Z", "X", "X") == ("Z", "X")
+  hint_levels:
+  - Fetch updates what you know about the remote.
+  - Keep the local tip. Refresh the tracking tip.
+  - Return (local, server).
+  explanation: A fetch updates local tracking information, so the local work stays where it was.
+    The pair costs O(1) time and extra space. A real fetch can transfer many objects.
+- id: st08
+  type: read
+  title: Send work to the remote with push
+  body: |
+    `git push origin tune` sends commits and asks the remote to update its tune branch.
+    For an existing branch, a normal push needs the remote tip to be in the pushed history.
+    Without that link, the server can reject the **non-fast-forward** update.
+    A server can also reject a push because of access rules or branch rules.
+
+    The remote might move again after your fetch. Check its actual tip in the model.
+    A **clone** is a local copy of a repository. Each clone has its own tracking names.
+    `git push -u origin tune` also sets origin/tune as the **upstream** on a successful push.
+    That gives the local branch a default remote branch to work with.
+- id: st09
+  type: predict
+  title: Check the server, not the old tracking tip
+  code: |
+    tracking = "A"
+    server = "C"
+    from_local = ["B", "A"]
+    print(tracking in from_local, server in from_local)
+  choices:
+  - text: True False
+    why: A is known to local B, but the real remote tip C is not.
+  - text: True True
+    why: A stale tracking name cannot make C reachable from B.
+  - text: False True
+    why: The local list includes A and does not include C.
+  - text: False False
+    why: The first test does find A in the list.
+  answer: 0
+- id: st10
+  type: code
+  title: Refresh the tracking map
+  exercise: exercises/practice.py
+  function: fetch_branches
+  test_class: FetchBranches
+  hint_levels:
+  - Update the tracking entries mentioned by the server.
+  - Copy the saved map. Loop over the names in server.
+  - Inside the loop, use updated[name] = server[name].
+- id: st11
+  type: predict
+  title: Pull when the remote has an older tip
+  code: |
+    local = "B"
+    remote = "A"
+    own_history = ["B", "A"]
+    if remote in own_history:
+        print(local)
+    else:
+        print(remote)
+  choices:
+  - text: A
+    why: Pull can keep a local branch that already includes all the fetched work.
+  - text: None
+    why: The model has both tips and prints one of them.
+  - text: B
+    why: Local B already includes A. It stays at B.
+  - text: A B
+    why: The branch already has the remote work, so only the local tip is printed.
+  answer: 2
+- id: st12
+  type: read
+  title: Propose a change with a pull request
+  body: |
+    A **pull request**, or PR, asks others to review and merge a change on GitHub.
+    The **base branch** will receive the change. The **head branch** holds your work.
+    For a tune change going into main, set base to main and head to tune.
+
+    In a **review**, a teammate checks the change and can ask for edits.
+    A **check** can run tests for the proposal. Even a passing check leaves the merge as a separate step.
+    Push later commits to the same head branch to update the open PR.
+    The Python model stores the base and head names as separate fields.
+- id: st13
+  type: fix
+  title: Aim the proposal at main
+  task: "\n    Return a dictionary with exactly 'base' and 'head'. Use the receiving\n    branch\
+    \ as base. Use the branch carrying the change as head.\n    Inputs are two different branch names.\n\
+    \    Example: proposal('main', 'tune') returns {'base': 'main', 'head': 'tune'}.\n    "
+  starter: |
+    def proposal(receiving, changes):
+        return {"base": changes, "head": receiving}
+  solution: |
+    def proposal(receiving, changes):
+        return {"base": receiving, "head": changes}
+  tests: |
+    assert proposal("main", "tune") == {"base": "main", "head": "tune"}
+    assert proposal("release", "docs") == {"base": "release", "head": "docs"}
+  hint_levels:
+  - Follow the direction the change should travel.
+  - The base is the destination, and the head is the source.
+  - Use receiving for 'base' and changes for 'head'.
+  explanation: A proposal records both ends of the change without moving either branch. Creating
+    these two fields takes O(1) time and extra space.
+- id: st14
+  type: predict
+  title: A second push updates the same proposal
+  code: |
+    tips = {"main": "A", "tune": "B"}
+    pr = {"base": "main", "head": "tune"}
+    tips["tune"] = "C"
+    print(tips[pr["base"]], tips[pr["head"]])
+  choices:
+  - text: A C
+    why: The PR refers to branch names. Its head tip moves to C while the base stays put.
+  - text: C C
+    why: Pushing tune does not merge it into main.
+  - text: A B
+    why: The PR follows the head branch to its newer tip.
+  - text: B C
+    why: Main stayed at A throughout this example.
+  answer: 0
+- id: st15
+  type: code
+  title: Accept a push that keeps remote history
+  exercise: exercises/practice.py
+  function: push_tip
+  test_class: PushTip
+  hint_levels:
+  - Do not drop the server's known history.
+  - Allow a missing remote tip. Otherwise check if the server tip is reachable from new_tip.
+  - Return (True, new_tip) for the allowed cases and (False, server) otherwise.
+- id: st16
+  type: try
+  title: Pick a destination for the PR
+  task: Put main in base and leave tune in head. The output should read main tune.
+  starter: |
+    proposal = {"base": "release", "head": "tune"}
+    print(proposal["base"], proposal["head"])
+  check:
+    stdout_line: main tune
+- id: st17
+  type: code
+  title: Decide the fast-forward pull result
+  exercise: exercises/practice.py
+  function: pull_ff_only
+  test_class: PullFfOnly
+  hint_levels:
+  - A fast-forward keeps the local tip as an ancestor.
+  - Check for a no-op, then a safe advance. Keep local unchanged if both checks fail.
+  - Test fetched in from_local first, then local in from_fetched.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. A teammate moves the server's main ahead. What do fetch and
+    pull --ff-only change on your machine?
+  rubric:
+  - Name the local remote-tracking branch that fetch updates.
+  - Say what happens to local main on fetch alone.
+  - Describe when pull can move local main.
+  model_answer: Fetch updates my local origin/main and downloads missing commits. My own main stays
+    where it was. Pull with --ff-only fetches and then moves my main if it can fast-forward.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Push, fetch, and pull between two copies'
+  guide: handson.md
+  check: See one extra remote commit after fetch and zero after pull.
+- id: st20
+  type: boss
+  title: 'Unit challenge: GitHub: push, pull, and pull requests'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  - st13
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st13 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  vocab: true

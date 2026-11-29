@@ -1,0 +1,4 @@
+- find: tracking_main = local_main
+  replace: tracking_main = server_main
+- find: '"base": "release"'
+  replace: '"base": "main"'

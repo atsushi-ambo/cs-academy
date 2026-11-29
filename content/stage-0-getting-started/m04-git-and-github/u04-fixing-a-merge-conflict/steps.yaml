@@ -1,0 +1,322 @@
+unit: s0.m04.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Pick a safe service setting
+  body: |
+    One branch sets a service limit to 30. Another branch sets the same line to 45.
+    Both started with 20. Git may stop with a **merge conflict**.
+    Git needs a person to choose a safe result.
+
+    The **base version** comes from the merge base. The **current version** is on the checked-out branch.
+    The **incoming version** comes from the branch you asked Git to merge.
+    In a normal merge, Git also calls these sides **ours** and **theirs**.
+    Start by asking what changed from the base on each side.
+- id: st02
+  type: predict
+  title: One side kept the base
+  code: |
+    base = "limit=20"
+    current = "limit=20"
+    incoming = "limit=45"
+    if current == base:
+        print(incoming)
+    else:
+        print(current)
+  choices:
+  - text: limit=20
+    why: The current side kept the base. The incoming change can be used.
+  - text: limit=45
+    why: Only the incoming side changed the setting, so its text is safe to keep here.
+  - text: conflict
+    why: Only one side changed from the base. The model can choose a side.
+  - text: limit=65
+    why: The model selects saved text. It does not add the two numbers.
+  answer: 1
+- id: st03
+  type: try
+  title: Make the sides agree
+  task: Change incoming to limit=30. Both tips should now contain the same setting.
+  starter: |
+    current = "limit=30"
+    incoming = "limit=45"
+    if current == incoming:
+        print("same")
+    else:
+        print("different")
+  check:
+    stdout_line: same
+- id: st04
+  type: read
+  title: Read the signs that Git leaves
+  body: |
+    In a text conflict, Git can write **conflict markers** around a block in the work file.
+    In the usual style, `<<<<<<< HEAD` starts the current text.
+    The line `=======` separates the sides. `>>>>>>> tune` ends the incoming text.
+    Choose or write the final content, then remove the markers as you edit the file.
+
+    An **unmerged** path still needs a choice recorded in the index.
+    `git status --porcelain=v1` shows `UU` for a path modified on both sides and still unmerged.
+    Other kinds of conflict can have different codes, such as `UD` for deleted by the incoming side.
+    A Python line that starts with `#` is a note that the interpreter skips.
+- id: st05
+  type: predict
+  title: Read an unresolved status
+  code: |
+    # Replay: git status --porcelain=v1 after the home lab merge stops.
+    # Both branches edited the same line. Neither side deleted limits.txt.
+    observed = "UU limits.txt"
+    print(observed)
+  choices:
+  - text: MM limits.txt
+    why: Those columns describe normal staged and unstaged edits. The merge is stopped here.
+  - text: UD limits.txt
+    why: That code would need a deletion on the incoming side.
+  - text: ?? limits.txt
+    why: The file is already tracked on both sides.
+  - text: UU limits.txt
+    why: Both sides modified this tracked path and it remains unmerged.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Find out which sides changed
+  task: Set base, current, and incoming before printing both change checks.
+  lines:
+  - base = "limit=20"
+  - current = "limit=30"
+  - incoming = "limit=45"
+  - print(current != base, incoming != base)
+  expected_stdout: |
+    True True
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 1
+    - 2
+    - 0
+    - 3
+  - - 2
+    - 0
+    - 1
+    - 3
+  - - 2
+    - 1
+    - 0
+    - 3
+- id: st07
+  type: read
+  title: Treat deletion and empty text as different choices
+  body: |
+    In our model, one value stands for a whole file. `None` means the file is absent.
+    An empty string means an existing file with no text. These states are different.
+    If both sides agree, use that value. If one side matches the base, use the other side.
+    If both sides differ from the base and each other, leave the file unresolved.
+    `and` means all its checks must be true. This is a **file-level model**.
+    Real Git can combine edits in different parts of the same file.
+    Our two-value result is a tuple. The first field says 'clean' or 'conflict'.
+    A clean result can use None to say the file should be deleted.
+- id: st08
+  type: fix
+  title: Keep the same edit from both sides
+  task: "\n    Return True only if both sides changed from base and now have different values.\n\
+    \    All inputs are strings in this one-setting model.\n    Example: is_conflict('20', '30',\
+    \ '30') returns False.\n    "
+  starter: |
+    def is_conflict(base, current, incoming):
+        return current != base and incoming != base
+  solution: |
+    def is_conflict(base, current, incoming):
+        return current != base and incoming != base and current != incoming
+  tests: |
+    assert is_conflict("20", "30", "30") is False
+    assert is_conflict("20", "30", "45") is True
+    assert is_conflict("20", "20", "45") is False
+    assert is_conflict("20", "20", "20") is False
+  hint_levels:
+  - Both editors may reach the same result.
+  - Require a change on each side and a difference between the sides.
+  - Add and current != incoming to the existing condition.
+  explanation: Both edits can be kept when they agree. The comparisons take O(n) time in the longest
+    string length and O(1) extra space.
+- id: st09
+  type: predict
+  title: Delete on one side, edit on the other
+  code: |
+    base = "limit=20"
+    current = None
+    incoming = "limit=45"
+    if current != base and incoming != base and current != incoming:
+        print("conflict")
+    else:
+        print("clean")
+  choices:
+  - text: conflict
+    why: Deletion and an edit are different changes from the base.
+  - text: clean
+    why: One side would need to match the base or both sides would need to agree.
+  - text: None
+    why: The test looks at the values but prints a status word.
+  - text: limit=45
+    why: Using the edit by default would lose the other side's deletion.
+  answer: 0
+- id: st10
+  type: code
+  title: Resolve a file when there is only one choice
+  exercise: exercises/practice.py
+  function: merge_value
+  test_class: MergeValue
+  hint_levels:
+  - Look for an agreed value or a side that kept the base.
+  - Check equal sides, then compare each side to the base.
+  - Use the other value when one side matches the base. Return ('conflict', None) as a last case.
+- id: st11
+  type: predict
+  title: What does editing alone tell the index?
+  code: |
+    # Replay: git status --porcelain=v1 after editing limits.txt, before git add.
+    # The file now has clean text. Git still holds the unmerged entries.
+    observed = "UU limits.txt"
+    print(observed)
+  choices:
+  - text: M  limits.txt
+    why: The edit has not yet replaced the unmerged entries in the index.
+  - text: No output
+    why: Git still has an unresolved path in the index.
+  - text: UU limits.txt
+    why: The file changed on disk. Recording the choice in the index needs git add.
+  - text: ?? limits.txt
+    why: This file remains tracked while the merge is in progress.
+  answer: 2
+- id: st12
+  type: read
+  title: Record the choice before you commit
+  body: |
+    To **resolve** a conflict, decide what the project should do.
+    Sometimes you keep one side. Sometimes you write new text that uses ideas from both.
+    Check the result with a test. Then run `git add file` to stage the **resolution**.
+    If deletion is the result, `git rm file` can record it.
+    Use status again. When all paths are resolved, `git commit` can finish the merge.
+    If you want to stop the merge, `git merge --abort` tries to restore the earlier state.
+
+    Our model saves unresolved paths in a list. A dictionary holds staged choices.
+    `len(paths)` counts paths. A name in the choices map can store None for a chosen deletion.
+    Use `if path not in choices:` to test for a missing choice.
+- id: st13
+  type: fix
+  title: Count unresolved files by name
+  task: "\n    Return True if every path in conflicts has a key in resolutions.\n    conflicts is\
+    \ a list of path strings. resolutions maps names to text or None.\n    None means a chosen deletion.\
+    \ Ignore choices for paths outside conflicts.\n    Example: ready(['limits'], {'limits': None})\
+    \ returns True.\n    "
+  starter: |
+    def ready(conflicts, resolutions):
+        return len(conflicts) == len(resolutions)
+  solution: |
+    def ready(conflicts, resolutions):
+        for path in conflicts:
+            if path not in resolutions:
+                return False
+        return True
+  tests: |
+    assert ready(["limits"], {"other": "text"}) is False
+    assert ready(["limits"], {"limits": None, "other": "text"}) is True
+    assert ready([], {}) is True
+    assert ready(["limits", "owner"], {"limits": ""}) is False
+  hint_levels:
+  - Equal counts can hide a missing choice.
+  - Check each conflict name in the map. The value can be empty or None.
+  - Loop over conflicts, return False for a missing key, then return True.
+  explanation: A choice belongs to a named file. Testing each name takes O(k) time on average for
+    k conflicts and O(1) extra space.
+- id: st14
+  type: predict
+  title: An absent choice is different from a deletion
+  code: |
+    choices = {"limits": None}
+    print("limits" in choices, "owner" in choices)
+  choices:
+  - text: True False
+    why: The limits key exists and records deletion. Owner has no choice yet.
+  - text: False False
+    why: The first check only needs the key. None is a valid choice.
+  - text: True True
+    why: The owner key was never added.
+  - text: False True
+    why: The two keys have the opposite membership from these results.
+  answer: 0
+- id: st15
+  type: code
+  title: Find files that still need an edit
+  exercise: exercises/practice.py
+  function: conflicting_paths
+  test_class: ConflictingPaths
+  hint_levels:
+  - Compare three versions of each given path.
+  - Use get with no fallback for absent files. Check the three differences.
+  - Append the path only when ours != before and theirs != before and ours != theirs.
+- id: st16
+  type: try
+  title: Stage a manual choice
+  task: Change the key server to limits. The model should now report no unresolved file.
+  starter: |
+    choices = {"server": "limit=35"}
+    if "limits" not in choices:
+        print("waiting")
+    else:
+        print("ready")
+  check:
+    stdout_line: ready
+- id: st17
+  type: code
+  title: Build the final snapshot from the choices
+  exercise: exercises/practice.py
+  function: apply_resolutions
+  test_class: ApplyResolutions
+  hint_levels:
+  - Make a new file map and use each conflict's own choice.
+  - A missing choice stops the merge. A None value deletes the file if it is present.
+  - Loop over conflicts. For a text value put result[path] = text. Return result at the end.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Both branches changed one setting. Why do you check the base,
+    and how do you finish the merge?
+  rubric:
+  - Use the base to explain the two edits.
+  - Say how you decide and check the final file.
+  - Name the Git steps that record the resolution.
+  model_answer: The base shows what each side changed. I choose safe final text, remove the markers,
+    and test the file. I stage the result with git add and check status before I commit.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Resolve competing limits'
+  guide: handson.md
+  check: Observe UU before staging and check the chosen file and two parents after committing.
+- id: st20
+  type: boss
+  title: 'Unit challenge: Fixing a merge conflict'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  - st13
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st13 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  vocab: true

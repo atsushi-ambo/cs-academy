@@ -1,0 +1,35 @@
+def keep_lines(text, word):
+    """
+    Return each line that contains word, in the same order.
+    text uses LF line breaks when there are breaks. The last line can have no break.
+    word is a nonempty string with no line breaks. Match case exactly.
+    Keep all original characters on each matched line.
+    Example: keep_lines('OK\nWARN late\n', 'WARN') returns 'WARN late\n'.
+    Example: keep_lines('WARN late', 'WARN') returns 'WARN late'.
+    """
+    raise NotImplementedError
+
+
+def redirect_output(files, name, stdout, mode):
+    """
+    Return a new dictionary of file names and text. Keep files unchanged.
+    Set name to stdout if mode is '>'. If mode is '>>', add stdout after any
+    text already at name. Treat a missing name as empty text.
+    Keep all other entries. Only these two modes are used.
+    Example: redirect_output({'r': 'A'}, 'r', 'B', '>>') returns {'r': 'AB'}.
+    Example: redirect_output({'r': 'A'}, 'r', '', '>') returns {'r': ''}.
+    """
+    raise NotImplementedError
+
+
+def warning_count(text, word):
+    """
+    Model a line filter piped into wc -l. Return the number of LF breaks
+    in the lines that contain word. Match case exactly.
+    text uses LF line breaks. word is nonempty with no line break.
+    A matching final line with no LF adds zero to this count.
+    Example: warning_count('WARN a\nOK\nWARN b', 'WARN') returns 1.
+    Example: warning_count('', 'WARN') returns 0.
+    Use n = n + k to add k to a counter.
+    """
+    raise NotImplementedError

@@ -1,0 +1,4 @@
+- find: '"/team/daily"'
+  replace: '"/team/weekly"'
+- find: '"/team/checks/news.txt"'
+  replace: '"/team/checks/empty.txt"'
