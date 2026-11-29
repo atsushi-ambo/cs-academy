@@ -1,0 +1,345 @@
+unit: s3.m03.u06
+steps:
+- id: st01
+  type: read
+  title: Trace a request for server details
+  body: |-
+    An operations page asks for /servers/web-7. A log records the request before the page gets a reply.
+    repr shows a string with quotes, so an empty string appears as two quotes.
+    A router picks a handler. Middleware is common code that runs around the handler.
+    The handler can ask another function for a decision about web-7.
+    Keeping these jobs separate makes a problem easier to find.
+- id: st02
+  type: predict
+  title: Which part changes between requests?
+  code: |
+    path = "/servers/web-7"
+    parts = path.split("/")
+    print(repr(parts[2]))
+  choices:
+  - text: '''servers'''
+    why: The fixed word servers is at index 1.
+  - text: '''web-7'''
+    why: A leading slash makes the first split part empty. The ID is at index 2.
+  - text: '''/servers/web-7'''
+    why: The code prints just one part of the path.
+  - text: ''''''
+    why: The empty part is at index 0.
+  answer: 1
+- id: st03
+  type: read
+  title: A template matches one segment at a time
+  body: |-
+    A URL template has fixed words and names in braces. Each part between slashes is called a segment.
+    For /servers/{name}, servers is a literal segment. The part in braces captures a path parameter.
+    A path parameter is a value taken from a path. /servers/web-7 gives name = "web-7".
+    Routes with fixed paths may need to come first. FastAPI tries routes in order.
+    For example, /servers/latest should come before /servers/{name} if latest is a separate page.
+- id: st04
+  type: predict
+  title: Match the first route in order
+  task: For this one request, the model treats /servers/{name} as a match. Which route wins?
+  code: |
+    path = "/servers/latest"
+    for route in ["/servers/{name}", "/servers/latest"]:
+        fixed = route == path
+        captured = route == "/servers/{name}" and path.split("/")[1] == "servers"
+        if fixed or captured:
+            print(route)
+            break
+  choices:
+  - text: /servers/latest
+    why: The fixed route comes later. The loop stops after the first match.
+  - text: latest
+    why: The print shows the chosen template, not the captured name.
+  - text: '404'
+    why: The template can cover this URL.
+  - text: /servers/{name}
+    why: The first template also matches the word latest.
+  answer: 3
+- id: st05
+  type: try
+  title: Keep the fixed route first
+  task: Swap the two templates. Make the loop print /servers/latest.
+  starter: |
+    path = "/servers/latest"
+    for route in ["/servers/{name}", "/servers/latest"]:
+        if route == path or route == "/servers/{name}":
+            print(route)
+            break
+  check:
+    stdout_line: /servers/latest
+- id: st06
+  type: parsons
+  title: Capture the name from a path
+  task: Split the template and path, then use the captured name as a key. Either split can go first.
+  lines:
+  - template_parts = "/servers/{name}".split("/")
+  - path_parts = "/servers/web-7".split("/")
+  - 'captured = {template_parts[2][1:-1]: path_parts[2]}'
+  - print(captured["name"])
+  expected_stdout: web-7
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: fix
+  title: Compare fixed words too
+  task: |-
+    matches_server(path) accepts exactly /servers/<name>, with a single nonempty name.
+    Fix the return condition. Keep the leading slash check and reject extra segments.
+    Examples: /servers/db-2 gives True. /rooms/db-2 and /servers/ give False.
+  starter: |
+    def matches_server(path):
+        pieces = path.split("/")
+        if len(pieces) != 3:
+            return False
+        return pieces[0] == "" and pieces[2] != ""
+  solution: |
+    def matches_server(path):
+        pieces = path.split("/")
+        if len(pieces) != 3:
+            return False
+        return pieces[0] == "" and pieces[1] == "servers" and pieces[2] != ""
+  tests: |
+    assert matches_server("/servers/db-2")
+    assert not matches_server("/rooms/db-2")
+    assert not matches_server("/servers/")
+    assert not matches_server("/servers/db-2/stats")
+    assert not matches_server("lab/servers/db-2")
+  explanation: |-
+    A path with the right length may name the wrong collection. Compare the collection word as well.
+    Splitting a path with n characters uses O(n) time and space.
+  hint_levels:
+  - Count alone cannot identify a route.
+  - The collection is at index 1.
+  - Add and pieces[1] == "servers" to the condition.
+- id: st08
+  type: code
+  title: Match a URL template
+  task: |-
+    Write match_path(template, path). Both are absolute paths, with no query string. Templates have unique
+    parameter names in whole segments like {name}. All other segments must match exactly, including empty ones.
+    Return a dictionary of captured parameters on a match, or None when any part fails. Captures must be nonempty.
+    Use split("/") without removing slashes. zip(a, b) lets you loop over pairs, up to the shorter list.
+    Example: match_path("/zones/{zone}/nodes/{name}", "/zones/east/nodes/web") returns {"zone": "east", "name": "web"}.
+  exercise: exercises/practice.py
+  function: match_path
+  test_class: MatchPath
+  hint_levels:
+  - Check the number of pieces before checking the text.
+  - Pair up segments and handle braces before literals.
+  - Capture actual at expected[1:-1]. Return None for an empty capture or a fixed word that differs.
+- id: st09
+  type: read
+  title: Middleware wraps the next step
+  body: |-
+    Middleware can add a trace. A trace records the order of work. Before the handler, record that work has started.
+    After the handler returns, record that it has ended. With two layers, the inner layer finishes first.
+    In FastAPI, middleware receives a request and call_next. The line await call_next(request) waits for the next response.
+    Our model calls a normal Python function. It does not need async code.
+- id: st10
+  type: predict
+  title: Trace two wrappers
+  code: |
+    def inner():
+        print("inner in")
+        print("handler")
+        print("inner out")
+
+    def outer():
+        print("outer in")
+        inner()
+        print("outer out")
+
+    outer()
+  choices:
+  - text: |-
+      outer in
+      inner in
+      handler
+      inner out
+      outer out
+    why: The inner function returns before the outer one finishes.
+  - text: |-
+      inner in
+      outer in
+      handler
+      outer out
+      inner out
+    why: The program calls outer first.
+  - text: |-
+      outer in
+      inner in
+      handler
+      outer out
+      inner out
+    why: The outer function is still waiting for inner to finish.
+  - text: |-
+      outer in
+      outer out
+      inner in
+      handler
+      inner out
+    why: Calling inner runs it before the next print in outer.
+  answer: 0
+- id: st11
+  type: fix
+  title: Return the response from a wrapper
+  task: |-
+    traced(handler, path, events) adds "start", calls handler(path) once, and adds "end".
+    Return the same result the handler gave you. Change only the final return.
+    Example: a handler that returns (404, None) still gives (404, None) through the wrapper.
+  starter: |
+    def traced(handler, path, events):
+        events.append("start")
+        response = handler(path)
+        events.append("end")
+        return 200, None
+  solution: |
+    def traced(handler, path, events):
+        events.append("start")
+        response = handler(path)
+        events.append("end")
+        return response
+  tests: |
+    events = []
+    miss = (404, {"error": "absent"})
+    def handler(path):
+        events.append(path)
+        return miss
+
+    assert traced(handler, "/absent", events) is miss
+    assert events == ["start", "/absent", "end"]
+  explanation: |-
+    The middleware supplies shared behavior and preserves the handler's result.
+    It adds amortized O(1) time and O(1) trace space per call, besides the handler's work.
+  hint_levels:
+  - Look at what the client receives.
+  - Preserve the result saved during the call.
+  - Return response.
+- id: st12
+  type: predict
+  title: Spot the middleware header in curl
+  task: Predict the added header line from curl -sS -i http://127.0.0.1:8000/servers/web-7 in the terminal
+    app. The model prints that line.
+  code: |
+    headers = {}
+    headers["x-lab-trace"] = "seen"
+    print("x-lab-trace:", headers["x-lab-trace"])
+  choices:
+  - text: seen
+    why: Header output includes both the name and the value.
+  - text: 'x-lab-trace: seen'
+    why: The middleware adds this header after it gets a response.
+  - text: 'x-lab-trace: web-7'
+    why: web-7 is a path parameter, not the header value.
+  - text: 'x-lab-trace: 200'
+    why: The response status is a different field.
+  answer: 1
+- id: st13
+  type: try
+  title: Log the method at the start
+  task: Change the log label to include the method. Print start GET before the body.
+  starter: |
+    method = "GET"
+    print("start")
+    print("ready")
+  check:
+    stdout_line: start GET
+- id: st14
+  type: code
+  title: Wrap a handler with a trace
+  task: |-
+    Write trace_request(handler, method, path, events). The handler accepts (method, path)
+    and always returns a pair (status, body). Append ("start", method, path) to events before calling it.
+    Call it once and append ("end", status) after it returns. Return its response unchanged.
+    Example: GET /off returns (404, None) and leaves [("start", "GET", "/off"), ("end", 404)] in an empty events list.
+  exercise: exercises/practice.py
+  function: trace_request
+  test_class: TraceRequest
+  hint_levels:
+  - Build a before and an after event.
+  - Use the first element of the returned pair as the status.
+  - Append ("start", method, path), call the handler, append ("end", response[0]), and return response.
+- id: st15
+  type: read
+  title: Separate web details from business rules
+  body: |-
+    Three tiers are presentation, business logic, and data access. Presentation reads HTTP and makes a response.
+    A service function applies business rules. Data access reads or writes the stored records.
+    MVC names the model, view, and controller. The controller handles input. The model holds data and rules.
+    The view presents the result, such as HTML or JSON. MVC roles can share one process.
+    These ideas overlap. MVC describes roles around a view. Tiers describe wider boundaries, often across separate systems.
+- id: st16
+  type: predict
+  title: A business rule without a web server
+  code: |
+    def may_restart(state):
+        return state == "down"
+
+    server = {"name": "db-2", "state": "ready"}
+    print(may_restart(server["state"]))
+  choices:
+  - text: 'True'
+    why: The server exists, but existence alone does not allow a restart.
+  - text: ready
+    why: The rule returns a boolean, not the input text.
+  - text: 'False'
+    why: The rule allows a restart only for down.
+  - text: '404'
+    why: The rule does not produce HTTP status codes.
+  answer: 2
+- id: st17
+  type: code
+  title: Write a service with a supplied data lookup
+  task: |-
+    Write restart_decision(load_state, name). load_state is a function that returns a state string or None for a miss.
+    Call load_state(name) once. Return "missing" for None, "allowed" for "down", and "blocked" for all other strings.
+    Keep HTTP out of this function. The controller can later turn the result into status and JSON.
+    Example: if load_state("web-7") yields "down", return "allowed".
+  exercise: exercises/practice.py
+  function: restart_decision
+  test_class: RestartDecision
+  hint_levels:
+  - The service needs a state, even though it does not know where the state is stored.
+  - Store one call's result, then check None first.
+  - Return "allowed" only for state == "down".
+- id: st18
+  type: explain
+  title: Explain where the restart rule belongs
+  prompt: Use three English sentences. Explain how a controller, service, and data access function work together
+    on /servers/web-7.
+  rubric:
+  - Name what the controller reads and returns.
+  - Put the restart decision in the service.
+  - Put stored state lookup in data access.
+  model_answer: The controller reads the server name and builds the response. The service decides which states
+    allow a restart. Data access loads the saved state for that server.
+- id: st19
+  type: terminal
+  title: Watch real route order and middleware
+  guide: handson.md
+  check: Find the path result and middleware header before and after moving a route.
+- id: st20
+  type: boss
+  title: 'Checkpoint: Routing, middleware, and MVC / three-tier structure'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  - st17
+  pass_rule: Get four of the five predictions right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  vocab: true

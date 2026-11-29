@@ -1,0 +1,71 @@
+id: s3.m03.u06
+title: Routing, middleware, and MVC / three-tier structure
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m03.u02
+- s1.m04.u05
+objectives:
+- Match a URL template and extract path parameters.
+- Trace middleware before and after a handler.
+- Separate HTTP presentation, business decisions, and data access.
+skills:
+- web.path-parameters
+- web.middleware
+- web.three-tier
+- web.mvc
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: FastAPI path parameters
+  url: https://fastapi.tiangolo.com/tutorial/path-params/
+- kind: official_doc
+  title: FastAPI middleware
+  url: https://fastapi.tiangolo.com/tutorial/middleware/
+vocab:
+- en: router
+  ja: 要求を対応する処理へ振り分ける仕組み
+- en: URL template
+  ja: 変わる部分を示したURLの型
+- en: path parameter
+  ja: パスの一部分から取り出した値
+- en: segment
+  ja: スラッシュで区切られた一部分
+- en: literal segment
+  ja: 文字列どおりに照合する区間
+- en: middleware
+  ja: 処理の前後に共通の仕事をする仕組み
+- en: wrap
+  ja: 別の関数の前後に処理を加えて包む
+- en: request ID
+  ja: 一件の要求を追跡する識別子
+- en: trace
+  ja: 処理の順を表す記録
+- en: MVC
+  ja: モデル・ビュー・コントローラーで役割を分ける型
+- en: model
+  ja: データと業務ルールを表す役割
+- en: view
+  ja: 利用者に示す結果を作る役割
+- en: controller
+  ja: 入力を受け取り処理と出力をつなぐ役割
+- en: three-tier structure
+  ja: 表示・業務ロジック・データの三層構造
+- en: presentation
+  ja: 通信や表示を扱う層
+- en: business rule
+  ja: 業務に特有の判断基準
+- en: data access
+  ja: 保存先との読み書き
+- en: service
+  ja: 業務ルールを実行する層の関数など

@@ -1,0 +1,68 @@
+id: s3.m03.u07
+title: 'Data access layer: DAO and ORM, and when to use each'
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m03.u06
+- s3.m02.u01
+- s1.m07.u01
+objectives:
+- Hide a SQL lookup behind a named data access function.
+- Map rows to Python objects.
+- Choose a DAO with direct SQL or an ORM based on the query and team needs.
+skills:
+- web.dao
+- web.orm
+- sql.bound-parameters
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python sqlite3
+  url: https://docs.python.org/3.13/library/sqlite3.html
+- kind: official_doc
+  title: PostgreSQL psql
+  url: https://www.postgresql.org/docs/current/app-psql.html
+- kind: official_doc
+  title: SQLAlchemy ORM quick start
+  url: https://docs.sqlalchemy.org/en/20/orm/quickstart.html
+vocab:
+- en: data access layer
+  ja: 保存先との読み書きを受け持つ層
+- en: DAO
+  ja: 保存先の操作をまとめるデータアクセスオブジェクト
+- en: ORM
+  ja: オブジェクトとリレーショナル表を対応させる仕組み
+- en: object mapping
+  ja: 行とオブジェクトを対応させること
+- en: row
+  ja: 表の一行
+- en: column
+  ja: 表の一列
+- en: connection
+  ja: データベースとの接続を表すもの
+- en: bound parameter
+  ja: SQL文と別に渡す値
+- en: placeholder
+  ja: SQL文に書く値の差し込み位置
+- en: cursor
+  ja: SQLの結果を順に読み取るオブジェクト
+- en: constructor
+  ja: クラスのインスタンスを作る呼び出し
+- en: session
+  ja: ORMでDB操作や変更をまとめる窓口
+- en: lazy loading
+  ja: 必要になるまで関連データの取得を遅らせること
+- en: N+1 queries
+  ja: 一覧取得後に各行の関連情報を一回ずつ問い合わせる問題
+- en: batch
+  ja: いくつかの作業やデータをまとめた一単位

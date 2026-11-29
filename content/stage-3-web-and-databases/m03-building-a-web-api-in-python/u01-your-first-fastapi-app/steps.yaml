@@ -1,0 +1,299 @@
+unit: s3.m03.u01
+steps:
+- id: st01
+  type: read
+  title: A health check for a reading room
+  body: |-
+    A library screen needs to know whether its reading room is open. It asks a small web service.
+
+    An API is an agreement about how programs talk. A client sends an HTTP request. A server sends a response.
+    HTTP is a set of rules for messages on the web. A request has a method such as GET and a path such as /health.
+    GET asks to read. The path names what to read. A response has a status code and may have a body.
+    Status 200 means success. Status 404 means the requested thing was not found.
+- id: st02
+  type: predict
+  title: Where does the client send the request?
+  code: |
+    request = "GET /health HTTP/1.1"
+    method, target, version = request.split()
+    print(method, target)
+  choices:
+  - text: GET /health
+    why: GET is the method and /health is the target.
+  - text: GET HTTP/1.1
+    why: The version is the last field and is not printed.
+  - text: /health GET
+    why: The method is the first field.
+  - text: GET health
+    why: The leading slash is part of the target.
+  answer: 0
+- id: st03
+  type: read
+  title: Connect a path to a Python function
+  body: |-
+    In this model, a dictionary holds (method, path) tuple keys. A tuple groups values in order.
+    Use routes.get((method, path)) to read a handler or get None when the key is missing.
+    A route tells the app which method and path go to a handler. A handler is a function that answers a request.
+    FastAPI is a Python framework for web APIs. Put @app.get("/health") above a function to register a GET route.
+    This decorator runs when Python defines the function. Each matching request calls the registered function.
+    FastAPI can turn a returned dictionary into JSON. JSON is a text format for data.
+    Making text from data is called serialization. Use json.dumps(value) to see that step in our model.
+- id: st04
+  type: predict
+  title: A function is different from its result
+  code: |
+    def health():
+        return {"state": "open"}
+
+    routes = {("GET", "/health"): health}
+    print(routes[("GET", "/health")]()["state"])
+  choices:
+  - text: health
+    why: The function is called, so its name is not the result.
+  - text: '{"state": "open"}'
+    why: The final lookup selects one value from the dictionary.
+  - text: open
+    why: The handler returns a dictionary. The lookup reads its state field.
+  - text: None
+    why: The function has an explicit return value.
+  answer: 2
+- id: st05
+  type: try
+  title: Choose a route
+  task: Change the target to /health. Make the screen print open.
+  starter: |
+    states = {"/health": "open"}
+    target = "/hours"
+    print(states.get(target, "missing"))
+  check:
+    stdout_line: open
+- id: st06
+  type: parsons
+  title: Make a response body
+  task: Put the JSON import and the data before the print. Either setup line can go first.
+  lines:
+  - import json
+  - 'fields = {"open": True}'
+  - print(json.dumps(fields))
+  expected_stdout: '{"open": true}'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+- id: st07
+  type: fix
+  title: Register a function without calling it
+  task: |-
+    register(routes, handler) must store the handler under ("GET", "/health").
+    Change only the assignment. Do not call the handler while registering.
+    Example: an empty routes dictionary gains one entry. Calling that entry can return {"state": "open"}.
+  starter: |
+    def register(routes, handler):
+        routes[("GET", "/health")] = handler()
+  solution: |
+    def register(routes, handler):
+        routes[("GET", "/health")] = handler
+  tests: |
+    calls = []
+    def health():
+        calls.append("called")
+        return {"state": "open"}
+
+    routes = {}
+    register(routes, health)
+    assert calls == []
+    assert routes[("GET", "/health")] is health
+    assert routes[("GET", "/health")]() == {"state": "open"}
+  explanation: |-
+    Store the function so the app can call it later. Parentheses call the function right away.
+    One dictionary assignment takes O(1) average time and adds O(1) space.
+  hint_levels:
+  - Check when the handler runs.
+  - Store the function object in the route table.
+  - Remove the parentheses from handler().
+- id: st08
+  type: code
+  title: Find the handler
+  task: |-
+    Write find_handler(routes, method, path). The keys in routes are (method, path) tuples.
+    Return the function for an exact match or None if missing. Keep routes unchanged. Never call a function.
+    Example: for {("GET", "/room"): room}, GET and /room return room. POST and /room return None.
+  exercise: exercises/practice.py
+  function: find_handler
+  test_class: FindHandler
+  hint_levels:
+  - A path can appear with several methods.
+  - Make a tuple in method, path order.
+  - Return routes.get((method, path)).
+- id: st09
+  type: read
+  title: Separate the path from the query
+  body: |-
+    In /hours?day=mon, /hours is the path. The text after ? is the query string.
+    A query parameter is a named option, such as day=mon. Options guide the handler after the app chooses the route.
+    Use target.split("?", 1) to split at most once. Index 0 is always the part before the question mark.
+    In FastAPI, def hours(day: str = "mon") names a string option and provides a default.
+    Our model uses a dictionary of query values. It starts after URL decoding, which turns URL escapes into text.
+- id: st10
+  type: predict
+  title: One route, two query values
+  code: |
+    target = "/hours?day=sat"
+    routes = {"/hours": "hours"}
+    print(routes.get(target.split("?", 1)[0], "missing"))
+  choices:
+  - text: missing
+    why: The route lookup uses only the part before the question mark.
+  - text: day=sat
+    why: The query string is after the question mark.
+  - text: /hours
+    why: That is the key. get returns the value.
+  - text: hours
+    why: The split leaves /hours for the lookup.
+  answer: 3
+- id: st11
+  type: fix
+  title: Keep an explicit empty query value
+  task: |-
+    room_name(query) returns the room query value if present. Use "main" only when the key is absent.
+    Values are strings. Keep query unchanged and change only the return expression.
+    Example: {} returns "main". {"room": ""} returns "".
+  starter: |
+    def room_name(query):
+        return query.get("room") or "main"
+  solution: |
+    def room_name(query):
+        return query.get("room", "main")
+  tests: |
+    query = {"room": ""}
+    assert room_name(query) == ""
+    assert room_name({}) == "main"
+    assert room_name({"room": "west"}) == "west"
+    assert query == {"room": ""}
+  explanation: |-
+    A dictionary default is used only when the key is missing. An empty string is still a supplied value.
+    Lookup takes O(1) average time and O(1) extra space.
+  hint_levels:
+  - Missing and empty are separate cases.
+  - Use the default argument of dictionary get.
+  - Return query.get("room", "main").
+- id: st12
+  type: predict
+  title: Read curl's status output
+  task: With the terminal app running, predict curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/health.
+    This Python model prints the same selected field.
+  code: |
+    status, body = 200, '{"state":"open"}'
+    print(status)
+  choices:
+  - text: '{"state":"open"}'
+    why: This curl command discards the response body.
+  - text: '200'
+    why: The curl write-out value prints the status code.
+  - text: GET
+    why: GET is sent in the request. It is not the status.
+  - text: '404'
+    why: The hands-on app registers GET /health, so this request finds a route.
+  answer: 1
+- id: st13
+  type: try
+  title: Use the query default
+  task: Replace the supplied day dictionary with an empty one. Print the default day.
+  starter: |
+    query = {"day": "sat"}
+    print(query.get("day", "mon"))
+  check:
+    stdout_line: mon
+- id: st14
+  type: code
+  title: Extract the request path
+  task: |-
+    Write request_path(target). The target starts with / and may contain a query after ?.
+    Return the whole path before the first ?. Preserve all characters in the path.
+    Use string operations. No network or decoding is needed.
+    Example: "/room/west?day=sat" returns "/room/west". "/health" returns "/health".
+  exercise: exercises/practice.py
+  function: request_path
+  test_class: RequestPath
+  hint_levels:
+  - Find the first separator.
+  - Limit split to one break so extra ? characters stay together.
+  - Use target.split("?", 1)[0].
+- id: st15
+  type: read
+  title: Send a response back
+  body: |-
+    In our model, a response is a pair: status code and JSON text. A real response also has headers.
+    Headers carry details such as the format of the body. JSON usually uses application/json.
+    Return status 404 when the model has no matching route. A real framework can return 405 for a wrong method.
+    After a match, pass the query dictionary to the handler. Then serialize the returned data.
+    Use import json inside your function so the app can run it on its own.
+- id: st16
+  type: predict
+  title: Read the JSON sent to the client
+  code: |
+    import json
+
+    details = {"open": False, "next": None}
+    print(json.dumps(details))
+  choices:
+  - text: '{"open": false, "next": null}'
+    why: JSON uses false and null for these Python values.
+  - text: '{''open'': False, ''next'': None}'
+    why: This is Python's dictionary display.
+  - text: '{"open": "false", "next": "null"}'
+    why: The values become JSON literals. Quotes would make them strings.
+  - text: '{"open": false}'
+    why: Serialization keeps the next field even though its value is None.
+  answer: 0
+- id: st17
+  type: code
+  title: Dispatch a request and serialize the body
+  task: |-
+    Write respond(routes, method, path, query). Use an exact (method, path) key.
+    On a match call the function once with query. Return (200, json.dumps(result)).
+    Otherwise return (404, json.dumps({"error": "not found"})). Leave routes and query unchanged.
+    Handlers return JSON-ready dictionaries and do not change query. Import json inside respond.
+    Example: with GET /hours returning {"day": "mon"}, return (200, '{"day": "mon"}').
+  exercise: exercises/practice.py
+  function: respond
+  test_class: Respond
+  hint_levels:
+  - Separate the missing route from the successful call.
+  - Use get on the route key. Return early if it gives None.
+  - Call handler(query) once then return 200 and json.dumps of its result.
+- id: st18
+  type: explain
+  title: Trace a request for room hours
+  prompt: Use three English sentences. Explain how GET /hours?day=sat reaches the client as JSON.
+  rubric:
+  - Name the method and path used to choose a handler.
+  - Say how day reaches the handler.
+  - Describe the success status and the response body.
+  model_answer: The app chooses the handler for GET and /hours. The handler receives sat as the value of day.
+    The app sends status 200 and a JSON body.
+- id: st19
+  type: terminal
+  title: Ask a real FastAPI app
+  guide: handson.md
+  check: Compare a status-only curl request with a body-only request.
+- id: st20
+  type: boss
+  title: 'Checkpoint: Your first FastAPI app'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  - st17
+  pass_rule: Get four of the five predictions right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  vocab: true

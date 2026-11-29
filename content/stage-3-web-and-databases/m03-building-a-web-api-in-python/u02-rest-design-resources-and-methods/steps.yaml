@@ -1,0 +1,332 @@
+unit: s3.m03.u02
+steps:
+- id: st01
+  type: read
+  title: Give each repair ticket an address
+  body: |-
+    A building team tracks repairs. A phone app shows the tickets. A desktop app closes them.
+    Both clients need the same addresses and rules.
+
+    A resource is a thing the API names. Give the ticket collection the path /tickets.
+    Give one item the path /tickets/4. A JSON body can be a representation of a ticket.
+    REST is a style for designing services around resources. We will use HTTP methods on these shared URLs.
+- id: st02
+  type: predict
+  title: One path, different actions
+  code: |
+    routes = {
+        ("GET", "/tickets"): "list",
+        ("POST", "/tickets"): "create",
+        ("GET", "/tickets/4"): "read one",
+    }
+    print(routes[("POST", "/tickets")])
+  choices:
+  - text: list
+    why: Listing uses GET on the collection.
+  - text: read one
+    why: That route uses an item path and GET.
+  - text: create
+    why: POST to this collection creates a ticket.
+  - text: POST
+    why: The table returns its stored action label.
+  answer: 2
+- id: st03
+  type: read
+  title: Choose methods by their effect
+  body: |-
+    GET reads a resource. It is safe. This means the client asks for no change to the resource.
+    A server can still record a log for a GET. POST can create a new item when the server chooses its ID.
+    A header is a named field on a request or response.
+    Return 201 when you create a ticket. A Location header can point to the new item.
+    PUT asks to replace the state at a chosen URL. PATCH is for changes to part of that state.
+    DELETE asks to remove the resource at that URL. Use 204 when the operation succeeds with no body.
+- id: st04
+  type: predict
+  title: Repeat a POST after a timeout
+  code: |
+    tickets = {}
+    next_id = 1
+    for title in ["Door stuck", "Door stuck"]:
+        tickets[next_id] = title
+        next_id += 1
+    print(len(tickets))
+  choices:
+  - text: '0'
+    why: The loop stores a ticket on each pass.
+  - text: '1'
+    why: Equal titles do not make equal IDs.
+  - text: '3'
+    why: next_id is 3, but that ID has not been used.
+  - text: '2'
+    why: Each POST in this model uses a fresh ID.
+  answer: 3
+- id: st05
+  type: try
+  title: Point to the new item
+  task: Set the response header to the URL for ticket 4. Print /tickets/4.
+  starter: |
+    ticket_id = 4
+    headers = {"Location": "/tickets"}
+    print(headers["Location"])
+  check:
+    stdout_line: /tickets/4
+- id: st06
+  type: parsons
+  title: Return the address of the new resource
+  task: Set the status and build the headers before printing the response.
+  lines:
+  - ticket_id = 4
+  - 'headers = {"Location": f"/tickets/{ticket_id}"}'
+  - status = 201
+  - print(status, headers["Location"])
+  expected_stdout: 201 /tickets/4
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+  - - 2
+    - 0
+    - 1
+    - 3
+- id: st07
+  type: fix
+  title: Keep a missing read safe
+  task: |-
+    ticket_status(tickets, ticket_id) returns 200 for a present ID and 404 otherwise.
+    Do not create, remove, or edit tickets. Change the lookup so the read leaves no new entry.
+    Example: reading ID 4 from {} returns 404 and leaves {}.
+  starter: |
+    def ticket_status(tickets, ticket_id):
+        if tickets.setdefault(ticket_id, "new") is not None:
+            return 200
+        return 404
+  solution: |
+    def ticket_status(tickets, ticket_id):
+        if ticket_id in tickets:
+            return 200
+        return 404
+  tests: |
+    tickets = {8: "Door stuck", 9: ""}
+    assert ticket_status(tickets, 8) == 200
+    assert ticket_status(tickets, 9) == 200
+    assert ticket_status(tickets, 4) == 404
+    assert tickets == {8: "Door stuck", 9: ""}
+  explanation: |-
+    Membership tests the key without touching the data. setdefault writes a new value on a miss.
+    Membership costs O(1) average time and O(1) extra space.
+  hint_levels:
+  - Trace what happens after a missed read.
+  - Test the key itself with in.
+  - Use if ticket_id in tickets.
+- id: st08
+  type: code
+  title: Read a ticket by ID
+  task: |-
+    Write read_ticket(tickets, ticket_id). tickets maps integer IDs to title strings, including empty ones.
+    If present, return (200, {"id": ticket_id, "title": title}). If missing, return (404, {"error": "not found"}).
+    Keep tickets unchanged. Return a new response dictionary on each call.
+    Example: read_ticket({4: "Door"}, 4) returns (200, {"id": 4, "title": "Door"}).
+  exercise: exercises/practice.py
+  function: read_ticket
+  test_class: ReadTicket
+  hint_levels:
+  - Check whether ticket_id exists before reading it.
+  - Return the 404 pair first if the ID is missing.
+  - 'On success return 200 and {"id": ticket_id, "title": tickets[ticket_id]}.'
+- id: st09
+  type: read
+  title: Retry with the intended effect in mind
+  body: |-
+    A retry repeats a request, perhaps after the response is lost. A method is idempotent when repeats have the same intended effect.
+    Sending the same PUT twice leaves the same state as sending it once.
+    Sending the same DELETE twice leaves the ticket absent. The status can change from 204 to 404.
+    A POST that creates a new ticket each time has a different effect on each repeat.
+- id: st10
+  type: predict
+  title: Same final state, two status codes
+  code: |
+    tickets = {4: "Door"}
+    for attempt in range(2):
+        if 4 in tickets:
+            del tickets[4]
+            print(204)
+        else:
+            print(404)
+  choices:
+  - text: |-
+      204
+      404
+    why: The first request removes the item. The second finds it missing.
+  - text: |-
+      204
+      204
+    why: An API could choose this rule, but this code returns 404 for a missing item.
+  - text: |-
+      404
+      204
+    why: The ticket exists before the first call.
+  - text: |-
+      200
+      404
+    why: The successful branch prints 204, which means no response body.
+  answer: 0
+- id: st11
+  type: fix
+  title: Replace state on a retry
+  task: |-
+    put_title(tickets, ticket_id, title) updates an existing item's complete title and returns 204.
+    If the key is missing, return 404 and keep tickets unchanged. This API only allows PUT on existing items.
+    Fix the write so two calls with "Done" leave the stored title "Done" each time.
+  starter: |
+    def put_title(tickets, ticket_id, title):
+        if ticket_id not in tickets:
+            return 404
+        tickets[ticket_id] += title
+        return 204
+  solution: |
+    def put_title(tickets, ticket_id, title):
+        if ticket_id not in tickets:
+            return 404
+        tickets[ticket_id] = title
+        return 204
+  tests: |
+    tickets = {4: "Door"}
+    assert put_title(tickets, 4, "Done") == 204
+    assert put_title(tickets, 4, "Done") == 204
+    assert tickets == {4: "Done"}
+    assert put_title(tickets, 9, "Missing") == 404
+    assert tickets == {4: "Done"}
+  explanation: |-
+    Assign the complete value. Appending would change the ticket on every retry.
+    Assignment costs O(1) average time and O(1) extra space for a reference to the supplied string.
+  hint_levels:
+  - Compare the value after one and two updates.
+  - Replace the stored string instead of adding characters.
+  - Use tickets[ticket_id] = title.
+- id: st12
+  type: predict
+  title: Read a creation header from curl
+  task: In the fresh terminal app, predict the location line from the first curl -sS -i -X POST "http://127.0.0.1:8000/tickets?title=Door".
+    The model prints just that line.
+  code: |
+    headers = {"Location": "/tickets/1"}
+    print("location:", headers["Location"])
+  choices:
+  - text: 'location: /tickets'
+    why: The collection accepts the request. Location names the new item.
+  - text: 'location: /tickets/1'
+    why: The first POST assigns ID 1 and returns its path.
+  - text: 'location: 201'
+    why: 201 is the response status, a separate field.
+  - text: 'location: http://127.0.0.1:8000/tickets/1'
+    why: The app sends a path, without a host.
+  answer: 1
+- id: st13
+  type: try
+  title: Compare PUT with an append
+  task: Use assignment instead of +=. Make both identical updates leave one X.
+  starter: |
+    title = "Door"
+    for attempt in range(2):
+        title += "X"
+    print(title)
+  check:
+    stdout_line: X
+- id: st14
+  type: code
+  title: Create exactly one ticket
+  task: |-
+    Write create_ticket(tickets, ticket_id, title). The caller supplies a fresh positive integer ID.
+    Add that ID with the title string. Keep other entries unchanged. Return (201, {"Location": path}).
+    Use /tickets/<id> for the path, with the number in place of <id>. Use an f-string or str.
+    Example: create_ticket({}, 9, "Door") stores {9: "Door"} and returns (201, {"Location": "/tickets/9"}).
+  exercise: exercises/practice.py
+  function: create_ticket
+  test_class: CreateTicket
+  hint_levels:
+  - The header should point to the item, not the collection.
+  - Store the title at ticket_id before returning.
+  - 'Return 201 with {"Location": f"/tickets/{ticket_id}"}.'
+- id: st15
+  type: read
+  title: Choose a status from the route and its state
+  body: |-
+    Use 404 for a missing resource. Use 405 when the method is not allowed on a known target.
+    A 405 response must include an Allow header listing the permitted methods.
+    A 204 response has no body. In our Python model, use None to mark an absent body.
+    REST also uses stateless requests. Each request carries what the server needs to understand it.
+    The server can still store tickets. The client does not have to repeat a previous visit before reading one.
+- id: st16
+  type: predict
+  title: A known path can refuse a method
+  code: |
+    allowed = {"/tickets": ["GET", "POST"]}
+    path, method = "/tickets", "PUT"
+    if path not in allowed:
+        print(404)
+    elif method not in allowed[path]:
+        print(405, ", ".join(allowed[path]))
+    else:
+        print(200)
+  choices:
+  - text: '404'
+    why: The collection path is present.
+  - text: '200'
+    why: PUT is not one of the collection methods.
+  - text: 405 PUT
+    why: Allow lists accepted methods, not the rejected method.
+  - text: 405 GET, POST
+    why: This path accepts GET and POST and refuses PUT.
+  answer: 3
+- id: st17
+  type: code
+  title: Delete by ID and leave retries safe
+  task: |-
+    Write delete_ticket(tickets, ticket_id). If the ID exists, remove just that key and return (204, None).
+    If missing, keep the dictionary as it is and return (404, {"error": "not found"}).
+    Use a key operation on the dictionary. Titles may be empty strings.
+    Example: with {4: "Door"}, deleting 4 returns (204, None). A second delete of 4 returns the 404 pair.
+  exercise: exercises/practice.py
+  function: delete_ticket
+  test_class: DeleteTicket
+  hint_levels:
+  - An empty title can still belong to a valid item.
+  - Branch on membership of ticket_id.
+  - After the missing case, use del tickets[ticket_id] and return 204, None.
+- id: st18
+  type: explain
+  title: Explain a lost DELETE reply
+  prompt: Use two or three English sentences. A client repeats DELETE /tickets/4 after a timeout. Explain why
+    204 then 404 can be idempotent.
+  rubric:
+  - Describe the effect of the first deletion.
+  - Describe the reply and state after the retry.
+  - Define idempotent using the resulting resource state.
+  model_answer: The first DELETE removes the ticket and returns 204. The retry finds it missing and returns
+    404. The ticket stays absent, so the intended effect is unchanged.
+- id: st19
+  type: terminal
+  title: Test creation and deletion with curl
+  guide: handson.md
+  check: Find the Location header and observe two DELETE status codes.
+- id: st20
+  type: boss
+  title: 'Checkpoint: REST design: resources and methods'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  - st17
+  pass_rule: Get four of the five predictions right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  vocab: true
