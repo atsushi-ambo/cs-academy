@@ -1,0 +1,2 @@
+- find: saved = count
+  replace: self.saved = count

@@ -1,0 +1,402 @@
+unit: s1.m06.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Let the shell connect your tools
+  body: |
+    A server task may send log lines to a small tool for counting.
+    You will read those lines, take a search prefix, and report errors.
+
+    A **stream** is a flow of data. Use `import sys` to get the standard streams.
+    **stdin** is the standard input stream. Use `for line in sys.stdin:` to read until input ends.
+    Use `stdin.readline()` to read a single line. At the end of input it returns an empty string.
+    **stdout** is for results. **stderr** is for errors and other messages about the run.
+    `print(value, file=sys.stdout)` sends a line to stdout. `print(value, file=sys.stderr)` sends it to stderr.
+    Use `StringIO()` to test a stream in memory. Use `getvalue()` to see what was written to it.
+    A **shell** runs commands. In a shell, a **pipe** (`|`) sends stdout from one command into another command's stdin.
+- id: st02
+  type: predict
+  title: An error goes to the stream you choose
+  code: |
+    from io import StringIO
+
+    out = StringIO()
+    err = StringIO()
+    print("retry", file=err)
+    print(repr(out.getvalue()), repr(err.getvalue()))
+  choices:
+  - text: '''retry\n'' '''''
+    why: file=err directs the line away from out.
+  - text: '''retry\n'' ''retry\n'''
+    why: The print call writes to one stream.
+  - text: ''''' ''retry\n'''
+    why: Only err receives the message. print adds a line ending.
+  - text: ''''' ''retry'''
+    why: print ends the message with a newline by default.
+  answer: 2
+- id: st03
+  type: read
+  title: Read arguments separately from input
+  body: |
+    A **command-line argument** is a string passed when a command starts.
+    Inside a Python script, `sys.argv` is a list of strings. The script name is at index zero.
+    For `python3 tally.py WARN`, `sys.argv[0]` is `tally.py` and `sys.argv[1:]` is `["WARN"]`.
+    In a shell, quotes keep words or spaces together in one argument. The shell removes the outer quotes.
+    `stdin` can still contain many lines of data. Passing arguments does not put them into stdin.
+
+    In these examples, a list named `argv` holds the result of `sys.argv[1:]`.
+    You can test a function with that list and StringIO streams, without changing real inputs or outputs.
+- id: st04
+  type: predict
+  title: Keep the script name out of the argument list
+  code: |
+    full_argv = ["report.py", "disk alerts", "03"]
+    argv = full_argv[1:]
+    print(len(argv), argv[0], repr(argv[1]))
+  choices:
+  - text: 2 disk alerts '03'
+    why: The slice skips the script name. Both remaining values are strings.
+  - text: 3 report.py 'disk alerts'
+    why: The first element is left out by the slice.
+  - text: 2 disk alerts 3
+    why: The value is a string. No int conversion was made.
+  - text: 3 disk 'alerts'
+    why: The supplied list already holds disk alerts as a single string.
+  answer: 0
+- id: st05
+  type: try
+  title: Read a full stream of events
+  task: Replace the one-line list with the stream itself. Count every input line, including a last line
+    without a newline.
+  starter: |
+    from io import StringIO
+
+    stdin = StringIO("disk\nfan\ndisk")
+    count = 0
+    for line in [stdin.readline()]:
+        count += 1
+    print(count)
+  check:
+    stdout_line: '3'
+- id: st06
+  type: read
+  title: Return a status that the shell can use
+  body: |
+    An **exit code** is a number the program gives to the shell on exit.
+    Code 0 means success. A nonzero code means a failure or another status the caller should check.
+    We use 2 for wrong arguments. A **usage** message tells the user how to run the command.
+
+    Inside `main(argv, stdin, stdout, stderr)`, return an integer.
+    The outer script calls `sys.exit(main(sys.argv[1:], sys.stdin, sys.stdout, sys.stderr))`.
+    Put that call under `if __name__ == "__main__":`.
+    Python sets that name when you run the script directly. Tests can import it and call main by itself.
+    In a shell such as zsh or bash, `echo $?` shows the last command's exit code.
+- id: st07
+  type: predict
+  title: Zero matching lines can be a success
+  code: |
+    from io import StringIO
+
+    def run(stdin, stdout):
+        count = 0
+        for line in stdin:
+            if line.startswith("WARN "):
+                count += 1
+        print(count, file=stdout)
+        return 0
+
+    out = StringIO()
+    status = run(StringIO("INFO ready\n"), out)
+    print(status, repr(out.getvalue()))
+  choices:
+  - text: 2 '0\n'
+    why: The program returns success even when there are no matches.
+  - text: 0 '0\n'
+    why: There are zero matches. The function prints that result and returns status 0.
+  - text: 0 ''
+    why: The count is still printed to out.
+  - text: None '0\n'
+    why: There is an explicit return of 0.
+  answer: 1
+- id: st08
+  type: fix
+  title: Send a usage message to stderr
+  task: 'Fix `wrong_args(stdout, stderr)`. It receives two writable text streams. Write exactly `''usage:
+    tally PREFIX\n''` to stderr, leave stdout alone and return `2`.'
+  starter: |
+    def wrong_args(stdout, stderr):
+        print("usage: tally PREFIX", file=stdout)
+        return 0
+  solution: |
+    def wrong_args(stdout, stderr):
+        print("usage: tally PREFIX", file=stderr)
+        return 2
+  tests: |
+    from io import StringIO
+
+    out = StringIO()
+    err = StringIO()
+    assert wrong_args(out, err) == 2
+    assert out.getvalue() == ""
+    assert err.getvalue() == "usage: tally PREFIX\n"
+  hint_levels:
+  - The result stream and the exit code serve different jobs.
+  - Send the message to the error stream and return a nonzero code.
+  - Set file=stderr and return 2.
+  explanation: The usage message goes to stderr. A caller can still trust stdout to contain only results.
+    Time and extra memory are O(1) for this fixed message.
+- id: st09
+  type: parsons
+  title: Keep output and the returned code separate
+  task: Keep the function body together. Create the memory stream after importing StringIO. Call the
+    function before printing the recorded output.
+  lines:
+  - from io import StringIO
+  - out = StringIO()
+  - 'def emit(stdout):'
+  - '    print("ready", file=stdout)'
+  - '    return 0'
+  - status = emit(out)
+  - print(status, out.getvalue().strip())
+  accepted_orders:
+  - - 0
+    - 2
+    - 3
+    - 4
+    - 1
+    - 5
+    - 6
+  - - 2
+    - 3
+    - 4
+    - 0
+    - 1
+    - 5
+    - 6
+  expected_stdout: 0 ready
+- id: st10
+  type: code
+  title: Count matching lines from an input stream
+  task: 'Implement `count_lines(stdin, prefix)`. Read the given text stream in one pass. Return the
+    number of lines that start with the exact prefix. Prefixes contain no line breaks. An empty prefix
+    matches every line. Count repeated lines and a final line without LF. Example: `''ok\nWARN disk\nWARN
+    fan''` with prefix `''WARN ''` returns `2`.'
+  exercise: exercises/practice.py
+  function: count_lines
+  test_class: CountLines
+  hint_levels:
+  - Start with a count of zero.
+  - Loop over stdin. Compare the start of each line to prefix.
+  - Inside the loop, if line.startswith(prefix), add one. Return the count after the loop.
+- id: st11
+  type: read
+  title: Let argparse read options
+  body: |
+    A **parser** turns command-line strings into named values.
+    Use `import argparse` and call `argparse.ArgumentParser()` to make one.
+    A **positional argument** gets its meaning from its place in the command.
+    Call `parser.add_argument("label")` to require one word named label.
+    An **option** uses a name such as `--repeat`.
+    Use `parser.add_argument("--repeat", type=int, default=1)` to set the type and a **default**.
+    The default is the value used when the option is missing.
+    `parser.parse_args(argv)` returns a **namespace**. Read a value with `args.label` or `args.repeat`.
+    On the command line, argparse adds `--help` and normally exits with code 2 for bad arguments.
+- id: st12
+  type: predict
+  title: An explicit option replaces its default
+  code: |
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("label")
+    parser.add_argument("--repeat", type=int, default=1)
+    args = parser.parse_args(["desk", "--repeat", "3"])
+    print(args.label, args.repeat + 1)
+  choices:
+  - text: desk 2
+    why: The option was supplied. The default is used only when it is missing.
+  - text: desk 31
+    why: type=int makes repeat an integer. Addition is numeric.
+  - text: --repeat 4
+    why: The positional label is desk. The option name is not part of the value.
+  - text: desk 4
+    why: The parser reads label as desk and converts the option value to integer 3.
+  answer: 3
+- id: st13
+  type: fix
+  title: Skip the script name before checking the count
+  task: Given a nonempty list `full_argv` whose first string is the script name, return the only user
+    argument. If there are zero or several user arguments, write `'need one label\n'` to stderr and
+    return None. Do not change the list. `['report.py', 'disk alerts']` returns `'disk alerts'` without
+    a message.
+  starter: |
+    def label_arg(full_argv, stderr):
+        if len(full_argv) != 1:
+            print("need one label", file=stderr)
+            return None
+        return full_argv[0]
+  solution: |
+    def label_arg(full_argv, stderr):
+        argv = full_argv[1:]
+        if len(argv) != 1:
+            print("need one label", file=stderr)
+            return None
+        return argv[0]
+  tests: |
+    from io import StringIO
+
+    err = StringIO()
+    words = ["report.py", "disk alerts"]
+    assert label_arg(words, err) == "disk alerts"
+    assert err.getvalue() == ""
+    assert words == ["report.py", "disk alerts"]
+    assert label_arg(["report.py"], err) is None
+    assert label_arg(["report.py", "a", "b"], err) is None
+    assert err.getvalue() == "need one label\nneed one label\n"
+  hint_levels:
+  - The first string tells Python which script is running.
+  - Check the number of user arguments after skipping index zero.
+  - Set argv = full_argv[1:] and use argv for the length check and the returned word.
+  explanation: The slice drops the script name while keeping the original list intact. For n list entries,
+    this implementation takes O(n) time and O(n) memory to copy the references.
+- id: st14
+  type: code
+  title: Parse a label and a repeat count
+  task: Use argparse to parse a valid list of user arguments, without the script name. Require one positional
+    `label`. Add an optional `--repeat` with integer type and default `1`. Return `(label, repeat)`.
+    Preserve the input list. `['disk alerts', '--repeat', '2']` returns `('disk alerts', 2)`.
+  exercise: exercises/practice.py
+  function: parse_label_args
+  test_class: ParseLabelArgs
+  hint_levels:
+  - Describe the required value and the option to argparse.
+  - Use add_argument for each. Give the option a type and default.
+  - Parse argv, then return args.label, args.repeat.
+- id: st15
+  type: read
+  title: Connect parsing, input, output, and status
+  body: |
+    Check the arguments before you read any log lines.
+    A **prefix** is a string that must match the start of each counted line.
+    If the format is wrong, send a usage message to stderr and return 2.
+    When the prefix is present, count matching lines from stdin. Print the count to stdout and return 0.
+    This exercise uses a simple length check to control the exact error text. In a typical tool, argparse can handle usage for you.
+- id: st16
+  type: predict
+  title: Reject bad arguments before looking at stdin
+  code: |
+    from io import StringIO
+
+    def check(argv, stdin, stdout, stderr):
+        if len(argv) != 1:
+            print("usage", file=stderr)
+            return 2
+        print(stdin.readline(), file=stdout)
+        return 0
+
+    source = StringIO("disk\n")
+    out = StringIO()
+    err = StringIO()
+    code = check([], source, out, err)
+    print(code, repr(source.readline()), repr(out.getvalue()), repr(err.getvalue()))
+  choices:
+  - text: 2 'disk\n' '' 'usage\n'
+    why: The guard returns before reading stdin. Only stderr gets the usage line.
+  - text: 0 'disk\n' '' 'usage\n'
+    why: The guard returns 2, not the 0 used after valid arguments.
+  - text: 2 '' '' 'usage\n'
+    why: The early return leaves the input unread.
+  - text: 2 'disk\n' 'usage\n' ''
+    why: The usage line goes to stderr.
+  answer: 0
+- id: st17
+  type: code
+  title: Build a testable log tally command
+  task: 'Write `main(argv, stdin, stdout, stderr)`. Assume all user arguments in `argv` are strings
+    with no line breaks. Require exactly one argument. An empty prefix counts every line. With a valid argument,
+    stream through stdin, print the count and LF to stdout, and return `0`. Otherwise, leave stdin unread
+    and stdout unchanged. Write `''usage: tally PREFIX\n''` to stderr and return `2`. Do not change
+    argv or close streams. Keep main self-contained so it works on its own. Example: `[''ERR '']` with
+    `''ERR disk\nOK\nERR fan''` prints `''2\n''` to stdout and returns `0`.'
+  exercise: exercises/practice.py
+  function: main
+  test_class: Main
+  hint_levels:
+  - Check the argument count before touching the input.
+  - On errors, use stderr and return 2. For a valid prefix, count one line at a time.
+  - Guard with len(argv) != 1. Otherwise loop over stdin, check line.startswith(argv[0]), print the
+    count to stdout, and return 0.
+- id: st18
+  type: explain
+  title: Explain what a pipe will receive
+  prompt: Write 2–4 English sentences. Explain where the tally tool reads, where a count goes, and how
+    a caller can see a usage error.
+  rubric:
+  - Name stdin and stdout and say what each carries.
+  - Name stderr and the nonzero exit code.
+  model_answer: The tool reads log lines from stdin and sends the count to stdout. A pipe can send that
+    result to the next tool. If the arguments are wrong, the tool writes usage to stderr and returns
+    exit code 2.
+- id: st19
+  type: terminal
+  title: Run the experiment in a terminal
+  guide: handson.md
+  check: The original example prints the expected output. Check the changed output before restoring
+    the correct code.
+- id: st20
+  type: boss
+  title: Repair a command for the shell
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the repair tests.
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  plus:
+  - type: fix
+    title: Skip the script name before checking the count
+    task: Given a nonempty list `full_argv` whose first string is the script name, return the only user
+      argument. If there are zero or several user arguments, write `'need one label\n'` to stderr and
+      return None. Do not change the list. `['report.py', 'disk alerts']` returns `'disk alerts'` without
+      a message.
+    starter: |
+      def label_arg(full_argv, stderr):
+          if len(full_argv) != 1:
+              print("need one label", file=stderr)
+              return None
+          return full_argv[0]
+    solution: |
+      def label_arg(full_argv, stderr):
+          argv = full_argv[1:]
+          if len(argv) != 1:
+              print("need one label", file=stderr)
+              return None
+          return argv[0]
+    tests: |
+      from io import StringIO
+
+      err = StringIO()
+      words = ["report.py", "disk alerts"]
+      assert label_arg(words, err) == "disk alerts"
+      assert err.getvalue() == ""
+      assert words == ["report.py", "disk alerts"]
+      assert label_arg(["report.py"], err) is None
+      assert label_arg(["report.py", "a", "b"], err) is None
+      assert err.getvalue() == "need one label\nneed one label\n"
+    hint_levels:
+    - The first string tells Python which script is running.
+    - Check the number of user arguments after skipping index zero.
+    - Set argv = full_argv[1:] and use argv for the length check and the returned word.
+    explanation: The slice drops the script name while keeping the original list intact. For n list
+      entries, this implementation takes O(n) time and O(n) memory to copy the references.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  vocab: true

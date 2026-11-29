@@ -1,0 +1,77 @@
+id: s1.m05.u01
+title: 'Exceptions: raise, try, except'
+stage: 1
+module: Errors and Testing
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m02.u04
+- s1.m04.u01
+- s1.m04.u04
+objectives:
+- Catch the exception you expect and let other errors reach the caller.
+- Raise clear errors and use else and finally for separate jobs.
+- Retry a temporary failure only up to a fixed limit.
+skills:
+- python.exceptions
+- python.cleanup
+- python.bounded-retry
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Errors and exceptions
+  url: https://docs.python.org/3.13/tutorial/errors.html
+- kind: official_doc
+  title: Built-in exceptions
+  url: https://docs.python.org/3.13/library/exceptions.html
+vocab:
+- en: exception
+  ja: 実行中に起きた問題を伝える値
+- en: exception type
+  ja: 例外の種類
+- en: raise
+  ja: 例外を発生させる
+- en: catch
+  ja: 例外を捕まえる
+- en: handler
+  ja: 例外を処理する節
+- en: ValueError
+  ja: 値が不適切なときの例外
+- en: TypeError
+  ja: 型が不適切なときの例外
+- en: ZeroDivisionError
+  ja: ゼロ除算の例外
+- en: TimeoutError
+  ja: 時間切れの例外
+- en: message
+  ja: 問題を説明する文
+- en: narrow catch
+  ja: 例外の種類と対象処理を絞る捕捉
+- en: propagate
+  ja: 例外が呼び出し元に伝わる
+- en: cleanup
+  ja: 後片付け
+- en: custom exception
+  ja: 自分で定義する例外
+- en: subclass
+  ja: 別のクラスを元に作るクラス
+- en: retry
+  ja: 同じ処理を再試行する
+- en: attempt
+  ja: 一回の試行
+- en: temporary failure
+  ja: 一時的な失敗
+- en: re-raise
+  ja: 処理中の例外をそのまま再送出する
+- en: time complexity
+  ja: 入力サイズと処理時間の関係
+- en: space complexity
+  ja: 入力サイズと使用メモリの関係

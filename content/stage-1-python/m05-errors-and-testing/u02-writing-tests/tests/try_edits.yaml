@@ -1,0 +1,2 @@
+- find: expected = 7
+  replace: expected = 6

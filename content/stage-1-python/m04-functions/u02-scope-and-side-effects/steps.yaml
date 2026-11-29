@@ -1,0 +1,416 @@
+unit: s1.m04.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep one report from changing another
+  body: |
+    A server collects warning labels for each report.
+    A label from yesterday should not appear in today's list by accident.
+    You will trace how functions use names and how changes can reach the caller.
+- id: st02
+  type: read
+  title: Follow a name to its scope
+  body: |
+    A **scope** is where a name can be used.
+    A parameter is a **local name** for one call.
+    A name assigned in a function is also local by default.
+    A **global name** is defined at the top level of the file.
+    A function can read a global name when it has no local name with that spelling.
+    Python checks the local scope before the global scope.
+- id: st03
+  type: predict
+  title: Which status does the caller see?
+  code: |
+    status = "ready"
+
+    def show():
+        status = "busy"
+        print(status)
+
+    show()
+    print(status)
+  choices:
+  - text: |-
+      busy
+      busy
+    why: The assignment uses a local name.
+  - text: |-
+      ready
+      ready
+    why: Inside show, the local name comes first.
+  - text: |-
+      busy
+      ready
+    why: The function prints its local value; the last print reads the global one.
+  - text: busy
+    why: The last print still runs after the call.
+  answer: 2
+- id: st04
+  type: try
+  title: Change only the local status
+  task: Change the assignment inside show to "paused". Leave the top-level status as it is.
+  starter: |
+    status = "ready"
+
+    def show():
+        status = "busy"
+        print(status)
+
+    show()
+    print(status)
+  check:
+    stdout_line: paused
+- id: st05
+  type: read
+  title: A name and its object are different
+  body: |
+    An **object** is the value a name points to.
+    A **binding** connects a name to an object.
+    To **rebind** a name is to point it at a different object.
+
+    A list is **mutable**. You can change its contents.
+    `items.append("db")` **mutates** the list.
+    `items = ["db"]` rebinds the local name instead.
+    A caller can see a mutation when both names point to the same list.
+    A change visible outside the call is a **side effect**.
+    An append is usually cheap. A full list may need more room.
+    **Amortized time** spreads that cost across all appends.
+- id: st06
+  type: predict
+  title: What changes after append and assignment?
+  code: |
+    def edit(labels):
+        labels.append("cache")
+        labels = ["api"]
+
+    saved = ["db"]
+    edit(saved)
+    print(saved)
+  choices:
+  - text: '[''api'']'
+    why: The assignment changes only the local name.
+  - text: '[''db'', ''cache'']'
+    why: The caller sees the append to its list.
+  - text: '[''db'']'
+    why: The function appends to the caller's list before the assignment.
+  - text: '[''db'', ''cache'', ''api'']'
+    why: The assignment creates a different list.
+  answer: 1
+- id: st07
+  type: fix
+  title: Append to the caller’s list
+  task: 'Given a list of strings and one string, append it once to that same list. Return None. Example:
+    a list ["db"] becomes ["db", "db"] when you add "db".'
+  starter: |
+    def log_label(labels, label):
+        labels = labels + [label]
+  solution: |
+    def log_label(labels, label):
+        labels.append(label)
+  tests: |
+    labels = ["db"]
+    assert log_label(labels, "db") is None
+    assert labels == ["db", "db"]
+    first = []
+    log_label(first, "api")
+    assert first == ["api"]
+  hint_levels:
+  - The caller must see the change in the same list.
+  - Choose a list operation that changes the list itself.
+  - Use labels.append(label) instead of assigning a new list.
+  explanation: append mutates the shared list. One append takes O(1) amortized time, or O(n) when the
+    list must grow. It needs O(1) working space apart from list storage.
+- id: st08
+  type: read
+  title: Make a copy when you want a new result
+  body: |2
+        A **pure function** gives the same result for the same inputs.
+        It has no side effects, such as printing or changing the caller's list.
+        `labels[:]` makes a **shallow copy** of the list.
+        Its elements are shared with the original. Strings cannot change, so this is enough here.
+        The two lists have different **identity**. The operator `is` checks if two names point to the same object.
+
+        Time complexity tells how work grows with the input.
+    Space complexity tells how much extra memory the code needs.
+    O(1) stays steady. O(n) grows with the number n of items.
+- id: st09
+  type: parsons
+  title: Add a label to a separate list
+  task: Put the copy first. Then add the label and print the new list.
+  lines:
+  - saved = ["db"]
+  - report = saved[:]
+  - report.append("api")
+  - print(report)
+  expected_stdout: '[''db'', ''api'']'
+- id: st10
+  type: code
+  title: Add a label without changing the input
+  task: 'Given a list of strings and a string label, return a new list with the label at the end. Keep
+    all duplicates and do not change the input. Example: with_label(["db"], "db") returns ["db", "db"].'
+  exercise: exercises/practice.py
+  function: with_label
+  test_class: WithLabel
+  hint_levels:
+  - Make a separate list for the result.
+  - Copy the input before adding the new label.
+  - Set result = labels[:], append label to result, then return result.
+- id: st11
+  type: read
+  title: Create a fresh list when an argument is omitted
+  body: |
+    A **default argument** provides a value when the caller leaves out an argument.
+    In `def collect(label, labels=[]):`, Python creates the list when it defines the function.
+    Calls that omit `labels` share this **mutable default**.
+    Use `labels=None` and test `if labels is None:`.
+    Create the fresh list inside that block. An empty list passed by the caller is still their list.
+- id: st12
+  type: predict
+  title: Which label stays in the default list?
+  code: |
+    def collect(label, labels=[]):
+        labels.append(label)
+        return labels
+
+    print(collect("db"))
+    print(collect("api"))
+  choices:
+  - text: |-
+      ['db']
+      ['api']
+    why: The default list is created once, before either call.
+  - text: |-
+      ['db', 'api']
+      ['db', 'api']
+    why: The first print is complete before the second call.
+  - text: |-
+      ['db']
+      ['db']
+    why: The second call also appends its label.
+  - text: |-
+      ['db']
+      ['db', 'api']
+    why: The second call adds its label to the same default list.
+  answer: 3
+- id: st13
+  type: code
+  title: Start an independent report by default
+  task: 'Given a string label and an optional list of strings, append the label and return the list.
+    Omitted or None must give a fresh list each time. An explicit list must be reused even if empty.
+    Example: collect_label("db") returns ["db"] on every call with only that argument.'
+  exercise: exercises/practice.py
+  function: collect_label
+  test_class: CollectLabel
+  hint_levels:
+  - Use a default that cannot collect old labels.
+  - Start a new list only when labels is None.
+  - Set labels = [] inside the None branch, then append label and return labels.
+- id: st14
+  type: read
+  title: Choose which outer name to change
+  body: |
+    An **enclosing function** is the function that contains another function.
+    Use `nonlocal` to assign to an existing name in the nearest enclosing function that defines it.
+    Use `global` to assign to the name at the top level of the file.
+    A name outside the current function can be read without either keyword.
+    Returning a new value often makes a change easier to follow.
+- id: st15
+  type: predict
+  title: Does global change the top-level count?
+  code: |
+    count = 2
+
+    def add_one():
+        global count
+        count += 1
+
+    add_one()
+    print(count)
+  choices:
+  - text: '3'
+    why: global makes the assignment update the top-level count.
+  - text: '2'
+    why: The function changes the same name that print reads.
+  - text: '1'
+    why: The update adds one to the existing value.
+  - text: UnboundLocalError
+    why: global makes the read use the assigned top-level count.
+  answer: 0
+- id: st16
+  type: predict
+  title: Which count does nonlocal update?
+  code: |
+    count = 9
+
+    def report():
+        count = 2
+        def add_one():
+            nonlocal count
+            count += 1
+        add_one()
+        return count
+
+    print(report(), count)
+  choices:
+  - text: 2 10
+    why: nonlocal selects the name in report, not the top level.
+  - text: 3 9
+    why: The enclosing count changes while the top-level count stays 9.
+  - text: 2 9
+    why: add_one changes the count that report returns.
+  - text: 3 3
+    why: There are two names, and nonlocal changes only one of them.
+  answer: 1
+- id: st17
+  type: try
+  title: Update the enclosing count twice
+  task: Add a second call to bump inside report, just before return. Keep the top-level count unchanged.
+  starter: |
+    count = 9
+
+    def report():
+        count = 2
+
+        def bump():
+            nonlocal count
+            count += 1
+
+        bump()
+        return count
+
+    print(report(), count)
+  check:
+    stdout_line: 4 9
+- id: st18
+  type: predict
+  title: Does a copy share the outer list?
+  code: |
+    def preview(labels):
+        copy = labels[:]
+        copy.append("api")
+        return copy
+
+    saved = ["db"]
+    print(preview(saved) is saved)
+  choices:
+  - text: 'True'
+    why: The returned list is an independent outer list.
+  - text: '[''db'', ''api'']'
+    why: The print evaluates an identity check.
+  - text: 'False'
+    why: The slice creates a different list object.
+  - text: None
+    why: The function returns the copy explicitly.
+  answer: 2
+- id: st19
+  type: code
+  title: Count matching labels without side effects
+  task: 'Return the number of times target appears in a list of strings. Leave the list unchanged and
+    do not print. Example: count_label(["db", "api", "db"], "db") returns 2. Count an empty list as
+    0.'
+  exercise: exercises/practice.py
+  function: count_label
+  test_class: CountLabel
+  hint_levels:
+  - Keep the count inside the call.
+  - Start at zero. Add one for each equal label.
+  - 'Use if label == target: total += 1 in the loop. Return total after the loop.'
+- id: st20
+  type: fix
+  title: Keep labels from leaking into a new report
+  task: 'Fix new_report so it appends and returns the caller’s list when given one. Omitted or None
+    starts a fresh list. Example: new_report("api") returns ["api"] even after new_report("db").'
+  starter: |
+    def new_report(label, labels=[]):
+        labels.append(label)
+        return labels
+  solution: |
+    def new_report(label, labels=None):
+        if labels is None:
+            labels = []
+        labels.append(label)
+        return labels
+  tests: |
+    first = new_report("db")
+    second = new_report("api")
+    assert first == ["db"]
+    assert second == ["api"]
+    assert first is not second
+    assert new_report("api", None) == ["api"]
+    provided = []
+    assert new_report("cache", provided) is provided
+    assert provided == ["cache"]
+  hint_levels:
+  - Ask when the default list is made.
+  - Use None by default, then create a list only for None.
+  - 'Change the signature to labels=None and put if labels is None: labels = [] before the append.'
+  explanation: A missing list is allocated inside each call. Append takes O(1) amortized time, or O(n)
+    during growth. Working space is O(1) apart from list storage.
+- id: st21
+  type: explain
+  title: Explain two ways to edit a list parameter
+  prompt: Write 2–4 English sentences. How does labels.append("api") differ from labels = ["api"] inside
+    a function? Then compare your response with the model answer in the lesson.
+  rubric:
+  - Explain what happens to the caller’s list after append.
+  - Explain which name the assignment changes.
+  model_answer: Both names can point to the same list. Append changes that list, so the caller can see
+    the new label. Assignment gives the local name a different list.
+- id: st22
+  type: terminal
+  title: 'Hands-on: predict and run the change'
+  guide: handson.md
+  check: Compare both runs with the expected output in the guide.
+- id: st23
+  type: boss
+  title: 'Mini boss: protect a new report from old labels'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 5 of 6 predicts and pass the repair tests.
+  draws_from:
+  - st03
+  - st06
+  - st12
+  - st15
+  - st16
+  - st18
+  plus:
+  - type: fix
+    title: Keep labels from leaking into a new report
+    task: 'Fix new_report so it appends and returns the caller’s list when given one. Omitted or None
+      starts a fresh list. Example: new_report("api") returns ["api"] even after new_report("db").'
+    starter: |
+      def new_report(label, labels=[]):
+          labels.append(label)
+          return labels
+    solution: |
+      def new_report(label, labels=None):
+          if labels is None:
+              labels = []
+          labels.append(label)
+          return labels
+    tests: |
+      first = new_report("db")
+      second = new_report("api")
+      assert first == ["db"]
+      assert second == ["api"]
+      assert first is not second
+      assert new_report("api", None) == ["api"]
+      provided = []
+      assert new_report("cache", provided) is provided
+      assert provided == ["cache"]
+    hint_levels:
+    - Ask when the default list is made.
+    - Use None by default, then create a list only for None.
+    - 'Change the signature to labels=None and put if labels is None: labels = [] before the append.'
+    explanation: A missing list is allocated inside each call. Append takes O(1) amortized time, or
+      O(n) during growth. Working space is O(1) apart from list storage.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st12
+  - st15
+  - st16
+  - st18
+  vocab: true

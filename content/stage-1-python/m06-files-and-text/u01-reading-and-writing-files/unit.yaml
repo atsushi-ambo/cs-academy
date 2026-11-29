@@ -1,0 +1,88 @@
+id: s1.m06.u01
+title: Reading and writing files, with
+stage: 1
+module: Files and Text
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s0.m01.u01
+- s1.m01.u02
+- s1.m02.u04
+- s1.m04.u01
+- s1.m05.u01
+objectives:
+- Choose a file mode and read or write UTF-8 text with with.
+- Use Path to join file names and read a large log one line at a time.
+- Write a new version beside the old file and replace it only after writing succeeds.
+skills:
+- python.file-io
+- python.pathlib
+- python.safe-file-replace
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Reading and writing files
+  url: https://docs.python.org/3.13/tutorial/inputoutput.html#reading-and-writing-files
+- kind: official_doc
+  title: Path operations
+  url: https://docs.python.org/3.13/library/pathlib.html
+- kind: official_doc
+  title: Temporary directories
+  url: https://docs.python.org/3.13/library/tempfile.html#tempfile.TemporaryDirectory
+- kind: official_doc
+  title: open options
+  url: https://docs.python.org/3.13/library/functions.html#open
+- kind: official_doc
+  title: Replace a file
+  url: https://docs.python.org/3.13/library/os.html#os.replace
+vocab:
+- en: path
+  ja: パス
+- en: directory
+  ja: ディレクトリ
+- en: file mode
+  ja: ファイルの開き方
+- en: truncate
+  ja: 中身を空にする
+- en: append
+  ja: 末尾に追記する
+- en: encoding
+  ja: 文字とバイトの変換方式
+- en: UTF-8
+  ja: Unicodeをバイトに変換する方式
+- en: context manager
+  ja: withで開始と後片付けを扱う仕組み
+- en: newline
+  ja: 改行
+- en: line ending
+  ja: 行末を表す文字
+- en: LF
+  ja: ラインフィード（\n）
+- en: CRLF
+  ja: キャリッジリターンとラインフィード（\r\n）
+- en: escape
+  ja: 特殊文字を表すバックスラッシュ付きの表記
+- en: durability
+  ja: 障害が起きても書き込み済みのデータが残る性質
+- en: temporary directory
+  ja: 一時ディレクトリ
+- en: log
+  ja: 処理や出来事の記録
+- en: prefix
+  ja: 先頭に付く文字列
+- en: read-only
+  ja: 読み取り専用
+- en: replace
+  ja: ファイルの置き換え
+- en: atomic replacement
+  ja: 新旧どちらか一方の完全な内容が見える置き換え
+- en: file system
+  ja: ファイルとディレクトリを管理する仕組み
