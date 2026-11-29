@@ -1,0 +1,62 @@
+id: s5.m05.u03
+title: Inheritance and polymorphism
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s5.m05.u02
+objectives:
+- Write a subclass that reuses its parent with super() and overrides a method.
+- Use polymorphism to treat different objects through one interface, without type checks.
+- Spot a Liskov substitution violation and repair the design.
+skills:
+- python.inheritance
+- python.polymorphism
+- design.liskov-substitution
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Inheritance
+  url: https://docs.python.org/3.13/tutorial/classes.html#inheritance
+- kind: official_doc
+  title: super()
+  url: https://docs.python.org/3.13/library/functions.html#super
+- kind: official_doc
+  title: isinstance()
+  url: https://docs.python.org/3.13/library/functions.html#isinstance
+vocab:
+- en: inheritance
+  ja: 継承
+- en: subclass
+  ja: サブクラス（子クラス）
+- en: superclass
+  ja: スーパークラス（親クラス）
+- en: override
+  ja: オーバーライド（親の動きを上書きする）
+- en: super()
+  ja: 親クラスの機能を呼び出す関数
+- en: polymorphism
+  ja: ポリモーフィズム（同じ呼び方で違う動きをすること）
+- en: dispatch
+  ja: 振り分け（どのメソッドを呼ぶか決めること）
+- en: is-a
+  ja: 〜である関係
+- en: substitutable
+  ja: 置き換え可能
+- en: Liskov substitution principle
+  ja: リスコフの置換原則
+- en: contract
+  ja: 約束（契約）
+- en: hierarchy
+  ja: 階層
+- en: method resolution order
+  ja: メソッドを探すクラスの順序

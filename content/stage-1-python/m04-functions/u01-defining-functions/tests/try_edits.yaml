@@ -1,0 +1,2 @@
+- find: double(4)
+  replace: double(7)

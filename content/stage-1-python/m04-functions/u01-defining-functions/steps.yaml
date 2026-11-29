@@ -1,0 +1,367 @@
+unit: s1.m04.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Give a repeated job a name
+  body: |
+    A server report adds up minutes of downtime every day.
+    Put the rule in a **function** so each report can use it.
+    You will give functions input, use their results, and stop a search when it finds a match.
+- id: st02
+  type: read
+  title: Define once, call when needed
+  body: |
+    A **function definition** starts with `def`, a name, parentheses, and a colon.
+    The indented lines form the **function body**.
+    A **parameter** is a name in the definition.
+    An **argument** is a value you supply when you call the function.
+
+    In `def double(minutes):`, the parameter is `minutes`.
+    In `double(4)`, the argument is `4`.
+    Use `return minutes * 2` in the body to give `8` back to the **caller**.
+    The caller is the code that made the call.
+- id: st03
+  type: predict
+  title: When does the body run?
+  code: |
+    def mark():
+        print("inside")
+
+    print("before")
+    mark()
+  choices:
+  - text: |-
+      inside
+      before
+    why: The definition alone does not run the body.
+  - text: |-
+      before
+      inside
+    why: The first print runs before the call to mark.
+  - text: before
+    why: The call to mark also prints a line.
+  - text: |-
+      inside
+      before
+      inside
+    why: Only the call runs the body.
+  answer: 1
+- id: st04
+  type: try
+  title: Pass a different number of minutes
+  task: Change the argument in the call to 7. Keep the function body as it is.
+  starter: |
+    def double(minutes):
+        return minutes * 2
+
+    print(double(4))
+  check:
+    stdout_line: '14'
+- id: st05
+  type: predict
+  title: Which argument goes into which parameter?
+  code: |
+    def remaining(total, used):
+        return total - used
+
+    print(remaining(9, 4))
+  choices:
+  - text: '-5'
+    why: The first argument goes into total.
+  - text: '9'
+    why: The return expression subtracts used.
+  - text: '5'
+    why: The call binds total to 9 and used to 4.
+  - text: None
+    why: There is an explicit return value.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Use a function result in the report
+  task: Define minutes first. Call it for two hours, then print the result.
+  lines:
+  - 'def minutes(hours):'
+  - '    return hours * 60'
+  - result = minutes(2)
+  - print(result)
+  expected_stdout: '120'
+- id: st07
+  type: read
+  title: Printing and returning do different jobs
+  body: |
+    `print` writes a line for a person to see.
+    `return` ends the call and gives the caller a value.
+    A function can do both.
+    If it ends without a `return`, its **return value** is `None`.
+    This is called an **implicit None**.
+    A bare `return` also gives back `None`.
+- id: st08
+  type: predict
+  title: What does the outer print receive?
+  code: |
+    def show_total():
+        print(12)
+
+    print(show_total())
+  choices:
+  - text: '12'
+    why: The outer print also prints the return value.
+  - text: None
+    why: The inner print runs first.
+  - text: |-
+      12
+      12
+    why: The inner print does not return 12 from show_total.
+  - text: |-
+      12
+      None
+    why: show_total prints 12, then returns None.
+  answer: 3
+- id: st09
+  type: fix
+  title: Give the report a number it can use
+  task: 'For two nonnegative integers, return their sum without printing. Example: combined(3, 4) returns
+    7.'
+  starter: |
+    def combined(first, second):
+        print(first + second)
+  solution: |
+    def combined(first, second):
+        return first + second
+  tests: |
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    output = StringIO()
+    with redirect_stdout(output):
+        assert combined(3, 4) == 7
+        assert combined(0, 0) == 0
+        assert combined(10, 10) == 20
+    assert output.getvalue() == ""
+  hint_levels:
+  - Look at the difference between showing and giving back a value.
+  - Keep the sum. Change how the caller gets it.
+  - Replace print(first + second) with return first + second.
+  explanation: The caller receives the sum. The function takes O(1) time and O(1) extra space for fixed-size
+    integers.
+- id: st10
+  type: read
+  title: Build a result from many entries
+  body: |
+    Start a total at zero. Add each entry in a loop.
+    Return after the loop so every entry counts.
+    With an empty list, the loop does no work and the total stays zero.
+
+    Time complexity tells how work grows with the input.
+    Space complexity tells how much extra memory the code needs.
+    O(1) stays steady. O(n) grows with the number n of items.
+- id: st11
+  type: code
+  title: Total the minutes from a log
+  task: 'Return the sum of a list of nonnegative integers. Keep the input list unchanged. Example: total_minutes([4,
+    4, 1]) returns 9. An empty list returns 0.'
+  exercise: exercises/practice.py
+  function: total_minutes
+  test_class: TotalMinutes
+  hint_levels:
+  - Keep a total as you visit the log.
+  - Start from zero and add every entry before returning.
+  - Use total += minutes inside the loop and return total outside it.
+- id: st12
+  type: predict
+  title: Follow a path with no return
+  code: |
+    def sign(number):
+        if number > 0:
+            return "up"
+
+    print(sign(0))
+  choices:
+  - text: None
+    why: Zero misses the return and the body ends.
+  - text: up
+    why: Zero is not greater than zero.
+  - text: '0'
+    why: A function does not return its argument by itself.
+  - text: 'False'
+    why: The comparison decides the branch. It is not returned.
+  answer: 0
+- id: st13
+  type: read
+  title: Return two values together
+  body: |
+    `return hours, minutes` returns one **tuple** with two items.
+    You can keep it in one name, such as `result`.
+    Write `hours, minutes = result` to **unpack** the two items into two names.
+    Use `//` for whole hours and `%` for the minutes left.
+- id: st14
+  type: predict
+  title: Where does the second value go?
+  code: |
+    def counts():
+        return 7, 2
+
+    sent, held = counts()
+    print(held)
+  choices:
+  - text: '7'
+    why: sent gets the first item.
+  - text: '2'
+    why: held gets the second item.
+  - text: (7, 2)
+    why: Unpacking gives held a single item.
+  - text: None
+    why: The function returns a tuple.
+  answer: 1
+- id: st15
+  type: code
+  title: Return hours and minutes for a report
+  task: 'Take nonnegative integer minutes. Return a pair (whole hours, minutes left). Example: split_minutes(125)
+    returns (2, 5). Return (0, 0) for zero.'
+  exercise: exercises/practice.py
+  function: split_minutes
+  test_class: SplitMinutes
+  hint_levels:
+  - Find the number of complete groups of 60.
+  - Use // for whole groups and % for the rest.
+  - Return minutes // 60, minutes % 60 in that order.
+- id: st16
+  type: read
+  title: Stop when you find a match
+  body: |
+    An **early return** ends the call before the final line.
+    Inside a loop, it stops the whole function as well as the loop.
+    Put the result for no match after the loop.
+- id: st17
+  type: predict
+  title: Which match wins?
+  code: |
+    def first_high(delays):
+        for delay in delays:
+            if delay > 5:
+                return delay
+        return None
+
+    print(first_high([2, 8, 9]))
+  choices:
+  - text: None
+    why: There is a match before the loop ends.
+  - text: '9'
+    why: The first return stops the whole function.
+  - text: '8'
+    why: Eight is the first value above five.
+  - text: '2'
+    why: Two does not pass the condition.
+  answer: 2
+- id: st18
+  type: code
+  title: Find the first slow request
+  task: 'Given a list of nonnegative delay integers and a nonnegative integer limit, return the first
+    delay strictly above the limit. Return None for no match. Leave the list unchanged. Example: first_over([2,
+    5, 7, 9], 5) returns 7.'
+  exercise: exercises/practice.py
+  function: first_over
+  test_class: FirstOver
+  hint_levels:
+  - Search from left to right.
+  - Return from inside the loop only when a delay is above the limit.
+  - 'Use if delay > limit: return delay. Return None after the loop.'
+- id: st19
+  type: fix
+  title: Return a label on both paths
+  task: 'For a nonnegative integer delay, return "slow" for 10 or more and "ok" otherwise. Do not print.
+    Example: label(9) returns "ok".'
+  starter: |
+    def label(delay):
+        if delay >= 10:
+            return "slow"
+  solution: |
+    def label(delay):
+        if delay >= 10:
+            return "slow"
+        return "ok"
+  tests: |
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    output = StringIO()
+    with redirect_stdout(output):
+        assert label(9) == "ok"
+        assert label(0) == "ok"
+        assert label(10) == "slow"
+        assert label(30) == "slow"
+    assert output.getvalue() == ""
+  hint_levels:
+  - Trace a value just below 10.
+  - Give the false path its own return after the if.
+  - Keep the first return. Add return "ok" outside the if.
+  explanation: Both paths now give a label to the caller. Time and extra space are O(1) for fixed-size
+    integers.
+- id: st20
+  type: explain
+  title: Explain a result to another developer
+  prompt: Write 2–4 English sentences. Why can a report add 1 to a returned number? What happens if
+    the function only prints the number? Then compare your response with the model answer in the lesson.
+  rubric:
+  - Describe who gets the returned number.
+  - Explain what is printed and what is returned without return.
+  model_answer: A return sends a number back to the caller. The caller can add 1 to that number. A function
+    that only prints the number gives the caller None.
+- id: st21
+  type: terminal
+  title: 'Hands-on: predict and run the change'
+  guide: handson.md
+  check: Compare both runs with the expected output in the guide.
+- id: st22
+  type: boss
+  title: 'Mini boss: report a label for every delay'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 5 of 6 predicts and pass the repair tests.
+  draws_from:
+  - st03
+  - st05
+  - st08
+  - st12
+  - st14
+  - st17
+  plus:
+  - type: fix
+    title: Return a label on both paths
+    task: 'For a nonnegative integer delay, return "slow" for 10 or more and "ok" otherwise. Do not
+      print. Example: label(9) returns "ok".'
+    starter: |
+      def label(delay):
+          if delay >= 10:
+              return "slow"
+    solution: |
+      def label(delay):
+          if delay >= 10:
+              return "slow"
+          return "ok"
+    tests: |
+      from contextlib import redirect_stdout
+      from io import StringIO
+
+      output = StringIO()
+      with redirect_stdout(output):
+          assert label(9) == "ok"
+          assert label(0) == "ok"
+          assert label(10) == "slow"
+          assert label(30) == "slow"
+      assert output.getvalue() == ""
+    hint_levels:
+    - Trace a value just below 10.
+    - Give the false path its own return after the if.
+    - Keep the first return. Add return "ok" outside the if.
+    explanation: Both paths now give a label to the caller. Time and extra space are O(1) for fixed-size
+      integers.
+review_cards:
+  from_steps:
+  - st03
+  - st05
+  - st08
+  - st12
+  - st14
+  - st17
+  vocab: true

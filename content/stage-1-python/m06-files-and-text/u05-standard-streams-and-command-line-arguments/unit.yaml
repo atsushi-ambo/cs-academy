@@ -1,0 +1,74 @@
+id: s1.m06.u05
+title: Standard streams and command-line arguments (stdin, stdout, argv)
+stage: 1
+module: Files and Text
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s0.m02.u03
+- s1.m02.u04
+- s1.m04.u01
+- s1.m06.u01
+- s1.m06.u03
+objectives:
+- Read standard input and send results and errors to different streams.
+- Read command-line arguments and use argparse for simple options.
+- Write and test a main function that returns an exit code.
+skills:
+- python.standard-streams
+- python.cli-args
+- python.exit-codes
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: System-specific parameters and streams
+  url: https://docs.python.org/3.13/library/sys.html
+- kind: official_doc
+  title: ArgumentParser basics
+  url: https://docs.python.org/3.13/library/argparse.html
+- kind: official_doc
+  title: Text streams in memory
+  url: https://docs.python.org/3.13/library/io.html#io.StringIO
+vocab:
+- en: command line
+  ja: コマンド行
+- en: command-line argument
+  ja: コマンドライン引数
+- en: stream
+  ja: 順に読み書きするデータの流れ
+- en: stdin
+  ja: 標準入力
+- en: stdout
+  ja: 標準出力
+- en: stderr
+  ja: 標準エラー出力
+- en: pipe
+  ja: コマンド間で出力を入力につなぐ仕組み
+- en: shell
+  ja: コマンドを実行する環境
+- en: exit code
+  ja: 終了状態を表す整数
+- en: usage
+  ja: コマンドの使い方
+- en: argv
+  ja: コマンドライン引数のリスト
+- en: parser
+  ja: 文字列から意味のある値を読み取るもの
+- en: positional argument
+  ja: 位置で決まる引数
+- en: option
+  ja: 名前付きのコマンドライン引数
+- en: default
+  ja: 省略時の値
+- en: namespace
+  ja: 名前で値を取り出せるオブジェクト
+- en: prefix
+  ja: 先頭に付く文字列

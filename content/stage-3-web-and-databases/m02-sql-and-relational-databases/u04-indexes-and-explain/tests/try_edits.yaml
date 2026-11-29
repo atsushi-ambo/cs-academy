@@ -1,0 +1,7 @@
+# Test-only: one edit per try step, in step order, that makes the try check pass.
+- find: rows = db.execute("EXPLAIN
+  replace: |-
+    db.execute("CREATE INDEX idx_deployments_server ON deployments (server_id)")
+    rows = db.execute("EXPLAIN
+- find: (status, server_id)
+  replace: (server_id, status)

@@ -1,0 +1,399 @@
+unit: s1.m02.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Choose one action for a reading
+  body: |
+    A monitor sees 96% used disk space. It should show a critical alert.
+    At 83%, it should show a warning. You will choose a label for readings like these.
+
+    A **branch** is a path through your code. `if` tests a condition.
+    Use `elif` for the next test if the first fails. Use `else` when all tests fail.
+    The **indentation** shows which lines belong to each branch. Indent by four spaces.
+
+    ```python
+    jobs = 0
+    if jobs == 0:
+        print("idle")
+    else:
+        print("busy")
+    ```
+
+    This prints `idle`. An if statement can also stand on its own.
+- id: st02
+  type: predict
+  title: Two independent checks can both run
+  code: |
+    used = 96
+    if used >= 80:
+        print("warning")
+    if used >= 95:
+        print("critical")
+  choices:
+  - text: warning
+    why: That would stop at the first true branch of one chain. Here there are two if statements.
+  - text: critical
+    why: The first if also runs because 96 meets its threshold.
+  - text: 'warning
+
+      critical'
+    why: Both tests are true. The two independent if statements each print a line.
+  - text: 'critical
+
+      warning'
+    why: Python runs these checks in the order shown, starting with the warning check.
+  answer: 2
+- id: st03
+  type: read
+  title: Put the narrow case first
+  body: |
+    A **threshold** is the value where a rule starts to apply.
+    In one `if` / `elif` / `else` chain, Python runs the first matching branch.
+    It skips the other branches in that chain, even if their conditions could match.
+
+    For disk use, test `used >= 95` before `used >= 80`. The critical range is inside the larger warning range.
+    A **boundary** is where the label changes. Test a value just below it, at it, and just above it.
+- id: st04
+  type: predict
+  title: A broad branch hides the critical case
+  code: |
+    used = 95
+    if used >= 80:
+        print("warning")
+    elif used >= 95:
+        print("critical")
+    else:
+        print("ok")
+  choices:
+  - text: warning
+    why: 95 meets the first condition, so Python skips elif and else.
+  - text: critical
+    why: The critical test is more specific, but Python stops at the first true condition.
+  - text: 'warning
+
+      critical'
+    why: An elif cannot run after its if branch has run.
+  - text: ok
+    why: The first test is true, so the else branch is skipped.
+  answer: 0
+- id: st05
+  type: try
+  title: Try the edge of the critical range
+  task: Change only the first comparison to include 95.
+  starter: |
+    used = 95
+    if used > 95:
+        print("critical")
+    elif used >= 80:
+        print("warning")
+    else:
+        print("ok")
+  check:
+    stdout_line: critical
+- id: st06
+  type: read
+  title: Read an HTTP status code by its range
+  body: |
+    An **HTTP status code** is a number in a web server's reply. A **client** sends the request.
+    The **server** sends the reply. Here we group the numbers by their first digit.
+
+    ```text
+        1xx         2xx         3xx        4xx          5xx
+        info        success     redirect   client error server error
+    ```
+
+    Each x stands for one digit. A **redirect** can point the client to a new location.
+    For this exercise, use 100 through 599. Treat any other integer as invalid.
+    Guard that range before classifying codes with upper bounds such as `code < 200`.
+- id: st07
+  type: predict
+  title: The first code in the next range
+  code: |
+    code = 400
+    if code < 300:
+        print("success")
+    elif code < 400:
+        print("redirect")
+    elif code < 500:
+        print("client error")
+    else:
+        print("server error")
+  choices:
+  - text: success
+    why: The first condition only accepts codes below 300.
+  - text: redirect
+    why: The redirect check excludes 400.
+  - text: server error
+    why: 400 is below 500, so it matches before else.
+  - text: client error
+    why: 400 fails the first two checks and passes code < 500.
+  answer: 3
+- id: st08
+  type: fix
+  title: Give 429 its own label
+  task: 'Return "rate limited" for 429, "client error" for other codes from 400 through 499, and "other"
+    otherwise. code is an integer from 100 to 599. Example: status_note(429) returns "rate limited".'
+  starter: |
+    def status_note(code):
+        if 400 <= code < 500:
+            return "client error"
+        elif code == 429:
+            return "rate limited"
+        else:
+            return "other"
+  solution: |
+    def status_note(code):
+        if code == 429:
+            return "rate limited"
+        elif 400 <= code < 500:
+            return "client error"
+        else:
+            return "other"
+  tests: |
+    assert status_note(429) == "rate limited"
+    assert status_note(400) == "client error"
+    assert status_note(499) == "client error"
+    assert status_note(500) == "other"
+  hint_levels:
+  - Try 429 against both conditions.
+  - A broad range can swallow one special value. Test that one first.
+  - Start with if code == 429:. Put the range check in the elif.
+  explanation: The specific status is handled before the larger range that contains it. Time and extra
+    space are O(1).
+- id: st09
+  type: read
+  title: Stop early when a reading is unusable
+  body: |
+    A **guard clause** is a short check near the start of a function.
+    It can use an **early return** to finish before the main work.
+    For example, a missing disk reading cannot be compared with a number.
+
+    ```python
+    def disk_note(used):
+        if used is None:
+            return "missing"
+        if used >= 95:
+            return "critical"
+        return "other"
+
+    print(disk_note(None))
+    ```
+
+    It prints `missing`. The function ends before checking the threshold.
+- id: st10
+  type: predict
+  title: A guard must allow zero through
+  code: |
+    def label(used):
+        if not used:
+            return "missing"
+        if used >= 95:
+            return "critical"
+        return "ok"
+
+    print(label(0))
+  choices:
+  - text: ok
+    why: Zero should be ok, but not 0 is True, so the guard returns first.
+  - text: missing
+    why: The guard treats all falsy values alike. Zero triggers the early return.
+  - text: critical
+    why: The threshold is never checked for zero.
+  - text: TypeError
+    why: The condition can test an integer for truthiness. That test succeeds for not 0.
+  answer: 1
+- id: st11
+  type: parsons
+  title: Order a disk check
+  task: Print critical from 95 up, warning from 80 to 94, and ok below 80. Test the highest threshold
+    first.
+  lines:
+  - used = 97
+  - 'if used >= 95:'
+  - '    print("critical")'
+  - 'elif used >= 80:'
+  - '    print("warning")'
+  - 'else:'
+  - '    print("ok")'
+  expected_stdout: |
+    critical
+- id: st12
+  type: try
+  title: Let a zero measurement through
+  task: Change the first condition to detect only None. A reading of zero should print ok.
+  starter: |
+    used = 0
+    if not used:
+        print("missing")
+    elif used >= 95:
+        print("critical")
+    else:
+        print("ok")
+  check:
+    stdout_line: ok
+- id: st13
+  type: code
+  title: Classify a disk reading
+  exercise: exercises/practice.py
+  function: disk_state
+  test_class: DiskState
+  hint_levels:
+  - Check for missing or invalid data before applying thresholds.
+  - Return early for None and out-of-range numbers. Then check 95 before 80.
+  - Use if used is None:, then if not 0 <= used <= 100:. Return "critical" before testing 80.
+- id: st14
+  type: fix
+  title: Reject an invalid code before grouping it
+  task: 'Return "invalid" outside 100 through 599. Return "success" for 200 through 299. Return "other"
+    for any remaining valid code. code is an integer from -1000 to 1000. Example: success_note(600)
+    returns "invalid".'
+  starter: |
+    def success_note(code):
+        if 200 <= code < 300:
+            return "success"
+        else:
+            return "other"
+        if not 100 <= code < 600:
+            return "invalid"
+  solution: |
+    def success_note(code):
+        if not 100 <= code < 600:
+            return "invalid"
+        if 200 <= code < 300:
+            return "success"
+        return "other"
+  tests: |
+    assert success_note(99) == "invalid"
+    assert success_note(600) == "invalid"
+    assert success_note(199) == "other"
+    assert success_note(200) == "success"
+    assert success_note(299) == "success"
+    assert success_note(300) == "other"
+  hint_levels:
+  - Trace a value of 600 one line at a time.
+  - Both branches return before the validity check. Move the guard above them.
+  - 'Use if not 100 <= code < 600: to return "invalid" before the success check.'
+  explanation: An early guard runs before any valid status can be labeled. The original else returned
+    too soon. Time and extra space are O(1).
+- id: st15
+  type: read
+  title: Use a chain of increasing upper bounds
+  body: |
+    After guarding 100 through 599, you can test `code < 200`, then `code < 300`, then `code < 400`.
+    When the first check fails, you already know the code is at least 200.
+    Each failed test gives you a lower bound. The final `else` handles the last range.
+- id: st16
+  type: predict
+  title: Follow the else path
+  code: |
+    code = 599
+    if not 100 <= code < 600:
+        print("invalid")
+    elif code < 400:
+        print("below 400")
+    elif code < 500:
+        print("client error")
+    else:
+        print("server error")
+  choices:
+  - text: invalid
+    why: 599 is within the valid range. The first guard accepts 100 through 599.
+  - text: client error
+    why: That branch needs a value below 500.
+  - text: server error
+    why: 599 passes the validity check and fails both upper-bound tests, so else runs.
+  - text: below 400
+    why: 599 is higher than the upper bound for this branch.
+  answer: 2
+- id: st17
+  type: code
+  title: Label an HTTP response
+  exercise: exercises/practice.py
+  function: status_group
+  test_class: StatusGroup
+  hint_levels:
+  - Keep invalid codes out of the five classes.
+  - After the guard, walk up the upper bounds in order.
+  - Return "invalid" outside the valid range. Test code < 200, < 300, < 400, and < 500 in order.
+- id: st18
+  type: read
+  title: Write down exceptions before the rule
+  body: |
+    A **retry** means trying a request again. To **back off** means to wait before the next attempt.
+    Imagine a worker allowed to retry a failed check. For this worker, 429 and 503 call for a wait.
+    Other server errors can use the normal retry path. Those are rules for this worker.
+
+    Check the special codes before the whole server-error range. The special rule for 503 would otherwise be lost.
+- id: st19
+  type: predict
+  title: A specific server error
+  code: |
+    code = 503
+    if code == 429 or code == 503:
+        print("wait")
+    elif 500 <= code < 600:
+        print("retry")
+    else:
+        print("stop")
+  choices:
+  - text: retry
+    why: 503 is a server error, but the special case already matched.
+  - text: wait
+    why: The second part of or matches 503. The first branch wins.
+  - text: 'wait
+
+      retry'
+    why: Both conditions could be true, but the elif is skipped after a match.
+  - text: stop
+    why: The first condition matches this code, so else does not run.
+  answer: 1
+- id: st20
+  type: code
+  title: Choose an action for a monitor request
+  exercise: exercises/practice.py
+  function: retry_action
+  test_class: RetryAction
+  hint_levels:
+  - Check whether the worker can try again before looking at the code.
+  - Guard zero attempts. Then test the special codes before the whole server error range.
+  - Return "stop" for zero first. Use code == 429 or code == 503 for "wait", then check 500 <= code
+    < 600.
+- id: st21
+  type: terminal
+  title: 'Hands-on: run and change a script'
+  guide: handson.md
+  check: Match both outputs and explain why the edit changes the result.
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why does a check for 80% used disk hide a later check for 95%?
+    How would you test the corrected order? Then compare with the model in the lesson summary.
+  rubric:
+  - Say which branch handles 95% if the 80% check comes first.
+  - Give test values around 95%.
+  model_answer: If the warning check runs first, it matches 95% and the chain ends. I put the critical
+    check first. I test 94%, 95%, and 96% to see where the label changes.
+- id: st23
+  type: boss
+  title: 'Unit challenge: if, elif, else'
+  time_limit_minutes: 12
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  - st14
+  - st20
+  pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  vocab: true

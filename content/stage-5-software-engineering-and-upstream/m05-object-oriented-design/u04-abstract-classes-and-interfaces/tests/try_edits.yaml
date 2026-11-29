@@ -1,0 +1,2 @@
+- find: "        self.data[key] = value\n"
+  replace: "        self.data[key] = value\n\n    def load(self, key):\n        return self.data.get(key)\n"

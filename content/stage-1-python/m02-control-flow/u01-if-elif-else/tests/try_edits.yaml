@@ -1,0 +1,4 @@
+- find: used > 95
+  replace: used >= 95
+- find: 'if not used:'
+  replace: 'if used is None:'

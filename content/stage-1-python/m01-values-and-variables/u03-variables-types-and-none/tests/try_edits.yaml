@@ -1,0 +1,4 @@
+- find: reading = "42"
+  replace: reading = 42
+- find: int("12.5")
+  replace: float("12.5")

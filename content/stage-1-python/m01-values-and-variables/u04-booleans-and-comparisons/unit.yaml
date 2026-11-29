@@ -1,0 +1,62 @@
+id: s1.m01.u04
+title: Booleans and comparisons
+stage: 1
+module: Values and Variables
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m01.u03
+objectives:
+- Check truth values and combine conditions.
+- Predict which value a Boolean expression returns.
+- Use chained comparisons and distinguish equal values from shared identity.
+skills:
+- python.booleans-and-comparisons
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python truth value testing
+  url: https://docs.python.org/3.13/library/stdtypes.html#truth-value-testing
+- kind: official_doc
+  title: Python comparisons and Boolean operations
+  url: https://docs.python.org/3.13/reference/expressions.html#comparisons
+vocab:
+- en: Boolean
+  ja: 真偽値
+- en: comparison
+  ja: 比較
+- en: condition
+  ja: 成否を判定する条件
+- en: truthiness
+  ja: 値を条件として使ったときの真偽
+- en: truthy
+  ja: 条件では真とみなされる
+- en: falsy
+  ja: 条件では偽とみなされる
+- en: operand
+  ja: 演算の対象となる値
+- en: short-circuiting
+  ja: 結果が決まった時点で残りの式を評価しない
+- en: chained comparison
+  ja: 比較演算子をつなげた式
+- en: inclusive
+  ja: 境界値を含む
+- en: exclusive
+  ja: 境界値を含まない
+- en: equality
+  ja: 値の等しさ
+- en: identity
+  ja: オブジェクトの同一性
+- en: fallback
+  ja: 元の値が使えないときの予備値
+- en: maintenance
+  ja: 保守作業
+- en: latency
+  ja: 応答までにかかる時間
