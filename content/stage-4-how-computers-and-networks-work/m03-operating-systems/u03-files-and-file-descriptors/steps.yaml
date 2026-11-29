@@ -129,7 +129,7 @@ steps:
     Opening the same file twice can create two open file descriptions with separate offsets.
     **dup** makes another descriptor point to the same open file description.
     A read through either descriptor moves their shared offset.
-    In Python, `table[4] = table[3]` shares the record. It does not copy its keys.
+    In Python, `table[4] = table[3]` shares the record. No copy of the record is made.
 
     **Close** drops one link in the descriptor table. Other links still work.
     The OS can reuse the now free number. open and dup normally choose the lowest free number.
@@ -175,7 +175,7 @@ steps:
     - 3
     - 4
   hint_levels:
-  - Make a table and set the size of the read.
+  - Make a table and set how far the offset moves.
   - Point descriptor 5 at the record for descriptor 3.
   - Update the offset through descriptor 5, then print both offsets.
 - id: st11

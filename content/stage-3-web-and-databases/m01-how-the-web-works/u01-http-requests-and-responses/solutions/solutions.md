@@ -1,4 +1,4 @@
-# Solutions: HTTP requests and responses (curl hands-on)
+# Solutions: HTTP requests and responses
 
 ## `request_parts`
 

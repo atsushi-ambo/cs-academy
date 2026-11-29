@@ -97,7 +97,7 @@ steps:
     assert size_of({"a": 2}, "b") == -1
     assert size_of({}, "a") == -1
   hint_levels:
-  - A stored zero behaves like False in an if statement.
+  - Which sizes make the if condition false?
   - Ask if the path is in the table first.
   - Use if path in file_sizes before returning file_sizes[path].
   explanation: A key check keeps absence separate from zero. The lookup uses O(1) average time and O(1)
@@ -216,7 +216,7 @@ steps:
   type: fix
   title: Return to ready when data arrives
   task: |
-    Apply an event to a process state using the lesson's transition table.
+    Apply an event to a process state using the table in the step "Ready, running, or waiting".
     Input: two strings. Unlisted pairs leave the state unchanged.
     Example: move("blocked", "input") gives 'ready'.
   starter: |
@@ -257,7 +257,7 @@ steps:
   title: Replay a process timeline
   task: |
     Start in the given state. Return a list of states after each event, excluding the starting state.
-    Use the five transitions from the lesson. Unknown pairs keep the old state.
+    Use the five transitions from the step "Ready, running, or waiting". Unknown pairs keep the old state.
     The starting state is a string. events is a list of strings. Leave it unchanged.
     Example: timeline("ready", ["dispatch", "read", "input"]) gives ['running', 'blocked', 'ready'].
   exercise: exercises/practice.py
@@ -282,7 +282,7 @@ steps:
     It moves the remaining entries. Other queue types can do this more cheaply.
 - id: st14
   type: predict
-  title: Finish after two turns
+  title: The first turn of a round robin
   code: |
     queue = [(7, 2), (9, 1)]
     pid, work = queue.pop(0)

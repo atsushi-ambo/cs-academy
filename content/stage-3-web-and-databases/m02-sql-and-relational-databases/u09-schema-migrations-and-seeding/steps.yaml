@@ -127,8 +127,8 @@ steps:
   - Ask which names still need work.
   - Keep a name only if the current set lacks it.
   - Change the test to if column not in current.
-  explanation: Test each desired column in order. With average O(1) set membership for fixed-size names, this takes
-    O(d) time and O(a) space for d desired names and a additions.
+  explanation: Test each desired column in order. Set membership is O(1) on average. Here d is the number of desired
+    names and a is the number of additions. The function takes O(d) time and O(a) space.
 - id: st09
   type: read
   title: Fill old rows before requiring a value
@@ -204,6 +204,7 @@ steps:
     A **rollback** cancels changes in that group. The group is **atomic**, with all or none taking effect.
     In PostgreSQL, place this lab's schema change and history write in the same transaction.
     If a step fails, the history must not claim success.
+    Not every database can undo a schema change. MySQL commits it at once, so check your own database.
     Our Python example changes a draft list. It replaces the live list only on success.
 - id: st14
   type: predict
@@ -274,7 +275,7 @@ steps:
     assert seed_one(rows, "api", "Other") is False
     assert rows == {"web": "", "db": "Custom", "api": "Probe"}
   hint_levels:
-  - Two different cases can give a false-like value.
+  - Test the function with a label that is an empty string.
   - Check if the key exists, even if its label is empty.
   - Use if key in rows to detect the conflict.
   explanation: Membership checks the key rather than the label. An insert or lookup takes average O(1) time for
@@ -295,7 +296,7 @@ steps:
   - text: Demo
     why: The seed skips the id instead of updating its label.
   - text: Custom Demo
-    why: The primary key allows only one row per id.
+    why: The print shows only rows["db"], which is one label.
   - text: KeyError
     why: The key db exists from the start, so the lookup succeeds.
   answer: 0

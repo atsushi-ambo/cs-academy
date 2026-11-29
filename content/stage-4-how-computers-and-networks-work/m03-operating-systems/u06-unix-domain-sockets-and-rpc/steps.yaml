@@ -65,7 +65,7 @@ steps:
 - id: st05
   type: try
   title: Complete the first frame
-  task: Change the second chunk to complete the frame 'ping'. Print ping.
+  task: Add the delimiter to the second chunk so the first frame is complete. Print ping.
   starter: |
     buffer = "pi"
     chunk = "ng"
@@ -131,7 +131,6 @@ steps:
   task: |
     Return (frames, tail) from a list of ASCII chunks. Frame boundaries are newline characters.
     A chunk can contain zero, one, or many delimiters. Include empty frames. Leave chunks unchanged.
-    Use list.extend(other_list) to add all items from another list.
     Example: collect_frames(["pi", "ng\npo", "ng\n", "next"]) gives (['ping', 'pong'], 'next').
     An empty input returns ([], '').
   exercise: exercises/practice.py
@@ -275,7 +274,7 @@ steps:
     assert pending == {7: "count"}
     assert match_reply({}, {"id": 7, "result": 0}) is None
   hint_levels:
-  - The smallest ID does not have to reply first.
+  - Which ID should the code use to find the pending entry?
   - Look up the number in the reply itself.
   - Set request_id = reply["id"], then remove that pending entry if it exists.
   explanation: A lookup and deletion use O(1) average time and O(1) extra space.

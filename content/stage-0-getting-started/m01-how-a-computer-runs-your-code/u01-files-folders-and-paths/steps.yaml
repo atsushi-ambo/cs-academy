@@ -173,24 +173,25 @@ steps:
   title: A folder model with a dictionary
   body: |
     A **dictionary** stores values under names called **keys**.
-        Write `files = {"/blank": "", "/run": "ready"}` to make a tiny file store.
-        `files.get(path, "MISSING")` returns the stored text when the key exists.
-        It uses `"MISSING"` as a **fallback** when the key is absent.
-        `path in files` checks whether the key exists. `not` flips a yes or no result.
-        `print` with two inputs prints them with a space.
+    Write `files = {"/blank": "", "/run": "ready"}` to make a tiny file store.
+    `files.get(path, "MISSING")` returns the stored text when the key exists.
+    It uses `"MISSING"` as a **fallback** when the key is absent.
+    `path in files` checks whether the key exists. `not` flips a yes or no result.
+    `print` with two inputs prints them with a space.
 
-        Our model uses text keys. Real disks have file types and access rules.
-        A **symbolic link** points to another path. Real path lookup follows links as it walks.
-        Removing `..` from text can give a different answer when links are present.
-        A line that begins with `#` is a note that Python skips.
+    Our model uses text keys. Real disks have file types and access rules.
+    A **symbolic link** points to another path. Real path lookup follows links as it walks.
+    Removing `..` from text can give a different answer when links are present.
+    A line that begins with `#` is a note that Python skips.
 - id: st12
   type: predict
   title: The same name in two folders
   code: |
-    # Replay the captured line from: cd "$lab/blue" && cat ./state.txt
-    # The lab writes "green" in red/state.txt and "ready" in blue/state.txt.
-    captured = "ready"
-    print(captured)
+    # Shell command: cd blue && cat ./state.txt
+    # red and blue are two folders. Each has a file named state.txt.
+    files = {"red/state.txt": "green", "blue/state.txt": "ready"}
+    cwd = "blue"
+    print(files[cwd + "/" + "state.txt"])
   choices:
   - text: green
     why: That line is in red/state.txt. The command runs inside blue.

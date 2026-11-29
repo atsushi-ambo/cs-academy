@@ -26,7 +26,7 @@ def record_merge(parents, tips, current, incoming, new_id):
     """
     Return a pair (new_parents, new_tips) for an already resolved three-way merge.
     parents maps IDs to parent lists. tips maps branch names to commit IDs.
-    The two named branch tips exist and differ. new_id is unused.
+    The two named branch tips exist and differ. new_id is not yet a key in parents.
     Add new_id with the old current tip first and the incoming tip second.
     Move current to new_id. Preserve all other entries and leave both inputs unchanged.
     Example: record_merge({'B': [], 'C': []}, {'main': 'B', 'fix': 'C'},

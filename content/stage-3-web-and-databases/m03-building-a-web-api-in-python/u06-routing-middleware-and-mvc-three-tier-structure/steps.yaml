@@ -1,4 +1,5 @@
 unit: s3.m03.u06
+python_min: '3.9'
 steps:
 - id: st01
   type: read
@@ -38,13 +39,11 @@ steps:
 - id: st04
   type: predict
   title: Match the first route in order
-  task: For this one request, the model treats /servers/{name} as a match. Which route wins?
+  task: The template /servers/{name} matches any name. Which route does the loop print?
   code: |
     path = "/servers/latest"
     for route in ["/servers/{name}", "/servers/latest"]:
-        fixed = route == path
-        captured = route == "/servers/{name}" and path.split("/")[1] == "servers"
-        if fixed or captured:
+        if route == "/servers/{name}" or route == path:
             print(route)
             break
   choices:
@@ -113,7 +112,7 @@ steps:
     A path with the right length may name the wrong collection. Compare the collection word as well.
     Splitting a path with n characters uses O(n) time and space.
   hint_levels:
-  - Count alone cannot identify a route.
+  - Test a path with three pieces that names another collection.
   - The collection is at index 1.
   - Add and pieces[1] == "servers" to the condition.
 - id: st08

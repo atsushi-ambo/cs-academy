@@ -18,7 +18,9 @@ steps:
     document.querySelector("#status") searches with the **selector** #status. The hash marks an id.
     It returns the first matching element, or null if there is none.
     Assign node.textContent to show plain text. A string like "<b>up</b>" stays literal.
+    innerHTML would turn user text into real HTML. That is the cause of XSS attacks.
     Our model maps ids to strings. Use labels.get("status") to read a label or get None.
+    With a second argument, labels.get("status", "none") gives that value when the id is missing.
 - id: st03
   type: predict
   title: A missing element
@@ -38,7 +40,7 @@ steps:
 - id: st04
   type: try
   title: Write to the status label
-  task: Change the id in the assignment so the program prints Loading.
+  task: Change the key in the assignment so the program prints Loading.
   starter: |
     labels = {"status": "Idle", "note": ""}
     labels["note"] = "Loading"
@@ -80,7 +82,7 @@ steps:
   - text: <b>up</b>
     why: textContent treats the whole string as text. The Python model stores it as given.
   - text: up
-    why: The browser does not interpret these characters as tags in textContent.
+    why: The tags are not removed or run. textContent keeps them as plain text.
   - text: Idle
     why: The assignment replaces the old text.
   - text: undefined
@@ -186,6 +188,7 @@ steps:
   body: |
     A reply with HTTP 404 still gives fetch a response. A **network error** can reject the Promise.
     response.ok is true for status codes 200 through 299. Check it before using the response.
+    In Python, 200 <= status < 300 is one test for that range. It is true when both comparisons are true.
     JSON is text that carries values such as strings and lists.
     response.json() reads a JSON body and turns it into JavaScript values. It also returns a Promise.
     Write await response.json() to get the parsed data. Reading can fail if the body is not JSON.
@@ -310,7 +313,7 @@ steps:
   function: refresh_trace
   test_class: RefreshTrace
   hint_levels:
-  - The two states happen in order.
+  - Make the first update, save its text, then make the second update.
   - Start with a membership check and save the text after each update.
   - Write "Loading", then result_text to labels[element_id]. Return ["Loading", result_text].
 - id: st19

@@ -242,7 +242,7 @@ steps:
   - text: |-
       200
       200
-    why: An HTTP response can report failure even when the transfer finishes.
+    why: missing.txt is not in files, so the else branch prints 404.
   - text: |-
       ready
       404

@@ -27,6 +27,7 @@ If the last line is incomplete, keep that tail for the next read.
 
 A socket path names an endpoint; it does not store the conversation.
 A read can end at any byte. Use the agreed frame delimiter.
+A socket file stays on disk after the server exits. Remove it before you bind the same path again.
 If replies arrive out of order, match each one by ID instead of by position.
 
 ## Real-world use
@@ -38,7 +39,3 @@ The local socket carries bytes. The RPC protocol gives the bytes a meaning.
 
 Bind, listen, connect, and accept set up a local connection.
 Framing finds messages in the byte stream. Dispatch selects a method, and IDs match replies.
-
-### Model explanation
-
-I keep the unfinished bytes and add the next chunk. Each newline ends a complete JSON reply. I read each reply's ID and use it to find the pending call.

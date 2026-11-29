@@ -31,7 +31,3 @@ Ask the other editor why the setting changed. Test that the final choice works b
 
 ## Summary
 Read all three versions. Decide on one result and test it. Stage each choice before committing.
-
-## Model answer
-
-The base shows what each side changed. I choose safe final text, remove the markers, and test the file. I stage the result with git add and check status before I commit.

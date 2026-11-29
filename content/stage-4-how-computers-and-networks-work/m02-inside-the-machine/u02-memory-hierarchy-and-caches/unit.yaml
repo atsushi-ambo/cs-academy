@@ -25,10 +25,10 @@ parts:
 - solutions/solutions.md
 references:
 - kind: official_doc
-  title: Linux kernel guide to cache placement
+  title: "Linux kernel docs: hardware considerations (caches and memory)"
   url: https://docs.kernel.org/core-api/real-time/hardware.html
 - kind: official_doc
-  title: Apple sysctl reference
+  title: "Apple sysctl(3) manual page (hw.cachelinesize)"
   url: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctl.3.html
 vocab:
 - en: memory hierarchy

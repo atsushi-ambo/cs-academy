@@ -27,7 +27,3 @@ Filter and count failed jobs. Write the count to a report and keep errors separa
 
 ## Summary
 Use `|` to connect commands. Use `<`, `>`, or `>>` to connect a stream to a file.
-
-## Model answer
-
-The file server.log supplies stdin to grep. Grep sends matching lines through the pipe, and wc counts their line breaks. The count goes into count.txt. Error messages keep their usual destination.

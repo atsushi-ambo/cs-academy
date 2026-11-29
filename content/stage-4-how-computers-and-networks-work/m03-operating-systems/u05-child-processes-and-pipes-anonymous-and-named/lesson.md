@@ -40,7 +40,3 @@ A named FIFO lets a log reader and a writer open the same path in separate comma
 Wait collects a child's status. A pipe sends bytes to a reader in order.
 An anonymous pipe has no path. A named FIFO has a path.
 EOF needs an empty buffer and no open write ends.
-
-### Model explanation
-
-The buffer is empty, but an open writer can still send bytes. The reader waits for data or for that writer to close. When the last writer closes and no bytes remain, the reader sees EOF.

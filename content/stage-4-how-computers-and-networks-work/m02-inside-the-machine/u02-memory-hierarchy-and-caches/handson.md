@@ -14,7 +14,7 @@ hw.cachelinesize: 64
 64
 ```
 
-Your number may differ. Adding or removing `-n` changes the label, not the size.
+Your number may differ. Apple Silicon Macs usually print 128. Adding or removing `-n` changes the label, not the size.
 
 On Linux with cache information exposed through sysfs, use this instead.
 

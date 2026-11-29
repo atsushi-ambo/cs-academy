@@ -35,7 +35,7 @@ HTTP 404
 ## Common mistakes
 
 Register the handler without calling it. A fetch response can have status 404, so check response.ok first.
-Use textContent for plain text. Check for a missing element before using it.
+Use textContent for plain text. innerHTML would run HTML from user text, which opens the door to XSS. textContent shows it as text. Check for a missing element before using it.
 
 ## At work
 

@@ -25,6 +25,8 @@ def remove(ticket_id: int):
     return Response(status_code=204)
 ```
 
+To keep curl short, this lab sends the title in the query string. A real API sends data like this as a JSON body.
+A call without title gets status 422 from FastAPI. The DELETE answers have an empty body here, while our Python model returns a JSON error.
 This demo can reuse a removed ID. Real services should use a durable ID source.
 The braces in the route capture the ID. FastAPI converts it to an int.
 The Response object can carry headers or send only a status.

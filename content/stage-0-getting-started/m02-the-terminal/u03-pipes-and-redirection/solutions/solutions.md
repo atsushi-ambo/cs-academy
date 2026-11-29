@@ -2,7 +2,7 @@
 
 ## `keep_lines`
 
-The filter saves the matching lines with their original breaks. With a fixed word, time and extra space are O(n) for n input characters.
+The filter saves the matching lines with their original breaks and adds one to a matching last line that has none, as grep does. With a fixed word, time and extra space are O(n) for n input characters.
 
 Next practice
 
@@ -18,7 +18,7 @@ Next practice
 
 ## `warning_count`
 
-Each matching line adds its line-break count, even when the last line has none. For a fixed word, splitting takes O(n) time and extra space for n input characters.
+Each matching line adds one, because grep ends every output line with a line break. For a fixed word, splitting takes O(n) time and extra space for n input characters.
 
 Next practice
 

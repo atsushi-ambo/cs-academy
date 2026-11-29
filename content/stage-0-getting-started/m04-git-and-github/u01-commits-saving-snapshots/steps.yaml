@@ -54,6 +54,8 @@ steps:
     `git status --porcelain=v1` uses a stable two-column format.
     The first column compares the index to the last commit. The second compares work to the index.
     `M` means modified. A space means no change in that column.
+    In Python, `a != b` is true when the two values differ.
+    Below, square brackets show the two status columns, so spaces are visible. Real Git prints no brackets.
     `A` in the first column means added. `??` marks a new untracked path.
 
     A file is **tracked** when Git records it in the index. A new file starts **untracked**.
@@ -64,18 +66,26 @@ steps:
   type: predict
   title: One file changed in two places
   code: |
-    # Replay of git status --porcelain=v1 in the home lab.
-    # check.txt is tracked. Stage its next version, then edit it again.
-    observed_status = "MM check.txt"
-    print(observed_status)
+    # Model of git status --porcelain=v1 for a tracked file.
+    # Stage "ready" with git add, then edit the file again to "hold".
+    head = "draft"
+    index = "ready"
+    work = "hold"
+    first = " "
+    if index != head:
+        first = "M"
+    second = " "
+    if work != index:
+        second = "M"
+    print("[" + first + second + "] check.txt")
   choices:
-  - text: M  check.txt
+  - text: '[M ] check.txt'
     why: This would show a staged change only. The later edit also counts.
-  - text: ' M check.txt'
+  - text: '[ M] check.txt'
     why: This would show a working change only. The index also differs from HEAD.
-  - text: ?? check.txt
+  - text: '[??] check.txt'
     why: This file is already tracked, so Git uses the modified codes.
-  - text: MM check.txt
+  - text: '[MM] check.txt'
     why: It differs in both comparisons. Each M describes one difference.
   answer: 3
 - id: st06
@@ -184,11 +194,12 @@ steps:
     A `.gitignore` file holds rules for paths Git should skip when they are untracked.
     A rule such as `temp.log` can hide a new scratch log from normal status output.
     Adding the rule leaves an already tracked file tracked.
-    The repair uses exact name matches. Real ignore rules also support patterns.
+    Our model uses exact name matches. Real ignore rules also support patterns.
 
     Use `git log --oneline` to see commit IDs and messages in a compact list.
-    In our model, a `while head != None:` loop keeps going until it reaches the oldest commit.
-    `!=` checks that two values differ. In Python, `head is not None` is the usual test here.
+    In our model, a `while head is not None:` loop keeps going until it reaches the oldest commit.
+    `head is not None` is true while head still holds a commit ID.
+    `x in items` checks whether a list holds x. `x not in items` is the opposite.
     `messages.append(text)` puts a value at the end of the list.
 - id: st13
   type: fix
@@ -220,7 +231,9 @@ steps:
   code: |
     ignored = ["temp.log", "audit.log"]
     for path in ["temp.log", "audit.log"]:
-        tracked = path == "audit.log"
+        tracked = False
+        if path == "audit.log":
+            tracked = True
         if tracked or path not in ignored:
             print(path)
   choices:

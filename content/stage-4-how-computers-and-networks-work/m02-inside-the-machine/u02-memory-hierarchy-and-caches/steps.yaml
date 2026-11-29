@@ -237,6 +237,9 @@ steps:
     Stride 4 with four-byte lines moves to a new line on every read.
     A larger stride can even make different lines use the same slot.
     Count misses by following the reads in order. The order matters.
+
+    A **set** keeps each value once. `set()` makes an empty set and `lines.add(x)` adds x.
+    `len(lines)` counts the values in the set.
 - id: st14
   type: predict
   title: Compare two strides

@@ -28,7 +28,3 @@ When a job runs from a new working directory, a relative log path can point to a
 
 ## Summary
 Find the start first. Follow each part in order. Ask for the parent when you see `..`.
-
-## Model answer
-
-The relative path starts at /team/logs. The two dots move up to /team, so the path points to /team/alerts.txt. With a leading slash, the lookup starts at the root.

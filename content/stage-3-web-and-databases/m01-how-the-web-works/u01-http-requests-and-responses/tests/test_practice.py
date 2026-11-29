@@ -38,6 +38,7 @@ class ResponseSummary(unittest.TestCase):
     def test_empty_body_and_optional_headers(self):
         self.assertEqual(practice.response_summary("HTTP/1.1 204 No Content\r\n\r\n"), (204, ""))
         self.assertEqual(practice.response_summary("HTTP/1.0 200 OK\r\n\r\nready"), (200, "ready"))
+        self.assertEqual(practice.response_summary("HTTP/1.1 200\r\n\r\nok"), (200, "ok"))
 
 
 if __name__ == "__main__":

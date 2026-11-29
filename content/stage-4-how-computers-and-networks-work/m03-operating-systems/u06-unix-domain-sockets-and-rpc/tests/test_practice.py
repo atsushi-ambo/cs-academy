@@ -35,6 +35,8 @@ class Dispatch(unittest.TestCase):
                              {"id": 8, "error": "wrong arguments"})
         self.assertEqual(practice.dispatch({"id": 11, "method": "size", "args": []}),
                          {"id": 11, "error": "unknown method"})
+        self.assertEqual(practice.dispatch({"id": 12, "method": "size", "args": [1]}),
+                         {"id": 12, "error": "unknown method"})
 
 
 class Deliver(unittest.TestCase):

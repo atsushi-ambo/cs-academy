@@ -1,4 +1,5 @@
 unit: s3.m03.u02
+python_min: '3.9'
 steps:
 - id: st01
   type: read
@@ -38,6 +39,7 @@ steps:
     A server can still record a log for a GET. POST can create a new item when the server chooses its ID.
     A header is a named field on a request or response.
     Return 201 when you create a ticket. A Location header can point to the new item.
+    An f-string such as f"/tickets/{ticket_id}" puts a value inside text.
     PUT asks to replace the state at a chosen URL. PATCH is for changes to part of that state.
     DELETE asks to remove the resource at that URL. Use 204 when the operation succeeds with no body.
 - id: st04
@@ -94,7 +96,8 @@ steps:
   title: Keep a missing read safe
   task: |-
     ticket_status(tickets, ticket_id) returns 200 for a present ID and 404 otherwise.
-    Do not create, remove, or edit tickets. Change the lookup so the read leaves no new entry.
+    Do not create, remove, or edit tickets. The starter uses setdefault, which adds a key when it is missing.
+    Change the lookup so the read leaves no new entry.
     Example: reading ID 4 from {} returns 404 and leaves {}.
   starter: |
     def ticket_status(tickets, ticket_id):

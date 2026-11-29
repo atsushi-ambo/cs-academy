@@ -19,6 +19,7 @@ Another open of the same path can have its own record and offset.
 ## Example
 
 Open the ASCII text `boot` as FD 0 and duplicate it as FD 1.
+(Real programs start at FD 3, because 0, 1 and 2 are already taken. The model has no reserved numbers.)
 A two-byte read through FD 0 returns `bo` and moves the offset to 2.
 Close FD 0. Reading up to four bytes through FD 1 returns `ot`.
 The following positive-size read returns no bytes.
@@ -38,7 +39,3 @@ The shell sets up the standard descriptors before the program starts.
 
 A descriptor points to an open file description. The record carries the current offset.
 Closing one descriptor removes one link. The lowest free number can be reused.
-
-### Model explanation
-
-Both descriptors lead to the same open file description. Reading through FD 5 moves the shared offset. Closing FD 3 only removes that link, so FD 5 can still read from the new offset.

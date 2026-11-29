@@ -1,4 +1,5 @@
 unit: s3.m03.u08
+python_min: '3.9'
 steps:
 - id: st01
   type: read
@@ -139,7 +140,7 @@ steps:
   task: |-
     Write enqueue_once(queue, seen, job_id, address). queue holds (job_id, address) pairs.
     For an unseen ID, append the pair, add the ID to seen, and return True.
-    For a seen ID, leave both inputs unchanged and return False. Treat both inputs as plain strings.
+    For a seen ID, leave both inputs unchanged and return False. Treat job_id and address as plain strings.
     Example: accepting ("night", "ops@example.invalid") twice returns True then False and leaves one job.
   exercise: exercises/practice.py
   function: enqueue_once
@@ -277,7 +278,7 @@ steps:
       digest-east
       digest-west
       digest-west
-    why: The failed attempt keeps the first job at the front.
+    why: The second line must be digest-east again, because the failed attempt did not remove it.
   - text: |-
       digest-east
       digest-east

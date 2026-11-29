@@ -4,8 +4,9 @@ def keep_lines(text, word):
     text uses LF line breaks when there are breaks. The last line can have no break.
     word is a nonempty string with no line breaks. Match case exactly.
     Keep all original characters on each matched line.
+    Like grep, end a matched last line with no LF by adding one.
     Example: keep_lines('OK\nWARN late\n', 'WARN') returns 'WARN late\n'.
-    Example: keep_lines('WARN late', 'WARN') returns 'WARN late'.
+    Example: keep_lines('WARN late', 'WARN') returns 'WARN late\n'.
     """
     raise NotImplementedError
 
@@ -24,12 +25,12 @@ def redirect_output(files, name, stdout, mode):
 
 def warning_count(text, word):
     """
-    Model a line filter piped into wc -l. Return the number of LF breaks
-    in the lines that contain word. Match case exactly.
+    Model a line filter piped into wc -l. Return the number of lines
+    that contain word. Match case exactly.
     text uses LF line breaks. word is nonempty with no line break.
-    A matching final line with no LF adds zero to this count.
-    Example: warning_count('WARN a\nOK\nWARN b', 'WARN') returns 1.
+    grep ends a matching final line with LF, so that line counts too.
+    Example: warning_count('WARN a\nOK\nWARN b', 'WARN') returns 2.
     Example: warning_count('', 'WARN') returns 0.
-    Use n = n + k to add k to a counter.
+    Use n = n + 1 to add one to a counter.
     """
     raise NotImplementedError

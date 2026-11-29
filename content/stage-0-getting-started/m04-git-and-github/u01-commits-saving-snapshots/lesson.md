@@ -31,7 +31,3 @@ Commit a checklist with a message about the change. Tag a commit when the team s
 
 ## Summary
 The index holds the next snapshot. A commit saves it with a message and a parent link.
-
-## Model answer
-
-Git stages the file text when I run git add. The commit saves that staged text. The later edit remains in my working tree until I stage it.

@@ -42,7 +42,3 @@ Actual speed depends on the hardware and the work done per read.
 ## Summary
 
 Nearby bytes share a line. A hit uses the saved line. A miss can evict another line.
-
-### Model explanation
-
-Addresses 0 and 3 are both in line 0 when a line holds four bytes. Address 8 is in line 2, which uses the same slot in a two-slot cache. Reading 8 evicts line 0, so the next read at 0 misses.

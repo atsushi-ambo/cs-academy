@@ -26,7 +26,7 @@ The line is ('web',). This one-column row is a tuple.
 
 ## Common mistakes
 
-Bind values rather than adding them to SQL text. Keep a comma in a one-item tuple.
+Bind values rather than adding them to SQL text. Text such as x' OR '1'='1 can rewrite a joined query (SQL injection). A placeholder cannot. Keep a comma in a one-item tuple.
 Match the SELECT order to the constructor. Ask for a batch when reading a list with related data.
 
 ## Real-world use

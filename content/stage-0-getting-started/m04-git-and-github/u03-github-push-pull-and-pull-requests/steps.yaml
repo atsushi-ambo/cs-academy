@@ -51,6 +51,7 @@ steps:
     It is **behind** for each commit reachable only from the other branch.
     In `git rev-list --count main..origin/main`, only commits on the second side count.
     The two dots mean to leave out any commit reachable from the first side.
+    In Python, `x in items` checks whether a list holds x. `x not in items` is the opposite.
 
     `git pull` first fetches, then brings new work into the current branch.
     How it combines work depends on the selected mode. This unit uses `git pull --ff-only`.
@@ -59,10 +60,15 @@ steps:
   type: predict
   title: Count what fetch found
   code: |
-    # Replay: git fetch origin; git rev-list --count main..origin/main
+    # Model of: git rev-list --count main..origin/main, after git fetch origin
     # The server has B whose parent is A. Our local main still points to A.
-    captured_count = 1
-    print(captured_count)
+    from_main = ["A"]
+    from_origin = ["B", "A"]
+    count = 0
+    for commit in from_origin:
+        if commit not in from_main:
+            count = count + 1
+    print(count)
   choices:
   - text: '0'
     why: Fetch did not move local main to B. B remains reachable only from origin/main.
@@ -128,6 +134,7 @@ steps:
     A **clone** is a local copy of a repository. Each clone has its own tracking names.
     `git push -u origin tune` also sets origin/tune as the **upstream** on a successful push.
     That gives the local branch a default remote branch to work with.
+    In Python, `for name in server:` visits each key of a dictionary.
 - id: st09
   type: predict
   title: Check the server, not the old tracking tip
@@ -236,7 +243,7 @@ steps:
   test_class: PushTip
   hint_levels:
   - Do not drop the server's known history.
-  - Allow a missing remote tip. Otherwise check if the server tip is reachable from new_tip.
+  - What is the server tip when the branch is new? Otherwise, which list should hold the server tip?
   - Return (True, new_tip) for the allowed cases and (False, server) otherwise.
 - id: st16
   type: try

@@ -16,6 +16,13 @@ class IsAncestor(unittest.TestCase):
     def test_no_reverse_link(self):
         self.assertIs(practice.is_ancestor({"A": [], "B": ["A"]}, "B", "A"), False)
 
+    def test_many_paths_finish(self):
+        parents = {"a0": [], "b0": []}
+        for i in range(1, 40):
+            parents["a%d" % i] = ["a%d" % (i - 1), "b%d" % (i - 1)]
+            parents["b%d" % i] = ["a%d" % (i - 1), "b%d" % (i - 1)]
+        self.assertIs(practice.is_ancestor(parents, "none", "a39"), False)
+
     def test_missing_and_shared(self):
         parents = {"M": ["B", "C"], "B": ["A"], "C": ["A"], "A": []}
         self.assertIs(practice.is_ancestor(parents, "Z", "M"), False)

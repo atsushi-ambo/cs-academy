@@ -27,6 +27,7 @@ printf '%s\n' "$?"
 ```
 
 Expect `up` on the first line and `0` on the next.
+Your shell may also print job lines such as `[1] 12345`. Ignore them. (Run `set +m` first to hide them.)
 Try it again with `printf 'down\n'` in the writer. Expect `down` followed by `0`.
 When done, remove just the FIFO and its empty practice folder with `rm "$dir/inbox"` and `rmdir "$dir"`.
 

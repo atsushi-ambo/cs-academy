@@ -56,14 +56,23 @@ steps:
     `git merge --ff-only tune` allows a fast-forward or a no-op when already up to date.
     It stops if both branches have new commits after their shared start.
     `git rev-list --count HEAD` counts commits that HEAD can reach, including HEAD.
+    `len(items)` counts the items in a list.
 - id: st05
   type: predict
   title: Count after a fast-forward
   code: |
-    # Replay from the home lab: git merge --ff-only tune, then git rev-list --count HEAD
+    # Model of: git merge --ff-only tune, then git rev-list --count HEAD
     # main starts at A. tune is at B with one parent, A.
-    observed_count = 2
-    print(observed_count)
+    parents = {"A": None, "B": "A"}
+    main = "A"
+    tune = "B"
+    main = tune
+    count = 0
+    commit = main
+    while commit is not None:
+        count = count + 1
+        commit = parents[commit]
+    print(count)
   choices:
   - text: '1'
     why: Main moved from A to B, so the count includes B.
@@ -245,7 +254,7 @@ steps:
   test_class: MergeKind
   hint_levels:
   - First check if current already has the incoming work.
-  - Test incoming in from_current. Then test current in from_incoming.
+  - Which list should hold incoming if it is already merged? Then ask the same about current.
   - Return 'three-way' after both tests fail.
 - id: st16
   type: try

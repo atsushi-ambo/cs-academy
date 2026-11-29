@@ -39,6 +39,7 @@ Notes
 
 Check both JSON syntax and the type of the parsed value. Text can be valid JSON and still have the wrong shape.
 Changing the history does not update the view by itself. Handle Back as well as link clicks.
+A reload on /notes asks the server for /notes. The server must send the same page for every route, or the user sees 404.
 
 ## At work
 

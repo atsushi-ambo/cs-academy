@@ -29,6 +29,7 @@ class CronMatches(unittest.TestCase):
             ("* 23 * * *", 23, 59, True), ("* 23 * * *", 0, 59, False),
             ("* * * * *", 0, 59, True), ("*/7 * * * *", 1, 56, True),
             ("*/7 * * * *", 2, 3, False), ("59 0 * * *", 0, 59, True),
+            ("*/1 * * * *", 3, 17, True), ("*/59 * * * *", 5, 59, True), ("*/59 * * * *", 5, 58, False),
         ]:
             self.assertIs(practice.cron_matches(schedule, hour, minute), expected)
 

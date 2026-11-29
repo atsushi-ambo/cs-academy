@@ -32,7 +32,7 @@ class LoadPins(unittest.TestCase):
         self.assertEqual(practice.load_pins({"x": "[]"}, "x"), [])
 
     def test_bad_shapes_and_missing(self):
-        for text in ('["a", 5]', '{"pin": "a"}', '["a",', "null", '"a"'):
+        for text in ('["a", 5]', '{"pin": "a"}', '["a",', "null", '"a"', "[true]", "[null]", '[["a"]]'):
             with self.subTest(text=text):
                 storage = {"x": text}
                 result = practice.load_pins(storage, "x")

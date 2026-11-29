@@ -5,12 +5,13 @@ A branch gives one change its own line of work. A merge brings changes together.
 
 ## Graph
 ```text
-        B (old main)
-       /           A   M (new main)
+        B   (old main)
+       / \
+  A --+   M   (new main)
        \ /
-        C (tune)
+        C   (tune)
 ```
-Read the graph from right to left to follow parents. M links to B and C. Both link to A.
+Read the graph from right to left to follow parents. M has two parents, B and C. Both link to A.
 
 ## Example
 ```python
@@ -28,7 +29,3 @@ Use separate branches for a service setting change and a guide update. Review th
 
 ## Summary
 Check ancestry first. Move the current branch for a fast-forward. Compare three snapshots after a split.
-
-## Model answer
-
-Main can fast-forward when its tip is an older ancestor of tune. Git moves main to tune's tip. If both branches have new work, a clean three-way merge can save a new commit with both tips as parents.

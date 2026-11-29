@@ -45,9 +45,10 @@ class Respond(unittest.TestCase):
         status, body = practice.respond(routes, "GET", "/hours", query)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {"day": "sun", "open": True})
-        for method, path in [("POST", "/hours"), ("GET", "/unknown")]:
-            status, body = practice.respond(routes, method, path, {})
-            self.assertEqual((status, json.loads(body)), (404, {"error": "not found"}))
+        status, body = practice.respond(routes, "GET", "/unknown", {})
+        self.assertEqual((status, json.loads(body)), (404, {"error": "not found"}))
+        status, body = practice.respond(routes, "POST", "/hours", {})
+        self.assertEqual((status, json.loads(body)), (405, {"error": "method not allowed"}))
         self.assertEqual(calls, [{"day": "sun"}])
         self.assertEqual(query, {"day": "sun"})
         self.assertEqual(routes, {("GET", "/hours"): hours})

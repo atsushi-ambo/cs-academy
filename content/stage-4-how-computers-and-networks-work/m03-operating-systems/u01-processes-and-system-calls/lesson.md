@@ -45,7 +45,3 @@ A script can use the exit status to decide whether its next command should run.
 
 The kernel handles system calls, and the scheduler shares CPU time.
 A program can have many running copies. A PID names one of them at a time.
-
-### Model explanation
-
-A log tool asks the kernel to read the file. The scheduler can run another process while the tool is blocked. When the data is ready, the tool can become ready for another turn.

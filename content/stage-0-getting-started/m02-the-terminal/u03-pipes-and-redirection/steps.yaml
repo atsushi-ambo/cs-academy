@@ -13,7 +13,7 @@ steps:
     The **pipe** `|` sends stdout from the left command into stdin on the right.
     The connected commands form a **pipeline**. Stderr normally keeps its own destination.
     In `grep WARN < server.log | wc -l`, grep keeps lines with WARN.
-    The `<` symbol gives grep its stdin from server.log. The `wc -l` command counts line breaks.
+    The `<` symbol gives grep its stdin from server.log. The `wc -l` command counts line breaks. Real grep ends every line it prints with a line break.
 
     Our model passes all text at once. Real commands can work on parts of the stream as data arrives.
     In Python strings, `\n` is a **line break**. Use `text.count("\n")` to count such breaks.
@@ -60,9 +60,12 @@ steps:
   type: predict
   title: Replace twice, then read
   code: |
-    # Replay: printf '%s\n' ready > report; printf '%s\n' busy > report; cat report
-    captured = "busy\n"
-    print(captured, end="")
+    # Shell: printf '%s\n' ready > report; printf '%s\n' busy > report; cat report
+    # Each > replaces the whole file, like an assignment.
+    report = ""
+    report = "ready\n"
+    report = "busy\n"
+    print(report, end="")
   choices:
   - text: ready
     why: The second command opens the same file for replacement.
@@ -127,14 +130,16 @@ steps:
   body: |
     A **filter** keeps data that matches a rule. Here it keeps full lines with a word in them.
     `text.splitlines(keepends=True)` gives a list of lines and keeps their line breaks.
-    Our model accepts plain text with LF line breaks (`\n`). The last line can end with no break.
+    Our model accepts plain text with LF line breaks (`\n`) only. The last line can end with no break.
+    Real grep adds a line break to a matching last line that has none. Our filter does the same.
     `word in line` checks for those characters together, anywhere in the line.
+    Real grep reads its word as a pattern. Here a plain word is enough.
     Uppercase and lowercase letters are different in this check.
 
     Use `for line in lines:` to visit each line. Under the loop, use `if` to test the rule.
     `kept.append(line)` adds a line to the end of the kept list.
     `"".join(kept)` joins them with no extra characters. An empty list joins to empty text.
-    For a fixed word, O(n) means the work grows with log length n.
+    O(n) means the work grows in step with the length n of the log.
 - id: st09
   type: predict
   title: Is a warning a whole line?
@@ -164,7 +169,7 @@ steps:
   test_class: KeepLines
   hint_levels:
   - Keep full lines so the next command can count their breaks.
-  - Split with keepends=True. Add each line that contains word.
+  - Split with keepends=True. Add each line that contains word. Add a line break if it has none.
   - Return "".join(kept) after the loop.
 - id: st11
   type: predict
@@ -273,8 +278,8 @@ steps:
   test_class: WarningCount
   hint_levels:
   - Count what the right command gets from the filter.
-  - Visit lines with breaks kept. Count breaks only for matching lines.
-  - For a match, add line.count('\n') to count. Return count after the loop.
+  - Visit the lines. Count only the lines that contain word.
+  - For a match, add 1 to count. Return count after the loop.
 - id: st18
   type: explain
   title: Explain it to a teammate

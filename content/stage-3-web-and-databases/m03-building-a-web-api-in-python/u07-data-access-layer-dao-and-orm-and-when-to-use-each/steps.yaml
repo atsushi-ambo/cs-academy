@@ -1,4 +1,5 @@
 unit: s3.m03.u07
+python_min: '3.9'
 steps:
 - id: st01
   type: read
@@ -36,6 +37,8 @@ steps:
     Put each value in a tuple. A comma in (name,) makes a tuple with one value.
     The result cursor can read rows. fetchone() returns one row as a tuple, or None on a miss.
     fetchall() returns a list of remaining rows. Use ORDER BY when you need a stable order.
+    Never join user text into the SQL string. A name like x' OR '1'='1 would change the query itself. This attack is called SQL injection.
+    A placeholder keeps the value as plain data, so the query stays the same.
 - id: st04
   type: predict
   title: An apostrophe can be part of a name
@@ -186,7 +189,7 @@ steps:
   - text: east east
     why: The assignment updates the object.
   - text: west east
-    why: Only the object's attribute changes.
+    why: The print shows row[1] first, and the row still holds east.
   - text: east west
     why: The row keeps east. The object now has west.
   answer: 3

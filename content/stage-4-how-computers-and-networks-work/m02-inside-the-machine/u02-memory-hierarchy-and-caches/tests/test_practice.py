@@ -31,7 +31,6 @@ class Trace(unittest.TestCase):
     def test_cold_and_empty(self):
         self.assertEqual(practice.trace([], 5, 1), "")
         self.assertEqual(practice.trace([14], 3, 4), "M")
-        self.assertEqual(practice.trace([14], 3, 4), "M")
 
 
 class CompareTraces(unittest.TestCase):

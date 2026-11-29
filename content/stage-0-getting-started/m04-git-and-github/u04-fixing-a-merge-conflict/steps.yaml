@@ -57,6 +57,8 @@ steps:
     Choose or write the final content, then remove the markers as you edit the file.
 
     An **unmerged** path still needs a choice recorded in the index.
+    Below, square brackets show the two status columns. Real Git prints no brackets.
+    In Python, `and` means all its checks must be true.
     `git status --porcelain=v1` shows `UU` for a path modified on both sides and still unmerged.
     Other kinds of conflict can have different codes, such as `UD` for deleted by the incoming side.
     A Python line that starts with `#` is a note that the interpreter skips.
@@ -64,18 +66,23 @@ steps:
   type: predict
   title: Read an unresolved status
   code: |
-    # Replay: git status --porcelain=v1 after the home lab merge stops.
+    # Model of git status --porcelain=v1 after the merge stops.
     # Both branches edited the same line. Neither side deleted limits.txt.
-    observed = "UU limits.txt"
-    print(observed)
+    base = "limit=20"
+    current = "limit=30"
+    incoming = "limit=45"
+    if current != base and incoming != base and current != incoming:
+        print("[UU] limits.txt")
+    else:
+        print("[M ] limits.txt")
   choices:
-  - text: MM limits.txt
+  - text: '[MM] limits.txt'
     why: Those columns describe normal staged and unstaged edits. The merge is stopped here.
-  - text: UD limits.txt
+  - text: '[UD] limits.txt'
     why: That code would need a deletion on the incoming side.
-  - text: ?? limits.txt
+  - text: '[??] limits.txt'
     why: The file is already tracked on both sides.
-  - text: UU limits.txt
+  - text: '[UU] limits.txt'
     why: Both sides modified this tracked path and it remains unmerged.
   answer: 3
 - id: st06
@@ -180,18 +187,22 @@ steps:
   type: predict
   title: What does editing alone tell the index?
   code: |
-    # Replay: git status --porcelain=v1 after editing limits.txt, before git add.
-    # The file now has clean text. Git still holds the unmerged entries.
-    observed = "UU limits.txt"
-    print(observed)
+    # Model of git status --porcelain=v1 after editing limits.txt, before git add.
+    unmerged = True
+    staged = False
+    file_text = "limit=35"
+    if unmerged and not staged:
+        print("[UU] limits.txt")
+    else:
+        print("[M ] limits.txt")
   choices:
-  - text: M  limits.txt
+  - text: '[M ] limits.txt'
     why: The edit has not yet replaced the unmerged entries in the index.
   - text: No output
     why: Git still has an unresolved path in the index.
-  - text: UU limits.txt
+  - text: '[UU] limits.txt'
     why: The file changed on disk. Recording the choice in the index needs git add.
-  - text: ?? limits.txt
+  - text: '[??] limits.txt'
     why: This file remains tracked while the merge is in progress.
   answer: 2
 - id: st12
@@ -210,7 +221,7 @@ steps:
     Use `if path not in choices:` to test for a missing choice.
 - id: st13
   type: fix
-  title: Count unresolved files by name
+  title: Check that every conflict has a choice
   task: "\n    Return True if every path in conflicts has a key in resolutions.\n    conflicts is\
     \ a list of path strings. resolutions maps names to text or None.\n    None means a chosen deletion.\
     \ Ignore choices for paths outside conflicts.\n    Example: ready(['limits'], {'limits': None})\

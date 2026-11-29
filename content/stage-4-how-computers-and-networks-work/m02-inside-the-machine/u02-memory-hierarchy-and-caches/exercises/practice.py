@@ -3,7 +3,6 @@ def locate(address, line_bytes, slot_count):
 
 
 def trace(addresses, line_bytes, slot_count):
-    slots = [None] * slot_count
     raise NotImplementedError
 
 

@@ -2,7 +2,7 @@
 
 Use Git in a new temporary folder. This lab creates a conflict on one line.
 `git -c key=value` sets an option for just that command.
-This merge uses the marker style shown in the lesson.
+This merge uses the usual marker style described in the step "Read the signs that Git leaves".
 
 ```sh
 (

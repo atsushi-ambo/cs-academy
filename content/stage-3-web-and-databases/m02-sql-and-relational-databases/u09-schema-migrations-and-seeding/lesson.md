@@ -12,7 +12,8 @@ applied [1] + pending [2] --> run change 2 --> commit schema and history [1, 2]
                                          +--> on failure, keep state at [1]
 ```
 
-On success both changes are kept. On failure the old schema and its history stay together.
+On success both changes are kept. On failure the old schema and its history stay together (PostgreSQL can undo schema changes like this).
+Not every database can roll back a schema change. Some, such as MySQL, commit it at once. Check your own database.
 A state-based tool starts with two schemas and plans a change to make them match.
 
 ## Example

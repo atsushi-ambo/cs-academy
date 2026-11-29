@@ -5,9 +5,10 @@ Your teammate's new commits first reach the shared repository. Your local checko
 
 ## Map
 ```text
-local main       A
-local origin/main A -- after fetch points to B
-server main      B (parent A)
+             before fetch   after fetch
+local main        A              A
+origin/main       A              B   (local tracking name)
+server main       B              B   (parent A)
 ```
 Fetch refreshes the local tracking name to B. Pull can then move local main to B.
 
@@ -28,7 +29,3 @@ Push an alert fix to its own branch. Open a PR with the team's branch as base an
 
 ## Summary
 Fetch updates your view of the remote. Pull can integrate its work. Push asks the remote to update a branch.
-
-## Model answer
-
-Fetch updates my local origin/main and downloads missing commits. My own main stays where it was. Pull with --ff-only fetches and then moves my main if it can fast-forward.

@@ -32,6 +32,7 @@ Use Git in a new temporary folder. The name and email settings apply only to thi
 
 The first status line is `MM check.txt`. The staged diff adds ready.
 The two show commands print `ready` and `draft`. The last status lists `!! temp.log` as ignored.
+The last status also lists ` M check.txt` (the `hold` edit was never staged) and `?? .gitignore` (the new file).
 The last log shows `Mark ready` first and `Start checklist` second. The IDs vary.
-Try adding check.txt to .gitignore and run status again. The tracked edit still appears.
+Try adding check.txt to .gitignore and run status again. The ` M check.txt` line stays, because ignore rules do not apply to tracked files.
 Check that you can name which version is in the commit, index, and working tree.

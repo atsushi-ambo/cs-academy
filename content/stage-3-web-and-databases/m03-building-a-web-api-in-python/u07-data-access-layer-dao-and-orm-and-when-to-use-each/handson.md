@@ -1,7 +1,7 @@
 # At home: see the same data as rows and objects
 
 If you have PostgreSQL, use a local practice database named academy_demo where you can create temporary tables.
-psql is its terminal client. -X skips startup settings. -q quiets status messages. -A and -t show plain rows.
+psql is its terminal client. If a password prompt appears, remove -h 127.0.0.1 to use the local socket. -X skips startup settings. -q quiets status messages. -A and -t show plain rows.
 Use the whole block. The table exists only in this connection and drops at commit.
 
 ```sh

@@ -11,7 +11,7 @@ class KeepLines(unittest.TestCase):
         self.assertEqual(practice.keep_lines("WARN x\nOK\n WARN y \n", "WARN"), "WARN x\n WARN y \n")
 
     def test_no_final_break(self):
-        self.assertEqual(practice.keep_lines("warn x\nWARN y", "WARN"), "WARN y")
+        self.assertEqual(practice.keep_lines("warn x\nWARN y", "WARN"), "WARN y\n")
 
     def test_blank_input(self):
         self.assertEqual(practice.keep_lines("", "x"), "")
@@ -22,7 +22,9 @@ class KeepLines(unittest.TestCase):
 
 class RedirectOutput(unittest.TestCase):
     def test_append(self):
-        self.assertEqual(practice.redirect_output({"r": "A"}, "r", "B", ">>"), {"r": "AB"})
+        files = {"r": "A", "other": "stay"}
+        self.assertEqual(practice.redirect_output(files, "r", "B", ">>"), {"r": "AB", "other": "stay"})
+        self.assertEqual(files, {"r": "A", "other": "stay"})
 
     def test_replace_with_empty(self):
         files = {"r": "A", "other": "stay"}
@@ -30,12 +32,14 @@ class RedirectOutput(unittest.TestCase):
         self.assertEqual(files, {"r": "A", "other": "stay"})
 
     def test_create(self):
-        self.assertEqual(practice.redirect_output({}, "r", "B", ">>"), {"r": "B"})
+        files = {}
+        self.assertEqual(practice.redirect_output(files, "r", "B", ">>"), {"r": "B"})
+        self.assertEqual(files, {})
 
 
 class WarningCount(unittest.TestCase):
     def test_mixed(self):
-        self.assertEqual(practice.warning_count("WARN a\nOK\nWARN b", "WARN"), 1)
+        self.assertEqual(practice.warning_count("WARN a\nOK\nWARN b", "WARN"), 2)
 
     def test_empty(self):
         self.assertEqual(practice.warning_count("", "WARN"), 0)
@@ -43,8 +47,8 @@ class WarningCount(unittest.TestCase):
     def test_multiple_matches_on_one_line(self):
         self.assertEqual(practice.warning_count("xy xy\nxy\nXY\n", "xy"), 2)
 
-    def test_only_unterminated_line(self):
-        self.assertEqual(practice.warning_count("WARN", "WARN"), 0)
+    def test_unterminated_line_still_counts(self):
+        self.assertEqual(practice.warning_count("WARN", "WARN"), 1)
 
 
 

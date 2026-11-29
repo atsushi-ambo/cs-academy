@@ -1,4 +1,5 @@
 unit: s3.m03.u01
+python_min: '3.9'
 steps:
 - id: st01
   type: read
@@ -10,6 +11,7 @@ steps:
     HTTP is a set of rules for messages on the web. A request has a method such as GET and a path such as /health.
     GET asks to read. The path names what to read. A response has a status code and may have a body.
     Status 200 means success. Status 404 means the requested thing was not found.
+    In Python, method, target, version = request.split() puts three pieces into three names.
 - id: st02
   type: predict
   title: Where does the client send the request?
@@ -33,6 +35,7 @@ steps:
   body: |-
     In this model, a dictionary holds (method, path) tuple keys. A tuple groups values in order.
     Use routes.get((method, path)) to read a handler or get None when the key is missing.
+    With a second argument, routes.get(key, default) gives that default instead of None.
     A route tells the app which method and path go to a handler. A handler is a function that answers a request.
     FastAPI is a Python framework for web APIs. Put @app.get("/health") above a function to register a GET route.
     This decorator runs when Python defines the function. Each matching request calls the registered function.
@@ -136,7 +139,7 @@ steps:
     Our model uses a dictionary of query values. It starts after URL decoding, which turns URL escapes into text.
 - id: st10
   type: predict
-  title: One route, two query values
+  title: Only the path picks the route
   code: |
     target = "/hours?day=sat"
     routes = {"/hours": "hours"}
@@ -174,7 +177,7 @@ steps:
     A dictionary default is used only when the key is missing. An empty string is still a supplied value.
     Lookup takes O(1) average time and O(1) extra space.
   hint_levels:
-  - Missing and empty are separate cases.
+  - Try the function with a room whose value is an empty string.
   - Use the default argument of dictionary get.
   - Return query.get("room", "main").
 - id: st12
@@ -225,7 +228,8 @@ steps:
   body: |-
     In our model, a response is a pair: status code and JSON text. A real response also has headers.
     Headers carry details such as the format of the body. JSON usually uses application/json.
-    Return status 404 when the model has no matching route. A real framework can return 405 for a wrong method.
+    Return 404 when the path has no route at all. Return 405 when the path exists but not for that method.
+    A real 405 response also has an Allow header. Our model leaves it out.
     After a match, pass the query dictionary to the handler. Then serialize the returned data.
     Use import json inside your function so the app can run it on its own.
 - id: st16
@@ -252,7 +256,9 @@ steps:
   task: |-
     Write respond(routes, method, path, query). Use an exact (method, path) key.
     On a match call the function once with query. Return (200, json.dumps(result)).
-    Otherwise return (404, json.dumps({"error": "not found"})). Leave routes and query unchanged.
+    If no route uses that path, return (404, json.dumps({"error": "not found"})).
+    If the path exists with another method, return (405, json.dumps({"error": "method not allowed"})).
+    Leave routes and query unchanged.
     Handlers return JSON-ready dictionaries and do not change query. Import json inside respond.
     Example: with GET /hours returning {"day": "mon"}, return (200, '{"day": "mon"}').
   exercise: exercises/practice.py
@@ -260,7 +266,7 @@ steps:
   test_class: Respond
   hint_levels:
   - Separate the missing route from the successful call.
-  - Use get on the route key. Return early if it gives None.
+  - Use get on the route key. If it gives None, check whether any key has this path.
   - Call handler(query) once then return 200 and json.dumps of its result.
 - id: st18
   type: explain

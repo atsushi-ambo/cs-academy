@@ -129,6 +129,7 @@ steps:
     json.loads can raise json.JSONDecodeError for a bad string. Use try and except for that error.
     JSON can be valid but hold the wrong kind of value. Check the result using isinstance.
     Use isinstance(value, list) and check each item with isinstance(item, str).
+    A default argument such as fallback=[] is built once, when def runs. Every call then shares that one list.
 - id: st10
   type: fix
   title: Give each caller a fresh fallback
@@ -159,7 +160,7 @@ steps:
     assert read_saved(storage, "fav") == ["db", "web"]
     assert storage == {"fav": '["db", "web"]'}
   hint_levels:
-  - Does the same empty list get reused?
+  - Call the function twice and compare the two fallback lists.
   - A list written in the function body is made on each call.
   - Remove the default argument and return [] when the key is missing.
   explanation: A default list is created once. A new [] makes each fallback independent. Reading JSON takes O(n)
@@ -206,6 +207,8 @@ steps:
     The app still needs to update the display. pushState does not fire a popstate event.
     Back can fire **popstate** and let the app render the view for the restored URL.
     The lab uses #notes in the URL for Notes. The initial URL shows Status.
+    With a path like /notes, a reload asks the server for /notes. A server must send the same page for every route, or it answers 404.
+    The #notes form avoids this, because the browser never sends the part after # to the server.
     Both views use the same static HTML file. Our Back model tracks past entries only.
 - id: st14
   type: try

@@ -28,6 +28,9 @@ INSERT INTO links VALUES ('web', 'disk'), ('web', 'cpu'), ('db', 'disk');
 SELECT server_id FROM links WHERE check_id = 'disk' ORDER BY server_id;
 ```
 
+In SQL, PRIMARY KEY means unique and not empty. REFERENCES other(id) is a foreign key: the value must exist in that table.
+PRIMARY KEY (server_id, check_id) makes the pair unique. A TEMP table lives only in this session.
+
 Expect db on one line and web on the next. Both servers also share one site. Only db has a card.
 Try to repeat a whole link. A savepoint is a place you can return to inside a transaction.
 

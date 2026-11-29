@@ -322,8 +322,10 @@ steps:
     # Assume inbox is a new FIFO and both commands finish:
     # printf 'up\n' > inbox &
     # cat inbox
-    buffer = "up\n"
-    writers = 0
+    buffer = ""
+    writers = 1
+    buffer += "up\n"
+    writers -= 1
     if buffer:
         print(buffer, end="")
   choices:

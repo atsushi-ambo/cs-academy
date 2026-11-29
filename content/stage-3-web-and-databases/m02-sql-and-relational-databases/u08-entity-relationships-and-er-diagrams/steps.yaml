@@ -280,10 +280,10 @@ steps:
     why: The new link names web and cpu only.
   - text: 'True'
     why: The cpu link to web does not create a cpu link to db.
-  - text: None
-    why: Membership returns a Boolean.
-  - text: '1'
-    why: Python prints a Boolean as True or False.
+  - text: KeyError
+    why: An in test on a set never raises an error. It gives True or False.
+  - text: ('db', 'cpu')
+    why: The print shows the result of in, which is a Boolean, not the pair.
   answer: 0
 - id: st18
   type: explain

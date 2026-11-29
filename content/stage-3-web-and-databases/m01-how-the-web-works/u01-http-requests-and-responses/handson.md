@@ -22,7 +22,7 @@ curl -i http://127.0.0.1:8000/status.txt
 curl -I http://127.0.0.1:8000/status.txt
 ```
 
-Both status lines end in 200 OK. Only the first response includes the file text.
+Both status lines end in 200 OK. This small Python server says HTTP/1.0, not HTTP/1.1, but the status line has the same shape. Only the first response includes the file text.
 Server dates and version details can vary. Try a missing path with --fail and check the shell exit code.
 
 ```sh
