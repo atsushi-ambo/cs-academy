@@ -9,6 +9,9 @@ from app.storage import Store
 from .http_support import play_lists, play_path, socketpair_api, tcp_api
 from .support import FIX, FOR, LISTS, PLACEMENT_SOURCE, RECURSION, WHILE, AcademyCase, result
 
+CONDITIONALS = "s1.m02.u01"
+VARIABLES = "s1.m01.u03"
+
 
 class HTTPTest(AcademyCase):
     def setUp(self):
@@ -155,6 +158,14 @@ class MultiUnitHTTPTest(AcademyCase):
         return [unit for stage in self.api.get("/api/path")["stages"]
                 for module in stage["modules"] for unit in module["units"]]
 
+    def seed_completed_units(self, *unit_ids):
+        catalog = self.store.catalog
+        with self.store.transaction() as db:
+            db.executemany(
+                "INSERT INTO step_progress (step_id, unit_version, complete) VALUES (?, ?, 1)",
+                ((key, catalog.units[uid]["version"]) for uid in unit_ids for key in catalog.play[uid]),
+            )
+
     def test_all_playable_units_over_http_handler(self):
         play_path(self, self.api)
         units = self.units()
@@ -166,12 +177,16 @@ class MultiUnitHTTPTest(AcademyCase):
             play_path(self, api)
 
     def test_unit_validation_and_prerequisites(self):
+        outline = "s1.m04.u03"
         units = {unit["id"]: unit for unit in self.units()}
-        self.assertEqual(units["s1.m02.u01"]["status"], "outline")
+        self.assertEqual(units[outline]["status"], "outline")
+        self.assertEqual([blocker["id"] for blocker in units[FOR]["blockers"]], [CONDITIONALS])
+        self.assertEqual([blocker["id"] for blocker in units[WHILE]["blockers"]], [FOR])
+        self.seed_completed_units(CONDITIONALS)
+        units = {unit["id"]: unit for unit in self.units()}
         self.assertFalse(units[FOR]["blockers"])
-        self.assertEqual(units[WHILE]["blockers"][0]["id"], FOR)
         for route in ("play", "reference", "placement"):
-            for uid in ("../data", "unknown", "s1.m02.u01"):
+            for uid in ("../data", "unknown", outline):
                 self.assertEqual(self.api.request(f"/api/{route}?" + urlencode({"unit": uid}))[0], 404)
         for uid in ([], {}, "unknown"):
             status, _, _ = self.api.request("/api/play", method="POST", body={"unit": uid, "action": "start"})
@@ -187,15 +202,18 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertIn("loop", self.api.get(f"/api/reference?unit={FOR}")["lesson"])
         self.assertEqual(self.api.request(f"/api/placement?unit={WHILE}")[0], 404)
 
-    def test_lists_resumes_after_for_loops_becomes_playable(self):
+    def test_lists_resumes_after_prerequisites_become_playable(self):
+        self.assertEqual(self.api.request(f"/api/play?unit={LISTS}")[0], 409)
         catalog = self.store.catalog
         old_catalog = load_catalog()
-        old_catalog.units[FOR]["status"] = "outline"
-        del old_catalog.play[FOR]
+        newly_playable = (FOR, VARIABLES)
+        for uid in newly_playable:
+            old_catalog.units[uid]["status"] = "outline"
+            del old_catalog.play[uid]
         old_catalog.steps = {key: step for key, step in old_catalog.steps.items()
-                             if not key.startswith(FOR + "/")}
+                             if key.split("/", 1)[0] not in newly_playable}
         old_catalog.cards = {key: card for key, card in old_catalog.cards.items()
-                             if card["unit"] != FOR}
+                             if card["unit"] not in newly_playable}
         steps = old_catalog.play[LISTS]
         half = len(steps) // 2
         for history in ("attempt", "hint", "half-complete"):
@@ -234,6 +252,7 @@ class MultiUnitHTTPTest(AcademyCase):
                 self.assertEqual(api.request(f"/api/play?unit={WHILE}")[0], 409)
 
     def test_skipped_unit_resumes_after_reopening_and_making_progress(self):
+        self.seed_completed_units(CONDITIONALS)
         self.api.post("/api/play", {"unit": FOR, "step": f"{FOR}/st01", "action": "continue"})
         self.pass_placement(FOR)
         self.api.post("/api/placement/skip", {"unit": FOR})
@@ -260,6 +279,7 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertTrue(self.api.get(f"/api/placement?unit={uid}")["can_skip"])
 
     def test_placement_recency_and_cross_unit_review(self):
+        self.seed_completed_units(VARIABLES)
         self.pass_placement(FOR)
         self.assertEqual(self.api.request(f"/api/play?unit={WHILE}")[0], 409)
         self.api.post("/api/placement/skip", {"unit": FOR})
