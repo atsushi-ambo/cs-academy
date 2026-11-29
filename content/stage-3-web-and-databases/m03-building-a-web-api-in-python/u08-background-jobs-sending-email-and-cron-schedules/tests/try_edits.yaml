@@ -1,0 +1,4 @@
+- find: request_id = "digest-east"
+  replace: request_id = "digest-west"
+- find: minute = 30
+  replace: minute = 16

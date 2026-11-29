@@ -1,0 +1,347 @@
+unit: s3.m03.u08
+steps:
+- id: st01
+  type: read
+  title: Accept an email request quickly
+  body: |-
+    A building team asks for a daily repair summary. The email provider may take several seconds.
+    The web handler can save a job and return 202 Accepted. This means the request was accepted for processing.
+    Later, a worker takes a job from a queue and tries to send the email.
+    A queue holds work that is waiting. Our model uses an in-memory list and a fake sender.
+- id: st02
+  type: predict
+  title: Accepted does not mean sent
+  code: |
+    queue = []
+    sent = []
+    queue.append("digest-east")
+    print(len(queue), len(sent))
+  choices:
+  - text: 1 1
+    why: Only the queue was changed. No worker has run yet.
+  - text: 1 0
+    why: One job is waiting. There are no sent messages yet.
+  - text: 0 1
+    why: A job does not move to sent on its own.
+  - text: 0 0
+    why: Appending to the queue adds one job.
+  answer: 1
+- id: st03
+  type: read
+  title: Use a job ID to detect repeat requests
+  body: |-
+    An email message has an address, a subject, and body text. The worker builds these fields before sending.
+    Give each requested email a job ID. A retry can reuse the same ID after a lost response.
+    Check which IDs you have already accepted before adding work again. Keep that record after the worker finishes.
+    This model uses a set called seen. Use in to check an ID and seen.add(job_id) to record it.
+    Real workers may run at the same time. A durable queue keeps jobs after a restart.
+    Store the job and its unique ID in one database operation or transaction when acceptance must survive a restart.
+- id: st04
+  type: predict
+  title: A repeat can arrive after the queue is empty
+  code: |
+    seen = {"digest-east"}
+    queue = []
+    request_id = "digest-east"
+    if request_id not in seen:
+        queue.append(request_id)
+        seen.add(request_id)
+    print(len(queue))
+  choices:
+  - text: '1'
+    why: An empty queue does not clear the set of accepted IDs.
+  - text: digest-east
+    why: The code prints the number of waiting jobs.
+  - text: '0'
+    why: The ID was already seen, so the worker gets no second job.
+  - text: '2'
+    why: Neither the old ID nor the repeat is added to the queue here.
+  answer: 2
+- id: st05
+  type: try
+  title: Accept a new ID
+  task: Change the request ID to digest-west. Make it appear in the print.
+  starter: |
+    seen = {"digest-east"}
+    queue = []
+    request_id = "digest-east"
+    if request_id not in seen:
+        queue.append(request_id)
+    print(", ".join(queue))
+  check:
+    stdout_line: digest-west
+- id: st06
+  type: parsons
+  title: Check an ID before recording it
+  task: Put these lines in order. Remember the old answer before adding the new ID.
+  lines:
+  - seen = {"morning"}
+  - job_id = "evening"
+  - already_seen = job_id in seen
+  - seen.add(job_id)
+  - print(already_seen)
+  expected_stdout: 'False'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+  - - 1
+    - 0
+    - 2
+    - 4
+    - 3
+- id: st07
+  type: fix
+  title: Use the ID instead of the message text
+  task: |-
+    accept(queue, seen, job_id, text) returns True if it adds (job_id, text), or False on a repeated ID.
+    Only new IDs may change queue and seen. Fix the membership test.
+    Example: accepting two different IDs with "Report ready" adds both jobs.
+  starter: |
+    def accept(queue, seen, job_id, text):
+        if text in seen:
+            return False
+        queue.append((job_id, text))
+        seen.add(job_id)
+        return True
+  solution: |
+    def accept(queue, seen, job_id, text):
+        if job_id in seen:
+            return False
+        queue.append((job_id, text))
+        seen.add(job_id)
+        return True
+  tests: |
+    queue, seen = [], set()
+    assert accept(queue, seen, "east", "Report ready")
+    assert accept(queue, seen, "west", "Report ready")
+    assert not accept(queue, seen, "east", "New text")
+    assert queue == [("east", "Report ready"), ("west", "Report ready")]
+    assert seen == {"east", "west"}
+  explanation: |-
+    The ID identifies the request. Two jobs can have the same text.
+    For fixed-size IDs, membership is O(1) average time and list append is amortized O(1).
+    An accepted job adds O(1) entries.
+  hint_levels:
+  - Check what identifies the operation when text changes.
+  - The set stores job IDs.
+  - Test job_id in seen before appending.
+- id: st08
+  type: code
+  title: Accept a job once
+  task: |-
+    Write enqueue_once(queue, seen, job_id, address). queue holds (job_id, address) pairs.
+    For an unseen ID, append the pair, add the ID to seen, and return True.
+    For a seen ID, leave both inputs unchanged and return False. Treat both inputs as plain strings.
+    Example: accepting ("night", "ops@example.invalid") twice returns True then False and leaves one job.
+  exercise: exercises/practice.py
+  function: enqueue_once
+  test_class: EnqueueOnce
+  hint_levels:
+  - Keep the duplicate check before either write.
+  - Append a pair and add only the ID to the set.
+  - Return False for job_id in seen. Otherwise append (job_id, address), add job_id, and return True.
+- id: st09
+  type: read
+  title: Read a cron schedule
+  body: |-
+    A scheduler starts work at chosen times. Cron reads a schedule called a crontab.
+    A user crontab line starts with minute, hour, day of month, month, and day of week. The command follows.
+    An asterisk means any value. For minutes, */15 matches 0, 15, 30, and 45.
+    Use % to find a remainder. For step 15, a remainder of zero means the minute matches.
+    Our model supports minute and hour checks. The last three fields are always *.
+- id: st10
+  type: predict
+  title: Every fifteen minutes in one hour
+  task: For the schedule */15 9 * * *, which matching minutes does this sample print?
+  code: |
+    for hour, minute in [(8, 45), (9, 0), (9, 15), (9, 16), (10, 0)]:
+        if hour == 9 and minute % 15 == 0:
+            print(minute)
+  choices:
+  - text: |-
+      0
+      15
+    why: Only these sampled minutes match both the hour and the step.
+  - text: |-
+      45
+      0
+      15
+      0
+    why: The hour check rules out 8 and 10.
+  - text: '15'
+    why: A step starts at minute zero in this field.
+  - text: |-
+      0
+      15
+      16
+    why: 16 has a remainder when divided by 15.
+  answer: 0
+- id: st11
+  type: fix
+  title: A fixed hour still applies with a minute step
+  task: |-
+    due_at_nine(hour, minute) models */15 9 * * *. The clock uses hours 0–23 and minutes 0–59.
+    Fix the boolean operator so both conditions must hold.
+    Example: 09:00 returns True. 10:00 and 09:01 return False.
+  starter: |
+    def due_at_nine(hour, minute):
+        return hour == 9 or minute % 15 == 0
+  solution: |
+    def due_at_nine(hour, minute):
+        return hour == 9 and minute % 15 == 0
+  tests: |
+    assert due_at_nine(9, 0)
+    assert due_at_nine(9, 45)
+    assert not due_at_nine(10, 0)
+    assert not due_at_nine(9, 1)
+    assert not due_at_nine(0, 59)
+  explanation: |-
+    A match needs the requested hour and a minute on the step. With or, either field could be wrong.
+    The calculation uses O(1) time and space for these clock values.
+  hint_levels:
+  - Test a matching minute in the wrong hour.
+  - Require the hour and minute checks together.
+  - Replace or with and.
+- id: st12
+  type: predict
+  title: Read the scheduled command's output
+  task: The terminal guide runs the command after the five schedule fields in a small shell environment. What
+    line does it print?
+  code: |
+    messages = {"digest": "digest ready"}
+    print(messages["digest"])
+  choices:
+  - text: '*/15 9 * * *'
+    why: These fields decide when to start the command. They are not printed by it.
+  - text: digest
+    why: The command prints both words inside the message.
+  - text: digest ready
+    why: printf writes the text, followed by the newline requested by its format.
+  - text: /usr/bin/printf
+    why: That path chooses the program. It is not printed.
+  answer: 2
+- id: st13
+  type: try
+  title: Pick a minute between scheduled runs
+  task: Change minute to 16. Make the model print False for */15.
+  starter: |
+    minute = 30
+    print(minute % 15 == 0)
+  check:
+    stdout_line: 'False'
+- id: st14
+  type: code
+  title: Match a small cron schedule
+  task: |-
+    Write cron_matches(schedule, hour, minute) for a five-field string. Inputs have valid clock values.
+    The minute field is *, a number 0–59, or */ followed by a positive step from 1 to 59.
+    The hour field is * or a number 0–23. The last three fields are always *. All inputs follow these rules.
+    Use split() for whitespace. Convert number text with int(). Return a bool.
+    Examples: */15 9 * * * at 09:45 is True. 0 * * * * at 07:30 is False.
+  exercise: exercises/practice.py
+  function: cron_matches
+  test_class: CronMatches
+  hint_levels:
+  - Check the hour independently of the minute.
+  - Return True for a minute wildcard after the hour matches.
+  - For a step, test minute % int(minute_field[2:]) == 0. Otherwise compare int(minute_field) with minute.
+- id: st15
+  type: read
+  title: Retry failures without claiming delivery
+  body: |-
+    A worker can try to send one email. An email provider may accept it using SMTP, a mail transfer protocol.
+    Provider acceptance can still come before inbox delivery. Our fake sender returns True for acceptance.
+    If it returns False, keep the job so it can be tried later. A real queue uses an acknowledgment to mark completion.
+    A crash after provider acceptance but before that update may cause another send.
+    An outbox saves the intent to send along with a business write. It protects that intent if the app crashes.
+- id: st16
+  type: predict
+  title: A failed attempt leaves a job waiting
+  code: |
+    queue = ["digest-east", "digest-west"]
+    for success in [False, True]:
+        print(queue[0])
+        if success:
+            queue.pop(0)
+    print(queue[0])
+  choices:
+  - text: |-
+      digest-east
+      digest-west
+      digest-west
+    why: The failed attempt keeps the first job at the front.
+  - text: |-
+      digest-east
+      digest-east
+      digest-east
+    why: The second attempt succeeds and removes the first job.
+  - text: |-
+      digest-west
+      digest-east
+      digest-west
+    why: The worker always starts with the first waiting job.
+  - text: |-
+      digest-east
+      digest-east
+      digest-west
+    why: The first job is tried twice. The second is now at the front.
+  answer: 3
+- id: st17
+  type: code
+  title: Run one worker attempt
+  task: |-
+    Write work_once(queue, send). If queue is empty, return "idle" and do not call send.
+    Otherwise call send(queue[0]) once. It returns True for acceptance or False for failure.
+    On True remove only the first job and return "accepted". On False keep the queue as is and return "retry".
+    send never edits the queue or raises. Example: when send("daily") returns False, ["daily"] stays unchanged.
+  exercise: exercises/practice.py
+  function: work_once
+  test_class: WorkOnce
+  hint_levels:
+  - Separate empty, accepted, and failed cases.
+  - Read the job from index 0 before any removal.
+  - If send(queue[0]) is true, use queue.pop(0) and return "accepted".
+- id: st18
+  type: explain
+  title: Explain a possible duplicate email
+  prompt: Use three English sentences. A worker's provider accepts the email. The worker then stops before
+    saving completion. What can happen next?
+  rubric:
+  - Distinguish provider acceptance from completion saved in the queue.
+  - Explain why a retry can repeat a send.
+  - Name one way to reduce duplicates.
+  model_answer: The provider accepted the email, but the job still looks unfinished. A retry may send the same
+    message again. If the provider supports it, reuse a request key so it can detect the repeat.
+- id: st19
+  type: terminal
+  title: Read a cron table and try its command
+  guide: handson.md
+  check: Read the five fields and run the command with a small environment.
+- id: st20
+  type: boss
+  title: 'Checkpoint: Background jobs: sending email and cron schedules'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  - st17
+  pass_rule: Get four of the five predictions right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  vocab: true

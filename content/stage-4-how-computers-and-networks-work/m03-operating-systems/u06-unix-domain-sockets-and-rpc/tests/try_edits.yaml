@@ -1,0 +1,4 @@
+- find: chunk = "ng"
+  replace: chunk = "ng\n"
+- find: '"id": 8'
+  replace: '"id": 7'

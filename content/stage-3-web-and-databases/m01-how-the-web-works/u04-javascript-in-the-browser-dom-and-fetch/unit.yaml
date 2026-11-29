@@ -1,0 +1,80 @@
+id: s3.m01.u04
+title: 'JavaScript in the browser: DOM and fetch'
+stage: 3
+module: How the Web Works
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m03.u01
+- s1.m06.u03
+- s3.m01.u01
+objectives:
+- Find a DOM element and update its text.
+- Trace an event from a button to a fetch request.
+- Handle waiting, success, HTTP errors, and network errors.
+skills:
+- web.dom
+- web.events
+- web.fetch
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Using the Fetch API
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch
+- kind: official_doc
+  title: Node.textContent
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent
+- kind: official_doc
+  title: Document.querySelector
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Document/querySelector
+vocab:
+- en: JavaScript
+  ja: ブラウザなどで動くプログラミング言語
+- en: HTML
+  ja: ページの構造を表すマークアップ
+- en: DOM
+  ja: ページを操作できるようにした文書オブジェクトモデル
+- en: element
+  ja: 要素
+- en: selector
+  ja: 要素を選ぶ指定
+- en: id
+  ja: 要素の識別子
+- en: querySelector
+  ja: 最初に一致する要素を探すメソッド
+- en: textContent
+  ja: 要素の文字内容を読む・書く属性
+- en: event
+  ja: イベント
+- en: handler
+  ja: イベント発生時に呼ばれる関数
+- en: fetch
+  ja: ブラウザからHTTPリクエストを送る関数
+- en: endpoint
+  ja: APIの要求先
+- en: API
+  ja: プログラム同士のやり取りの取り決め
+- en: JSON
+  ja: 値を交換するためのテキスト形式
+- en: Promise
+  ja: 後で決まる結果を表すオブジェクト
+- en: await
+  ja: 非同期処理の結果を待つキーワード
+- en: async
+  ja: 非同期関数を定義するキーワード
+- en: pending
+  ja: 処理中
+- en: response.ok
+  ja: ステータスが200以上300未満かを示す真偽値
+- en: network error
+  ja: 通信上の失敗
+- en: console
+  ja: ブラウザのログ表示やコード実行の場所
