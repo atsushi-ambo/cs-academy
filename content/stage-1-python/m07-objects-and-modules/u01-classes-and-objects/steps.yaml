@@ -145,12 +145,14 @@ steps:
     right = Rack()
     assert left.items == []
     left.put("cable")
+    left.put("jack")
+    assert left.items == ["cable", "jack"]
     left.put("cable")
-    assert left.items == ["cable", "cable"]
+    assert left.items == ["cable", "jack", "cable"]
     assert right.items == []
     right.put("jack")
     assert right.items == ["jack"]
-    assert left.items == ["cable", "cable"]
+    assert left.items == ["cable", "jack", "cable"]
   hint_levels:
   - Find where the list is created.
   - Create an empty list in __init__ for each call to Rack().
@@ -364,12 +366,14 @@ steps:
       right = Rack()
       assert left.items == []
       left.put("cable")
+      left.put("jack")
+      assert left.items == ["cable", "jack"]
       left.put("cable")
-      assert left.items == ["cable", "cable"]
+      assert left.items == ["cable", "jack", "cable"]
       assert right.items == []
       right.put("jack")
       assert right.items == ["jack"]
-      assert left.items == ["cable", "cable"]
+      assert left.items == ["cable", "jack", "cable"]
     hint_levels:
     - Find where the list is created.
     - Create an empty list in __init__ for each call to Rack().

@@ -86,3 +86,7 @@ vocab:
   ja: 新旧どちらか一方の完全な内容が見える置き換え
 - en: file system
   ja: ファイルとディレクトリを管理する仕組み
+- en: file permissions
+  ja: ファイルを読んだり書いたりできる人を定める権限
+- en: POSIX
+  ja: LinuxやmacOSなどで使われるOSインターフェースの標準

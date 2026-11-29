@@ -50,6 +50,9 @@ class CountLabel(unittest.TestCase):
     def test_single_miss(self):
         self.assertEqual(practice.count_label(["db"], "api"), 0)
 
+    def test_other_label_matches(self):
+        self.assertEqual(practice.count_label(["api", "db", "api"], "api"), 2)
+
     def test_duplicates_and_repeat(self):
         labels = ["db", "api", "db"]
         output = StringIO()

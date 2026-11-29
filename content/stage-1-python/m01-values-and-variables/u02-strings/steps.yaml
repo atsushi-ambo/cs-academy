@@ -194,11 +194,11 @@ steps:
     def is_db(host):
         return host.startswith("db-")
   tests: |
-    assert is_db("db-west")
-    assert is_db("db-")
-    assert not is_db("old-db-1")
-    assert not is_db("DB-west")
-    assert not is_db("")
+    assert is_db("db-west") is True
+    assert is_db("db-") is True
+    assert is_db("old-db-1") is False
+    assert is_db("DB-west") is False
+    assert is_db("") is False
   hint_levels:
   - A marker can appear anywhere in the name.
   - Check only the first characters and respect case.
@@ -310,6 +310,8 @@ steps:
   - st10
   - st16
   - st19
+  - st14
+  - st20
   pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
 review_cards:
   from_steps:

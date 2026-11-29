@@ -61,6 +61,18 @@ class ReplaceReport(FileCase):
         self.assertEqual(self.path.read_text(encoding="utf-8"), "new")
         self.assertEqual(set(self.path.parent.iterdir()), {self.path, old_file})
 
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions")
+    def test_private_report_stays_private(self):
+        self.prepare("old")
+        self.path.chmod(0o600)
+        old_mask = os.umask(0o022)
+        try:
+            practice.replace_report(self.path, "new")
+        finally:
+            os.umask(old_mask)
+        self.assertEqual(self.path.read_bytes(), b"new")
+        self.assertEqual(self.path.stat().st_mode & 0o077, 0)
+
     def test_failed_encoding_keeps_target_and_cleans_up(self):
         self.prepare("old")
         with self.assertRaises(UnicodeEncodeError):

@@ -38,9 +38,9 @@ class FirstOver(unittest.TestCase):
         self.assertIsNone(practice.first_over([3], 3))
 
     def test_first_of_several_and_input(self):
-        delays = [2, 5, 5, 9]
-        self.assertEqual(practice.first_over(delays, 3), 5)
-        self.assertEqual(delays, [2, 5, 5, 9])
+        delays = [2, 9, 5, 5]
+        self.assertEqual(practice.first_over(delays, 3), 9)
+        self.assertEqual(delays, [2, 9, 5, 5])
 
 
 if __name__ == "__main__":

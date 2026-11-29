@@ -179,11 +179,11 @@ steps:
     def in_warning_band(percent):
         return 70 <= percent < 90
   tests: |
-    assert not in_warning_band(69)
-    assert in_warning_band(70)
-    assert in_warning_band(89)
-    assert not in_warning_band(90)
-    assert not in_warning_band(100)
+    assert in_warning_band(69) is False
+    assert in_warning_band(70) is True
+    assert in_warning_band(89) is True
+    assert in_warning_band(90) is False
+    assert in_warning_band(100) is False
   hint_levels:
   - Try 0 and 100 against the two checks separately.
   - The value must pass both boundaries.
@@ -289,6 +289,8 @@ steps:
   - st10
   - st16
   - st19
+  - st14
+  - st20
   pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
 review_cards:
   from_steps:

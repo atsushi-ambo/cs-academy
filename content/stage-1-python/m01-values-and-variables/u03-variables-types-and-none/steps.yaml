@@ -118,9 +118,10 @@ steps:
         number = int(raw)
         return number + 1
   tests: |
-    assert next_job(" 09 ") == 10
-    assert next_job("0") == 1
-    assert next_job("-1") == 0
+    for raw, expected in [(" 09 ", 10), ("0", 1), ("-1", 0)]:
+        result = next_job(raw)
+        assert type(result) is int
+        assert result == expected
   hint_levels:
   - Track which name holds the result of int.
   - Keep the converted number and add to it.
@@ -332,6 +333,8 @@ steps:
   - st10
   - st15
   - st19
+  - st16
+  - st20
   pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st16 and the code tests in st20.
 review_cards:
   from_steps:

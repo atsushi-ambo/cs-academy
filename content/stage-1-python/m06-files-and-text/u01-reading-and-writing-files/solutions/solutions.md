@@ -10,7 +10,7 @@ Read each line once and count only its first characters when checking the prefix
 
 ## Publish a complete report (`replace_report`)
 
-The temporary folder keeps the draft beside the target file. A failed write leaves the target alone and the folder is cleaned up. For n characters the write uses O(n) time, O(n) extra memory for encoding, and O(n) temporary disk space.
+The temporary folder keeps the draft beside the target file. Create the draft with owner-only permissions on POSIX. Replacement moves the draft with those permissions. A failed write leaves the target alone and the folder is cleaned up. For n characters the write uses O(n) time, O(n) extra memory for encoding, and O(n) temporary disk space.
 
 ## Next practice
 

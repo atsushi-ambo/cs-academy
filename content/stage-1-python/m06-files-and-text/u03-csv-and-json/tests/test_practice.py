@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import sys
 import unittest
 from io import StringIO
@@ -16,8 +17,17 @@ class ReadQuantities(unittest.TestCase):
         self.assertEqual(practice.read_quantities("item,qty\n"), [])
 
     def test_order_and_quoted_fields(self):
-        self.assertEqual(practice.read_quantities('qty,item\r\n03,"nut, brass"'), [3])
-        self.assertEqual(practice.read_quantities('item,qty\n"x\ny",0\nbolt,7\nbolt,7'), [0, 7, 7])
+        cases = [
+            ('qty,item\r\n03,"nut, brass"', [3]),
+            ('item,qty\n"x\ny",0\nbolt,7\nbolt,7', [0, 7, 7]),
+            ("item,qty\nbolt,9007199254740993", [9007199254740993]),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                quantities = practice.read_quantities(text)
+                self.assertEqual(quantities, expected)
+                for quantity in quantities:
+                    self.assertIs(type(quantity), int)
 
 
 class WriteStockCsv(unittest.TestCase):
@@ -62,6 +72,27 @@ class InventoryToJson(unittest.TestCase):
         self.check_export('item,qty\r\nbolt,4\r\n"line\r\nend",0\r\nbolt,3',
                           [{"item": "bolt", "qty": 4}, {"item": "line\r\nend", "qty": 0},
                            {"item": "bolt", "qty": 3}])
+
+    def test_creates_new_target(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "stock.csv"
+            target = Path(folder) / "stock.json"
+            source.write_text("item,qty\nbolt,2\n", encoding="utf-8")
+            practice.inventory_to_json(source, target)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), [{"item": "bolt", "qty": 2}])
+
+    def test_refuses_to_overwrite_the_source(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "stock.csv"
+            original = b"item,qty\nbolt,2\n"
+            source.write_bytes(original)
+            hard_link = Path(folder) / "other.json"
+            os.link(source, hard_link)
+            for target in (source, Path(os.path.relpath(source)), hard_link):
+                with self.subTest(target=target):
+                    with self.assertRaises(ValueError):
+                        practice.inventory_to_json(source, target)
+                    self.assertEqual(source.read_bytes(), original)
 
 
 if __name__ == "__main__":

@@ -385,6 +385,8 @@ steps:
   - st10
   - st16
   - st19
+  - st14
+  - st20
   pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
 review_cards:
   from_steps:

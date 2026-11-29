@@ -47,7 +47,9 @@ steps:
     An **encoding** maps text to bytes. Use `encoding="utf-8"` to read and write **UTF-8** text.
     Use `with path.open("w", encoding="utf-8") as file:` to open a Path for writing.
     The object from open is a **context manager**. It closes the file when the with block ends, even on error.
-    Inside the block, `file.write(text)` writes the exact text. `file.read()` reads all remaining text in read mode.
+    Inside the block, `file.write(text)` adds no newline by itself.
+    The `newline` setting controls how it writes any newlines in the text.
+    `file.read()` reads all remaining text in read mode.
     `path.write_text(text, encoding="utf-8")` opens, writes, and closes in one call.
     `path.read_text(encoding="utf-8")` does the same for reading.
 - id: st04
@@ -302,6 +304,9 @@ steps:
 
     Leaving the scratch block removes unused temporary files, even if writing fails.
     This pattern protects the old content from a failed write. A power loss needs extra steps for durability.
+    The published file keeps the draft's permissions. These rules say who can read or change a file.
+    On POSIX systems such as Linux, create a private draft with `draft.touch(mode=0o600)` in the scratch folder.
+    The number `0o600` gives the file owner read and write access and gives others no access.
 - id: st16
   type: predict
   title: The target changes at replace time
@@ -349,16 +354,17 @@ steps:
   type: code
   title: Publish a complete report
   task: 'Implement `replace_report(target, text)` for a supplied Path whose parent exists. Write UTF-8
-    with LF settings to a unique temporary location under the target''s parent. Close it before replacing
-    target. Remove scratch files after success or failure. Let write errors reach the caller. Return
-    None. Example: with `''old''` at target, passing `''準備完了\n''` replaces it with that text.'
+    with LF settings to a unique temporary location under the target''s parent. On POSIX, create the
+    draft with owner-only access before writing. Close it before replacing target. Remove scratch files
+    after success or failure. Let write errors reach the caller. Return None. Example: with `''old''`
+    at target, passing `''準備完了\n''` replaces it with that text.'
   exercise: exercises/practice.py
   function: replace_report
   test_class: ReplaceReport
   hint_levels:
   - Keep the old report in place while you write.
-  - Create a temporary folder inside target.parent. Close the scratch file before moving it.
-  - Inside the temporary folder block, write and close the draft, then call draft.replace(target).
+  - Create a private draft inside a temporary folder. Close the file before moving it.
+  - Inside the temporary folder, call draft.touch(mode=0o600). Write and close the draft, then call draft.replace(target).
 - id: st18
   type: explain
   title: Explain a failed report write

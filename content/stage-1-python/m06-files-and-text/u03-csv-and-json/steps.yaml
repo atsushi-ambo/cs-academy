@@ -172,8 +172,9 @@ steps:
   type: code
   title: List quantities from named CSV columns
   task: 'Take a CSV string with an `item` and a `qty` header, in either order. Return a list of integer
-    quantities in data row order, including repeats. Values in `qty` are valid integer strings. Empty
-    or header-only text returns `[]`. Example: `''qty,item\n03,bolt\n''` returns `[3]`.'
+    quantities in data row order, including repeats. Each CSV field has at most 1,024 characters.
+    Values in `qty` are valid integer strings with at most 16 digits, plus an optional sign.
+    Empty or header-only text returns `[]`. Example: `''qty,item\n03,bolt\n''` returns `[3]`.'
   exercise: exercises/practice.py
   function: read_quantities
   test_class: ReadQuantities
@@ -251,8 +252,9 @@ steps:
   title: Write rows that can be read back
   task: Take a list of `(item, qty)` pairs with item strings and integer quantities. Return CSV text
     with header `item,qty` followed by one row per pair in order. Preserve repeats and quote fields
-    as needed. Leave the input unchanged. For `[('blue, small', 2)]`, a CSV reader must see rows `['item',
-    'qty']` and `['blue, small', '2']`.
+    as needed. Item strings have at most 1,024 characters, and quantities have at most 16 digits plus
+    an optional sign. Leave the input unchanged. For `[('blue, small', 2)]`, a CSV reader must see rows
+    `['item', 'qty']` and `['blue, small', '2']`.
   exercise: exercises/practice.py
   function: write_stock_csv
   test_class: WriteStockCsv
@@ -268,9 +270,14 @@ steps:
     Keep item names as strings. Convert quantities to integers before you encode them.
     Keep the rows in a list. This lets two rows have the same item name without losing either row.
     JSON has string keys. If you encode a Python dictionary with integer keys, those keys become strings.
-    After a round trip, use `==` to check whether the data still has the values and types you need.
+    After a round trip, use `==` to check values. The numbers `1` and `1.0` compare equal.
+    Check the type separately. For a quantity, use `type(row["qty"]) is int`.
     You can write the string from `json.dumps` to a file with `Path.write_text`.
     Use `ensure_ascii=False` in dumps if you prefer to show characters such as `ね` as they are.
+
+    Two paths can point to the same file. Use `target.exists()` to check for an existing target.
+    If it exists, use `source.samefile(target)` to check whether a write would replace the input data.
+    The CSV reader has a field size limit. The exercises use short fields and small numbers.
 - id: st16
   type: predict
   title: JSON object keys come back as strings
@@ -293,19 +300,22 @@ steps:
 - id: st17
   type: code
   title: Export an inventory CSV file as JSON
-  task: 'Take two distinct Paths, `source` and `target`, inside an existing folder. Read UTF-8 CSV with
-    `item` and `qty` columns in either order. All quantities are valid integer strings. Write UTF-8
-    JSON to target. It must decode to a list of objects with string `item` and integer `qty`. Keep row
-    order and repeated names. Empty or header-only CSV gives an empty array. Leave source unchanged.
+  task: 'Take two Paths, `source` and `target`, in a trusted work folder. Assume the paths stay stable
+    during the call. If both paths point to the same file, raise ValueError before writing.
+    Read UTF-8 CSV with `item` and `qty` columns in either order. Each CSV field has at most 1,024
+    characters. Quantities are valid integer strings with at most 16 digits, plus an optional sign.
+    Write UTF-8 JSON to target. It must decode to a list of objects with string `item` and integer
+    `qty`. Keep row order and repeated names. Empty or header-only CSV gives an empty array.
+    Leave source unchanged.
     Example: `''item,qty\nbolt,02\n''` gives `[{"item": "bolt", "qty": 2}]` after loading.'
   exercise: exercises/practice.py
   function: inventory_to_json
   test_class: InventoryToJson
   hint_levels:
-  - Read named CSV fields before building JSON.
-  - Collect one dictionary per row. Convert qty to int.
-  - 'Open source with newline='''', append {''item'': row[''item''], ''qty'': int(row[''qty''])}, then
-    write json.dumps(inventory).'
+  - Check where the target points. Then read named CSV fields before building JSON.
+  - If the target exists, compare file identity. For distinct files, collect one dictionary per row.
+  - 'Raise ValueError if target.exists() and source.samefile(target). Open source with newline=''''.
+    Add each item and int(row[''qty'']) to a dictionary, then write json.dumps(inventory).'
 - id: st18
   type: explain
   title: Explain a format change

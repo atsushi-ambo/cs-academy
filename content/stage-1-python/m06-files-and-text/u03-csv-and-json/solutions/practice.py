@@ -25,6 +25,9 @@ def inventory_to_json(source, target):
     import csv
     import json
 
+    if target.exists() and source.samefile(target):
+        raise ValueError("source and target refer to the same file")
+
     inventory = []
     with source.open("r", encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
