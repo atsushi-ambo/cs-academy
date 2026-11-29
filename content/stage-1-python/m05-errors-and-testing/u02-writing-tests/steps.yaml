@@ -1,0 +1,479 @@
+unit: s1.m05.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Test the rules that a server depends on
+  body: |
+    A server limits the number of jobs it accepts.
+    An error at the limit can block work or accept too much.
+    A **unit test** checks one small part of a program.
+    You will write tests that accept a correct function and find faults in several versions.
+- id: st02
+  type: read
+  title: Arrange, act, assert
+  body: |
+    **Arrange** means prepare the input and its **expected result**.
+    **Act** means call the function to get the **actual result**.
+    **Assert** means check that the two agree. That check is an **assertion**.
+    Write the expected result from the rule, then call the code under test.
+
+    `unittest` comes with Python. Its **test runner** runs methods named `test_...`.
+    A **method** is a function defined in a class.
+    Put test methods in a class declared with `class Checks(unittest.TestCase):`.
+    This gives each method tools like `self.assertEqual(actual, expected)`.
+    Here `self` is the test object Python passes to the method.
+    A short example can call a tool directly on the object made by `unittest.TestCase()`.
+- id: st03
+  type: predict
+  title: Does a wrong result pass an equality check?
+  code: |
+    import unittest
+
+    actual = 2 + 2
+    expected = 5
+    try:
+        unittest.TestCase().assertEqual(actual, expected)
+        print("passed")
+    except AssertionError:
+        print("failed")
+  choices:
+  - text: passed
+    why: Four and five are different.
+  - text: failed
+    why: assertEqual raises AssertionError when the values differ.
+  - text: |-
+      passed
+      failed
+    why: The raise skips print("passed").
+  - text: '4'
+    why: This code prints a label. It does not print the sum.
+  answer: 1
+- id: st04
+  type: try
+  title: Give the check the correct expectation
+  task: The expected result for 4 + 2 comes from the rule for addition. Change expected to that value.
+  starter: |
+    import unittest
+
+    expected = 7
+    actual = 4 + 2
+    try:
+        unittest.TestCase().assertEqual(actual, expected)
+        print("passed")
+    except AssertionError:
+        print("failed")
+  check:
+    stdout_line: passed
+- id: st05
+  type: parsons
+  title: Put the three parts of a test in order
+  task: Start with the import. Arrange the input and expected result before you act, then check and
+    print.
+  lines:
+  - import unittest
+  - pages = 4
+  - expected = 8
+  - actual = pages * 2
+  - unittest.TestCase().assertEqual(actual, expected)
+  - print("passed")
+  expected_stdout: passed
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+- id: st06
+  type: read
+  title: Write tests for the function you are given
+  body: |
+    In code tasks, a **build function** such as `build_fee_checks` returns your test class.
+    Keep its parameters `unittest` and `target`. The app supplies both.
+    `target` is the **target function** your methods must call.
+    Define the class inside the build function. Return the class at the end.
+    Each test method can read `target` from the outer function.
+
+    The app runs your **test suite** against a correct target and then each buggy one.
+    Your tests must all pass on the correct target and show at least one failure for each bug.
+    An empty suite or a test that simply crashes cannot pass.
+- id: st07
+  type: predict
+  title: What does assertEqual actually compare?
+  code: |
+    import unittest
+
+    def label(count):
+        if count == 0:
+            return "empty"
+        return "jobs"
+
+    try:
+        unittest.TestCase().assertEqual(label(0), "jobs")
+        print("pass")
+    except AssertionError:
+        print("fail")
+  choices:
+  - text: empty
+    why: The label is passed to assertEqual, not printed.
+  - text: pass
+    why: The expected label disagrees with the return value.
+  - text: fail
+    why: label(0) returns empty, which is different from jobs.
+  - text: jobs
+    why: The expected value is used for comparison, not output.
+  answer: 2
+- id: st08
+  type: fix
+  title: Fix an expectation that comes from the answer
+  task: Repair the test for free_slots(capacity, used). The rule is capacity minus used for integers
+    with 0 <= used <= capacity. For (4, 1), check for 3. Keep the method and assertEqual, and call the
+    supplied target.
+  starter: |
+    def build_checks(unittest, target):
+        class Checks(unittest.TestCase):
+            def test_used(self):
+                actual = target(4, 1)
+                self.assertEqual(actual, actual)
+        return Checks
+  solution: |
+    def build_checks(unittest, target):
+        class Checks(unittest.TestCase):
+            def test_used(self):
+                actual = target(4, 1)
+                self.assertEqual(actual, 3)
+        return Checks
+  tests: |
+    import unittest
+
+    def correct(capacity, used):
+        return capacity - used
+
+    def broken(capacity, used):
+        return capacity
+
+    good = unittest.TestResult()
+    build_checks(unittest, correct)("test_used").run(good)
+    assert good.testsRun == 1 and good.wasSuccessful() and not good.skipped
+    bad = unittest.TestResult()
+    build_checks(unittest, broken)("test_used").run(bad)
+    assert bad.failures and not bad.errors
+  hint_levels:
+  - Ask whether the old check can fail when the result is wrong.
+  - Work out the expected number from the rule before comparing.
+  - Replace the second actual in assertEqual with 3.
+  explanation: An independent expected value makes the check catch the bug. This fixed check adds O(1)
+    time and O(1) extra space beyond one target call.
+- id: st09
+  type: read
+  title: Test both sides of a boundary
+  body: |2
+        A **boundary** is a point where the rule changes.
+        If a fee changes after page 5, test both 5 and 6.
+        An **edge case** is an input like zero pages, one page, or the first page at the new rate.
+        Use a separate expected value for each case.
+
+        Time complexity tells how work grows with the input.
+    Space complexity tells how much extra memory the code needs.
+    O(1) stays steady. O(n) grows with the number n of items.
+- id: st10
+  type: code
+  title: Write tests for a print fee
+  task: Write unittest checks in the supplied build function. The target takes a nonnegative integer
+    page count. It returns 0 for zero, 2 for 1–5 pages, and 4 from 6 pages up. For example, target(6)
+    returns 4. Cover all three prices and both sides of the 5-to-6 boundary. Use the supplied target
+    and return the test class.
+  exercise: exercises/practice.py
+  function: build_fee_checks
+  test_class: FeeChecks
+  hint_levels:
+  - Find the inputs where the price rule changes.
+  - Check no pages, the last page count at 2, and the first at 4.
+  - Compare target(0) with 0, target(5) with 2, and target(6) with 4.
+- id: st11
+  type: read
+  title: Use assertRaises for invalid input
+  body: |
+    Some inputs should raise an error instead of returning a value.
+    Write `with self.assertRaises(ValueError):` above the call you expect to fail.
+    Keep only that call inside the indented block.
+    If the call returns, the check fails. If the call raises the named type, the check passes.
+    A different exception can make the test end with an error.
+- id: st12
+  type: predict
+  title: What if the call returns instead of raising?
+  code: |
+    import unittest
+
+    def accept(count):
+        return count
+
+    try:
+        with unittest.TestCase().assertRaises(ValueError):
+            accept(-1)
+        print("pass")
+    except AssertionError:
+        print("fail")
+  choices:
+  - text: '-1'
+    why: The call returns a value. No code prints that value.
+  - text: ValueError
+    why: accept never raises ValueError.
+  - text: pass
+    why: The check needs the expected exception to occur.
+  - text: fail
+    why: assertRaises raises AssertionError because accept returned normally.
+  answer: 3
+- id: st13
+  type: code
+  title: Write tests for a server slot rule
+  task: 'Write unittest checks for a target that takes an integer used count. It returns 4 minus used
+    for 0 through 4, inclusive. It raises ValueError below 0 or above 4. Example: target(1) returns
+    3. Check valid results and both invalid edges using the supplied target. Return your test class.'
+  exercise: exercises/practice.py
+  function: build_slot_checks
+  test_class: SlotChecks
+  hint_levels:
+  - Choose valid counts inside the limits and one invalid count on each side.
+  - Use assertEqual for valid counts. Wrap each invalid call in assertRaises.
+  - Check target(0) == 4 and target(4) == 0. Place target(-1) and target(5) in separate ValueError checks.
+- id: st14
+  type: read
+  title: Keep cases separate inside a loop
+  body: |
+    A `subTest` gives each case in a loop its own result.
+    For example, use `with self.subTest(pages=pages):` around one check.
+    If that check fails, unittest records the case and can still run the next one.
+
+    For the next question, `unittest.TestResult()` creates a record of test outcomes.
+    `Checks("test_rule").run(result)` runs one method and fills the record.
+    `result.failures` holds failed assertions.
+- id: st15
+  type: predict
+  title: Does a failed subtest stop the loop?
+  code: |
+    import unittest
+
+    class Checks(unittest.TestCase):
+        def test_rule(self):
+            for pages in [0, 1, 2]:
+                with self.subTest(pages=pages):
+                    print(pages)
+                    self.assertEqual(pages * 2, 2)
+
+    result = unittest.TestResult()
+    Checks("test_rule").run(result)
+    print(len(result.failures))
+  choices:
+  - text: |-
+      0
+      1
+      2
+      2
+    why: All three cases run. Only pages=1 gives 2.
+  - text: |-
+      0
+      1
+    why: The first failed subtest does not stop the loop.
+  - text: |-
+      0
+      1
+      2
+      1
+    why: Both pages=0 and pages=2 produce wrong values.
+  - text: |-
+      0
+      1
+      2
+      0
+    why: A subtest records its failed check even when the loop continues.
+  answer: 0
+- id: st16
+  type: code
+  title: Write tests for a list of host names
+  task: 'Write unittest tests for a target that takes a list of strings. It returns the host names in
+    input order with empty strings removed. Keep duplicates, and leave the input unchanged. Example:
+    target(["db", "", "db", "api"]) returns ["db", "db", "api"]. Check empty, single, and mixed inputs.
+    Use the supplied target and return the test class. Try grouping cases with subTest.'
+  exercise: exercises/practice.py
+  function: build_host_checks
+  test_class: HostChecks
+  hint_levels:
+  - Cover more than the easiest list. Think about empty strings, order, and duplicates.
+  - Keep a copy of each input before calling the target. Check both the result and the original list.
+  - Loop over (hosts, expected) pairs. In a subTest, copy hosts, call target(hosts), and compare both
+    lists.
+- id: st17
+  type: predict
+  title: Read a pytest-style check that passes
+  code: |
+    # pytest is a separate test runner. It can find functions named test_*.
+    # This example uses normal Python to call one such function directly.
+    def test_total():
+        actual = 3 + 2
+        assert actual == 5
+
+    test_total()
+    print("done")
+  choices:
+  - text: '5'
+    why: An assertion checks a value without printing it.
+  - text: done
+    why: The assertion passes, so the final print runs.
+  - text: AssertionError
+    why: The actual and expected values are equal.
+  - text: None
+    why: The test ends normally. Its return value is not printed.
+  answer: 1
+- id: st18
+  type: predict
+  title: Read a pytest-style check that fails
+  code: |
+    # pytest can report the values on both sides of a failed assert.
+    # Here normal Python catches the error and prints a short label.
+    def test_slots():
+        assert 4 - 1 == 4
+
+    try:
+        test_slots()
+        print("pass")
+    except AssertionError:
+        print("fail")
+  choices:
+  - text: pass
+    why: The actual value is 3, while the expected value is 4.
+  - text: '3'
+    why: The code compares 3 without printing it.
+  - text: fail
+    why: The failed assert raises AssertionError, so the handler prints fail.
+  - text: |-
+      pass
+      fail
+    why: The raise skips the success label.
+  answer: 2
+- id: st19
+  type: fix
+  title: Move the call into the exception check
+  task: Fix the test for a target that rejects any negative integer with ValueError. Use assertRaises
+    to check target(-1) and keep the supplied class and method. A correct target must pass, while one
+    that returns for -1 must fail.
+  starter: |
+    def build_checks(unittest, target):
+        class Checks(unittest.TestCase):
+            def test_negative(self):
+                target(-1)
+                with self.assertRaises(ValueError):
+                    pass
+        return Checks
+  solution: |
+    def build_checks(unittest, target):
+        class Checks(unittest.TestCase):
+            def test_negative(self):
+                with self.assertRaises(ValueError):
+                    target(-1)
+        return Checks
+  tests: |
+    import unittest
+
+    def correct(count):
+        if count < 0:
+            raise ValueError("negative count")
+        return count
+
+    def broken(count):
+        return count
+
+    good = unittest.TestResult()
+    build_checks(unittest, correct)("test_negative").run(good)
+    assert good.testsRun == 1 and good.wasSuccessful() and not good.skipped
+    bad = unittest.TestResult()
+    build_checks(unittest, broken)("test_negative").run(bad)
+    assert bad.failures and not bad.errors
+  hint_levels:
+  - Find where the exception would happen.
+  - Place the call inside the indented block checked by assertRaises.
+  - Replace pass with target(-1), and remove the earlier call.
+  explanation: Only the call inside the with block is checked for the exception. The test adds O(1)
+    time and O(1) extra space beyond one call.
+- id: st20
+  type: explain
+  title: Explain why a test should pass and fail
+  prompt: Write 2–4 English sentences. How can you tell whether a test for a fee change is useful? Then
+    compare your response with the model answer in the lesson.
+  rubric:
+  - Give two inputs near the change in price.
+  - Explain why the correct code passes and a buggy version fails.
+  model_answer: I test the last count at the low fee and the first count at the high fee. Both checks
+    pass when the function follows the rule. A function that changes the price too early fails at the
+    lower count.
+- id: st21
+  type: terminal
+  title: 'Hands-on: predict and run the change'
+  guide: handson.md
+  check: Compare both runs with the expected output in the guide.
+- id: st22
+  type: boss
+  title: 'Mini boss: catch a missing error'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 5 of 6 predicts and pass the repair tests.
+  draws_from:
+  - st03
+  - st07
+  - st12
+  - st15
+  - st17
+  - st18
+  plus:
+  - type: fix
+    title: Move the call into the exception check
+    task: Fix the test for a target that rejects any negative integer with ValueError. Use assertRaises
+      to check target(-1) and keep the supplied class and method. A correct target must pass, while
+      one that returns for -1 must fail.
+    starter: |
+      def build_checks(unittest, target):
+          class Checks(unittest.TestCase):
+              def test_negative(self):
+                  target(-1)
+                  with self.assertRaises(ValueError):
+                      pass
+          return Checks
+    solution: |
+      def build_checks(unittest, target):
+          class Checks(unittest.TestCase):
+              def test_negative(self):
+                  with self.assertRaises(ValueError):
+                      target(-1)
+          return Checks
+    tests: |
+      import unittest
+
+      def correct(count):
+          if count < 0:
+              raise ValueError("negative count")
+          return count
+
+      def broken(count):
+          return count
+
+      good = unittest.TestResult()
+      build_checks(unittest, correct)("test_negative").run(good)
+      assert good.testsRun == 1 and good.wasSuccessful() and not good.skipped
+      bad = unittest.TestResult()
+      build_checks(unittest, broken)("test_negative").run(bad)
+      assert bad.failures and not bad.errors
+    hint_levels:
+    - Find where the exception would happen.
+    - Place the call inside the indented block checked by assertRaises.
+    - Replace pass with target(-1), and remove the earlier call.
+    explanation: Only the call inside the with block is checked for the exception. The test adds O(1)
+      time and O(1) extra space beyond one call.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st12
+  - st15
+  - st17
+  - st18
+  vocab: true

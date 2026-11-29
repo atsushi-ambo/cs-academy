@@ -1,0 +1,73 @@
+id: s1.m04.u02
+title: Scope and side effects
+stage: 1
+module: Functions
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m03.u01
+- s1.m04.u01
+objectives:
+- Predict which name a function reads or changes.
+- Distinguish mutation from rebinding.
+- Avoid shared mutable defaults and write functions with no side effects.
+skills:
+- python.scope
+- python.side-effects
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python scopes and namespaces
+  url: https://docs.python.org/3.13/tutorial/classes.html#python-scopes-and-namespaces
+- kind: official_doc
+  title: Default argument values
+  url: https://docs.python.org/3.13/tutorial/controlflow.html#default-argument-values
+vocab:
+- en: scope
+  ja: 名前を使える範囲
+- en: local name
+  ja: 関数内の名前
+- en: global name
+  ja: モジュール全体の名前
+- en: enclosing function
+  ja: 外側の関数
+- en: binding
+  ja: 名前とオブジェクトとの結び付き
+- en: rebind
+  ja: 名前を別のオブジェクトに結び直す
+- en: object
+  ja: 名前が指す値の実体
+- en: mutable
+  ja: 内容を変更できる
+- en: mutate
+  ja: オブジェクトの内容を変更する
+- en: side effect
+  ja: 戻り値以外に外から観測できる変化
+- en: default argument
+  ja: 実引数を省略したときに使う既定値
+- en: mutable default
+  ja: 変更できるオブジェクトを使った既定値
+- en: pure function
+  ja: 同じ入力で同じ結果を返し副作用のない関数
+- en: global
+  ja: モジュールの名前への代入を宣言するキーワード
+- en: nonlocal
+  ja: 外側の関数の名前への代入を宣言するキーワード
+- en: shallow copy
+  ja: 中の要素を共有する外側だけのコピー
+- en: identity
+  ja: 同一のオブジェクトであること
+- en: amortized time
+  ja: 処理を繰り返したときの1回あたりの費用
+- en: time complexity
+  ja: 入力サイズと処理時間の関係
+- en: space complexity
+  ja: 入力サイズと使用メモリの関係

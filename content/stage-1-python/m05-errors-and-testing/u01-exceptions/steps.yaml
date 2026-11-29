@@ -1,0 +1,475 @@
+unit: s1.m05.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep an expected failure from hiding a bug
+  body: |
+    A server reads a port from a settings file.
+    The text may be wrong, or a separate line of code may have a bug.
+    You will tell these cases apart, clean up after a call, and retry a temporary failure.
+- id: st02
+  type: read
+  title: Catch a known exception type
+  body: |
+    An **exception** signals a problem while code runs.
+    Its **type** tells you the kind of problem.
+    `int("bad")` raises `ValueError` because the text has no integer value.
+    `int(None)` raises `TypeError` because None is the wrong kind of input.
+    Dividing by zero raises `ZeroDivisionError`.
+
+    Put the risky line inside `try`. Add an `except ValueError:` **handler** below it.
+    The handler runs only when a matching error leaves the try block.
+    If no handler matches, the error **propagates** to the caller.
+- id: st03
+  type: predict
+  title: Where does execution go after bad input?
+  code: |
+    try:
+        print(int("bad"))
+        print("converted")
+    except ValueError:
+        print("bad number")
+    print("done")
+  choices:
+  - text: |-
+      bad number
+      done
+    why: The conversion raises before either print in try can run.
+  - text: |-
+      converted
+      bad number
+      done
+    why: Python leaves the try block at the failing conversion.
+  - text: bad number
+    why: The handler finishes, so execution continues below it.
+  - text: |-
+      done
+      bad number
+    why: The handler runs before the final print.
+  answer: 0
+- id: st04
+  type: try
+  title: Send valid text into a conversion
+  task: Change the text in int to "8". The output should include the number 8.
+  starter: |
+    try:
+        print(int("off"))
+    except ValueError:
+        print("bad number")
+  check:
+    stdout_line: '8'
+- id: st05
+  type: read
+  title: Separate success, recovery, and cleanup
+  body: |
+    Put only the operation you expect to fail in `try`.
+    This and naming an exception type make a **narrow catch**.
+    `else` runs when the try block finishes normally.
+    An error in else is outside the earlier handlers.
+    `finally` runs when control leaves the statement, even during a return or an exception.
+    Use it for **cleanup**, such as closing a file or releasing a resource.
+- id: st06
+  type: predict
+  title: Does else run after the handler?
+  code: |
+    try:
+        count = int("bad")
+    except ValueError:
+        print("invalid")
+    else:
+        print("valid")
+    finally:
+        print("closed")
+  choices:
+  - text: |-
+      invalid
+      valid
+      closed
+    why: Catching the error does not make the try block finish normally.
+  - text: |-
+      invalid
+      closed
+    why: The handler runs, else is skipped, and finally runs.
+  - text: closed
+    why: The matching handler still prints invalid.
+  - text: |-
+      closed
+      invalid
+    why: The handler runs before cleanup.
+  answer: 1
+- id: st07
+  type: predict
+  title: Which handler sees the wrong input type?
+  code: |
+    def convert(value):
+        try:
+            return int(value)
+        except ValueError:
+            return 0
+
+    try:
+        print(convert(None))
+    except TypeError:
+        print("wrong type")
+  choices:
+  - text: '0'
+    why: The inner handler catches ValueError, but None causes TypeError.
+  - text: None
+    why: The exception leaves convert before it can return a value.
+  - text: TypeError
+    why: The outer handler catches the exception and prints its own label.
+  - text: wrong type
+    why: TypeError passes the inner handler and matches the outer one.
+  answer: 3
+- id: st08
+  type: parsons
+  title: Handle a conversion and record completion
+  task: Arrange one try with its handler and finally. Print the invalid label before the done label.
+  lines:
+  - 'try:'
+  - '    count = int("off")'
+  - 'except ValueError:'
+  - '    print("bad count")'
+  - 'finally:'
+  - '    print("done")'
+  expected_stdout: |-
+    bad count
+    done
+- id: st09
+  type: fix
+  title: Catch only the conversion error
+  task: 'Given text and a one-argument save function, convert the text to an integer and return save(number).
+    Return "bad count" only for a failed conversion. Let errors from save reach the caller. Example:
+    store_count("x", save) returns "bad count" without calling save.'
+  starter: |
+    def store_count(text, save):
+        try:
+            number = int(text)
+            return save(number)
+        except ValueError:
+            return "bad count"
+  solution: |
+    def store_count(text, save):
+        try:
+            number = int(text)
+        except ValueError:
+            return "bad count"
+        else:
+            return save(number)
+  tests: |
+    def double(number):
+        return number * 2
+
+    def broken_save(number):
+        raise ValueError("disk full")
+
+    calls = []
+
+    def save_with_log(number):
+        calls.append(number)
+        return number
+
+    assert store_count("4", double) == 8
+    assert store_count("x", save_with_log) == "bad count"
+    assert calls == []
+    try:
+        store_count("4", broken_save)
+    except ValueError as error:
+        assert str(error) == "disk full"
+    else:
+        assert False, "save error should reach the caller"
+  hint_levels:
+  - Find the only line where a bad number can be read from text.
+  - Move save outside the part protected by except.
+  - 'Leave number = int(text) in try. After the handler, use else: return save(number).'
+  explanation: A ValueError from save now reaches the caller. The wrapper adds O(1) time and O(1) extra
+    space beyond conversion and saving.
+- id: st10
+  type: read
+  title: Raise a useful error
+  body: |2
+        Use `raise ValueError("port must be 1 to 65535")` to reject a bad value.
+        The quoted text is the error **message**. It says how to fix the input.
+        Write `except ValueError as error:` to give the exception a name.
+        `str(error)` gives the message for this error.
+
+        Time complexity tells how work grows with the input.
+    Space complexity tells how much extra memory the code needs.
+    O(1) stays steady. O(n) grows with the number n of items.
+- id: st11
+  type: predict
+  title: What message reaches the caller?
+  code: |
+    def check(count):
+        if count < 1:
+            raise ValueError("count must be positive")
+        return count
+
+    try:
+        print(check(0))
+    except ValueError as error:
+        print(str(error))
+  choices:
+  - text: '0'
+    why: The raise runs before return count.
+  - text: None
+    why: The call raises before the outer print can run.
+  - text: count must be positive
+    why: The handler prints the message stored in the exception.
+  - text: ValueError
+    why: str(error) gives the message here, not the exception type.
+  answer: 2
+- id: st12
+  type: code
+  title: Reject bad port text and out-of-range values
+  task: 'Take a string and convert it with int. Return the integer if it is from 1 through 65535. For
+    text int cannot convert, raise ValueError with "port must be an integer". For an integer outside
+    the range, raise ValueError with "port must be 1 to 65535". Example: parse_port("8080") returns
+    8080.'
+  exercise: exercises/practice.py
+  function: parse_port
+  test_class: ParsePort
+  hint_levels:
+  - Separate conversion from the range check.
+  - Catch ValueError around int(text) only. Check both ends of the range afterward.
+  - Use if port < 1 or port > 65535 for the second raise. Return port on success.
+- id: st13
+  type: read
+  title: Name a failure that matters to your app
+  body: |
+    A **custom exception** gives a specific problem its own type.
+    Write `class QueueFullError(Exception):` and indent `pass` on the next line.
+    This makes a **subclass** of Exception. It can carry a message like ValueError.
+    Here `pass` is an empty body. Raise the new type with `raise QueueFullError("queue is full")`.
+    A caller can catch QueueFullError without catching every other error.
+- id: st14
+  type: predict
+  title: Which handler catches a full queue?
+  code: |
+    class QueueFullError(Exception):
+        pass
+
+    try:
+        raise QueueFullError("queue is full")
+    except ValueError:
+        print("invalid")
+    except QueueFullError:
+        print("wait")
+  choices:
+  - text: invalid
+    why: QueueFullError is not a kind of ValueError.
+  - text: queue is full
+    why: No line prints the exception message.
+  - text: |-
+      invalid
+      wait
+    why: Python runs only the first matching handler.
+  - text: wait
+    why: The second handler matches the custom type.
+  answer: 3
+- id: st15
+  type: fix
+  title: Signal a full queue with its own type
+  task: 'Given a nonnegative queue size and a positive limit, return "space" when size is below limit.
+    Otherwise raise QueueFullError with message "queue is full". Example: available(3, 3) raises QueueFullError.'
+  starter: |
+    class QueueFullError(Exception):
+        pass
+
+    def available(size, limit):
+        if size >= limit:
+            raise ValueError("queue is full")
+        return "space"
+  solution: |
+    class QueueFullError(Exception):
+        pass
+
+    def available(size, limit):
+        if size >= limit:
+            raise QueueFullError("queue is full")
+        return "space"
+  tests: |
+    assert available(0, 1) == "space"
+    assert available(2, 3) == "space"
+    for size in [3, 4]:
+        try:
+            available(size, 3)
+        except QueueFullError as error:
+            assert str(error) == "queue is full"
+        else:
+            assert False, "full queue should raise"
+  hint_levels:
+  - Use the type the caller can catch for a full queue.
+  - Leave the condition and message alone.
+  - Change ValueError to QueueFullError in the raise statement.
+  explanation: Callers can now handle a full queue separately. Time and extra space are O(1) for fixed-size
+    integers.
+- id: st16
+  type: predict
+  title: Does cleanup run before a return reaches the caller?
+  code: |
+    def read():
+        try:
+            return "data"
+        finally:
+            print("close")
+
+    print(read())
+  choices:
+  - text: |-
+      close
+      data
+    why: The finally block runs before the caller receives data.
+  - text: |-
+      data
+      close
+    why: The caller waits for finally before printing.
+  - text: data
+    why: The return does not skip cleanup.
+  - text: close
+    why: The return still takes effect after cleanup.
+  answer: 0
+- id: st17
+  type: code
+  title: Record that a read attempt ended
+  task: 'Given a zero-argument read function and a list of string events, call read exactly once. Return
+    its result or let its error propagate. In both cases append "finished" once to events. Example:
+    if read returns "ok" and events starts empty, record_attempt(read, events) returns "ok" and changes
+    events to ["finished"].'
+  exercise: exercises/practice.py
+  function: record_attempt
+  test_class: RecordAttempt
+  hint_levels:
+  - Some work must run after either outcome.
+  - Put the call and return inside try. Put the event in finally.
+  - Use return read() in try and events.append("finished") in finally. No handler is needed.
+- id: st18
+  type: read
+  title: Retry a temporary failure with a limit
+  body: |
+    An **attempt** is one call. A **retry** is another attempt after a failure.
+    A **temporary failure** may go away, such as a slow connection that causes `TimeoutError`.
+    Retry only the error you expect. Stop as soon as a call works.
+    Count the first attempt in the limit, too.
+    On the last failure, use bare `raise` inside the handler to **re-raise** the same error.
+- id: st19
+  type: predict
+  title: How many attempts happen after success?
+  code: |
+    for attempt in range(1, 4):
+        try:
+            if attempt == 1:
+                raise TimeoutError("slow")
+            print("ready", attempt)
+            break
+        except TimeoutError:
+            print("retry", attempt)
+  choices:
+  - text: |-
+      retry 1
+      ready 2
+      ready 3
+    why: The break ends the loop when attempt 2 works.
+  - text: |-
+      retry 1
+      ready 2
+    why: Attempt 1 fails. Attempt 2 works and ends the loop.
+  - text: ready 1
+    why: The first attempt raises before print.
+  - text: |-
+      retry 1
+      retry 2
+      ready 3
+    why: The second attempt does not raise.
+  answer: 1
+- id: st20
+  type: code
+  title: Read with a fixed attempt limit
+  task: 'Given a zero-argument read function and a positive integer limit, call read up to limit times.
+    Return its first successful result. Retry only TimeoutError. Re-raise the last TimeoutError if all
+    attempts time out. Other exceptions must propagate on their first occurrence. Example: if read times
+    out once and then returns "ok", read_with_retry(read, 2) returns "ok" in two calls.'
+  exercise: exercises/practice.py
+  function: read_with_retry
+  test_class: ReadWithRetry
+  hint_levels:
+  - Give each attempt its own try block in a bounded loop.
+  - Return from the try block on success. Catch TimeoutError alone.
+  - Loop from 1 to limit inclusive. In except TimeoutError, use bare raise when attempt == limit.
+- id: st21
+  type: explain
+  title: Explain retries to a teammate
+  prompt: Write 2–4 English sentences. Why catch TimeoutError alone? When should the retry loop stop?
+    Then compare your response with the model answer in the lesson.
+  rubric:
+  - Name a failure that the loop may retry.
+  - Describe success, the final timeout, and any unexpected error.
+  model_answer: A slow connection may work on the next attempt, so I catch TimeoutError. I return as
+    soon as a call works. I re-raise the last timeout when the limit is reached. Any other error reaches
+    the caller at once.
+- id: st22
+  type: terminal
+  title: 'Hands-on: predict and run the change'
+  guide: handson.md
+  check: Compare both runs with the expected output in the guide.
+- id: st23
+  type: boss
+  title: 'Mini boss: report the queue failure precisely'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 6 of 7 predicts and pass the repair tests.
+  draws_from:
+  - st03
+  - st06
+  - st07
+  - st11
+  - st14
+  - st16
+  - st19
+  plus:
+  - type: fix
+    title: Signal a full queue with its own type
+    task: 'Given a nonnegative queue size and a positive limit, return "space" when size is below limit.
+      Otherwise raise QueueFullError with message "queue is full". Example: available(3, 3) raises QueueFullError.'
+    starter: |
+      class QueueFullError(Exception):
+          pass
+
+      def available(size, limit):
+          if size >= limit:
+              raise ValueError("queue is full")
+          return "space"
+    solution: |
+      class QueueFullError(Exception):
+          pass
+
+      def available(size, limit):
+          if size >= limit:
+              raise QueueFullError("queue is full")
+          return "space"
+    tests: |
+      assert available(0, 1) == "space"
+      assert available(2, 3) == "space"
+      for size in [3, 4]:
+          try:
+              available(size, 3)
+          except QueueFullError as error:
+              assert str(error) == "queue is full"
+          else:
+              assert False, "full queue should raise"
+    hint_levels:
+    - Use the type the caller can catch for a full queue.
+    - Leave the condition and message alone.
+    - Change ValueError to QueueFullError in the raise statement.
+    explanation: Callers can now handle a full queue separately. Time and extra space are O(1) for fixed-size
+      integers.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st07
+  - st11
+  - st14
+  - st16
+  - st19
+  vocab: true

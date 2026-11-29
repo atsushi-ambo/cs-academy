@@ -1,0 +1,62 @@
+id: s1.m04.u01
+title: Defining functions, parameters, return
+stage: 1
+module: Functions
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m02.u04
+- s1.m03.u01
+- s1.m03.u02
+objectives:
+- Define and call a function with parameters.
+- Use return to pass a result to the caller.
+- Return a tuple or stop a search as soon as it finds a match.
+skills:
+- python.define-functions
+- python.return-values
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Defining functions
+  url: https://docs.python.org/3.13/tutorial/controlflow.html#defining-functions
+- kind: official_doc
+  title: The return statement
+  url: https://docs.python.org/3.13/reference/simple_stmts.html#the-return-statement
+vocab:
+- en: function
+  ja: 名前を付けた処理
+- en: function definition
+  ja: 関数定義
+- en: call
+  ja: 関数を呼び出す
+- en: caller
+  ja: 呼び出し元
+- en: parameter
+  ja: 仮引数
+- en: argument
+  ja: 実引数
+- en: function body
+  ja: 関数本体
+- en: return value
+  ja: 戻り値
+- en: implicit None
+  ja: 明示的に返さないときの None
+- en: tuple
+  ja: タプル
+- en: unpack
+  ja: 複数の値に展開する
+- en: early return
+  ja: 関数を途中で抜ける return
+- en: time complexity
+  ja: 入力サイズと処理時間の関係
+- en: space complexity
+  ja: 入力サイズと使用メモリの関係
