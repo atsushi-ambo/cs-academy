@@ -1,0 +1,84 @@
+id: s3.m01.u01
+title: HTTP requests and responses (curl hands-on)
+stage: 3
+module: How the Web Works
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s1.m01.u02
+- s1.m03.u01
+objectives:
+- Trace a request from a client to a server and back.
+- Read the first lines of HTTP/1.1 requests and responses.
+- Choose a method and inspect status, headers, and body with curl.
+skills:
+- http.request-line
+- http.response-line
+- http.client-server
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: HTTP/1.1 message format
+  url: https://www.rfc-editor.org/rfc/rfc9112.html
+- kind: official_doc
+  title: curl options
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: client
+  ja: クライアント
+- en: server
+  ja: サーバー
+- en: HTTP
+  ja: ウェブ上のメッセージ交換規約
+- en: request
+  ja: 要求
+- en: response
+  ja: 応答
+- en: URL
+  ja: リソースの場所を表すアドレス
+- en: request line
+  ja: 要求の先頭行
+- en: status line
+  ja: 応答の先頭行
+- en: method
+  ja: 操作の種類
+- en: request target
+  ja: 要求先のパスやクエリ
+- en: path
+  ja: パス
+- en: query string
+  ja: クエリ文字列
+- en: HTTP version
+  ja: HTTPのバージョン
+- en: header
+  ja: 付加情報を表す行
+- en: body
+  ja: 本文
+- en: status code
+  ja: ステータスコード
+- en: reason phrase
+  ja: ステータスの短い説明
+- en: curl
+  ja: HTTPなどを扱うコマンドラインのクライアント
+- en: CRLF
+  ja: 復帰と改行の組
+- en: GET
+  ja: 表現の取得を求めるメソッド
+- en: HEAD
+  ja: GET相当のヘッダーを求めるメソッド
+- en: POST
+  ja: 送ったデータの処理を求めるメソッド
+- en: loopback
+  ja: 同じ端末内で通信するためのアドレス
+- en: Content-Type
+  ja: 本文などのデータ形式を示すヘッダー
+- en: exit code
+  ja: コマンドの終了結果を示す整数

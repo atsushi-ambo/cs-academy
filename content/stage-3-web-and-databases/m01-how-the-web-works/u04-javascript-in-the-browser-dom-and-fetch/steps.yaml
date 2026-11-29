@@ -1,0 +1,352 @@
+unit: s3.m01.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A refresh button for a server board
+  body: |
+    A server board shows an old status. Press Refresh to ask for new data.
+    The browser represents HTML as a tree called the **DOM**. Each button or label is an **element**.
+    **JavaScript** can find an element, read it, or change its text.
+    A click is an **event**. A function called a **handler** can run when it happens.
+    We will use Python dictionaries and function calls to model the parts we need.
+- id: st02
+  type: read
+  title: Find a label and write text
+  body: |
+    In HTML, <p id="status">Idle</p> has the **id** status.
+    document.querySelector("#status") searches with the **selector** #status. The hash marks an id.
+    It returns the first matching element, or null if there is none.
+    Assign node.textContent to show plain text. A string like "<b>up</b>" stays literal.
+    Our model maps ids to strings. Use labels.get("status") to read a label or get None.
+- id: st03
+  type: predict
+  title: A missing element
+  code: |
+    labels = {"status": "Idle"}
+    print(labels.get("refresh"))
+  choices:
+  - text: Idle
+    why: Idle belongs to status, which this lookup did not request.
+  - text: refresh
+    why: The key is not the returned value.
+  - text: None
+    why: There is no refresh key. Python get returns None in this model.
+  - text: KeyError
+    why: Square brackets could raise this error. get returns a default instead.
+  answer: 2
+- id: st04
+  type: try
+  title: Write to the status label
+  task: Change the id in the assignment so the program prints Loading.
+  starter: |
+    labels = {"status": "Idle", "note": ""}
+    labels["note"] = "Loading"
+    print(labels["status"])
+  check:
+    stdout_line: Loading
+- id: st05
+  type: fix
+  title: Find an id selector
+  task: |
+    Fix model_query(labels, selector). Each allowed selector is "#" followed by a non-empty id.
+    labels maps ids to text, possibly empty text. Return the string for that id or None.
+    Example: model_query({"status": "Idle"}, "#status") returns "Idle". Do not change labels.
+  starter: |
+    def model_query(labels, selector):
+        return labels.get(selector)
+  solution: |
+    def model_query(labels, selector):
+        return labels.get(selector[1:])
+  tests: |
+    assert model_query({"status": "Idle"}, "#status") == "Idle"
+    assert model_query({"note": ""}, "#note") == ""
+    assert model_query({}, "#status") is None
+  hint_levels:
+  - Compare the selector to the dictionary keys.
+  - Use a slice to remove the first character.
+  - Use labels.get(selector[1:]).
+  explanation: A selector includes the hash, while the stored id starts after it. Slicing and hashing take O(k)
+    time. The slice uses O(k) space for a selector of length k.
+- id: st06
+  type: predict
+  title: Literal text in a real browser
+  code: |
+    # Browser console: node.textContent = "<b>up</b>"; console.log(node.textContent);
+    labels = {"status": "Idle"}
+    labels["status"] = "<b>up</b>"
+    print(labels["status"])
+  choices:
+  - text: <b>up</b>
+    why: textContent treats the whole string as text. The Python model stores it as given.
+  - text: up
+    why: The browser does not interpret these characters as tags in textContent.
+  - text: Idle
+    why: The assignment replaces the old text.
+  - text: undefined
+    why: Reading textContent from the existing node gives the assigned string.
+  answer: 0
+- id: st07
+  type: code
+  title: Set text on an existing label
+  task: |
+    Write set_label(labels, element_id, text). ids have no leading hash in this model.
+    If the id exists, replace its value with the exact text and return True.
+    If the id is missing, leave labels unchanged and return False.
+    Example: set_label({"status": ""}, "status", "<b>up</b>") stores the literal text and returns True.
+  exercise: exercises/practice.py
+  function: set_label
+  test_class: SetLabel
+  hint_levels:
+  - Check if the key exists, even when it has empty text.
+  - Use membership before you assign the new value.
+  - Return False for a missing key. Otherwise assign labels[element_id] = text and return True.
+- id: st08
+  type: read
+  title: From click to a pending request
+  body: |
+    button.addEventListener("click", refresh) tells the browser to call refresh when the user clicks.
+    In JavaScript, refresh without () names the function. refresh() calls it now.
+    fetch("/status.json") asks for that URL. This path is the API **endpoint** in our lab.
+    fetch returns a **Promise** right away. A Promise holds a result that arrives later.
+    While a request is **pending**, show Loading so the user knows you heard the click.
+    Inside an **async** function, **await** waits for the result and lets the browser do other work.
+    In Python we simulate two separate events, a click first and a reply later.
+- id: st09
+  type: predict
+  title: A handler runs later
+  code: |
+    trace = []
+
+    def refresh():
+        trace.append("request")
+
+    on_click = refresh
+    trace.append("ready")
+    on_click()
+    print(" ".join(trace))
+  choices:
+  - text: request ready
+    why: Assigning the function does not call it.
+  - text: ready
+    why: The final function call appends request.
+  - text: request
+    why: The code also appends ready, before the handler runs.
+  - text: ready request
+    why: The function runs only when on_click() is called.
+  answer: 3
+- id: st10
+  type: parsons
+  title: Trace click and reply
+  task: Make the simulated click set Loading before the simulated reply sets Up.
+  lines:
+  - 'labels = {"status": "Idle"}'
+  - reply = "Up"
+  - labels["status"] = "Loading"
+  - print(labels["status"])
+  - labels["status"] = reply
+  - print("Reply:", labels["status"])
+  expected_stdout: 'Loading
+
+    Reply: Up'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+  - - 0
+    - 2
+    - 3
+    - 1
+    - 4
+    - 5
+- id: st11
+  type: try
+  title: Show waiting before the reply
+  task: Change the first label update to Loading. The second update belongs to the later reply.
+  starter: |
+    labels = {"status": "Idle"}
+    labels["status"] = "Started"
+    print(labels["status"])
+    labels["status"] = "Up"
+    print(labels["status"])
+  check:
+    stdout_line: Loading
+- id: st12
+  type: read
+  title: Handle a response before reading its data
+  body: |
+    A reply with HTTP 404 still gives fetch a response. A **network error** can reject the Promise.
+    response.ok is true for status codes 200 through 299. Check it before using the response.
+    JSON is text that carries values such as strings and lists.
+    response.json() reads a JSON body and turns it into JavaScript values. It also returns a Promise.
+    Write await response.json() to get the parsed data. Reading can fail if the body is not JSON.
+    Use try and catch around await in JavaScript to handle rejected Promises.
+    In our model, code None means a network error. Python data stands for JSON that was already read.
+- id: st13
+  type: predict
+  title: A 404 still gives fetch a response
+  code: |
+    # Browser console in the home lab:
+    # fetch("/missing.json").then(r => console.log(r.status, r.ok));
+    status = 404
+    ok = 200 <= status < 300
+    # JavaScript writes Boolean values as true or false.
+    print(status, str(ok).lower())
+  choices:
+  - text: 404 true
+    why: A reply exists, but its status is outside the success range.
+  - text: 404 false
+    why: The Promise gives a response with status 404 and ok false.
+  - text: 200 true
+    why: The missing file returns 404 in the home server.
+  - text: network error
+    why: This server did send a reply, so fetch can read the response.
+  answer: 1
+- id: st14
+  type: fix
+  title: Include every success status
+  task: |
+    Fix is_ok(code), where code is an integer from 100 to 599.
+    Return True for 200 through 299 and False for the rest.
+    For example, 204 returns True and 300 returns False.
+  starter: |
+    def is_ok(code):
+        return code == 200
+  solution: |
+    def is_ok(code):
+        return 200 <= code < 300
+  tests: |
+    assert is_ok(199) is False
+    assert is_ok(200) is True
+    assert is_ok(204) is True
+    assert is_ok(299) is True
+    assert is_ok(300) is False
+    assert is_ok(404) is False
+  hint_levels:
+  - A whole range of status codes counts as success.
+  - Include both 200 and 299.
+  - Use 200 <= code < 300.
+  explanation: Two numeric comparisons take O(1) time and space. This check says whether the status is successful.
+    A successful response can still have an empty body.
+- id: st15
+  type: predict
+  title: A success can have no data
+  code: |
+    status = 204
+    body = ""
+    print(200 <= status < 300, len(body))
+  choices:
+  - text: False 0
+    why: 204 falls inside the success range.
+  - text: True 204
+    why: The length comes from the body string, not the status.
+  - text: True 0
+    why: 204 is successful and has no response content.
+  - text: False 204
+    why: The status is successful and the body is empty.
+  answer: 2
+- id: st16
+  type: code
+  title: Choose text from the result
+  task: |
+    Write reply_text(code, data). code is an integer HTTP status or None for a network error.
+    For None return "Offline". For a non-2xx code return "HTTP " followed by the code.
+    For 2xx, data is a dict of parsed fields. Return its status string, or "No status" if absent.
+    Examples: reply_text(503, {}) returns "HTTP 503". reply_text(200, {"status": "Up"}) returns "Up".
+    If status exists, keep its exact text. Leave data unchanged.
+  exercise: exercises/practice.py
+  function: reply_text
+  test_class: ReplyText
+  hint_levels:
+  - Check how the request ended before reading the data.
+  - Handle None first, then codes outside the success range.
+  - For a successful code, return data.get("status", "No status").
+- id: st17
+  type: predict
+  title: A later event changes the label
+  code: |
+    labels = {"status": "Idle"}
+    labels["status"] = "Loading"
+    print(labels["status"])
+    labels["status"] = "HTTP 404"
+    print(labels["status"])
+  choices:
+  - text: |-
+      Loading
+      HTTP 404
+    why: The click sets Loading, then the reply sets the error text.
+  - text: |-
+      Idle
+      HTTP 404
+    why: The first print happens after the click updates the label.
+  - text: |-
+      HTTP 404
+      Loading
+    why: The reply update happens second.
+  - text: |-
+      Loading
+      Loading
+    why: The reply replaces the previous text.
+  answer: 0
+- id: st18
+  type: code
+  title: Replay one refresh
+  task: |
+    Write refresh_trace(labels, element_id, result_text) for one completed refresh.
+    If element_id is missing, return [] and leave labels alone.
+    If present, set its text to "Loading", then to result_text. Return both texts in order.
+    Example: with labels {"board": ""}, id "board", and "Offline", return ["Loading", "Offline"].
+    Update only the named entry. The trace must include both writes even when the texts are equal.
+  exercise: exercises/practice.py
+  function: refresh_trace
+  test_class: RefreshTrace
+  hint_levels:
+  - The two states happen in order.
+  - Start with a membership check and save the text after each update.
+  - Write "Loading", then result_text to labels[element_id]. Return ["Loading", result_text].
+- id: st19
+  type: explain
+  title: Explain why fetch checks status
+  prompt: In 2–4 English sentences, explain what the page shows before a response and what happens after HTTP 404.
+  rubric:
+  - Name the Loading state.
+  - Say that 404 still gives a response.
+  - Explain the check of response.ok.
+  model_answer: The click handler shows Loading before it waits for fetch. A server can send a 404 response. I check
+    response.ok and show the error before I try to read data.
+- id: st20
+  type: terminal
+  title: Run a refresh button at home
+  guide: handson.md
+  check: Click Refresh, then use a missing path to see an HTTP error.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st17
+  - st18
+  pass_rule: Get at least 5 predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st17
+  vocab: true

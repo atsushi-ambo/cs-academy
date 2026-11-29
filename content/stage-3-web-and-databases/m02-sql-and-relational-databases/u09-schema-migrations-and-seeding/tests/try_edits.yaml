@@ -1,0 +1,4 @@
+- find: done = [10]
+  replace: done = [10, 30]
+- find: '"web" in rows'
+  replace: '"web" not in rows'

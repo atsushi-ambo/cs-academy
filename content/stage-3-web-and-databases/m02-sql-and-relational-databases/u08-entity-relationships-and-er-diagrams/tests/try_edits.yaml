@@ -1,0 +1,4 @@
+- find: '{"web": "spare"}'
+  replace: '{"db": "spare"}'
+- find: links.add(("web", "disk"))
+  replace: links.add(("web", "cpu"))

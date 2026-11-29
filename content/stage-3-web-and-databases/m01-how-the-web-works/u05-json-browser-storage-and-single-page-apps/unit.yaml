@@ -1,0 +1,77 @@
+id: s3.m01.u05
+title: JSON, browser storage, and single-page apps
+stage: 3
+module: How the Web Works
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m06.u03
+- s3.m01.u04
+objectives:
+- Convert saved JSON text back to values.
+- Choose between memory, localStorage, and sessionStorage.
+- Model an in-page route change and the Back action.
+skills:
+- web.json
+- web.storage
+- web.spa-routing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Web Storage API
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API
+- kind: official_doc
+  title: Working with the History API
+  url: https://developer.mozilla.org/en-US/docs/Web/API/History_API/Working_with_the_History_API
+- kind: official_doc
+  title: JSON.parse
+  url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse
+vocab:
+- en: JSON
+  ja: 構造化データを表すテキスト形式
+- en: serialize
+  ja: 値を保存や送信ができる形式に変換する
+- en: parse
+  ja: テキストを値として読み取る
+- en: snapshot
+  ja: ある時点の値の写し
+- en: localStorage
+  ja: 同じオリジンでブラウザを閉じても通常は残る文字列保存領域
+- en: sessionStorage
+  ja: オリジンとタブごとに分かれる文字列保存領域
+- en: origin
+  ja: スキーム・ホスト・ポートの組
+- en: getItem
+  ja: キーの値を読むメソッド
+- en: setItem
+  ja: キーに値を書き込むメソッド
+- en: reload
+  ja: ページを再読み込みする
+- en: fallback
+  ja: 読めない場合などに使う代替値
+- en: single-page app (SPA)
+  ja: 一つの文書内で表示を切り替えるアプリ
+- en: route
+  ja: URLに対応する画面への道筋
+- en: router
+  ja: URLに対応する画面を選ぶ処理
+- en: render
+  ja: 画面に表示する
+- en: history entry
+  ja: 閲覧履歴内の項目
+- en: pushState
+  ja: 同じ文書のまま履歴に項目を追加するメソッド
+- en: popstate
+  ja: 履歴の移動に応じて発生するイベント
+- en: tab
+  ja: ブラウザのタブ
+- en: JSONDecodeError
+  ja: PythonでJSONを読み取れなかったときの例外
