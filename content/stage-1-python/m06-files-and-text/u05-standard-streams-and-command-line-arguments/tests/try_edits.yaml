@@ -1,0 +1,2 @@
+- find: '[stdin.readline()]'
+  replace: stdin

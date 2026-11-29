@@ -1,0 +1,386 @@
+unit: s1.m07.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Give each object a place for its data
+  body: |
+    A storeroom tracks counts for two shelves. Each shelf needs its own count.
+    A **class** defines the data and actions for a kind of thing.
+    An **object** made from a class is an **instance** of that class.
+    An **attribute** is a value you access by name, such as `shelf.count`.
+    The values an object holds now are its **state**.
+    You will make objects, change their state, and build an inventory.
+
+    Start a class with `class Shelf:`. Define `def __init__(self, count):` inside it.
+    Calling `Shelf(4)` creates a Shelf object and runs `__init__` to set up its data.
+    `self` receives the new object. `self.count = count` sets an **instance attribute** on it.
+- id: st02
+  type: predict
+  title: Start two objects with different values
+  code: |
+    class Shelf:
+        def __init__(self, count):
+            self.count = count
+
+    front = Shelf(4)
+    back = Shelf(9)
+    print(front.count, back.count)
+  choices:
+  - text: 9 9
+    why: Each call creates its own object with its own count.
+  - text: 4 4
+    why: The first Shelf does not set the count for the next Shelf.
+  - text: 4 9
+    why: __init__ receives the new object on each call and stores its count.
+  - text: 9 4
+    why: front was made with 4. back was made with 9.
+  answer: 2
+- id: st03
+  type: read
+  title: Update the object that called the method
+  body: |
+    A **method** is a function you call on an object, such as `shelf.add(2)`.
+    Define `def add(self, amount):` in Shelf. Python passes shelf to self in that call.
+    Use `self.count += amount` to change the count on that shelf.
+    Both shelves use the same method code. Each call has its own self.
+    A plain name such as `count` inside a method is not the same as `self.count`.
+    An **alias** is a second name for the same object. `copy_name = shelf` makes an alias.
+    Changes through either name reach the same object.
+- id: st04
+  type: predict
+  title: A second name can refer to the same shelf
+  code: |
+    class Shelf:
+        def __init__(self, count):
+            self.count = count
+
+        def add(self, amount):
+            self.count += amount
+
+    front = Shelf(4)
+    handle = front
+    back = Shelf(4)
+    handle.add(2)
+    print(front.count, back.count)
+  choices:
+  - text: 6 4
+    why: handle refers to front. back came from a separate class call.
+  - text: 4 4
+    why: The method changed the count on the object shared by handle and front.
+  - text: 6 6
+    why: Sharing the method code does not share the two counts.
+  - text: 4 6
+    why: handle refers to front, not to the shelf made on the next line.
+  answer: 0
+- id: st05
+  type: try
+  title: Store a count on the instance
+  task: Give the count to the object inside `__init__` so the last line prints `7`.
+  starter: |
+    class Shelf:
+        def __init__(self, count):
+            saved = count
+
+    shelf = Shelf(7)
+    print(shelf.saved)
+  check:
+    stdout_line: '7'
+- id: st06
+  type: read
+  title: Keep changing data off the class
+  body: |
+    A **class attribute** is set in the class body outside its methods.
+    An instance can read that value if it has no attribute with that name.
+    Class attributes work for facts shared by all instances, such as `unit = "pieces"`.
+    A **mutable** value can change. Lists and dictionaries are mutable.
+    If you define `items = []` in the class body, all instances can reach that same list.
+    Calling `self.items.append(item)` then changes the list they share.
+    Use `self.items = []` in `__init__` to give each object a new list.
+- id: st07
+  type: predict
+  title: Two objects can read the same class list
+  code: |
+    class Rack:
+        items = []
+
+        def put(self, item):
+            self.items.append(item)
+
+    left = Rack()
+    right = Rack()
+    left.put("cable")
+    print(left.items, right.items)
+  choices:
+  - text: '[''cable''] []'
+    why: The code never creates a new list for right.
+  - text: '[''cable''] [''cable'']'
+    why: Both objects find the same class attribute. put changes that shared list.
+  - text: '[] [''cable'']'
+    why: The left object calls put. It sees that same list after the change.
+  - text: '[] []'
+    why: append changes the list even without an assignment.
+  answer: 1
+- id: st08
+  type: fix
+  title: Give each rack a fresh list
+  task: Fix `Rack`. Each new rack starts with its own empty `items` list. `put(item)` appends one string,
+    keeping order and repeats. For two fresh racks, calling `left.put('cable')` gives `left.items ==
+    ['cable']` and `right.items == []`.
+  starter: |
+    class Rack:
+        items = []
+
+        def put(self, item):
+            self.items.append(item)
+  solution: |
+    class Rack:
+        def __init__(self):
+            self.items = []
+
+        def put(self, item):
+            self.items.append(item)
+  tests: |
+    left = Rack()
+    right = Rack()
+    assert left.items == []
+    left.put("cable")
+    left.put("cable")
+    assert left.items == ["cable", "cable"]
+    assert right.items == []
+    right.put("jack")
+    assert right.items == ["jack"]
+    assert left.items == ["cable", "cable"]
+  hint_levels:
+  - Find where the list is created.
+  - Create an empty list in __init__ for each call to Rack().
+  - 'Replace the class attribute with def __init__(self): and self.items = [] inside it.'
+  explanation: Creating an empty rack uses O(1) time and space. Each append costs O(1) on average over
+    many appends. A rack keeps O(n) references for n items.
+- id: st09
+  type: parsons
+  title: Set up a shelf before reading it
+  task: Put the initializer inside the class. Make one object, update it, then print its count.
+  lines:
+  - 'class Shelf:'
+  - '    def __init__(self, count):'
+  - '        self.count = count'
+  - shelf = Shelf(4)
+  - shelf.count += 2
+  - print(shelf.count)
+  expected_stdout: '6'
+- id: st10
+  type: code
+  title: Build a counter for one shelf
+  task: Define `Counter(start)` with integer attribute `count`. Its `add(amount)` method takes an integer,
+    updates the count, and returns the new count. Two counters keep separate counts. `Counter(3).add(-1)`
+    returns `2`.
+  exercise: exercises/practice.py
+  function: Counter
+  test_class: CounterTest
+  hint_levels:
+  - Put the initial count on the object.
+  - Inside add, change the same attribute you set in __init__.
+  - Set self.count = start, then use self.count += amount and return self.count.
+- id: st11
+  type: read
+  title: Show useful state with repr
+  body: |
+    A **representation** is text that describes a value. For debugging, use `repr(value)`.
+    For a string, repr shows quotes and makes line breaks visible.
+    Define `def __repr__(self):` to control the text returned by `repr(my_object)`.
+    It must return a string. Python also uses this text when it shows the object inside a list.
+    Include the class name and key attributes so a reader knows which object they see.
+    You can join strings with `+` and turn a count into text with `str(count)`.
+- id: st12
+  type: predict
+  title: repr also affects the way a list shows an object
+  code: |
+    class Shelf:
+        def __init__(self, count):
+            self.count = count
+
+        def __repr__(self):
+            return "Shelf(" + str(self.count) + ")"
+
+    print([Shelf(2), Shelf(5)])
+  choices:
+  - text: '[''Shelf(2)'', ''Shelf(5)'']'
+    why: The objects are still shelves. The list uses each object's repr directly.
+  - text: '[Shelf(2), Shelf(2)]'
+    why: Each call to repr reads that object's own count.
+  - text: Shelf(2) Shelf(5)
+    why: Printing a list also shows brackets and a separator.
+  - text: '[Shelf(2), Shelf(5)]'
+    why: The list uses repr for each shelf, and the two counts stay separate.
+  answer: 3
+- id: st13
+  type: fix
+  title: Rename the batch itself
+  task: Fix `Batch.rename(label)` so it changes only the receiving object's `label` attribute. Labels
+    are strings and may be empty. `batch = Batch('old')` followed by `batch.rename('ready')` leaves
+    `batch.label == 'ready'`.
+  starter: |
+    class Batch:
+        def __init__(self, label):
+            self.label = label
+
+        def rename(self, label):
+            label = label
+  solution: |
+    class Batch:
+        def __init__(self, label):
+            self.label = label
+
+        def rename(self, label):
+            self.label = label
+  tests: |
+    first = Batch("old")
+    second = Batch("old")
+    first.rename("ready")
+    assert first.label == "ready"
+    assert second.label == "old"
+    first.rename("")
+    assert first.label == ""
+  hint_levels:
+  - The current assignment updates a local name.
+  - Write the new value to the object received as self.
+  - Use self.label = label in rename.
+  explanation: The method changes the instance attribute. The other batch keeps its own label. Time
+    and extra memory are O(1) because the method stores a reference to the given string.
+- id: st14
+  type: code
+  title: Give a bin a readable label
+  task: Define `Bin(label, count)`. Store the given string and integer on `self.label` and `self.count`.
+    Implement `__repr__` so `repr(Bin('west', 2))` gives `Bin('west', 2)`. Use the Python repr of the
+    label and the decimal text of the count. Build the representation from current attributes each time.
+  exercise: exercises/practice.py
+  function: Bin
+  test_class: BinTest
+  hint_levels:
+  - Keep the label and count on the instance.
+  - Return text with the class name, then the two values.
+  - Return 'Bin(' + repr(self.label) + ', ' + str(self.count) + ')'.
+- id: st15
+  type: read
+  title: Copy the starting inventory
+  body: |
+    An **inventory** lists items and their **quantities**, or counts.
+    A dictionary lets you look up a quantity by item name. `stock.get(name, 0)` uses 0 when the name is missing.
+    `stock.copy()` makes a fresh dictionary with the same entries. Integer values can safely be shared.
+    Use a copy in `__init__` so stock changes in one inventory do not reach another.
+    To count **distinct** items, count each name once. `len(stock)` counts the dictionary keys.
+- id: st16
+  type: predict
+  title: Copying the dictionary keeps two inventories separate
+  code: |
+    class Stock:
+        def __init__(self, counts):
+            self.counts = counts.copy()
+
+        def add(self, name, amount):
+            self.counts[name] = self.counts.get(name, 0) + amount
+
+    start = {"nut": 2}
+    west = Stock(start)
+    east = Stock(start)
+    west.add("nut", 3)
+    print(west.counts["nut"], east.counts["nut"], start["nut"])
+  choices:
+  - text: 5 5 5
+    why: Each object copies counts instead of keeping the same dictionary.
+  - text: 5 2 2
+    why: west changes its own dictionary. east and start keep their original count.
+  - text: 3 2 2
+    why: The method adds 3 to the stored count of 2.
+  - text: 5 5 2
+    why: Each Stock call makes a new dictionary, so east does not share west's copy.
+  answer: 1
+- id: st17
+  type: code
+  title: Track spare parts with an Inventory
+  task: 'Define `Inventory(initial)` with a dictionary of item names to nonnegative integer counts.
+    Copy the dictionary so each inventory owns its data. `quantity(name)` returns the count or 0 for
+    a missing name. `add(name, amount)` adds a positive integer and returns the new count. `distinct_items()`
+    returns the number of stored names, including entries with zero stock. Repeated adds to the same
+    name keep only one entry. Example: `Inventory({''nut'': 2}).add(''nut'', 3)` returns `5`.'
+  exercise: exercises/practice.py
+  function: Inventory
+  test_class: InventoryTest
+  hint_levels:
+  - Keep one dictionary per instance.
+  - Copy initial. Use get with 0 for the quantity of a missing key.
+  - In add, calculate self.quantity(name) + amount, save it by name, and return the new total. Use len
+    for distinct_items.
+- id: st18
+  type: explain
+  title: Explain what two instances share
+  prompt: Write 2–4 English sentences. Why can two inventories use the same `add` method without changing
+    each other's counts?
+  rubric:
+  - Explain which inventory self refers to.
+  - Say how each object gets a separate dictionary.
+  model_answer: Both inventories use the same method code. When I call add, self refers to the inventory
+    I called it on. Each inventory makes a fresh dictionary in __init__, so the method changes only
+    that object's counts.
+- id: st19
+  type: terminal
+  title: Run the experiment in a terminal
+  guide: handson.md
+  check: The original example prints the expected output. Check the changed output before restoring
+    the correct code.
+- id: st20
+  type: boss
+  title: Repair inventory state
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the repair tests.
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  plus:
+  - type: fix
+    title: Give each rack a fresh list
+    task: Fix `Rack`. Each new rack starts with its own empty `items` list. `put(item)` appends one
+      string, keeping order and repeats. For two fresh racks, calling `left.put('cable')` gives `left.items
+      == ['cable']` and `right.items == []`.
+    starter: |
+      class Rack:
+          items = []
+
+          def put(self, item):
+              self.items.append(item)
+    solution: |
+      class Rack:
+          def __init__(self):
+              self.items = []
+
+          def put(self, item):
+              self.items.append(item)
+    tests: |
+      left = Rack()
+      right = Rack()
+      assert left.items == []
+      left.put("cable")
+      left.put("cable")
+      assert left.items == ["cable", "cable"]
+      assert right.items == []
+      right.put("jack")
+      assert right.items == ["jack"]
+      assert left.items == ["cable", "cable"]
+    hint_levels:
+    - Find where the list is created.
+    - Create an empty list in __init__ for each call to Rack().
+    - 'Replace the class attribute with def __init__(self): and self.items = [] inside it.'
+    explanation: Creating an empty rack uses O(1) time and space. Each append costs O(1) on average
+      over many appends. A rack keeps O(n) references for n items.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  vocab: true

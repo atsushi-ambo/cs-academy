@@ -1,0 +1,375 @@
+unit: s1.m06.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Move an inventory list between tools
+  body: |
+    A warehouse can export a list from a spreadsheet. A dashboard can read that data as JSON.
+    **CSV** uses text to store a table. **JSON** uses text to store values that can contain other values.
+    You will read CSV, write CSV, and turn a stock file into JSON.
+
+    A CSV **row** holds one record. A **column** holds the same kind of information in each row.
+    A **field** is one value in a row. A **delimiter** separates fields. In our CSV, it is a comma.
+    To **quote** a field, place double quotes around it. A comma inside those quotes belongs to the field.
+    Use `import csv`. Then `csv.reader(file)` gives one list of strings for each row.
+    A **text stream** lets code read or write text in order.
+    Import the memory stream tool with `from io import StringIO`.
+    `StringIO(text, newline="")` creates a text stream in memory that starts with text.
+- id: st02
+  type: predict
+  title: A comma can belong to a field
+  code: |
+    import csv
+    from io import StringIO
+
+    file = StringIO('"North, East",4\n', newline="")
+    for row in csv.reader(file):
+        print(len(row), row[0])
+  choices:
+  - text: 3 North
+    why: The reader treats the comma between North and East as part of the quoted field.
+  - text: 2 "North, East"
+    why: The reader removes the quote marks that surround the field.
+  - text: 2 North, East
+    why: The name is one field. The quantity is a second field.
+  - text: 1 North, East,4
+    why: The comma after the closing quote separates the two fields.
+  answer: 2
+- id: st03
+  type: read
+  title: Read by column name
+  body: |
+    A **header** is a first row that names the columns.
+    A **reader** takes text and returns rows. `csv.DictReader(file)` uses the first row as names.
+    Each later row is a dictionary. For example, use `row["qty"]` to read the quantity.
+    Values such as `"02"` are still strings. Use `int(row["qty"])` when you need an integer.
+    When using a real CSV file, open it with `encoding="utf-8", newline=""`.
+    This lets the csv module handle line endings, including line breaks inside quoted fields.
+- id: st04
+  type: predict
+  title: Numbers arrive as strings
+  code: |
+    import csv
+    from io import StringIO
+
+    file = StringIO("qty,item\n02,bolt\n", newline="")
+    for row in csv.DictReader(file):
+        print(row["item"], row["qty"] + "1")
+  choices:
+  - text: bolt 021
+    why: The quantity is the string 02, so + joins the two strings.
+  - text: bolt 3
+    why: To add numbers, first convert the fields with int.
+  - text: item qty1
+    why: DictReader uses the header for keys and yields only the data row here.
+  - text: 02 bolt1
+    why: The looked-up names select the values, even if the column order changes.
+  answer: 0
+- id: st05
+  type: try
+  title: Read the item column by name
+  task: Use a DictReader so the loop prints the item value. The first row has column names.
+  starter: |
+    import csv
+    from io import StringIO
+
+    file = StringIO('qty,item\n3,"box, large"\n', newline="")
+    for row in csv.reader(file):
+        print(row["item"])
+  check:
+    stdout_line: box, large
+- id: st06
+  type: read
+  title: Let the writer choose the quotes
+  body: |
+    A **writer** takes fields and produces text.
+    `csv.writer(file)` makes a writer. Its `writerow(row)` method writes one row.
+    It adds quotes when needed. A quote inside a quoted field is written twice.
+    Create an empty stream with `StringIO(newline="")`. Use `file.getvalue()` to read all the written text.
+    A **round trip** means writing values and reading them back.
+    The CSV reader returns strings, even if the writer accepted an integer.
+    `text.splitlines()` splits at every line break, even if that break is inside a quoted field.
+- id: st07
+  type: predict
+  title: Write a name with a quote inside it
+  code: |
+    import csv
+    from io import StringIO
+
+    file = StringIO(newline="")
+    writer = csv.writer(file)
+    writer.writerow(['5" bolt', 3])
+    print(repr(file.getvalue()))
+  choices:
+  - text: '''5" bolt,3\r\n'''
+    why: The writer adds outer quotes because the name has a quote inside it.
+  - text: '''"5"" bolt",3\r\n'''
+    why: The writer quotes the field and doubles its inner quote. Its default row ending is CRLF.
+  - text: '''"5" bolt",3\r\n'''
+    why: The inner quote must be doubled so it is read as part of the name.
+  - text: '''"5"" bolt",3'''
+    why: writerow also writes the row ending.
+  answer: 1
+- id: st08
+  type: fix
+  title: Keep quoted names in one field
+  task: Return the first field of every row in a headerless CSV string. Each data row has at least one
+    field. Preserve order, spaces and repeats. Empty text returns `[]`. For `'"box, blue",4\n'`, return
+    `['box, blue']`.
+  starter: |
+    def read_names(text):
+        names = []
+        for line in text.splitlines():
+            names.append(line.split(",")[0])
+        return names
+  solution: |
+    def read_names(text):
+        import csv
+        from io import StringIO
+
+        names = []
+        with StringIO(text, newline="") as file:
+            for row in csv.reader(file):
+                names.append(row[0])
+        return names
+  tests: |
+    assert read_names('"box, blue",4\nplain,2\n"box, blue",1\n') == ["box, blue", "plain", "box, blue"]
+    assert read_names('"a\nb",1\n') == ["a\nb"]
+    assert read_names("") == []
+  hint_levels:
+  - A comma inside a quoted name belongs to that name.
+  - Pass a StringIO stream to csv.reader.
+  - For each parsed row, append row[0].
+  explanation: The reader keeps quoted fields together, even across a line break. For n characters of
+    CSV, parsing takes O(n) time. The stream and collected names use O(n) memory.
+- id: st09
+  type: parsons
+  title: Set up a table, then use its named fields
+  task: Put the header and data into the stream. Build the reader before the loop.
+  lines:
+  - import csv
+  - from io import StringIO
+  - file = StringIO("item,qty\nbolt,2\n", newline="")
+  - reader = csv.DictReader(file)
+  - 'for row in reader:'
+  - '    print(row["item"], row["qty"])'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  - - 1
+    - 2
+    - 0
+    - 3
+    - 4
+    - 5
+  expected_stdout: bolt 2
+- id: st10
+  type: code
+  title: List quantities from named CSV columns
+  task: 'Take a CSV string with an `item` and a `qty` header, in either order. Return a list of integer
+    quantities in data row order, including repeats. Values in `qty` are valid integer strings. Empty
+    or header-only text returns `[]`. Example: `''qty,item\n03,bolt\n''` returns `[3]`.'
+  exercise: exercises/practice.py
+  function: read_quantities
+  test_class: ReadQuantities
+  hint_levels:
+  - Let the reader find the column by name.
+  - Loop over DictReader and convert the qty field.
+  - For each row, append int(row['qty']) to the result.
+- id: st11
+  type: read
+  title: Map Python values to JSON
+  body: |
+    Use `import json` to work with JSON. To **encode** is to turn a value into a format.
+    `json.dumps(value)` returns JSON text.
+    To **decode** is to read the value back. `json.loads(text)` parses JSON text.
+    A **JSON object** has string keys. A **JSON array** holds items in order.
+    Python dicts become objects, and lists and tuples become arrays.
+    On loading, an array becomes a list. JSON has no separate tuple type.
+    Numbers and strings map to numbers and strings. `True`, `False`, and `None` become true, false, and **null**.
+    JSON has no set or bytes type. Convert them on purpose before encoding.
+- id: st12
+  type: predict
+  title: A JSON array loads as a list
+  code: |
+    import json
+
+    text = json.dumps(("bolt", True, None))
+    print(text)
+    print(json.loads(text) == ["bolt", True, None])
+  choices:
+  - text: '["bolt", True, None]
+
+      True'
+    why: JSON uses lowercase true and null even though Python uses True and None.
+  - text: '("bolt", true, null)
+
+      True'
+    why: JSON writes an array with square brackets.
+  - text: '["bolt", true, null]
+
+      False'
+    why: The array loads as a list with Python True and None.
+  - text: '["bolt", true, null]
+
+      True'
+    why: The tuple becomes a JSON array. Loading it gives the Python list shown here.
+  answer: 3
+- id: st13
+  type: fix
+  title: Keep the JSON field named qty
+  task: 'Fix `read_qty(text)` to return the integer `qty` from a JSON object. The object always has
+    `qty` set to an integer. It may have other fields, including nested data. Example: `'' {"qty": 7,
+    "active": true} ''` returns `7`.'
+  starter: |
+    def read_qty(text):
+        import json
+
+        return json.dumps(text)["qty"]
+  solution: |
+    def read_qty(text):
+        import json
+
+        return json.loads(text)["qty"]
+  tests: |
+    assert read_qty(' {"qty": 7, "active": true} ') == 7
+    assert read_qty('{"item": {"qty": 2}, "qty": 0}') == 0
+    assert read_qty('{"name": "rack, blue", "qty": -3}') == -3
+  hint_levels:
+  - The argument already holds JSON text.
+  - Decode to a Python dictionary before indexing.
+  - Use json.loads(text)['qty'].
+  explanation: Loading parses the JSON object into a dict. For n characters with bounded-size numbers,
+    decoding takes O(n) time and O(n) extra memory.
+- id: st14
+  type: code
+  title: Write rows that can be read back
+  task: Take a list of `(item, qty)` pairs with item strings and integer quantities. Return CSV text
+    with header `item,qty` followed by one row per pair in order. Preserve repeats and quote fields
+    as needed. Leave the input unchanged. For `[('blue, small', 2)]`, a CSV reader must see rows `['item',
+    'qty']` and `['blue, small', '2']`.
+  exercise: exercises/practice.py
+  function: write_stock_csv
+  test_class: WriteStockCsv
+  hint_levels:
+  - Use a writer over an empty memory stream.
+  - Write the header first. Then send one pair at a time to the writer.
+  - Call writer.writerow(['item', 'qty']), loop over rows, and return file.getvalue().
+- id: st15
+  type: read
+  title: Choose which types survive the move
+  body: |
+    An **inventory** is a list of items in stock. A **quantity** tells how many are in stock.
+    Keep item names as strings. Convert quantities to integers before you encode them.
+    Keep the rows in a list. This lets two rows have the same item name without losing either row.
+    JSON has string keys. If you encode a Python dictionary with integer keys, those keys become strings.
+    After a round trip, use `==` to check whether the data still has the values and types you need.
+    You can write the string from `json.dumps` to a file with `Path.write_text`.
+    Use `ensure_ascii=False` in dumps if you prefer to show characters such as `ね` as they are.
+- id: st16
+  type: predict
+  title: JSON object keys come back as strings
+  code: |
+    import json
+
+    before = {7: "bolt"}
+    after = json.loads(json.dumps(before))
+    print(7 in after, "7" in after)
+  choices:
+  - text: True False
+    why: The integer key is converted to a string on the way out.
+  - text: False True
+    why: JSON object keys are text. Loading keeps the key '7' as a string.
+  - text: True True
+    why: A single input key becomes a single output key.
+  - text: False False
+    why: The key survives as the string '7'.
+  answer: 1
+- id: st17
+  type: code
+  title: Export an inventory CSV file as JSON
+  task: 'Take two distinct Paths, `source` and `target`, inside an existing folder. Read UTF-8 CSV with
+    `item` and `qty` columns in either order. All quantities are valid integer strings. Write UTF-8
+    JSON to target. It must decode to a list of objects with string `item` and integer `qty`. Keep row
+    order and repeated names. Empty or header-only CSV gives an empty array. Leave source unchanged.
+    Example: `''item,qty\nbolt,02\n''` gives `[{"item": "bolt", "qty": 2}]` after loading.'
+  exercise: exercises/practice.py
+  function: inventory_to_json
+  test_class: InventoryToJson
+  hint_levels:
+  - Read named CSV fields before building JSON.
+  - Collect one dictionary per row. Convert qty to int.
+  - 'Open source with newline='''', append {''item'': row[''item''], ''qty'': int(row[''qty''])}, then
+    write json.dumps(inventory).'
+- id: st18
+  type: explain
+  title: Explain a format change
+  prompt: Write 2–4 English sentences. Explain how to keep `bolt, large` together and make its stock
+    count a number in JSON.
+  rubric:
+  - Explain how a CSV reader treats the quoted comma.
+  - Explain when to turn the quantity string into an integer.
+  model_answer: I use a CSV reader so the comma in the quoted item name stays in the same field. The
+    CSV reader gives me the quantity as text. I turn it into an integer before I write JSON.
+- id: st19
+  type: terminal
+  title: Run the experiment in a terminal
+  guide: handson.md
+  check: The original example prints the expected output. Check the changed output before restoring
+    the correct code.
+- id: st20
+  type: boss
+  title: Repair a warehouse import
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the repair tests.
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  plus:
+  - type: fix
+    title: Keep quoted names in one field
+    task: Return the first field of every row in a headerless CSV string. Each data row has at least
+      one field. Preserve order, spaces and repeats. Empty text returns `[]`. For `'"box, blue",4\n'`,
+      return `['box, blue']`.
+    starter: |
+      def read_names(text):
+          names = []
+          for line in text.splitlines():
+              names.append(line.split(",")[0])
+          return names
+    solution: |
+      def read_names(text):
+          import csv
+          from io import StringIO
+
+          names = []
+          with StringIO(text, newline="") as file:
+              for row in csv.reader(file):
+                  names.append(row[0])
+          return names
+    tests: |
+      assert read_names('"box, blue",4\nplain,2\n"box, blue",1\n') == ["box, blue", "plain", "box, blue"]
+      assert read_names('"a\nb",1\n') == ["a\nb"]
+      assert read_names("") == []
+    hint_levels:
+    - A comma inside a quoted name belongs to that name.
+    - Pass a StringIO stream to csv.reader.
+    - For each parsed row, append row[0].
+    explanation: The reader keeps quoted fields together, even across a line break. For n characters
+      of CSV, parsing takes O(n) time. The stream and collected names use O(n) memory.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  vocab: true

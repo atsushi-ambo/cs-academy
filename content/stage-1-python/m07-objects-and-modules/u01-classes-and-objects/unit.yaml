@@ -1,0 +1,71 @@
+id: s1.m07.u01
+title: Classes and objects
+stage: 1
+module: Objects and Modules
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m01.u02
+- s1.m03.u01
+- s1.m03.u03
+- s1.m04.u01
+- s1.m04.u02
+objectives:
+- Define a class with initial state and methods that use self.
+- Give each object its own mutable data.
+- Use __repr__ to inspect objects and build a small Inventory class.
+skills:
+- python.classes
+- python.instance-state
+- python.repr
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Classes and instance variables
+  url: https://docs.python.org/3.13/tutorial/classes.html
+- kind: official_doc
+  title: Python data model and __repr__
+  url: https://docs.python.org/3.13/reference/datamodel.html#object.__repr__
+vocab:
+- en: class
+  ja: クラス
+- en: object
+  ja: オブジェクト
+- en: instance
+  ja: クラスから作った個々のオブジェクト
+- en: attribute
+  ja: オブジェクトやクラスに付いた名前と値
+- en: instance attribute
+  ja: 各インスタンスが持つ属性
+- en: class attribute
+  ja: クラスが持つ共有属性
+- en: state
+  ja: いまの状態を表すデータ
+- en: __init__
+  ja: 作成されたインスタンスを初期化するメソッド
+- en: self
+  ja: メソッドを呼んだ対象を受け取る引数
+- en: method
+  ja: オブジェクトに対して呼び出す関数
+- en: mutable
+  ja: 中身を変更できる
+- en: alias
+  ja: 同じオブジェクトを指す別の名前
+- en: __repr__
+  ja: 確認用の文字列表現を返すメソッド
+- en: representation
+  ja: 値やオブジェクトの文字列表現
+- en: inventory
+  ja: 在庫一覧
+- en: quantity
+  ja: 数量
+- en: distinct
+  ja: 重複のない
