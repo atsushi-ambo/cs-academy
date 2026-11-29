@@ -29,9 +29,46 @@ def has_format_spec(function):
                for node in ast.walk(ast.parse(inspect.getsource(function))))
 
 
-def has_int_with_base(function):
-    return any(isinstance(node.func, ast.Name) and node.func.id == "int"
-               and len(node.args) + len(node.keywords) > 1 for node in calls_in(function))
+def has_int_with_base(source):
+    nodes = list(ast.walk(ast.parse(source)))
+    int_names = {"int"}
+    builtins_names = {"builtins"}
+    partial_names = {"partial"}
+
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if node.module == "builtins" and alias.name == "int":
+                    int_names.add(alias.asname or alias.name)
+                elif node.module == "functools" and alias.name == "partial":
+                    partial_names.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "builtins":
+                    builtins_names.add(alias.asname or alias.name)
+
+    def is_int(node):
+        return (isinstance(node, ast.Name) and node.id in int_names
+                or isinstance(node, ast.Attribute) and node.attr == "int"
+                and isinstance(node.value, ast.Name) and node.value.id in builtins_names)
+
+    for node in nodes:
+        if isinstance(node, ast.Assign) and is_int(node.value):
+            int_names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and is_int(node.value):
+            int_names.add(node.target.id)
+
+    for node in nodes:
+        if not isinstance(node, ast.Call):
+            continue
+        keyword_base = any(keyword.arg == "base" for keyword in node.keywords)
+        if is_int(node.func) and (len(node.args) > 1 or keyword_base):
+            return True
+        func_name = getattr(node.func, "id", getattr(node.func, "attr", None))
+        if func_name in partial_names and node.args and is_int(node.args[0]):
+            if len(node.args) > 2 or keyword_base:
+                return True
+    return False
 
 
 class ToBinary(unittest.TestCase):
@@ -53,7 +90,7 @@ class ToBinary(unittest.TestCase):
         banned = {"bin", "format", "hex", "oct"}
         self.assertFalse(called_names(practice.to_binary) & banned, "Build the digits yourself.")
         self.assertFalse(has_format_spec(practice.to_binary), "Do not use a format code.")
-        self.assertFalse(has_int_with_base(practice.to_binary))
+        self.assertFalse(has_int_with_base(inspect.getsource(practice.to_binary)))
 
 
 class FromBinary(unittest.TestCase):
@@ -70,7 +107,8 @@ class FromBinary(unittest.TestCase):
             self.assertEqual(practice.from_binary(bin(n)[2:]), n)
 
     def test_own_conversion(self):
-        self.assertFalse(has_int_with_base(practice.from_binary), "Do not give int() a base.")
+        source = inspect.getsource(practice)
+        self.assertFalse(has_int_with_base(source), "Do not give int() a base.")
         self.assertFalse(called_names(practice.from_binary) & {"eval", "bin"})
 
 
@@ -85,5 +123,5 @@ class BitsNeeded(unittest.TestCase):
             self.assertEqual(practice.bits_needed(n), len(bin(n)) - 2, n)
 
     def test_own_counting(self):
-        banned = {"bin", "format", "bit_length", "log", "log2", "log10", "len", "hex", "oct"}
+        banned = {"bin", "format", "bit_length", "log", "log2", "log10", "hex", "oct"}
         self.assertFalse(called_names(practice.bits_needed) & banned, "Count the halvings yourself.")

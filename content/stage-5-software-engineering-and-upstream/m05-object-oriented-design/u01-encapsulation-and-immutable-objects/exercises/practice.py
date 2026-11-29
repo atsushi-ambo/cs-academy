@@ -1,5 +1,5 @@
 class Port:
-    """Keep an integer from 1 to 65535 in the property `value`.
+    """Keep a plain int from 1 to 65535 (bool is invalid) in the property `value`.
     Anything else raises ValueError: 0, 65536, the string "80", and None.
     Setting `value` later uses the same rule, and a rejected value leaves the old one.
     is_privileged() returns True when the value is below 1024.
@@ -19,7 +19,7 @@ class Port:
 class Server:
     """Server(name, port, tags=()).
     name: a non-empty string with a non-space character, else ValueError. Read-only (assigning raises AttributeError).
-    port: a property, integer 1-65535, checked in the constructor and the setter, else ValueError.
+    port: a property, plain int 1-65535 (bool is invalid), checked in the constructor and the setter, else ValueError.
     tags: a read-only property that returns a tuple copy. The constructor copies the tags it is given.
     add_tag(tag): append a non-empty string once, ignore duplicates, else ValueError.
     address(): "name:port", for example "web01:80"."""
@@ -38,10 +38,10 @@ class Server:
 
 class Endpoint:
     """Endpoint(host, port) cannot change after creation.
-    host and port are read-only properties: assigning to either raises AttributeError.
+    host is a string and port is a plain int. Block ordinary attribute assignment with AttributeError.
     Equal host and port mean equal objects and equal hashes (they collapse in a set).
     address() returns host:port. with_port(port) returns a new Endpoint and leaves the original unchanged.
-    A port outside 1-65535 raises ValueError, in the constructor and in with_port.
+    A port outside 1-65535 or of any other type raises ValueError, in the constructor and in with_port.
     Example: Endpoint("web01", 80).with_port(8080).address() is "web01:8080"."""
 
     def __init__(self, host, port):

@@ -58,3 +58,5 @@ vocab:
   ja: 約束（契約）
 - en: hierarchy
   ja: 階層
+- en: method resolution order
+  ja: メソッドを探すクラスの順序

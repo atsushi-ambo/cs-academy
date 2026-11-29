@@ -4,7 +4,7 @@
 
 Divide by the base, keep the remainder as a digit, and put each new digit on the left. A text of digit characters
 turns the remainder 10 to 15 into a to f. Zero needs its own answer, because the loop would not run.
-Time is O(log n) because n shrinks by a factor of the base. The output has about log n characters, so space is O(log n).
+For k output digits, the loop makes k passes. Putting each digit on the left copies the existing string, for Θ(k²) character work and O(k) space.
 
 ## `describe_mode`
 
@@ -14,7 +14,7 @@ number 8 - i, and the same index picks the letter from `rwxrwxrwx`. Time and spa
 ## `update_flags`
 
 OR with `turn_on` sets those bits. AND with `~turn_off` clears the bits of `turn_off`. Order matters: clearing last means a bit
-in both masks ends up off. Time and space are O(1) for fixed-size values.
+in both masks ends up off. For k-bit Python integers, these bitwise operations take O(k) time and O(k) space.
 
 ## `count_bits`
 

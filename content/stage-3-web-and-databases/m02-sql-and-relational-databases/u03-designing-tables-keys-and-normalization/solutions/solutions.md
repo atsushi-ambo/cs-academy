@@ -6,11 +6,11 @@ INTEGER PRIMARY KEY makes id the row key, and SQLite fills it for you. NOT NULL 
 
 ## `create_schema`
 
-The foreign key rule needs PRAGMA foreign_keys = ON, and SQLite turns it off again for every new connection, so the setup code must run it. REFERENCES teams(id) stops a server from pointing at a team that does not exist, and the default action also stops you from deleting a team that still has servers. CHECK (cpu_cores > 0) rejects zero and negative sizes. Time is O(1) to create and O(log n) per later insert, because the unique and key indexes are updated.
+The foreign key rule needs PRAGMA foreign_keys = ON, and the default can vary by build. Set it explicitly on each connection before its first transaction. REFERENCES teams(id) stops a server from pointing at a team that does not exist, and the default action also stops you from deleting a team that still has servers. The CHECK requires typeof(cpu_cores) = 'integer' and cpu_cores > 0. SQLite first applies affinity, so a fractional value or nonnumeric text still fails. Time is O(1) to create and O(log n) per later insert, because the unique and key indexes are updated.
 
 ## `split_flat_table`
 
-DISTINCT collapses the repeated team rows, so each team is stored once. The servers copy joins back to teams to find the new team id. Teams must be inserted first, or the foreign key would reject the servers. Time is O(n log n) for the distinct step and O(n log t) for the join, and space is O(t) for t teams and O(n) for the new server rows.
+With one email per team name, DISTINCT collapses repeated team rows. If the source has conflicting emails, resolve them before copying. The servers copy joins back to teams to find the new team id. Teams must be inserted first, or the foreign key would reject the servers. Time is O(n log n) for the distinct step and O(n log t) for the join, and space is O(t) for t teams and O(n) for the new server rows.
 
 ## `add_server`
 

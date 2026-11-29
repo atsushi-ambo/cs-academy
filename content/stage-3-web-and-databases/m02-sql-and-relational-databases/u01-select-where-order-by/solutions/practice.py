@@ -9,9 +9,10 @@ def top_servers(db, n):
 
 
 def active_report(db, prefix, min_cores):
+    pattern = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
     sql = (
         "SELECT hostname FROM servers "
-        "WHERE hostname LIKE ? AND cpu_cores >= ? AND retired_on IS NULL "
+        "WHERE hostname LIKE ? ESCAPE '!' AND cpu_cores >= ? AND retired_on IS NULL "
         "ORDER BY cpu_cores DESC, hostname"
     )
-    return db.execute(sql, (prefix + "%", min_cores)).fetchall()
+    return db.execute(sql, (pattern, min_cores)).fetchall()

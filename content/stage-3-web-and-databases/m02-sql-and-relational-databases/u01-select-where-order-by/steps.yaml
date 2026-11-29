@@ -9,6 +9,7 @@ steps:
     A **table** stores data in **rows** and **columns**. A **query** is a question you write in SQL.
     Python ships with SQLite, a small database that runs inside your program. You send a query as text and get rows back.
     Every sample here builds a fresh database in memory, so nothing is saved and nothing can break.
+    The WHERE clause keeps rows that pass a test, such as WHERE env = 'prod'.
     You will learn SELECT, WHERE, ORDER BY, LIMIT, DISTINCT, LIKE, and NULL.
 - id: st02
   type: predict
@@ -105,27 +106,10 @@ steps:
   - The table must exist before the row goes in.
   - The query and print come last.
   accepted_orders:
-  - - 0
-    - 2
-    - 1
-    - 3
-    - 4
-    - 5
-    - 6
-  - - 0
-    - 2
-    - 3
-    - 1
-    - 4
-    - 5
-    - 6
-  - - 0
-    - 2
-    - 3
-    - 4
-    - 1
-    - 5
-    - 6
+  - [1, 0, 2, 3, 4, 5, 6]
+  - [0, 2, 1, 3, 4, 5, 6]
+  - [0, 2, 3, 1, 4, 5, 6]
+  - [0, 2, 3, 4, 1, 5, 6]
 - id: st07
   type: code
   title: Biggest servers first in one environment
@@ -363,16 +347,19 @@ steps:
   task: |
     active_report(db, prefix, min_cores) returns one-item tuples with hostnames of active servers.
     db has servers(id, hostname, env, cpu_cores, owner, retired_on). A server is active when retired_on is NULL.
-    Keep servers whose hostname starts with prefix (ignore case) and that have cpu_cores >= min_cores.
-    Sort by cpu_cores from biggest to smallest, then hostname A to Z. Bind the pattern and min_cores. Run one statement. Make no writes.
+    Keep servers whose hostname starts with prefix (ignore ASCII letter case; match all other characters literally) and that have cpu_cores >= min_cores.
+    Hostname and prefix are text without NUL characters.
+    Sort by cpu_cores from biggest to smallest, then hostname A to Z. Bind the prefix or a pattern built from it, and bind min_cores. Run one statement. Make no writes.
     Example: prefix "web" and min_cores 4 return web-01, web-02, web-10 from the sample fleet. An empty prefix matches every active server.
   exercise: exercises/practice.py
   function: active_report
   test_class: ActiveReport
   hint_levels:
   - 'Three tests must all pass: name, size, not retired.'
-  - Use LIKE ? for the name, cpu_cores >= ?, and retired_on IS NULL. Join them with AND, then ORDER BY.
-  - 'Bind (prefix + "%", min_cores) in that order: LIKE comes before >= in the SQL text.'
+  - If you use LIKE, choose an escape character. Escape the escape character itself, then % and _.
+  - |
+    With LIKE ? ESCAPE '!', replace ! with !!, % with !%, and _ with !_ in that order.
+    Append % to the result and bind it. Join cpu_cores >= ? and retired_on IS NULL with AND, then ORDER BY.
 - id: st19
   type: explain
   title: Explain NULL to a teammate

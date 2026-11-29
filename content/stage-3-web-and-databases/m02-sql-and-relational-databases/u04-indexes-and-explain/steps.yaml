@@ -53,7 +53,7 @@ steps:
 - id: st03
   type: try
   title: Add the index
-  task: Add one line that creates an index on server_id before the plan is read. The script should print SEARCH.
+  task: Add one line that creates an index on server_id before the plan is read. Use CREATE INDEX name ON table_name (column_name). The script should print SEARCH.
   starter: |
     import sqlite3
 
@@ -68,11 +68,11 @@ steps:
   title: Reading EXPLAIN QUERY PLAN
   body: |
     Put `EXPLAIN QUERY PLAN` before a SELECT. SQLite returns rows without running the query. The text is in the fourth column.
-    `SCAN deployments` means the table is read row by row: O(n). `SEARCH deployments USING INDEX idx (server_id=?)` means an index is used: O(log n) to find the first match.
+    `SCAN` means SQLite walks a table or an index without seeking to a subset. `SEARCH ... USING INDEX` shows it seeks to matches.
     `COVERING INDEX` means the index holds every column the query needs, so the table is not touched.
-    Looking up by `id INTEGER PRIMARY KEY` is always a SEARCH, because the key is the row address.
+    An equality lookup on `id INTEGER PRIMARY KEY` can seek directly to the rowid.
     `CREATE INDEX name ON table (column)` makes an index. `IF NOT EXISTS` makes it safe to repeat. `DROP INDEX name` removes it.
-    The exact text differs between SQLite versions. The first word, SCAN or SEARCH, is stable. Compare plans, not timings.
+    These labels are observations for the SQLite builds used here. SQLite may change the plan text and format between versions.
 - id: st05
   type: parsons
   title: Make an index and check the plan
@@ -123,10 +123,10 @@ steps:
   type: read
   title: When an index does not help
   body: |
-    The planner can use an index only when the WHERE test matches the stored values directly.
-    A function around the column breaks the match. `WHERE date(deployed_at) = ?` and `WHERE server_id + 0 = ?` both force a SCAN.
+    A plain index on a column stores its original values. In these examples it cannot seek on `date(deployed_at) = ?` or `server_id + 0 = ?`.
+    A matching expression index, such as one on `lower(hostname)`, can support a search on that expression.
     Rewrite the test so the column stands alone, for example with a range: `deployed_at >= ? AND deployed_at < ?`.
-    A pattern with a leading wildcard, such as `LIKE '%web'`, cannot use a sorted index either.
+    A leading wildcard such as `LIKE '%web'` has no fixed prefix for an index range seek.
     An index also helps little on a tiny table, or when a test keeps most rows. **Selectivity** is how few rows a test keeps. Good indexes are on selective tests.
 - id: st09
   type: predict
@@ -149,11 +149,11 @@ steps:
   - text: |-
       SEARCH
       SCAN
-    why: The first test uses the stored values. lower() changes them, so the sorted index cannot be used.
+    why: The first test seeks on the plain hostname index. The second scans because this example has no index on lower(hostname).
   - text: |-
       SEARCH
       SEARCH
-    why: The index is sorted by the original text. A lower-cased value cannot be found in it.
+    why: The index here stores hostname, so it cannot seek on lower(hostname).
   - text: |-
       SCAN
       SEARCH
@@ -161,18 +161,18 @@ steps:
   - text: |-
       SCAN
       SCAN
-    why: The plain equality test on an indexed column is a SEARCH.
+    why: In this example the hostname index supports the plain equality search.
   answer: 0
   hint_levels:
   - Which test compares the stored value directly?
-  - Can a sorted index find lower(x) values?
-  - Only the plain test is a SEARCH.
+  - Which expression does the index in this example store?
+  - Here only the plain test has a matching index expression.
 - id: st10
   type: fix
   title: Deployments on one day
   task: |
     deploys_on_day(db, day) returns one-item tuples with the ids of deployments on that day, sorted by id.
-    day is text such as "2026-02-03". deployed_at is text such as "2026-02-03 14:00:00", and it has an index. The starter works but cannot use the index. Fix it so the plan is a SEARCH.
+    day is text such as "2026-02-03". deployed_at is text such as "2026-02-03 14:00:00", and it has an index. In this schema, the starter returns the right rows but scans instead of seeking. Fix it so the plan is a SEARCH.
     Keep the day as a bound value. Make no writes. An empty day returns [].
     Hint: date(day, '+1 day') gives the next day.
   starter: |
@@ -205,6 +205,28 @@ steps:
             self.calls.append((sql, params))
             return self.db.execute(sql, params)
 
+        def cursor(self):
+            return SpyCursor(self)
+
+        def __getattr__(self, name):
+            return getattr(self.db, name)
+
+    class SpyCursor:
+        def __init__(self, spy):
+            self.spy = spy
+            self.cursor = spy.db.cursor()
+
+        def execute(self, sql, params=()):
+            self.spy.calls.append((sql, params))
+            self.cursor.execute(sql, params)
+            return self
+
+        def __iter__(self):
+            return iter(self.cursor)
+
+        def __getattr__(self, name):
+            return getattr(self.cursor, name)
+
     spy = Spy(db)
     deploys_on_day(spy, "2026-02-03")
     assert len(spy.calls) == 1
@@ -213,16 +235,16 @@ steps:
     plan = db.execute("EXPLAIN QUERY PLAN " + sql, params).fetchall()
     assert plan[0][3].startswith("SEARCH"), plan
   hint_levels:
-  - The result is right. The plan is the problem.
+  - Which side of the comparison wraps the indexed column in a function?
   - Do not call a function on deployed_at. Compare it with a start and an end.
   - Use deployed_at >= ? AND deployed_at < date(?, '+1 day') and bind the day twice.
-  explanation: 'With the column bare, SQLite searches the sorted index for the start of the day and reads until the end: O(log n + k) for k matches. The function version evaluates date() on every row: O(n). Space is O(k) for the result.'
+  explanation: 'With the column bare, SQLite searches the sorted index for the start of the day and reads until the end: O(log n + k) for k matches. The chosen range plan also sorts by id, adding O(k log k) time and O(k) temporary space. The function version scans n rows in id order. Both return O(k) rows.'
 - id: st11
   type: read
   title: Composite indexes and column order
   body: |
     A **composite index** has two or more columns, such as `(env, deployed_at)`. It is sorted by env first, then by deployed_at inside each env.
-    SQLite can use it for the **leftmost prefix**: `env = ?`, and `env = ? AND deployed_at >= ?`. It cannot seek on `deployed_at` alone.
+    SQLite can use it for the **leftmost prefix**: `env = ?`, and `env = ? AND deployed_at >= ?`. In the next example, the query on `deployed_at` alone scans. With statistics from ANALYZE and many rows per env, SQLite may seek within each env instead. This is called a **skip-scan**.
     Rule of thumb: equality columns first, then one range or sort column.
     The order inside each env also removes a sort. With `(env, deployed_at)`, the query `WHERE env = ? ORDER BY deployed_at` needs no `USE TEMP B-TREE FOR ORDER BY` step.
     A **covering index** contains all columns the query reads. SQLite then answers from the index alone.
@@ -249,7 +271,7 @@ steps:
   - text: SEARCH SEARCH SEARCH
     why: Query b skips the first column of the index. SQLite cannot seek on the second column alone.
   - text: SEARCH SCAN SEARCH
-    why: Query a and c start with env, the leftmost column. Query b has no test on env, so it scans.
+    why: Query a and c start with env, the leftmost column. For these rows and this index, query b scans.
   - text: SCAN SEARCH SEARCH
     why: Query a uses the leftmost column, so it is a SEARCH.
   - text: SCAN SCAN SEARCH
@@ -337,7 +359,7 @@ steps:
   - The index is made, but the planner cannot start from env.
   - The first column of an index is the one SQLite can seek on.
   - Put env first and deployed_at second.
-  explanation: 'A composite index is sorted by its first column. With env first, SQLite seeks to one env, then narrows by date: O(log n). With deployed_at first it cannot seek on env, so the plan falls back to a scan or to a date range with no env test. Creating the index is O(n log n) once, and each insert pays O(log n).'
+  explanation: 'A composite index is sorted by its first column. With env first, SQLite seeks to one env, then narrows by date: O(log n). With deployed_at first, the lesson fixture shows a scan for env alone or a range seek by date with env checked afterward. Creating the index is O(n log n) once, and each insert pays O(log n).'
 - id: st15
   type: code
   title: Index the latest-deployment lookup
@@ -356,6 +378,8 @@ steps:
   type: read
   title: The price of an index
   body: |
+    Plain EXPLAIN shows the instructions SQLite would run, without running them. The next example counts IdxInsert instructions for extra indexes.
+    These instruction names and counts can change between SQLite versions.
     Every index is a second copy of some data, kept sorted. It uses disk space.
     Every INSERT must also add an entry to each index. Every DELETE removes entries. An UPDATE of an indexed column changes them.
     So each index adds O(log n) work to each write. A table with six indexes writes much slower than a table with one.
@@ -393,7 +417,7 @@ steps:
   - text: |-
       0
       2
-    why: INTEGER PRIMARY KEY needs no separate index. Each of the two new indexes adds one write.
+    why: INTEGER PRIMARY KEY needs no separate index. In this example each new index adds one IdxInsert instruction.
   - text: |-
       0
       1

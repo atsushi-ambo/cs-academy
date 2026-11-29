@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import sys
 import unittest
@@ -37,6 +38,14 @@ class SpyCursor:
         return getattr(self.cursor, name)
 
 
+def sql_words(sql):
+    tokens = re.findall(
+        r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\x60[^\x60]*\x60|\[[^\]]*\]"
+        r"|[:@$][\w$]+|[A-Za-z_][\w$]*", sql
+    )
+    return " ".join(token.upper() for token in tokens if token[0].isalpha() or token[0] == "_")
+
+
 def bound_values(params):
     return list(params.values()) if isinstance(params, dict) else list(params)
 
@@ -45,7 +54,7 @@ class OneBoundStatement(unittest.TestCase):
     def run_spied(self, db, function, *args):
         spy = SpyDb(db)
         result = function(spy, *args)
-        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement with db.execute")
+        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement")
         sql, params = spy.calls[0]
         return result, sql, bound_values(params)
 
@@ -55,11 +64,11 @@ class OneBoundStatement(unittest.TestCase):
             _, sql, values = self.run_spied(db, function, *args)
             texts.add(sql)
             for value in args:
-                if isinstance(value, str) and value:
-                    self.assertNotIn(value, sql, "the value must not be placed in the SQL text")
+                self.assertIn(value, values)
             if keyword:
-                self.assertIn(keyword, sql.upper())
+                self.assertRegex(sql_words(sql), rf"\b{keyword}\b")
         self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
+
 
 TEAMS = [(1, "platform"), (2, "data"), (3, "ops"), (4, "security")]
 SERVERS = [
@@ -129,6 +138,12 @@ class DeploymentsPerTeam(OneBoundStatement):
                          [("ops", 4), ("data", 2), ("platform", 1), ("security", 0)])
         self.assertEqual(rows_total(db), [4, 6, 7])
 
+    def test_same_name_teams_are_separate(self):
+        db = make_db()
+        db.execute("INSERT INTO teams VALUES (5, 'ops')")
+        self.assertEqual(practice.deployments_per_team(db),
+                         [("ops", 4), ("data", 2), ("platform", 1), ("ops", 0), ("security", 0)])
+
     def test_team_without_servers_and_server_without_deploys(self):
         db = make_db()
         db.execute("INSERT INTO teams VALUES (5, 'alpha')")
@@ -149,10 +164,17 @@ class DeploymentsPerTeam(OneBoundStatement):
 
     def test_one_statement(self):
         _, sql, _ = self.run_spied(make_db(), practice.deployments_per_team)
-        self.assertIn("GROUP BY", sql.upper())
+        self.assertRegex(sql_words(sql), r"\bGROUP BY\b")
 
 
 class TeamSummary(OneBoundStatement):
+    def test_same_name_teams_are_separate(self):
+        db = make_db()
+        db.execute("INSERT INTO teams VALUES (5, 'ops')")
+        rows = practice.team_summary(db, "failed")
+        self.assertEqual([row[0] for row in rows], ["data", "ops", "ops", "platform", "security"])
+        self.assertCountEqual(rows[1:3], [("ops", 1, 45.0), ("ops", 0, None)])
+
     def test_failed(self):
         db = make_db()
         self.assertEqual(practice.team_summary(db, "failed"),

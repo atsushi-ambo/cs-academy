@@ -34,8 +34,7 @@ def has_format_spec(function):
 
 
 def uses_operator(function, kinds):
-    return any(isinstance(node, ast.BinOp) and isinstance(node.op, kinds)
-               or isinstance(node, ast.AugAssign) and isinstance(node.op, kinds)
+    return any(isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, kinds)
                for node in ast.walk(tree(function)))
 
 
@@ -86,7 +85,7 @@ class DescribeMode(unittest.TestCase):
             self.assertEqual(practice.describe_mode(mode), self.reference(mode), oct(mode))
 
     def test_uses_bits(self):
-        self.assertTrue(uses_operator(practice.describe_mode, (ast.BitAnd, ast.RShift)),
+        self.assertTrue(uses_operator(practice.describe_mode, (ast.BitAnd,)),
                         "Test each permission bit with &.")
         self.assertFalse(called_names(practice.describe_mode) & {"oct", "bin", "format", "stat", "filemode"})
 
@@ -98,6 +97,13 @@ class UpdateFlags(unittest.TestCase):
                                          (0b0001, 0b0110, 0b0100, 0b0011), (5, 2, 2, 5),
                                          (0, 4, 4, 0), (2 ** 40, 1, 2 ** 40, 1)):
             self.assertEqual(practice.update_flags(value, on, off), expected, (value, on, off))
+
+    def test_flags_above_64_bits(self):
+        keep, set_bit, clear, both = 2 ** 64, 2 ** 67, 2 ** 69, 2 ** 71
+        self.assertEqual(practice.update_flags(keep, 0, 0), keep)
+        self.assertEqual(practice.update_flags(keep, set_bit, 0), keep | set_bit)
+        self.assertEqual(practice.update_flags(keep | clear, 0, clear), keep)
+        self.assertEqual(practice.update_flags(keep, set_bit | both, both), keep | set_bit)
 
     def test_matches_rule_for_many_inputs(self):
         for value in range(0, 32, 3):

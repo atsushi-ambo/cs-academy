@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import sys
 import unittest
@@ -37,29 +38,19 @@ class SpyCursor:
         return getattr(self.cursor, name)
 
 
+def sql_words(sql):
+    tokens = re.findall(
+        r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\x60[^\x60]*\x60|\[[^\]]*\]"
+        r"|[:@$][\w$]+|[A-Za-z_][\w$]*", sql
+    )
+    return " ".join(token.upper() for token in tokens if token[0].isalpha() or token[0] == "_")
+
+
 def bound_values(params):
     return list(params.values()) if isinstance(params, dict) else list(params)
 
 
-class OneBoundStatement(unittest.TestCase):
-    def run_spied(self, db, function, *args):
-        spy = SpyDb(db)
-        result = function(spy, *args)
-        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement with db.execute")
-        sql, params = spy.calls[0]
-        return result, sql, bound_values(params)
 
-    def assert_same_text(self, db, function, argument_sets, *, keyword=None):
-        texts = set()
-        for args in argument_sets:
-            _, sql, values = self.run_spied(db, function, *args)
-            texts.add(sql)
-            for value in args:
-                if isinstance(value, str) and value:
-                    self.assertNotIn(value, sql, "the value must not be placed in the SQL text")
-            if keyword:
-                self.assertIn(keyword, sql.upper())
-        self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
 
 
 
@@ -132,7 +123,9 @@ class CreateSchema(unittest.TestCase):
         self.rejects(db, insert, (None, 1, 8))
         self.rejects(db, insert, ("web-02", 1, 0))
         self.rejects(db, insert, ("web-02", 1, -4))
-        self.rejects(db, insert, ("web-02", 1, None))
+        for bad_cores in (None, "bad", 1.5):
+            with self.subTest(cpu_cores=bad_cores):
+                self.rejects(db, insert, ("web-02", 1, bad_cores))
         self.assertEqual(db.execute("SELECT count(*) FROM servers").fetchone(), (1,))
         db.execute(insert, ("web-02", 2, 1))
         self.assertEqual(db.execute("SELECT count(*) FROM servers").fetchone(), (2,))
@@ -147,6 +140,7 @@ class CreateSchema(unittest.TestCase):
 
     def test_can_run_twice(self):
         db = self.build()
+        db.commit()
         practice.create_schema(db)
         self.assertEqual(db.execute("SELECT count(*) FROM servers").fetchone(), (1,))
         self.rejects(db, "INSERT INTO servers (hostname, team_id, cpu_cores) VALUES ('x', 99, 1)")
@@ -173,9 +167,20 @@ class SplitFlatTable(unittest.TestCase):
 
     def test_split(self):
         db = self.build(self.FLAT)
-        spy = SpyDb(db)
-        practice.split_flat_table(spy)
-        self.assertLessEqual(len(spy.calls), 4, "copy with INSERT ... SELECT, not row by row")
+        statements = []
+        db.set_trace_callback(statements.append)
+        try:
+            practice.split_flat_table(db)
+        finally:
+            db.set_trace_callback(None)
+        words = [sql_words(sql) for sql in statements]
+        queries = [sql for sql in words if sql.split()[:1] not in
+                   (["BEGIN"], ["COMMIT"], ["END"], ["ROLLBACK"], ["SAVEPOINT"], ["RELEASE"])]
+        self.assertLessEqual(len(queries), 4, "copy with INSERT ... SELECT, not row by row")
+        inserts = [sql for sql in queries if re.search(r"\bINSERT\b", sql)]
+        self.assertGreaterEqual(len(inserts), 2, "use INSERT ... SELECT for both destination tables")
+        for sql in inserts:
+            self.assertRegex(sql, r"\bINSERT\b(?:(?!\bVALUES\b).)*\bSELECT\b")
         self.assertEqual(db.execute("SELECT name, email FROM teams ORDER BY name").fetchall(),
                          [("data", "data@example.com"), ("ops", "ops@example.com"), ("platform", "platform@example.com")])
         self.assertEqual(db.execute("SELECT s.hostname, s.env, t.name FROM servers s JOIN teams t ON t.id = s.team_id "
@@ -202,13 +207,14 @@ class SplitFlatTable(unittest.TestCase):
         self.assertEqual(db.execute("SELECT count(*) FROM servers WHERE team_id = 1").fetchone(), (7,))
 
 
-class AddServer(OneBoundStatement):
+class AddServer(unittest.TestCase):
     def build(self):
         db = sqlite3.connect(":memory:")
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
         db.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, "
-                   "team_id INTEGER NOT NULL REFERENCES teams(id), cpu_cores INTEGER NOT NULL CHECK (cpu_cores > 0))")
+                   "team_id INTEGER NOT NULL REFERENCES teams(id), cpu_cores INTEGER NOT NULL "
+                   "CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0))")
         db.executemany("INSERT INTO teams (name) VALUES (?)", [("ops",), ("data",)])
         return db
 
@@ -231,14 +237,15 @@ class AddServer(OneBoundStatement):
 
     def test_values_are_bound(self):
         db = self.build()
-        for hostname, team in (("web-X1", "ops"), ("db-X2", "data")):
+        texts = set()
+        for hostname, team, cores in (("web-X1", "ops", 6), ("db-X2", "data", 8)):
             spy = SpyDb(db)
-            practice.add_server(spy, hostname, team, 6)
-            self.assertTrue(spy.calls)
-            for sql, params in spy.calls:
-                self.assertNotIn(hostname, sql)
-                self.assertNotIn(team, sql)
-            self.assertIn(hostname, [v for _, p in spy.calls for v in bound_values(p)])
+            practice.add_server(spy, hostname, team, cores)
+            texts.add(tuple(sql for sql, _ in spy.calls))
+            values = [value for _, params in spy.calls for value in bound_values(params)]
+            for value in (hostname, team, cores):
+                self.assertIn(value, values)
+        self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
 
 
 if __name__ == "__main__":

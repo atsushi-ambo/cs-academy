@@ -50,3 +50,5 @@ vocab:
   ja: 段（階層）
 - en: probe
   ja: 一回の確認
+- en: perfect binary tree
+  ja: すべての段が埋まった二分木

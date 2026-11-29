@@ -58,6 +58,29 @@ class RunnerCommandTest(unittest.TestCase):
         self.assertNotIn("DOCKER_CONTEXT", isolated_environment)
         self.assertNotEqual(isolated_environment["DOCKER_CONFIG"], "/original-config")
 
+    def test_setup_preserves_leading_future_imports_in_both_modes(self):
+        key = "s5.m05.u01/st21"
+        setup = load_catalog().problems[key].setup.rstrip()
+        self.assertTrue(setup)
+        headers = (
+            '# Header\n"""Module docstring."""\nfrom __future__ import (\n    annotations,\n)\n'
+            "from __future__ import generator_stop\n",
+            '"""café"""; from __future__ import annotations; ',
+            "from __future__ import annotations; \\\n    ",
+        )
+        body = "answer: MissingType = 42\n"
+        for header in headers:
+            for stdin in ("", None):
+                with self.subTest(header=header, stdin=stdin):
+                    with (patch("runner.host.docker_endpoint", return_value="unix:///local.sock"),
+                          patch("runner.host.run_container") as run):
+                        execute(key, header + body, stdin)
+                    payload = run.call_args.args[0]
+                    source = payload["source"]
+                    self.assertLess(source.index("from __future__"), source.index(setup))
+                    self.assertLess(source.index(setup), source.index(body))
+                    compile(source, "<fixture>", "exec", dont_inherit=True)
+
 
 class TechniqueTest(unittest.TestCase):
     def grade_fixture(self, problem, source):

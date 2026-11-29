@@ -8,7 +8,7 @@ If you do not decide who creates a part, who may share it, and who ends it, bugs
 ## Diagram
 
 ```text
-association   Deploy ..uses..> Notifier        (argument of one call, then let go)
+dependency    Deploy ..uses..> Notifier        (argument of one call, then let go)
 aggregation   Team  o-------> Server           (shared; Server outlives Team)
 composition   Service *-----> HealthCheck      (owned; dies with Service)
 ```
@@ -46,7 +46,7 @@ Passing the parts in makes each one testable on its own and easy to swap.
 
 ## Summary
 
-Ask who creates the part, who may share it, and who ends it. Use uses-a for a short call, aggregation for shared parts, and composition for owned parts.
+Ask who creates the part, who may share it, and who ends it. A short call can create a dependency. An association describes a relationship between objects. This lesson uses aggregation for shared parts and composition for owned parts.
 Prefer has-a with delegation over inheritance unless the relation is truly is-a.
 
 ## Model explanation

@@ -59,3 +59,7 @@ vocab:
   ja: ラッパー（包んで機能を足すもの）
 - en: backend
   ja: 裏側の実装（バックエンド）
+- en: virtual subclass
+  ja: 登録によってサブクラスとみなされるクラス
+- en: signature
+  ja: メソッドの引数と戻り値の型

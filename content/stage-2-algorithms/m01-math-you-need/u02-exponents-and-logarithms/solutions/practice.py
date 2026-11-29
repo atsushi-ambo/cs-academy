@@ -13,7 +13,7 @@ def halvings(n):
 
 def int_log2(n):
     """Return the largest k with 2 ** k <= n. Input: an integer from 1 to 10 ** 18.
-    Grow a power of two by doubling. Do not use math, log, bit_length or bin.
+    Use a loop. You can double a power of two or count halvings. Do not use math, log, bit_length or bin.
     Example: int_log2(1000) gives 9.
     """
     power = 1

@@ -51,24 +51,25 @@ class FileStorage:
     def __init__(self, directory):
         self._directory = directory
 
+    @staticmethod
+    def _valid_key(key):
+        return isinstance(key, str) and bool(key) and all(char.isalnum() or char in "-_" for char in key)
+
     def _path(self, key):
-        if not isinstance(key, str) or key == "":
-            raise ValueError("key must be a non-empty string")
-        for char in key:
-            if not (char.isalnum() or char in "-_"):
-                raise ValueError("key may use letters, digits, - and _ only")
+        if not self._valid_key(key):
+            raise ValueError("key must be non-empty and use only letters, digits, - and _")
         return os.path.join(self._directory, key)
 
     def save(self, key, value):
         path = self._path(key)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="") as handle:
             handle.write(value)
 
     def load(self, key):
         path = self._path(key)
         if not os.path.isfile(path):
             return None
-        with open(path, encoding="utf-8") as handle:
+        with open(path, encoding="utf-8", newline="") as handle:
             return handle.read()
 
     def delete(self, key):
@@ -81,7 +82,7 @@ class FileStorage:
     def keys(self):
         names = []
         for name in os.listdir(self._directory):
-            if os.path.isfile(os.path.join(self._directory, name)):
+            if self._valid_key(name) and os.path.isfile(os.path.join(self._directory, name)):
                 names.append(name)
         return sorted(names)
 
