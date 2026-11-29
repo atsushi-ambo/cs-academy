@@ -1,0 +1,374 @@
+unit: s4.m03.u05
+steps:
+- id: st01
+  type: read
+  title: Start a helper and collect its result
+  body: |
+    A service may start a helper to count lines in a new log.
+    The service is the **parent process**. The helper is its **child process**.
+    On Unix, **fork** creates a child with a new PID and its own memory state.
+    On success, fork returns the child's PID to the parent and returns 0 to the child.
+    The child can call **exec** to replace its current program while keeping its PID.
+    A successful exec never returns to the old program.
+    The parent can **wait** for the child. It collects the exit status and **reaps** the child.
+    Reaping removes the saved exit record. A parent cannot collect that record twice.
+- id: st02
+  type: predict
+  title: Which branch runs in the child?
+  code: |
+    def branch(fork_result):
+        if fork_result == 0:
+            return "child"
+        return "parent"
+
+    print(branch(0), branch(412))
+  choices:
+  - text: parent child
+    why: The zero result belongs to the child. The positive PID goes to the parent.
+  - text: child child
+    why: The parent receives a positive child PID and takes the other branch.
+  - text: child parent
+    why: On success the child sees 0. The parent sees the child's PID.
+  - text: parent parent
+    why: The zero is a return value in the child, so it uses the child branch.
+  answer: 2
+- id: st03
+  type: fix
+  title: Replace a program without creating another PID
+  task: |
+    Given a record for a process and a non-empty program name, return a fresh record with the new name.
+    The input has a positive integer PID and a program string. Keep the PID and leave the input unchanged.
+    Example: replace_program({"pid": 42, "program": "shell"}, "wc") returns {"pid": 42, "program": "wc"}.
+    Returning a record is a model step. A real successful exec does not return to the old code.
+  starter: |
+    def replace_program(process, name):
+        return {"pid": process["pid"] + 1, "program": name}
+  solution: |
+    def replace_program(process, name):
+        return {"pid": process["pid"], "program": name}
+  tests: |
+    child = {"pid": 42, "program": "shell"}
+    assert replace_program(child, "wc") == {"pid": 42, "program": "wc"}
+    assert child == {"pid": 42, "program": "shell"}
+    other = {"pid": 721, "program": "shell"}
+    assert replace_program(other, "cat") == {"pid": 721, "program": "cat"}
+    assert replace_program(other, "shell") is not other
+  hint_levels:
+  - Follow the identity of the child across exec.
+  - Exec changes the program. Keep the child's existing number.
+  - Use process["pid"] as the new record's pid.
+  explanation: The program name changes while process identity stays the same. A fixed-size record takes
+    O(1) time and space.
+- id: st04
+  type: code
+  title: Collect a finished child
+  task: |
+    Return a pair (state, status) for the requested child PID. children maps positive PIDs to None or integer exit statuses.
+    None means the child is still running. Return ('pending', None) and keep that entry.
+    If the PID is absent, return ('missing', None). For any stored exit status, remove the entry and return ('done', status).
+    Use del to remove a dictionary key. Leave other entries unchanged.
+    Example: for children = {4: 0, 6: None}, wait_child(children, 4) gives ('done', 0) and leaves {6: None}.
+    This model returns 'pending' instead of sleeping until the child exits.
+  exercise: exercises/practice.py
+  function: wait_child
+  test_class: WaitChild
+  hint_levels:
+  - Treat absent, running, and finished as three different cases.
+  - Check key membership first. Zero is a finished child's status.
+  - Save the status from children[pid]. If it is not None, delete the entry and return ('done', status).
+  explanation: |
+    The check and possible deletion use O(1) average time and O(1) extra space.
+- id: st05
+  type: read
+  title: Move bytes without a file on disk
+  body: |
+    A **pipe** carries bytes from a writer to a reader.
+    It has two **ends**, each accessed using a **file descriptor**, a number in a process's table.
+    An **anonymous pipe** has no path. A parent can make one before starting children.
+    Children can **inherit** descriptors. They share access to the same pipe.
+    A **buffer** in the kernel holds unread bytes. It has a size limit.
+    When a pipe fills, a writer may have to wait. This is **back pressure**.
+    A **byte stream** has no message marks. One read can take part of a write or bytes from several writes.
+- id: st06
+  type: predict
+  title: Read across two writes
+  code: |
+    buffer = ""
+    buffer += "api"
+    buffer += "db"
+    part = buffer[:4]
+    buffer = buffer[4:]
+    print(part, buffer)
+  choices:
+  - text: apid b
+    why: The four-byte read takes all of api and the first byte of db.
+  - text: api db
+    why: A byte stream does not stop a read at the end of the first write.
+  - text: db api
+    why: The reader starts at the oldest byte in the buffer.
+  - text: apid db
+    why: Once the first byte of db is read, only b remains.
+  answer: 0
+- id: st07
+  type: parsons
+  title: Write bytes, then consume a prefix
+  task: 'Use all lines. Model the stated order: write ''a'', write ''db'', then read two bytes.'
+  lines:
+  - buffer = ""
+  - buffer += "a"
+  - buffer += "db"
+  - part = buffer[:2]
+  - buffer = buffer[2:]
+  - print(part, buffer)
+  expected_stdout: ad b
+  accepted_orders: []
+  hint_levels:
+  - Start with an empty buffer.
+  - Put the two writes in arrival order.
+  - Save the first two bytes before removing them from the buffer.
+- id: st08
+  type: try
+  title: Read only what was requested
+  task: Change limit to read only the first three bytes. Print job.
+  starter: |
+    buffer = "jobdone"
+    limit = 7
+    print(buffer[:limit])
+  check:
+    stdout_line: job
+- id: st09
+  type: read
+  title: An empty buffer can mean wait or EOF
+  body: |
+    If bytes remain, read them first, even after the last writer closes.
+    An empty buffer with any write end open means a blocking read waits.
+    If the buffer is empty and all write ends are closed, the reader sees **EOF**.
+    Close unused write ends in both parent and child. Otherwise the reader may wait forever.
+    Our model returns a string state instead of blocking.
+
+    Here a read returns (state, received, remaining). With no data, both byte strings are empty.
+- id: st10
+  type: predict
+  title: One open write end still matters
+  code: |
+    buffer = ""
+    writers = 2
+    writers -= 1
+    if buffer:
+        print("data")
+    elif writers:
+        print("wait")
+    else:
+        print("eof")
+  choices:
+  - text: data
+    why: There are no bytes in the buffer.
+  - text: wait
+    why: One write end is still open. A blocking read waits for data or for that end to close.
+  - text: eof
+    why: EOF requires zero open write ends as well as an empty buffer.
+  - text: '1'
+    why: One writer remains, but the code prints a read state.
+  answer: 1
+- id: st11
+  type: fix
+  title: Drain the buffer before reporting EOF
+  task: |
+    Read at most limit bytes from buffer. buffer is ASCII text and limit is positive.
+    writers is the non-negative count of open write ends. Return (state, received, remaining).
+    A non-empty buffer gives state 'data'. An empty one gives 'wait' with writers or 'eof' without them.
+    Example: read_step("abc", 0, 2) gives ('data', 'ab', 'c').
+  starter: |
+    def read_step(buffer, writers, limit):
+        if buffer and writers:
+            return "data", buffer[:limit], buffer[limit:]
+        if writers == 0:
+            return "eof", "", ""
+        return "wait", "", ""
+  solution: |
+    def read_step(buffer, writers, limit):
+        if buffer:
+            return "data", buffer[:limit], buffer[limit:]
+        if writers == 0:
+            return "eof", "", ""
+        return "wait", "", ""
+  tests: |
+    assert read_step("abc", 0, 2) == ("data", "ab", "c")
+    assert read_step("abc", 1, 8) == ("data", "abc", "")
+    assert read_step("", 1, 3) == ("wait", "", "")
+    assert read_step("", 2, 3) == ("wait", "", "")
+    assert read_step("", 0, 3) == ("eof", "", "")
+  hint_levels:
+  - Check the order of the conditions.
+  - Unread bytes are still available after the last writer closes.
+  - Use if buffer as the first test, then check whether writers is zero.
+  explanation: The model returns data before it checks for EOF. It takes O(b) time and result space to
+    slice a buffer of b bytes.
+- id: st12
+  type: code
+  title: Read from a pipe buffer
+  task: |
+    Given a record with 'buffer' (ASCII text) and 'writers' (a non-negative integer), read up to limit bytes.
+    limit is positive. Return a pair (state, received). Remove read bytes from the record's buffer.
+    If there are bytes, use state 'data'. If empty, use 'wait' for any open writer or 'eof' for no writers.
+    Do not change the writer count or other keys. Example: reading {"buffer": "abc", "writers": 0}
+    with limit 2 gives ('data', 'ab') and leaves 'c' in the buffer.
+  exercise: exercises/practice.py
+  function: pipe_read
+  test_class: PipeRead
+  hint_levels:
+  - First ask whether there are any bytes to read.
+  - Return a prefix and keep the rest. With no bytes, use the writer count.
+  - When the buffer has bytes, save buffer[:limit], set pipe["buffer"] = buffer[limit:], and return ("data",
+    part).
+  explanation: |
+    A string slice copies bytes. A non-empty read takes O(b) time and space for a buffer of b bytes, including the new buffer.
+- id: st13
+  type: read
+  title: Connect two commands or use a name
+  body: |
+    A shell **pipeline** uses `|` to send one command's stdout to another command's stdin.
+    For example, `printf` prints text and `wc -l` counts newline bytes.
+    The shell uses an anonymous pipe between them.
+    A **named pipe**, also called a **FIFO**, has a path created by `mkfifo`.
+    Separate processes can open that path and share the pipe.
+    A FIFO path does not store its byte stream like a regular file.
+    An ordinary open of a FIFO can wait for the other end to open.
+- id: st14
+  type: predict
+  title: 'Terminal pipeline: wc -l counts newlines'
+  code: |
+    # Terminal: printf 'api\ndb' | wc -l | tr -d '[:blank:]'
+    # The tr command removes the padding spaces or tabs from wc.
+    stream = "api\ndb"
+    print(stream.count("\n"))
+  choices:
+  - text: '2'
+    why: The text has two words but only one newline. The last word is not followed by one.
+  - text: '5'
+    why: There are five letters, but wc -l counts newline bytes.
+  - text: '0'
+    why: The first word is followed by one newline byte.
+  - text: '1'
+    why: The stream contains one newline. That is the only byte counted by wc -l.
+  answer: 3
+- id: st15
+  type: predict
+  title: Open two FIFO paths
+  code: |
+    pipes = {"jobs": "", "alerts": ""}
+    writer_path = "jobs"
+    reader_path = "alerts"
+    pipes[writer_path] += "api"
+    print(bool(pipes[reader_path]), pipes["jobs"])
+  choices:
+  - text: False api
+    why: The writer added bytes to jobs. There are still no bytes in alerts.
+  - text: True api
+    why: Naming two pipes does not make them share a buffer.
+  - text: True alerts
+    why: The reader path names a pipe. The path itself is not sent as a message.
+  - text: False jobs
+    why: The printed value for jobs is the data stored there, not the path.
+  answer: 0
+- id: st16
+  type: read
+  title: Run a pipe in a safe model
+  body: |
+    For the last task, start with a reader already open and a fixed number of write ends.
+    Each write adds text to the buffer. Each close removes one write end.
+    A read gets bytes, waits, or sees EOF using the rules above.
+    Represent waiting as a result in the trace so your program can test the next event.
+    This model does not schedule processes or limit the buffer size.
+- id: st17
+  type: try
+  title: Make the empty read reach EOF
+  task: Change the initial writer count so closing one end is enough. Print eof.
+  starter: |
+    writers = 2
+    writers -= 1
+    if writers == 0:
+        print("eof")
+    else:
+        print("wait")
+  check:
+    stdout_line: eof
+- id: st18
+  type: code
+  title: Replay pipe events
+  task: |
+    Start with an empty buffer and writers open write ends. Writers is a non-negative integer.
+    Each event is a pair: ('write', ASCII text), ('read', a positive byte limit), or ('close', None).
+    Writes and closes occur only when at least one write end is still open.
+    Add text on write. Close one writer on close. For every read, record (state, received).
+    Use 'data' while bytes remain and remove the bytes you read. If empty, use 'wait' or 'eof'.
+    Return the list of read results. Leave events unchanged.
+    Example: pipe_trace(1, [("write", "ok"), ("close", None), ("read", 3), ("read", 3)])
+    gives [('data', 'ok'), ('eof', '')]. The editor starts with just this function.
+  exercise: exercises/practice.py
+  function: pipe_trace
+  test_class: PipeTrace
+  hint_levels:
+  - Trace the buffer and the count of open writers together.
+  - Change state for writes and closes. Append results only on reads.
+  - On a read with data, append ('data', buffer[:value]) and keep buffer[value:]. Use the writer count
+    if empty.
+  explanation: |
+    Each event takes O(1) apart from building or slicing strings. For e events and at most B buffered bytes, time is O(e × (B + 1)). Working space is O(B). The output also stores read pairs and their returned bytes.
+- id: st19
+  type: predict
+  title: 'Terminal FIFO: the reader sees the written bytes'
+  code: |
+    # Assume inbox is a new FIFO and both commands finish:
+    # printf 'up\n' > inbox &
+    # cat inbox
+    buffer = "up\n"
+    writers = 0
+    if buffer:
+        print(buffer, end="")
+  choices:
+  - text: inbox
+    why: Cat reads bytes from the named pipe. It does not print the path.
+  - text: '0'
+    why: This is the count of writers left after printf closes its end, not the pipe data.
+  - text: up
+    why: Cat reads the bytes written by printf and leaves after the stream reaches EOF.
+  - text: EOF
+    why: EOF ends the read after the data. It is not a word in the pipe.
+  answer: 2
+- id: st20
+  type: terminal
+  title: 'At home: wire a pipeline and a named FIFO'
+  guide: handson.md
+  check: Compare the terminal output with the guide and explain the changed run.
+- id: st21
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–4 English sentences. A reader has consumed all data, but one writer is still open. Why
+    does the reader wait? What changes when the writer closes?
+  rubric:
+  - Distinguish an empty buffer from EOF.
+  - Say what an open writer can still do.
+  - State both conditions for EOF.
+  model_answer: The buffer is empty, but an open writer can still send bytes. The reader waits for data
+    or for that writer to close. When the last writer closes and no bytes remain, the reader sees EOF.
+- id: st22
+  type: boss
+  title: 'Unit challenge: Child processes and pipes (anonymous and named)'
+  time_limit_minutes: 15
+  pass_rule: Get at least four of these five predicts right and pass st18 from a fresh starter.
+  draws_from:
+  - st02
+  - st06
+  - st10
+  - st14
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st10
+  - st14
+  - st15
+  - st19
+  vocab: true

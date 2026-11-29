@@ -1,0 +1,376 @@
+unit: s4.m02.u02
+steps:
+- id: st01
+  type: read
+  title: From the desk to the archive
+  body: |
+    Imagine that you check thousands of entries in a server log.
+    You keep today's page on your desk and older pages in a cabinet.
+    A CPU also uses a **memory hierarchy**, with small, fast places near its work.
+
+    A CPU **register** holds values used directly in its instructions.
+    For a memory read, the CPU usually checks small caches before main memory (RAM).
+    L1 is usually small and fast. L2 and sometimes L3 hold more.
+    **Storage**, such as an SSD, keeps files when the power is off.
+    The OS normally brings file data into RAM before the CPU uses it.
+
+    **Latency** is how long a read takes. The numbers below are units in a model.
+- id: st02
+  type: predict
+  title: Stop at the first level with the data
+  code: |
+    cost = 1
+    l1_hit = False
+    l2_hit = True
+    if not l1_hit:
+        cost += 4
+        if not l2_hit:
+            cost += 60
+    print(cost)
+  choices:
+  - text: '1'
+    why: The L1 check costs one unit, but the L1 miss needs an L2 check.
+  - text: '4'
+    why: The L2 check adds four units after the L1 check.
+  - text: '5'
+    why: The model checks L1 and L2. It stops before main memory.
+  - text: '65'
+    why: The RAM cost applies only when both cache checks miss.
+  answer: 2
+- id: st03
+  type: read
+  title: Bring a line of nearby bytes
+  body: |
+    A **byte address** is the number of a byte in memory.
+    A **cache line** is a block of nearby bytes moved together.
+    With four-byte lines, addresses 0 to 3 belong to line 0.
+    Addresses 4 to 7 belong to line 1.
+    Use `address // line_bytes` to find the line.
+    The remainder, `address % line_bytes`, is the byte's place inside it.
+
+    If the line is already present, the read is a **hit**.
+    If it is absent, the read is a **miss** and the model brings in the line.
+    **Spatial locality** means a later read often uses a nearby address.
+    **Temporal locality** means a later read often uses the same address again.
+- id: st04
+  type: predict
+  title: Two addresses, one line
+  code: |
+    line_bytes = 4
+    print(6 // line_bytes, 7 // line_bytes, 8 // line_bytes)
+  choices:
+  - text: 1 1 2
+    why: Addresses 6 and 7 are in the second line. Address 8 starts the third line.
+  - text: 2 3 0
+    why: Those are the byte positions within lines. The code uses division, not remainder.
+  - text: 1 2 2
+    why: The line changes at address 8. Address 7 still belongs to line 1.
+  - text: 6 7 8
+    why: Those are the byte addresses before division.
+  answer: 0
+- id: st05
+  type: try
+  title: Move across a line boundary
+  task: Change the second address to the first byte in line 1. Print 0 1.
+  starter: |
+    line_bytes = 4
+    first = 3
+    second = 3
+    print(first // line_bytes, second // line_bytes)
+  check:
+    stdout_line: 0 1
+- id: st06
+  type: fix
+  title: Find the first byte of a line
+  task: |
+    Given an integer address from 0 to 100000 and a line size from 1 to 256, return the first byte's address.
+    Example: line_start(19, 8) gives 16. An address already at a line start stays the same.
+  starter: |
+    def line_start(address, line_bytes):
+        return address % line_bytes * line_bytes
+  solution: |
+    def line_start(address, line_bytes):
+        return address // line_bytes * line_bytes
+  tests: |
+    assert line_start(19, 8) == 16
+    assert line_start(31, 8) == 24
+    assert line_start(32, 8) == 32
+    assert line_start(3, 6) == 0
+    assert line_start(17, 6) == 12
+    assert line_start(7, 1) == 7
+    assert line_start(0, 8) == 0
+  hint_levels:
+  - Name the line that contains the given address.
+  - Get the line number, then count the bytes in all earlier lines.
+  - Return (address // line_bytes) * line_bytes.
+  explanation: Whole-number division finds the line. Multiplication finds its first byte. Time and extra
+    space are O(1).
+- id: st07
+  type: read
+  title: One line per slot
+  body: |
+    A **slot** is a place that can hold one line.
+    In a **direct-mapped cache**, a line can use just one slot.
+    In our model, the slot is `line % slot_count`. It stores the full line number.
+    With two slots, lines 0 and 2 both use slot 0.
+    A miss there replaces the old line. This is an **eviction**.
+    When a line was pushed out by another line using its slot, a later miss is a **conflict miss**.
+
+    Start with `[None] * slot_count` for a **cold cache** with empty slots.
+    Line 0 is a real line number. Use `None` for an empty slot.
+- id: st08
+  type: predict
+  title: One occupied slot, two different lines
+  code: |
+    slots = [0, None]
+    line = 2
+    slot = line % len(slots)
+    print(slot, slots[slot] == line)
+  choices:
+  - text: 1 False
+    why: Taking the remainder of 2 divided by 2 gives slot 0.
+  - text: 1 True
+    why: Line 2 maps to slot 0 and the stored line there is 0.
+  - text: 0 True
+    why: The slot is occupied, but a hit needs the same line number.
+  - text: 0 False
+    why: Both lines map to slot 0. The slot still holds line 0.
+  answer: 3
+- id: st09
+  type: parsons
+  title: Look up a line in its slot
+  task: Use all lines. Print whether address 9 is in the cache.
+  lines:
+  - address = 9
+  - slots = [0, 1]
+  - line = address // 4
+  - slot = line % len(slots)
+  - print(slots[slot] == line)
+  expected_stdout: 'False'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Set the address and the current slots.
+  - Get the line before choosing a slot.
+  - Divide by 4, take remainder by the slot count, then compare the stored line.
+- id: st10
+  type: code
+  title: Locate a byte in the cache
+  task: |
+    Return a pair (line, slot) for a byte address. Inputs are integers.
+    The address is non-negative. line_bytes and slot_count are positive.
+    Example: locate(19, 4, 3) gives (4, 1). No state is needed.
+  exercise: exercises/practice.py
+  function: locate
+  test_class: Locate
+  hint_levels:
+  - Find the line that contains the byte.
+  - Use whole-number division for the line and remainder for the slot.
+  - Set line = address // line_bytes and return (line, line % slot_count).
+  explanation: |
+    Compute the line once and map it to one slot. Time and extra space are O(1) for fixed-width addresses.
+- id: st11
+  type: fix
+  title: Check before you fill
+  task: |
+    Simulate reading a non-negative line number. slots is a non-empty list of line numbers or None.
+    Return True on a hit. On a miss, store the new line in its slot and return False.
+    Example: touch([0, None], 2) gives False and changes the list to [2, None].
+  starter: |
+    def touch(slots, line):
+        slot = line % len(slots)
+        hit = slots[slot] is not None
+        slots[slot] = line
+        return hit
+  solution: |
+    def touch(slots, line):
+        slot = line % len(slots)
+        hit = slots[slot] == line
+        slots[slot] = line
+        return hit
+  tests: |
+    slots = [0, None]
+    assert touch(slots, 2) is False
+    assert slots == [2, None]
+    assert touch(slots, 2) is True
+    assert touch(slots, 0) is False
+    assert touch(slots, 1) is False
+    assert slots == [0, 1]
+  hint_levels:
+  - Read the old slot before writing to it.
+  - A slot can be full and still miss.
+  - Save slots[slot] == line in hit before replacing the slot.
+  explanation: Compare the old line number before storing the new one. Both actions take O(1) time and
+    extra space.
+- id: st12
+  type: code
+  title: Simulate a trace of reads
+  task: |
+    Return one string made of H for hit and M for miss, in address order.
+    addresses is a list of non-negative integers. line_bytes and slot_count are positive integers.
+    Start with empty slots. On a miss, replace the slot's line. Leave addresses unchanged.
+    Example: trace([0, 3, 8, 0], 4, 2) gives 'MHMM'. An empty list gives ''.
+    `"".join(parts)` joins a list of strings with no separator.
+  exercise: exercises/practice.py
+  function: trace
+  test_class: Trace
+  hint_levels:
+  - Keep one stored line per slot.
+  - For each address, compare the old line before storing the new one.
+  - Start with [None] * slot_count. Append H for a match or M for a miss, then join the marks.
+  explanation: |
+    Read each address once and update its slot. For n reads and s slots, time is O(n + s). The slots use O(s) space. Building the marks and result takes O(n) more space.
+- id: st13
+  type: read
+  title: Count the misses from an access pattern
+  body: |
+    A **stride** is the step between addresses. Stride 1 visits nearby bytes in order.
+    Stride 4 with four-byte lines moves to a new line on every read.
+    A larger stride can even make different lines use the same slot.
+    Count misses by following the reads in order. The order matters.
+- id: st14
+  type: predict
+  title: Compare two strides
+  code: |
+    small_stride = [0, 1, 2, 3]
+    large_stride = [0, 4, 8, 12]
+    small_lines = set()
+    large_lines = set()
+    for address in small_stride:
+        small_lines.add(address // 4)
+    for address in large_stride:
+        large_lines.add(address // 4)
+    print(len(small_lines), len(large_lines))
+  choices:
+  - text: 4 4
+    why: Both traces have four reads, but the first trace uses one line.
+  - text: 1 4
+    why: The first trace stays within line 0. The second visits lines 0 through 3.
+  - text: 1 1
+    why: All the large-stride reads have the same byte position within their lines. The lines differ.
+  - text: 4 1
+    why: The addresses with stride 4 spread out across more lines.
+  answer: 1
+- id: st15
+  type: try
+  title: Make two lines compete
+  task: Change the second address so it maps to slot 0, but belongs to line 2. Print 0 0.
+  starter: |
+    addresses = [0, 4]
+    first = addresses[0] // 4
+    second = addresses[1] // 4
+    print(first % 2, second % 2)
+  check:
+    stdout_line: 0 0
+- id: st16
+  type: code
+  title: Compare cold-cache miss counts
+  task: |
+    Return the miss count for each trace in a list of traces, in the same order.
+    Each trace is a list of non-negative byte addresses. line_bytes and slot_count are positive integers.
+    Begin with an empty cache for each trace. Leave traces and their lists unchanged.
+    Example: compare_traces([[0, 1, 0], [0, 4, 0], []], 2, 2) gives [1, 3, 0].
+    The editor starts with this function only. Write your own trace logic or define a helper inside it.
+  exercise: exercises/practice.py
+  function: compare_traces
+  test_class: CompareTraces
+  hint_levels:
+  - Count a miss when the slot does not hold the requested line.
+  - Set up empty slots and a zero count at the start of each trace.
+  - In the inner loop, count every mismatch and fill its slot. After the loop append the count.
+  explanation: |
+    Reset the slots for each trace. For t traces, s slots, and n total reads, time is O(t × s + n). Slots need O(s) working space and the answer uses O(t) space.
+- id: st17
+  type: read
+  title: Read actual cache information
+  body: |
+    On macOS, `sysctl -n hw.cachelinesize` prints the cache line size in bytes.
+    The result is a machine setting. It is not the number of lines in the cache.
+    The `-n` option prints just the value.
+    We use four-byte lines in the model to make each address easy to trace.
+    Real line sizes and cache layouts depend on the CPU.
+- id: st18
+  type: predict
+  title: macOS sysctl on a machine with 64-byte lines
+  code: |
+    # Terminal: sysctl -n hw.cachelinesize
+    # Assume this Mac reports a cache line size of 64 bytes.
+    key = "hw.cachelinesize"
+    value = 64
+    show_name = False
+    if show_name:
+        print(key + ":", value)
+    else:
+        print(value)
+  choices:
+  - text: '64'
+    why: The command prints the byte count by itself when -n is set.
+  - text: 'hw.cachelinesize: 64'
+    why: This includes the name. The -n option suppresses it.
+  - text: '512'
+    why: 64 bytes hold 512 bits, but the command reports bytes.
+  - text: '16'
+    why: Dividing by the model's line size would mix the model with the real machine.
+  answer: 0
+- id: st19
+  type: predict
+  title: How many lines fit in the model?
+  code: |
+    cache_bytes = 32
+    line_bytes = 8
+    print(cache_bytes // line_bytes)
+  choices:
+  - text: '32'
+    why: That is the capacity in bytes, not the number of lines.
+  - text: '8'
+    why: Eight is the number of bytes in just one line.
+  - text: '24'
+    why: Subtracting one line gives free bytes after one fill. It does not give the number of slots.
+  - text: '4'
+    why: Four lines of eight bytes fill the 32-byte cache.
+  answer: 3
+- id: st20
+  type: terminal
+  title: 'At home: inspect your cache line size'
+  guide: handson.md
+  check: Compare the terminal output with the guide and explain the changed run.
+- id: st21
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–4 English sentences. Why do reads at 0 and 3 share a line in this model? Why can a read
+    at 8 cause a later miss at 0?
+  rubric:
+  - Name the four-byte line shared by addresses 0 and 3.
+  - Explain why lines 0 and 2 compete for slot 0 with two slots.
+  - Say what is stored after the eviction.
+  model_answer: Addresses 0 and 3 are both in line 0 when a line holds four bytes. Address 8 is in line
+    2, which uses the same slot in a two-slot cache. Reading 8 evicts line 0, so the next read at 0 misses.
+- id: st22
+  type: boss
+  title: 'Unit challenge: Memory hierarchy and caches'
+  time_limit_minutes: 15
+  pass_rule: Get at least four of these five predicts right and pass st16 from a fresh starter.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st14
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st14
+  - st18
+  - st19
+  vocab: true

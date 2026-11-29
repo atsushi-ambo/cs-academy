@@ -1,0 +1,4 @@
+- find: path = "daily.log"
+  replace: path = "weekly.log"
+- find: (7, 2)
+  replace: (7, 1)
