@@ -1,0 +1,480 @@
+unit: s5.m05.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Objects that work together
+  body: |
+    A monitoring service checks a web page and sends an alert when it fails.
+    It does not do everything itself. It works with a **health check** and a **notifier**.
+    This unit is about how objects relate: who uses whom, who holds whom, and who ends whose life.
+    A quick recap of a Python **class** with a part inside:
+
+        class HealthCheck:
+            def __init__(self, url):
+                self.url = url
+
+            def run(self):
+                return self.url.startswith("https")
+
+        check = HealthCheck("https://api.example")
+        print(check.run())
+
+    `__init__` sets up the object. `self` is the object. `run` is a method.
+    An attribute can hold another object. That is how one object **has** another.
+    The example checks only the URL text. It makes no network request.
+    `hasattr(obj, "name")` asks whether an object has a named attribute.
+    For example, `hasattr(check, "url")` is True.
+- id: st02
+  type: predict
+  title: Using an object is not holding it
+  code: |
+    class Notifier:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, text):
+            self.sent.append(text)
+
+    class Deploy:
+        def run(self, notifier):
+            notifier.send("deployed")
+
+    notifier = Notifier()
+    job = Deploy()
+    job.run(notifier)
+    print(hasattr(job, "notifier"), notifier.sent)
+  choices:
+  - text: True ['deployed']
+    why: run uses the notifier but never stores it on self. No attribute is created.
+  - text: "True []"
+    why: The message was sent, so the list is not empty. And no attribute was stored.
+  - text: "False ['deployed']"
+    why: The job used the notifier only during the call. The notifier still exists and was never stored on the job.
+  - text: "False []"
+    why: The message was sent. The notifier's list holds it.
+  answer: 2
+- id: st03
+  type: read
+  title: Three ways to be related
+  body: |
+    **Association** is a general relationship between objects.
+    A short use inside a call is often called a **dependency** in UML, a way to draw software designs.
+    The deploy job above depends on its notifier during one call.
+    **Aggregation** is a "has-a" link where the part can be shared. A team holds servers, but the servers exist on their own.
+    Delete the team and the servers still live. Two teams may hold the same server.
+    **Composition** is a "has-a" link with **ownership**. The whole creates its parts, and nobody else holds them.
+    A part lives and dies with its whole. A service creates its own retry counter.
+    **Lifetime** is the time an object exists. Ask three questions: who creates the part, who may share it, and who ends it?
+- id: st04
+  type: predict
+  title: Two teams share one server
+  code: |
+    class Server:
+        def __init__(self, name):
+            self.name = name
+
+    class Team:
+        def __init__(self, servers):
+            self.servers = servers
+
+    web = Server("web01")
+    blue = Team([web])
+    green = Team([web])
+    blue.servers[0].name = "web99"
+    del blue
+    print(green.servers[0].name, web.name)
+  choices:
+  - text: web99 web99
+    why: Both teams hold the same Server object. A rename shows everywhere, and del blue removes only that name.
+  - text: web01 web99
+    why: green holds the same object as web, so it sees the new name too.
+  - text: web01 web01
+    why: The rename changed the shared object, so no name still shows web01.
+  - text: AttributeError
+    why: Deleting the name blue does not delete the server. green still holds it.
+  answer: 0
+- id: st05
+  type: try
+  title: A service owns its health check
+  body: |
+    This dummy health check only looks at the start of a string. It never connects to the service or checks its security.
+  starter: |
+    class HealthCheck:
+        def __init__(self, url):
+            self.url = url
+
+        def run(self):
+            return "ok" if self.url.startswith("https") else "insecure"
+
+    class Service:
+        def __init__(self, name, url):
+            self.name = name
+            self._check = HealthCheck(url)
+
+        def status(self):
+            return self.name + ": " + self._check.run()
+
+    api = Service("api", "http://api.internal")
+    print(api.status())
+  task: The check reports insecure for a plain http URL. Change the URL to an https one so the program prints api ok.
+  check:
+    stdout_line: 'api: ok'
+- id: st06
+  type: read
+  title: Who creates the part?
+  body: |
+    In composition the whole builds its part in `__init__`: `self._check = HealthCheck(url)`.
+    The leading `_` says "internal". The whole does the work by **delegation**: `status()` asks `self._check.run()`.
+    Do not hand out an owned part. If a caller keeps a reference, the part can outlive the whole.
+    Python does not enforce ownership. It is a design promise that you keep.
+    A common trap is a default argument like `def __init__(self, check=Check())`.
+    Python builds that default once, when the function is defined. Every call then shares one object.
+    Use `check=None` and build a new one inside the method instead.
+- id: st07
+  type: predict
+  title: One default for everyone
+  code: |
+    class Check:
+        def __init__(self):
+            self.failures = 0
+
+    class Service:
+        def __init__(self, check=Check()):
+            self.check = check
+
+    a = Service()
+    b = Service()
+    a.check.failures += 3
+    print(a.check.failures, b.check.failures)
+  choices:
+  - text: 0 3
+    why: The increment is on a's check, so a cannot show 0.
+  - text: 3 0
+    why: That is what you would expect if each service owned its check. The default is built only once.
+  - text: 0 0
+    why: The += changes the check object. It does not disappear.
+  - text: 3 3
+    why: The default Check() is built once, so a and b share it.
+  answer: 3
+- id: st08
+  type: parsons
+  title: Delegate to an owned part
+  task: Use every line to build a Service that owns a HealthCheck and delegates status to it. Print the status.
+  lines:
+  - 'class HealthCheck:'
+  - '    def run(self):'
+  - '        return "ok"'
+  - 'class Service:'
+  - '    def __init__(self):'
+  - '        self._check = HealthCheck()'
+  - '    def status(self):'
+  - '        return self._check.run()'
+  - print(Service().status())
+  accepted_orders:
+  - [0, 1, 2, 3, 6, 7, 4, 5, 8]
+  - [3, 4, 5, 6, 7, 0, 1, 2, 8]
+  - [3, 6, 7, 4, 5, 0, 1, 2, 8]
+  expected_stdout: ok
+  hint_levels:
+  - Define the part before the whole, or after it. Only the last line must come last.
+  - Each def sits directly below its class line and is indented one level.
+  - The constructor creates the part. status delegates to it.
+- id: st09
+  type: fix
+  title: Give every service its own check
+  task: 'Each Service must own its own Check unless the caller passes one in. Service() twice must not share a
+    check, and Service(given) must use given. Example: after a.check.failures += 1, b.check.failures stays 0.'
+  starter: |
+    class Check:
+        def __init__(self):
+            self.failures = 0
+
+    class Service:
+        def __init__(self, check=Check()):
+            self.check = check
+  solution: |
+    class Check:
+        def __init__(self):
+            self.failures = 0
+
+    class Service:
+        def __init__(self, check=None):
+            if check is None:
+                check = Check()
+            self.check = check
+  tests: |
+    a = Service()
+    b = Service()
+    a.check.failures += 2
+    assert b.check.failures == 0
+    assert a.check is not b.check
+    given = Check()
+    assert Service(given).check is given
+  hint_levels:
+  - The default value is built once, when def runs.
+  - Use None as the default and build the Check inside the method.
+  - Write check=None, then if check is None build Check() and store it in self.check.
+  explanation: Each call creates one Check in O(1) time and O(1) space. A shared default would hide state between services.
+- id: st10
+  type: code
+  title: A deploy job that uses a notifier
+  body: |
+    `enumerate(items, 1)` gives a number and an item on each pass.
+    For example, `list(enumerate(["build", "test"], 1))` is `[(1, "build"), (2, "test")]`.
+  task: 'Write the class DeployJob(name, steps). steps is a list of zero-argument
+    functions; the job keeps its own copy of the list. run(notifier) first calls notifier.send(name + " started").
+    Then it calls each step in order. If a step raises any Exception, call notifier.send(name + " failed
+    at step N") with N counting from 1, skip the remaining steps, and return False. If all steps pass, call
+    notifier.send(name + " done") and return True. The job only uses the notifier during the call: it must
+    not store it on itself. Example: DeployJob("web", [step_a, step_b]).run(n) sends "web started", then "web done".'
+  exercise: exercises/practice.py
+  function: DeployJob
+  test_class: DeployJobTests
+  hint_levels:
+  - The notifier is needed only for this call. Where can you use it without storing it on the job?
+  - Loop with enumerate(steps, 1). Wrap each call in try and except Exception.
+  - Send started first. In the except branch send failed at step and return False. After the loop send done and return True.
+- id: st11
+  type: read
+  title: Aggregation holds shared parts
+  body: |
+    A team of servers is an aggregation. The team does not create the servers and does not end them.
+    Add and remove change who is in the team, not the servers themselves.
+    Two teams can hold the same server. Compare shared parts by **identity**: `a is b` asks "the same object?".
+    `a == b` asks "equal values?", and two different servers can look equal.
+    Copy the container you are given: `list(servers)`. Never copy the servers themselves, or sharing breaks.
+    Otherwise two teams built from one list would also share that list.
+- id: st12
+  type: predict
+  title: One list, two teams
+  code: |
+    class Team:
+        def __init__(self, servers):
+            self.servers = servers
+
+        def add(self, server):
+            self.servers.append(server)
+
+    fleet = ["web01"]
+    blue = Team(fleet)
+    green = Team(fleet)
+    blue.add("db01")
+    print(len(green.servers), len(fleet))
+  choices:
+  - text: 1 1
+    why: The two teams do not copy the list. blue.add changed the one list they share.
+  - text: 2 2
+    why: green and fleet name the same list. All three see the new server.
+  - text: 2 1
+    why: There is only one list, so its length cannot differ between green and fleet.
+  - text: 1 2
+    why: One list means one length. The two numbers cannot differ.
+  answer: 1
+- id: st13
+  type: fix
+  title: Copy the list a team is given
+  task: 'A Fleet must own its list of host names. Fleet(hosts) must not keep the caller''s list, so changes to
+    one fleet or to the original list must not leak into another fleet. names() returns a fresh list. Example:
+    two fleets from one list, add to one, the other is unchanged.'
+  starter: |
+    class Fleet:
+        def __init__(self, hosts):
+            self._hosts = hosts
+
+        def add(self, host):
+            self._hosts.append(host)
+
+        def names(self):
+            return list(self._hosts)
+  solution: |
+    class Fleet:
+        def __init__(self, hosts):
+            self._hosts = list(hosts)
+
+        def add(self, host):
+            self._hosts.append(host)
+
+        def names(self):
+            return list(self._hosts)
+  tests: |
+    hosts = ["web01"]
+    a = Fleet(hosts)
+    b = Fleet(hosts)
+    a.add("db01")
+    assert b.names() == ["web01"]
+    assert hosts == ["web01"]
+    hosts.append("late")
+    assert a.names() == ["web01", "db01"]
+  hint_levels:
+  - Look at what __init__ stores.
+  - It stores the caller's own list object. Make a copy of the list.
+  - Write self._hosts = list(hosts).
+  explanation: Copying n names takes O(n) time and O(n) space once. After that, add takes amortized O(1) time.
+- id: st14
+  type: code
+  title: A team of shared servers
+  task: 'Write the class Team(name, servers=()). The team holds servers that
+    exist outside it. add(server) appends the server unless that exact object is already in the team,
+    compared with is. remove(server) removes that exact object and returns True, or returns False if it is not
+    there. servers() returns a new list in order. size() returns the count. find(name) returns the first server whose
+    .name equals name, or None. The team never copies or changes the servers. The constructor copies the
+    given iterable. Example: after adding web twice, size() is 1 and servers()[0] is web.'
+  exercise: exercises/practice.py
+  function: Team
+  test_class: TeamTests
+  hint_levels:
+  - The team holds references. It must never copy or create servers.
+  - Keep a private list. Check membership with a loop and is, not with in.
+  - For add, scan self._servers for an item that is server. Append only if none was found. For remove, find the index with the same test and delete it.
+- id: st15
+  type: read
+  title: Prefer has-a to is-a
+  body: |
+    If `Service` inherits from `HealthCheck`, a service **is** a health check. It gets every method of the parent.
+    Callers can call `service.run()` and treat the service as a check. That is a strong promise.
+    If `Service` holds a `HealthCheck`, it **has** one. It shows only the methods you choose to write.
+    **Composition over inheritance** means: build behavior by combining small parts, and use inheritance only for true is-a.
+    Parts can be swapped. A service can use a fast check in tests and a real one in production.
+    You can also give it a notifier from the outside. This is **dependency injection**: pass the parts in.
+- id: st16
+  type: predict
+  title: What does inheritance expose?
+  code: |
+    class HealthCheck:
+        def run(self):
+            return "ok"
+
+    class InheritedService(HealthCheck):
+        pass
+
+    class ComposedService:
+        def __init__(self):
+            self._check = HealthCheck()
+
+    print(hasattr(InheritedService(), "run"), hasattr(ComposedService(), "run"))
+  choices:
+  - text: False False
+    why: The subclass gets every method from its parent, so run exists on it.
+  - text: False True
+    why: It is the other way round. The subclass has run, and the composed service does not.
+  - text: True True
+    why: The composed service only holds a check in a private attribute. It has no run method of its own.
+  - text: True False
+    why: Inheritance copies the whole public interface. Composition shows only what you write.
+  answer: 3
+- id: st17
+  type: predict
+  title: Deleting the whole does not always delete the part
+  code: |
+    class Check:
+        pass
+
+    class Service:
+        def __init__(self):
+            self.check = Check()
+
+    service = Service()
+    spare = service.check
+    del service
+    print(spare is not None, type(spare).__name__)
+  choices:
+  - text: False NoneType
+    why: spare was set before del and still holds the object.
+  - text: True Check
+    why: Leaking the part gave another name to it. Python keeps an object while any name refers to it.
+  - text: True Service
+    why: The part is a Check object, not a Service.
+  - text: NameError
+    why: The error would come from using service after del. The code only uses spare.
+  answer: 1
+- id: st18
+  type: read
+  title: Build a service from parts
+  body: |
+    Pass the parts in through the constructor: `Service(name, check, notifier)`.
+    The service calls only `check.run()` and `notifier.send(text)`. It does not care what classes they are.
+    In a test, give it a **test double**: a small fake with the same methods that records calls.
+    Several services can share one notifier. That is aggregation. Each service can own its own failure count. That is composition.
+    The service keeps its **state**, such as how many checks failed in a row, and alerts only once per outage.
+- id: st19
+  type: predict
+  title: A fake notifier records the alert
+  code: |
+    class FakeNotifier:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, text):
+            self.sent.append(text)
+
+    class Service:
+        def __init__(self, name, notifier):
+            self.name = name
+            self.notifier = notifier
+
+        def fail(self):
+            self.notifier.send(self.name + " down")
+
+    fake = FakeNotifier()
+    Service("api", fake).fail()
+    print(fake.sent)
+  choices:
+  - text: "['api down']"
+    why: The service sent through the fake it was given, and the fake recorded it.
+  - text: "[]"
+    why: The service used the object passed in, so fake.sent was updated.
+  - text: "['down']"
+    why: The text is the name plus " down", so it starts with api.
+  - text: AttributeError
+    why: FakeNotifier has a send method, which is all the service needs.
+  answer: 0
+- id: st20
+  type: code
+  title: Compose a Service from a check and a notifier
+  task: 'Write the class Service(name, check, notifier, max_failures=3). The check and the notifier are passed in. The
+    service uses only check.run(), which returns True or False, and notifier.send(text). poll() runs the check. A pass
+    sets the failure count to 0 and returns "up", after sending name + " recovered" if an alert was open. A fail adds
+    1 to the count; below max_failures return "degraded". At max_failures or more return "down", and send
+    name + " is down" only once per outage. failures is a read-only property. max_failures below 1 raises ValueError.
+    Example: with max_failures=2, two failed polls send "api is down" once, and the next pass sends "api recovered".'
+  exercise: exercises/practice.py
+  function: Service
+  test_class: ServiceTests
+  hint_levels:
+  - The Service receives its parts. It never builds a check or a notifier itself.
+  - Keep self._failures and self._alerted. A pass resets both after the recovery message.
+  - On a fail, add 1. If the count is at least max_failures, send the alert only when not self._alerted, then set it. Return the right status string.
+- id: st21
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. What is the difference between a Team that holds servers and a Service that owns its HealthCheck?
+    Why is this often better than making Service inherit from HealthCheck? Compare with the model answer after writing.
+  rubric:
+  - Describe sharing and lifetime for aggregation and composition.
+  - Say what inheritance exposes or locks in.
+  model_answer: A team holds servers that exist on their own, so two teams can share one server and the server
+    outlives the team. A service owns its health check. It creates the check, nobody else holds it, and it
+    goes away with the service. With inheritance a service would also be a health check and would expose
+    all its methods. With composition I choose what to show and I can swap the part.
+- id: st22
+  type: terminal
+  title: 'Hands-on: share one notifier'
+  guide: handson.md
+  check: The sample prints the expected output in the guide.
+- id: st23
+  type: boss
+  title: 'Mini boss: who owns what'
+  time_limit_minutes: 15
+  draws_from: [st02, st04, st07, st12, st16, st17, st14, st20]
+  pass_rule: Get four of six predicts right and pass the selected Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  - st17
+  - st19
+  vocab: true

@@ -1,0 +1,63 @@
+id: s5.m05.u01
+title: Encapsulation and immutable objects
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m05.u01
+- s1.m07.u01
+objectives:
+- State an invariant for an object and protect it with a validating method or property.
+- Use the _name convention, read-only properties, and defensive copies to keep internal state private.
+- Build an immutable value object with a frozen dataclass and explain why it is safe to share and to hash.
+skills:
+- python.encapsulation
+- python.properties
+- python.frozen-dataclass
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Classes (private variables)
+  url: https://docs.python.org/3.13/tutorial/classes.html#private-variables
+- kind: official_doc
+  title: property built-in
+  url: https://docs.python.org/3.13/library/functions.html#property
+- kind: official_doc
+  title: dataclasses (frozen instances)
+  url: https://docs.python.org/3.13/library/dataclasses.html
+vocab:
+- en: encapsulation
+  ja: カプセル化（データと規則をまとめて守ること）
+- en: invariant
+  ja: 不変条件（常に成り立つべき条件）
+- en: attribute
+  ja: 属性（オブジェクトが持つ値）
+- en: private by convention
+  ja: 慣習による非公開（_を付ける）
+- en: property
+  ja: プロパティ（属性のように使えるメソッド）
+- en: validation
+  ja: 検証
+- en: immutable
+  ja: 変更できない
+- en: mutable
+  ja: 変更できる
+- en: frozen dataclass
+  ja: 凍結されたデータクラス
+- en: hashable
+  ja: ハッシュ可能（辞書のキーや集合に入れられる）
+- en: defensive copy
+  ja: 防御的コピー
+- en: value object
+  ja: 値オブジェクト
+- en: post-init hook
+  ja: 初期化後に呼ばれる処理

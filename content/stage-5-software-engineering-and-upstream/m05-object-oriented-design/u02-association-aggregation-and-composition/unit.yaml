@@ -1,0 +1,64 @@
+id: s5.m05.u02
+title: Association, aggregation, and composition
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s5.m05.u01
+objectives:
+- Tell apart uses-a (association), has-a with sharing (aggregation), and has-a with ownership (composition).
+- Decide who creates a part, who may share it, and who ends its life.
+- Build a Service from a HealthCheck and a Notifier by delegation, and explain why this beats inheritance.
+skills:
+- python.composition
+- python.aggregation
+- python.delegation
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Classes
+  url: https://docs.python.org/3.13/tutorial/classes.html
+- kind: official_doc
+  title: Data model
+  url: https://docs.python.org/3.13/reference/datamodel.html
+- kind: official_doc
+  title: Default argument values
+  url: https://docs.python.org/3.13/tutorial/controlflow.html#default-argument-values
+vocab:
+- en: association
+  ja: 関連（あるオブジェクトが別のオブジェクトを使う関係）
+- en: aggregation
+  ja: 集約（共有できる部品を持つ関係）
+- en: composition
+  ja: コンポジション（所有する部品を持つ関係）
+- en: has-a
+  ja: 〜を持つ関係
+- en: uses-a
+  ja: 〜を使う関係
+- en: ownership
+  ja: 所有（誰が作り、誰が終わらせるか）
+- en: lifetime
+  ja: 寿命
+- en: delegation
+  ja: 委譲（仕事を部品に任せること）
+- en: dependency injection
+  ja: 依存性の注入（部品を外から渡すこと）
+- en: test double
+  ja: テスト用の代役
+- en: component
+  ja: 部品
+- en: reference
+  ja: 参照
+- en: dependency
+  ja: 依存関係
+- en: enumerate
+  ja: 番号付きで要素を取り出す関数

@@ -1,0 +1,408 @@
+unit: s0.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Everything is switches
+  body: |
+    A computer stores everything as tiny switches. Each switch is off or on.
+    One switch is a **bit**. We write its two states as 0 and 1.
+    Eight bits together make one **byte**. A file, a colour on screen, and an
+    IP address are all just bytes.
+
+    **Binary** is a way to write numbers with only the digits 0 and 1.
+    Each extra bit doubles the number of patterns: 1 bit has 2, 2 bits have 4.
+    Python writes "two to the power of three" as `2 ** 3`. It means 2 × 2 × 2.
+
+    A 1 GB log file holds about eight billion bits. In this unit you will read
+    binary, write binary, and build two small converters in Python.
+- id: st02
+  type: predict
+  title: Count the patterns of three bits
+  code: |
+    bits = 3
+    print(2 ** bits)
+  choices:
+  - text: '6'
+    why: That adds two for each bit. Each new bit doubles the patterns, so we multiply.
+  - text: '8'
+    why: Three bits give 2 × 2 × 2 patterns, from 000 up to 111.
+  - text: '9'
+    why: That is 3 ** 2. The code writes 2 ** bits, so the base is 2.
+  - text: '3'
+    why: Three is the number of bits, not the number of patterns they can make.
+  answer: 1
+- id: st03
+  type: read
+  title: Place value works the same in binary
+  body: |
+    In everyday numbers, each place is worth ten times the place on its right.
+    In 345, the 3 is worth 300, the 4 is worth 40, and the 5 is worth 5.
+    This idea is called **place value**.
+
+    Binary uses two instead of ten. From the right, the places are worth
+    1, 2, 4, 8, 16, 32, 64, 128. A 1 means "count this place". A 0 means "skip it".
+
+        place value:  8  4  2  1
+        binary:       1  0  1  1    ->  8 + 0 + 2 + 1 = 11
+
+    So the binary number 1011 is eleven. It is not "one thousand and eleven".
+- id: st04
+  type: predict
+  title: Add up the places of 1101
+  code: |
+    print(8 * 1 + 4 * 1 + 2 * 0 + 1 * 1)
+  choices:
+  - text: '1101'
+    why: That is the binary text itself. The code adds up place values.
+  - text: '3'
+    why: That counts how many 1 digits there are. We must add each place's worth.
+  - text: '11'
+    why: That is the value of 1011, with the 0 in a different place.
+  - text: '13'
+    why: The places 8, 4 and 1 are on. 8 + 4 + 1 is 13.
+  answer: 3
+- id: st05
+  type: read
+  title: Python can show and read binary
+  body: |
+    Python has tools for binary. `bin(5)` gives the text '0b101'.
+    The **prefix** `0b` only means "this is binary". The digits are 101.
+
+    `int('101', 2)` reads text as a number in **base** 2 and gives 5.
+    The base is how many digits a system uses. Without the 2,
+    `int('101')` reads ordinary decimal text and gives 101.
+
+    You can also write a binary number in code: `0b101` is the number 5.
+    Later you will write both tools yourself, to see how they work.
+- id: st06
+  type: predict
+  title: Give int a base, or not
+  code: |
+    print(int("101", 2), int("101"))
+  choices:
+  - text: 5 5
+    why: Only the first call has the base 2. The second reads plain decimal.
+  - text: 101 101
+    why: The first call reads its text as binary, so it does not give 101.
+  - text: 5 101
+    why: With base 2, "101" is 4 + 0 + 1 = 5. Without a base, it is one hundred and one.
+  - text: 101 5
+    why: The two results are the wrong way round. The base belongs to the first call.
+  answer: 2
+- id: st07
+  type: try
+  title: Show ten in binary
+  starter: |
+    n = 5
+    print(bin(n))
+  task: Change n so the program prints the binary form of ten.
+  check:
+    stdout_line: '0b1010'
+- id: st08
+  type: read
+  title: Two operators for converting
+  body: |
+    To write a number in binary you need two operators.
+    `//` is **floor division**. It rounds the quotient down to the nearest integer.
+    For nonnegative numbers this drops everything after the dot,
+    so `13 // 2` is 6.
+    `%` gives the **remainder** of a division, so `13 % 2` is 1.
+
+    The remainder of dividing by 2 is always 0 or 1. That is one binary digit.
+    A remainder of 0 means the number is even. A 1 means it is odd.
+- id: st09
+  type: predict
+  title: Split thirteen by two
+  code: |
+    print(13 // 2, 13 % 2)
+  choices:
+  - text: 6 1
+    why: Thirteen is six pairs plus one left over.
+  - text: 6.5 1
+    why: The / operator gives 6.5. Since 13 is positive, floor division drops the decimal part.
+  - text: 1 6
+    why: The two values are swapped. The quotient comes first in the code.
+  - text: 7 1
+    why: Floor division rounds down, so the result is 6.
+  answer: 0
+- id: st10
+  type: read
+  title: Build binary by halving
+  body: |
+    A function names a small job. `def twice(n):` starts a function with input `n`.
+    An indented `return n * 2` sends the result back. Then `twice(3)` gives 6.
+
+    To write 13 in binary, divide by 2 again and again. Write down each
+    remainder. Stop when the number reaches 0.
+
+        13 // 2 = 6   remainder 1
+         6 // 2 = 3   remainder 0
+         3 // 2 = 1   remainder 1
+         1 // 2 = 0   remainder 1
+
+    The first remainder is the right-most digit. Read the remainders from
+    the bottom up: 1101.
+
+    A `while n > 0:` loop repeats its indented lines while the test is true.
+    Text can be joined with `+`, so '1' + '0' is '10'.
+    `str(1)` turns the number 1 into the text '1'.
+- id: st11
+  type: parsons
+  title: Turn six into binary
+  task: Use all lines. Convert 6 to binary by halving. Each new digit goes on the left.
+    Output is 110.
+  lines:
+  - n = 6
+  - bits = ""
+  - 'while n > 0:'
+  - '    bits = str(n % 2) + bits'
+  - '    n = n // 2'
+  - print(bits)
+  expected_stdout: '110'
+  hint_levels:
+  - Set up the number and an empty text first.
+  - The loop reads the remainder, then halves the number.
+  - Print after the loop ends.
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+- id: st12
+  type: predict
+  title: Add each digit at the wrong end
+  code: |
+    n = 6
+    bits = ""
+    while n > 0:
+        bits = bits + str(n % 2)
+        n = n // 2
+    print(bits)
+  choices:
+  - text: '110'
+    why: That needs each new digit on the left. Here each one is added on the right.
+  - text: '011'
+    why: The remainders arrive 0, 1, 1. Adding on the right keeps that order, which is backwards.
+  - text: '6'
+    why: The loop builds text from remainders. It never prints the starting number.
+  - text: '0110'
+    why: The loop stops when n is 0, so it makes exactly three digits.
+  answer: 1
+- id: st13
+  type: code
+  title: Write your own bin
+  task: |
+    Return n as binary text made of 0 and 1, with no prefix and no leading zeros.
+    to_binary(0) is '0'. Input: an integer from 0 to 1,000,000.
+    Do not use bin(), format(), or an f-string with a format code.
+    Example: to_binary(13) gives '1101'.
+  exercise: exercises/practice.py
+  function: to_binary
+  test_class: ToBinary
+  hint_levels:
+  - Repeat while n is above 0. Add one digit each time.
+  - The digit is n % 2. Put it on the left of the text, then halve n.
+  - Return '0' first when n is 0. Otherwise loop with bits = str(n % 2) + bits.
+- id: st14
+  type: read
+  title: Bytes and the biggest number
+  body: |
+    Eight bits make a byte. One byte has 2 ** 8 = 256 patterns, for the
+    numbers 0 to 255. The biggest is 255, not 256, because counting starts at 0.
+    In general, n bits hold 2 ** n patterns. The biggest number is 2 ** n - 1.
+
+    A byte is shown as exactly eight digits, so 5 is 00000101. A **leading
+    zero** on the left does not change the value, just as 007 is still seven.
+    In Python, `"0" * 3` gives '000'. A number times text repeats the text.
+
+    An IPv4 address such as 192.168.0.1 is four bytes. That is why each part
+    stays between 0 and 255.
+- id: st15
+  type: predict
+  title: One more than a byte
+  code: |
+    print(bin(255), bin(256))
+  choices:
+  - text: 0b11111111 0b11111111
+    why: These are different numbers, so they cannot have the same digits.
+  - text: 0b1111111 0b100000000
+    why: The first has only seven ones. Eight ones make 128 + 64 + 32 + 16 + 8 + 4 + 2 + 1.
+  - text: 0b11111111 0b100000000
+    why: 255 fills all eight places. 256 needs a ninth place, so it is a 1 and eight zeros.
+  - text: 0b100000000 0b11111111
+    why: The two results are swapped. The smaller number has the shorter text.
+  answer: 2
+- id: st16
+  type: try
+  title: Fill a whole byte
+  starter: |
+    text = "1011"
+    print(int(text, 2))
+  task: Change the binary text so the program prints 255, the biggest value of one byte.
+  check:
+    stdout_line: '255'
+- id: st17
+  type: fix
+  title: Add the zeros on the left
+  task: |2
+
+    Return bits as exactly eight characters by adding zeros on the left.
+    Input: text of 0 and 1, from 0 to 8 characters.
+    Sample: pad8('101') -> '00000101'
+  starter: |
+    def pad8(bits):
+        return bits + "0" * (8 - len(bits))
+  solution: |
+    def pad8(bits):
+        return "0" * (8 - len(bits)) + bits
+  tests: |
+    assert pad8("101") == "00000101"
+    assert pad8("") == "00000000"
+    assert pad8("1") == "00000001"
+    assert pad8("11111111") == "11111111"
+    assert pad8("10000000") == "10000000"
+  hint_levels:
+  - Zeros on the right change the number. Zeros on the left do not.
+  - The padding goes before the digits in the joined text.
+  - Return "0" * (8 - len(bits)) + bits.
+  explanation: The text has at most eight characters, so the work is O(1). For a general width w it is O(w) time and space.
+- id: st18
+  type: fix
+  title: Round the bytes up
+  task: |2
+
+    Return how many whole bytes are needed to store a given number of bits.
+    A partly used byte still counts. Input: an integer from 0 to 1,000,000.
+    Sample: bytes_for_bits(9) -> 2
+  starter: |
+    def bytes_for_bits(bits):
+        return bits // 8
+  solution: |
+    def bytes_for_bits(bits):
+        return (bits + 7) // 8
+  tests: |
+    assert bytes_for_bits(0) == 0
+    assert bytes_for_bits(1) == 1
+    assert bytes_for_bits(8) == 1
+    assert bytes_for_bits(9) == 2
+    assert bytes_for_bits(16) == 2
+    assert bytes_for_bits(17) == 3
+    assert bytes_for_bits(1000) == 125
+  hint_levels:
+  - Nine bits do not fit in one byte. The answer must round up.
+  - Floor division rounds down. Add a number first so a partial byte pushes it up.
+  - Return (bits + 7) // 8.
+  explanation: One addition and one division give O(1) time and O(1) extra space.
+- id: st19
+  type: read
+  title: Read binary text back to a number
+  body: |
+    To read binary text, go from left to right with a running total.
+    For each digit, double the total, then add the digit.
+
+        '1011': start 0
+        digit 1:  0 * 2 + 1 = 1
+        digit 0:  1 * 2 + 0 = 2
+        digit 1:  2 * 2 + 1 = 5
+        digit 1:  5 * 2 + 1 = 11
+
+    Why double? Each step to the left makes every earlier digit worth twice as much.
+    So adding a 0 on the right end doubles a binary number, like adding a 0 to a
+    decimal number multiplies it by ten.
+
+    A `for` loop can visit each character of text: `for ch in '1011':` gives
+    '1', '0', '1', '1'. `int('1')` turns one character into a number.
+- id: st20
+  type: predict
+  title: Add a zero on the right
+  code: |
+    print(int("1011", 2) * 2, int("10110", 2))
+  choices:
+  - text: 22 22
+    why: Adding a 0 at the right end doubles the value. Eleven doubled is 22.
+  - text: 22 11
+    why: The second number has one more digit, so it cannot equal the first value 11.
+  - text: 11 22
+    why: The first expression multiplies 11 by 2, so it is 22, not 11.
+  - text: 22 21
+    why: A trailing 0 adds nothing. It only shifts every digit one place up, which doubles the value.
+  answer: 0
+- id: st21
+  type: code
+  title: Write your own int(text, 2)
+  task: |
+    Return the number written by binary text. The text has 1 to 20 characters of 0 and 1.
+    Do not call int() with a base. Leading zeros are allowed.
+    Example: from_binary('1011') gives 11.
+  exercise: exercises/practice.py
+  function: from_binary
+  test_class: FromBinary
+  hint_levels:
+  - Walk through the characters from left to right with a total.
+  - For each character, double the total and add the digit.
+  - Use total = total * 2 + int(ch) and return total at the end.
+- id: st22
+  type: fix
+  title: Count patterns, not bits
+  task: |2
+
+    Return how many different values a given number of bits can hold.
+    Input: an integer from 0 to 64. Sample: count_values(3) -> 8
+  starter: |
+    def count_values(bits):
+        return bits * 2
+  solution: |
+    def count_values(bits):
+        return 2 ** bits
+  tests: |
+    assert count_values(0) == 1
+    assert count_values(1) == 2
+    assert count_values(3) == 8
+    assert count_values(8) == 256
+    assert count_values(16) == 65536
+    assert count_values(32) == 4294967296
+  hint_levels:
+  - Each extra bit doubles the number of patterns.
+  - Doubling many times is a power, not a multiplication.
+  - Return 2 ** bits.
+  explanation: One power gives O(1) time in this small range. The answer itself grows by one bit per extra input bit.
+- id: st23
+  type: code
+  title: How many bits does a number need?
+  task: |
+    Return the smallest number of binary digits that can write n, with no leading zeros.
+    bits_needed(0) is 1, because 0 is written as one digit. Input: an integer from 0 to 1,000,000,000.
+    Do not use bin(), format(), len of a binary text, or bit_length.
+    Example: bits_needed(255) gives 8 and bits_needed(256) gives 9.
+  exercise: exercises/practice.py
+  function: bits_needed
+  test_class: BitsNeeded
+  hint_levels:
+  - Count how many times you can halve the number before it reaches 0.
+  - Start the count at 1 for the first digit, then halve while n is at least 2.
+  - Loop with while n > 1, set n = n // 2, and add one to the count each time.
+- id: st24
+  type: explain
+  title: Explain a byte to a teammate
+  prompt: Write 2–4 English sentences. Why can 8 bits store 256 values, but the biggest
+    number is 255? What happens to the number of values if you add one more bit?
+  rubric:
+  - Say that 8 bits give 2 ** 8 patterns.
+  - Say that counting starts at 0, so the biggest number is one less.
+  - Say that one more bit doubles the number of values.
+  model_answer: Eight bits have two choices each, so there are 2 ** 8 = 256 patterns.
+    One pattern is used for zero, so the biggest number is 255. One more bit doubles
+    the number of patterns to 512.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st06
+  - st09
+  - st12
+  - st15
+  - st20
+  vocab: true

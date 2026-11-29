@@ -1,0 +1,449 @@
+unit: s3.m02.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Questions that need two tables
+  body: |
+    Facts about servers live in one table. Facts about teams live in another. A server row holds only a team id.
+    To print "web-01 belongs to ops", you must **join** the two tables. To answer "how many deployments per team?", you must **group** rows and count them.
+    You will learn INNER JOIN, LEFT JOIN, GROUP BY, COUNT, SUM, and AVG.
+    The hardest lesson is about rows that go missing. A report that silently drops a team is wrong, even if every number you can see is right.
+- id: st02
+  type: predict
+  title: How many rows does a join keep?
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
+    db.executemany("INSERT INTO teams VALUES (?, ?)", [(1, "ops"), (2, "data")])
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [("web-01", 1), ("db-01", 2), ("lab-01", None)])
+    sql = "SELECT s.hostname, t.name FROM servers s JOIN teams t ON t.id = s.team_id"
+    print(len(db.execute(sql).fetchall()))
+  choices:
+  - text: '2'
+    why: lab-01 has team_id NULL. NULL equals nothing, so it finds no team and the join drops it.
+  - text: '3'
+    why: That is the count of servers. A plain JOIN (INNER JOIN) keeps only rows that found a partner.
+  - text: '1'
+    why: Two servers have a real team id, so two rows pass.
+  - text: '0'
+    why: The ids match for web-01 and db-01. Rows do pass the ON test.
+  answer: 0
+  hint_levels:
+  - JOIN means INNER JOIN.
+  - Which server has no team?
+  - The server with NULL in team_id cannot match.
+- id: st03
+  type: try
+  title: Keep the orphan server
+  task: Change the join so every server is kept, even one with no team. The script should print 4.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
+    db.executemany("INSERT INTO teams VALUES (?, ?)", [(1, "ops"), (2, "data")])
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("web-01", 1), ("db-01", 2), ("lab-01", None), ("edge-01", 1)])
+    sql = "SELECT s.hostname, t.name FROM servers s INNER JOIN teams t ON t.id = s.team_id"
+    print(len(db.execute(sql).fetchall()))
+  check:
+    stdout_line: '4'
+- id: st04
+  type: read
+  title: How a join works
+  body: |
+    A join takes two tables and pairs rows. The **ON clause** says when two rows belong together: `ON t.id = s.team_id`.
+    INNER JOIN keeps only pairs. A row with no partner is dropped.
+    LEFT JOIN keeps every row of the left table. If there is no partner, the right columns are NULL. These rows are **unmatched rows**.
+    Give each table an **alias**: `FROM servers s`. Write `s.hostname` so SQL knows which table a column comes from.
+    A column name that exists in both tables is **ambiguous** without a prefix. SQLite then raises an error.
+    Without an index, a join compares many pairs: up to O(n x m) time. An index on the join column makes it much faster. You will see that in the indexes unit.
+- id: st05
+  type: predict
+  title: LEFT JOIN keeps the left side
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
+    db.executemany("INSERT INTO teams VALUES (?, ?)", [(1, "ops"), (2, "data")])
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [("web-01", 1), ("db-01", 2), ("lab-01", None)])
+    sql = ("SELECT s.hostname, t.name FROM servers s LEFT JOIN teams t ON t.id = s.team_id "
+           "ORDER BY s.hostname")
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[(''db-01'', ''data''), (''web-01'', ''ops'')]'
+    why: That is the INNER JOIN result. LEFT JOIN keeps lab-01.
+  - text: '[(''db-01'', ''data''), (''lab-01'', ''''), (''web-01'', ''ops'')]'
+    why: SQL does not invent an empty string. A missing partner gives NULL, which Python shows as None.
+  - text: '[(''db-01'', ''data''), (''lab-01'', None), (''web-01'', ''ops'')]'
+    why: lab-01 is kept because servers is the left table. Its team name is NULL, shown as None.
+  - text: '[(''lab-01'', None)]'
+    why: LEFT JOIN keeps the matched rows too. It adds the unmatched rows.
+  answer: 2
+  hint_levels:
+  - Which table is on the left?
+  - Every left row must appear at least once.
+  - A missing partner shows as None in Python.
+- id: st06
+  type: parsons
+  title: Join two tables
+  task: Put the lines in order. Create and fill both tables, then join them.
+  lines:
+  - import sqlite3
+  - db = sqlite3.connect(":memory:")
+  - |-
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("INSERT INTO teams VALUES (1, 'ops')")
+  - |-
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
+    db.execute("INSERT INTO servers VALUES ('web-01', 1)")
+  - |-
+    sql = "SELECT s.hostname, t.name FROM servers s JOIN teams t ON t.id = s.team_id"
+    print(db.execute(sql).fetchall())
+  expected_stdout: '[(''web-01'', ''ops'')]'
+  hint_levels:
+  - Open the database before you create tables.
+  - The teams and servers blocks are independent.
+  - Both tables must exist when the query runs.
+  accepted_orders:
+  - [0, 1, 3, 2, 4]
+- id: st07
+  type: code
+  title: Servers with their team name
+  task: |
+    servers_with_team(db) returns (hostname, team_name) tuples, sorted by hostname A to Z.
+    db has teams(id, name) and servers(id, hostname, team_id, env). team_id may be NULL.
+    Return only servers that have a team. Use a join. Run one statement. Make no writes.
+    Example: web-01 with team_id 3, and team 3 named ops, returns [("web-01", "ops")]. A server with team_id NULL is not returned.
+  exercise: exercises/practice.py
+  function: servers_with_team
+  test_class: ServersWithTeam
+  hint_levels:
+  - Pair each server with its team through team_id.
+  - FROM servers s JOIN teams t ON t.id = s.team_id, then ORDER BY s.hostname.
+  - sql = "SELECT s.hostname, t.name FROM servers s INNER JOIN teams t ON t.id = s.team_id ORDER BY s.hostname".
+- id: st08
+  type: read
+  title: GROUP BY and aggregate functions
+  body: |
+    GROUP BY puts rows with the same value into one **group**. The query then returns one row per group.
+    An **aggregate function** turns many values into one. COUNT(*) counts rows. SUM adds. AVG gives the mean.
+    COUNT(column) counts only the rows where that column is not NULL. SUM and AVG also skip NULL.
+    SUM of no values is NULL. COUNT of no values is 0. AVG returns a float, such as 15.0.
+    Select grouped columns or aggregates for predictable results. SQLite also allows bare columns. Their values can come from a row chosen by SQLite.
+    WHERE runs before grouping and filters rows. A group is built from the rows that are left.
+- id: st09
+  type: predict
+  title: One row per group
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("a", "prod"), ("b", "dev"), ("c", "prod"), ("d", "prod"), ("e", "dev")])
+    rows = db.execute("SELECT env, COUNT(*) FROM servers GROUP BY env ORDER BY env").fetchall()
+    print(rows)
+  choices:
+  - text: '[(''prod'', 3), (''dev'', 2)]'
+    why: ORDER BY env sorts the groups by name. dev comes before prod.
+  - text: '[(''dev'', 1), (''prod'', 1)]'
+    why: COUNT(*) counts the rows inside each group, not the groups.
+  - text: '[(''dev'', 5), (''prod'', 5)]'
+    why: 5 is the whole table. GROUP BY splits the rows first.
+  - text: '[(''dev'', 2), (''prod'', 3)]'
+    why: Two rows are dev and three are prod. ORDER BY env puts dev first.
+  answer: 3
+  hint_levels:
+  - Count the rows for each env.
+  - Check the ORDER BY.
+  - dev has 2 rows and prod has 3, sorted by name.
+- id: st10
+  type: predict
+  title: Aggregates and NULL
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE deployments (duration_s INTEGER)")
+    db.executemany("INSERT INTO deployments VALUES (?)", [(10,), (None,), (20,)])
+    print(db.execute("SELECT AVG(duration_s), COUNT(duration_s), COUNT(*) FROM deployments").fetchone())
+  choices:
+  - text: (10.0, 3, 3)
+    why: This treats NULL as 0. AVG skips NULL values completely.
+  - text: (15.0, 2, 3)
+    why: AVG uses only 10 and 20, so it is 15.0. COUNT(column) skips NULL. COUNT(*) counts all 3 rows.
+  - text: (15.0, 3, 3)
+    why: COUNT(duration_s) does not count the NULL row.
+  - text: (15.0, 2, 2)
+    why: COUNT(*) counts rows, so the row with NULL still counts.
+  answer: 1
+  hint_levels:
+  - Which functions skip NULL?
+  - COUNT(*) counts rows, not values.
+  - AVG divides by the number of non-NULL values.
+- id: st11
+  type: fix
+  title: Every server, even with no deployments
+  task: |
+    deploy_counts(db) returns (hostname, number of deployments) for every server, sorted by hostname. A server with no deployments must show 0.
+    db has servers(id, hostname) and deployments(id, server_id). The starter loses the servers with zero deployments. Fix it. Make no writes.
+    Example: db-01 with 1 deployment and lab-01 with none returns [("db-01", 1), ("lab-01", 0)].
+  starter: |
+    def deploy_counts(db):
+        sql = ("SELECT s.hostname, COUNT(d.id) FROM servers s "
+               "JOIN deployments d ON d.server_id = s.id "
+               "GROUP BY s.id ORDER BY s.hostname")
+        return db.execute(sql).fetchall()
+  solution: |
+    def deploy_counts(db):
+        sql = ("SELECT s.hostname, COUNT(d.id) FROM servers s "
+               "LEFT JOIN deployments d ON d.server_id = s.id "
+               "GROUP BY s.id ORDER BY s.hostname")
+        return db.execute(sql).fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, hostname TEXT)")
+    db.execute("CREATE TABLE deployments (id INTEGER PRIMARY KEY, server_id INTEGER)")
+    assert deploy_counts(db) == []
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "db-01"), (3, "lab-01")])
+    db.executemany("INSERT INTO deployments VALUES (?, ?)", [(1, 1), (2, 1), (3, 2)])
+    assert deploy_counts(db) == [("db-01", 1), ("lab-01", 0), ("web-01", 2)]
+    db.execute("INSERT INTO servers VALUES (4, 'api-01')")
+    assert deploy_counts(db)[0] == ("api-01", 0)
+    assert db.execute("SELECT count(*) FROM deployments").fetchone() == (3,)
+  hint_levels:
+  - The counts are right. Some rows are missing.
+  - Which side must keep its unmatched rows?
+  - Replace JOIN with LEFT JOIN and keep COUNT(d.id).
+  explanation: LEFT JOIN keeps each server and gives its deployment columns NULL when there are none. COUNT(d.id) skips that NULL and returns 0. With an index on server_id, n servers seek into m deployments in O(n log(m + 1) + j) time, where j is the joined row count. Without an index this can take O(n x m) comparisons. A temporary grouping sort can add O(j log j) time and O(j) space.
+- id: st12
+  type: read
+  title: The missing-row traps
+  body: |
+    After a LEFT JOIN, an unmatched row still exists. Its right columns are NULL.
+    **Trap 1:** COUNT(*) counts that row as 1. COUNT(right_table.id) counts it as 0. Use the column.
+    **Trap 2:** A WHERE test on a right-table column, such as `WHERE d.status = 'failed'`, is never true for NULL. It deletes the unmatched rows, and the LEFT JOIN acts like an INNER JOIN.
+    **Fix:** Put the right-table test in the ON clause: `ON d.server_id = s.id AND d.status = 'failed'`.
+    To keep unmatched rows, place a right-side filter such as d.status = 'failed' in ON. To find unmatched rows, use WHERE d.id IS NULL when d.id is never NULL in a matched row.
+- id: st13
+  type: predict
+  title: COUNT(*) after LEFT JOIN
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER, hostname TEXT)")
+    db.execute("CREATE TABLE deployments (id INTEGER, server_id INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "db-02")])
+    db.executemany("INSERT INTO deployments VALUES (?, ?)", [(1, 1), (2, 1)])
+    sql = ("SELECT s.hostname, COUNT(*), COUNT(d.id) FROM servers s "
+           "LEFT JOIN deployments d ON d.server_id = s.id GROUP BY s.hostname ORDER BY s.hostname")
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[(''db-02'', 0, 0), (''web-01'', 2, 2)]'
+    why: COUNT(*) counts the unmatched row for db-02 as 1, not 0.
+  - text: '[(''web-01'', 2, 2)]'
+    why: LEFT JOIN keeps db-02. Only INNER JOIN would drop it.
+  - text: '[(''db-02'', 1, 0), (''web-01'', 2, 2)]'
+    why: COUNT(*) counts the one unmatched row. COUNT(d.id) counts only real ids, so it is 0.
+  - text: '[(''db-02'', 1, 1), (''web-01'', 2, 2)]'
+    why: d.id is NULL for the unmatched row, and COUNT(column) skips NULL.
+  answer: 2
+  hint_levels:
+  - Look at the group for db-02.
+  - How many rows does that group have?
+  - COUNT(*) counts the row. COUNT(d.id) skips the NULL id.
+- id: st14
+  type: fix
+  title: Failed deployments per server
+  task: |
+    failed_counts(db) returns (hostname, number of failed deployments) for every server, sorted by hostname. Servers with no failed deployment show 0.
+    db has servers(id, hostname) and deployments(id, server_id, status). The starter shows 1 for servers with no failed deployment. Fix it.
+    Example: a server with no deployments returns ("lab-01", 0).
+  starter: |
+    def failed_counts(db):
+        sql = ("SELECT s.hostname, COUNT(*) FROM servers s "
+               "LEFT JOIN deployments d ON d.server_id = s.id AND d.status = 'failed' "
+               "GROUP BY s.id ORDER BY s.hostname")
+        return db.execute(sql).fetchall()
+  solution: |
+    def failed_counts(db):
+        sql = ("SELECT s.hostname, COUNT(d.id) FROM servers s "
+               "LEFT JOIN deployments d ON d.server_id = s.id AND d.status = 'failed' "
+               "GROUP BY s.id ORDER BY s.hostname")
+        return db.execute(sql).fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, hostname TEXT)")
+    db.execute("CREATE TABLE deployments (id INTEGER PRIMARY KEY, server_id INTEGER, status TEXT)")
+    assert failed_counts(db) == []
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "a-host"), (2, "b-host"), (3, "c-host")])
+    db.executemany("INSERT INTO deployments VALUES (?, ?, ?)",
+                   [(1, 1, "failed"), (2, 1, "failed"), (3, 1, "ok"), (4, 2, "ok")])
+    assert failed_counts(db) == [("a-host", 2), ("b-host", 0), ("c-host", 0)]
+    assert db.execute("SELECT count(*) FROM deployments").fetchone() == (4,)
+  hint_levels:
+  - The join is right. Look at what is being counted.
+  - Which COUNT counts the unmatched row?
+  - Change COUNT(*) to COUNT(d.id).
+  explanation: COUNT(d.id) skips the NULL that a LEFT JOIN leaves for a server with no failed deployment. The status test stays in ON, so no server is removed. Without an index on server_id or an automatic index, n servers can scan m deployments each. For j joined rows, temporary grouping can add O(j log j) time and O(j) space.
+- id: st15
+  type: predict
+  title: WHERE versus ON
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("CREATE TABLE servers (id INTEGER, team_id INTEGER, env TEXT)")
+    db.executemany("INSERT INTO teams VALUES (?, ?)", [(1, "ops"), (2, "data")])
+    db.executemany("INSERT INTO servers VALUES (?, ?, ?)", [(1, 1, "prod"), (2, 2, "dev")])
+    head = "SELECT t.name, COUNT(s.id) FROM teams t LEFT JOIN servers s ON s.team_id = t.id"
+    tail = " GROUP BY t.name ORDER BY t.name"
+    print(db.execute(head + " WHERE s.env = 'prod'" + tail).fetchall())
+    print(db.execute(head + " AND s.env = 'prod'" + tail).fetchall())
+  choices:
+  - text: |-
+      [('ops', 1)]
+      [('data', 0), ('ops', 1)]
+    why: WHERE drops the data row, because its server is dev and the test is false. The test in ON keeps data with a count of 0.
+  - text: |-
+      [('data', 0), ('ops', 1)]
+      [('data', 0), ('ops', 1)]
+    why: The first query uses WHERE. It removes the data team.
+  - text: |-
+      [('ops', 1)]
+      [('ops', 1)]
+    why: The second query keeps every team because the test is in ON.
+  - text: |-
+      [('data', 0), ('ops', 1)]
+      [('ops', 1)]
+    why: The two outputs are swapped. WHERE removes rows. ON only decides which rows match.
+  answer: 0
+  hint_levels:
+  - WHERE runs after the join.
+  - Is the test true for the data team's server?
+  - A test in ON changes the match. A test in WHERE removes finished rows.
+- id: st16
+  type: code
+  title: Deployments per team, zeros included
+  task: |
+    deployments_per_team(db) returns (team_name, deployment_count) tuples for every team.
+    db has teams(id, name), servers(id, hostname, team_id, env), and deployments(id, server_id, version, deployed_at, status, duration_s).
+    A team with no servers, or with servers that have no deployments, must appear with 0.
+    Sort by count from biggest to smallest, then by team name A to Z. Use LEFT JOIN, GROUP BY, and COUNT of a right-table column. Run one statement.
+    Example: ops has 4 deployments and security has none, so [("ops", 4), ..., ("security", 0)].
+  exercise: exercises/practice.py
+  function: deployments_per_team
+  test_class: DeploymentsPerTeam
+  hint_levels:
+  - Start from teams, then reach servers, then deployments.
+  - teams LEFT JOIN servers LEFT JOIN deployments, GROUP BY team, COUNT(d.id), ORDER BY the count DESC then name.
+  - Use "SELECT t.name, COUNT(d.id) AS n FROM teams t LEFT JOIN servers s ON s.team_id = t.id LEFT JOIN deployments d ON d.server_id = s.id GROUP BY t.id, t.name ORDER BY n DESC, t.name".
+- id: st17
+  type: try
+  title: Count only the servers that have an owner
+  task: Change the aggregate so it counts only rows where owner is not NULL. The script should print 2.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, owner TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [("a", "ops"), ("b", None), ("c", "ops")])
+    print(db.execute("SELECT COUNT(*) FROM servers").fetchone()[0])
+  check:
+    stdout_line: '2'
+- id: st18
+  type: predict
+  title: SUM of nothing
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (id INTEGER)")
+    db.execute("CREATE TABLE deployments (id INTEGER, server_id INTEGER, duration_s INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?)", [(1,), (2,)])
+    db.executemany("INSERT INTO deployments VALUES (?, ?, ?)", [(1, 1, 30), (2, 1, 40)])
+    sql = ("SELECT s.id, SUM(d.duration_s), COUNT(d.id) FROM servers s "
+           "LEFT JOIN deployments d ON d.server_id = s.id GROUP BY s.id ORDER BY s.id")
+    print(db.execute(sql).fetchall())
+  choices:
+  - text: '[(1, 70, 2), (2, 0, 0)]'
+    why: SUM of no values is NULL, not 0. Only COUNT gives 0.
+  - text: '[(1, 70, 2)]'
+    why: LEFT JOIN keeps server 2.
+  - text: '[(1, 70, 2), (2, None, 1)]'
+    why: COUNT(d.id) skips NULL, so the count for server 2 is 0.
+  - text: '[(1, 70, 2), (2, None, 0)]'
+    why: Server 2 has no deployments. SUM is NULL (None) and COUNT(d.id) is 0.
+  answer: 3
+  hint_levels:
+  - What does server 2 get from the LEFT JOIN?
+  - SUM skips NULL. What is a sum of no values?
+  - SQL returns NULL for it. COUNT(column) returns 0.
+- id: st19
+  type: code
+  title: 'Checkpoint: a team report for one status'
+  task: |
+    team_summary(db, status) returns (team_name, number_of_deployments, average_duration_s) for every team, sorted by team name A to Z.
+    Count and average only the deployments whose status equals the bound status, for example "failed" or "ok".
+    db has teams(id, name), servers(id, hostname, team_id, env), and deployments(id, server_id, version, deployed_at, status, duration_s). duration_s can be NULL.
+    Teams with the same name remain separate; their relative order is unspecified. A team with no matching deployment must still appear, with count 0 and average None. Bind status. Run one statement. Make no writes.
+    Example: a team with one failed deployment of 45 seconds returns ("ops", 1, 45.0) for "failed".
+  exercise: exercises/practice.py
+  function: team_summary
+  test_class: TeamSummary
+  hint_levels:
+  - Every team must stay, so start from teams and use LEFT JOIN. Think about where the status test goes.
+  - Put d.status = ? in the ON clause of the deployments join, not in WHERE. Use COUNT(d.id) and AVG(d.duration_s).
+  - 'The only placeholder is in the join: "... LEFT JOIN deployments d ON d.server_id = s.id AND d.status = ? GROUP BY t.id, t.name ORDER BY t.name", then execute(sql, (status,)).'
+- id: st20
+  type: explain
+  title: Explain the trap to a teammate
+  prompt: Write 2-4 English sentences. A report should list every team, with 0 for teams that have no failed deployments. Why do you use LEFT JOIN, COUNT(d.id), and put the status test in ON?
+  rubric:
+  - Say that LEFT JOIN keeps rows with no partner.
+  - Say that COUNT(column) skips NULL, so unmatched rows count as 0.
+  - Say that a WHERE test on the right table would remove the unmatched rows.
+  model_answer: I use LEFT JOIN so every team stays in the result, even when it has no matching deployment. COUNT(d.id) skips the NULL from an unmatched row, so the count is 0. I put the status test in ON because a WHERE test would remove the unmatched rows.
+- id: st21
+  type: terminal
+  title: 'Hands-on: The row that vanished'
+  guide: handson.md
+  check: Run the sample and match the three output lines.
+- id: st22
+  type: boss
+  title: 'Module checkpoint: joins and groups'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st13
+  - st15
+  - st18
+  - st19
+  pass_rule: Get five of seven predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st13
+  - st15
+  - st18
+  vocab: true

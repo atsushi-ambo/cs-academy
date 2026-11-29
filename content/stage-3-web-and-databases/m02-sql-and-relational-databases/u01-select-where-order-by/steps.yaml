@@ -1,0 +1,398 @@
+unit: s3.m02.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Ask a table a question
+  body: |
+    A fleet of servers is too big to read by hand. You ask questions instead: which servers are in production, and which are the biggest?
+    A **table** stores data in **rows** and **columns**. A **query** is a question you write in SQL.
+    Python ships with SQLite, a small database that runs inside your program. You send a query as text and get rows back.
+    Every sample here builds a fresh database in memory, so nothing is saved and nothing can break.
+    The WHERE clause keeps rows that pass a test, such as WHERE env = 'prod'.
+    You will learn SELECT, WHERE, ORDER BY, LIMIT, DISTINCT, LIKE, and NULL.
+- id: st02
+  type: predict
+  title: Greater than or equal?
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, cpu_cores INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [("a", 2), ("b", 4), ("c", 4), ("d", 8)])
+    rows = db.execute("SELECT hostname FROM servers WHERE cpu_cores > 4").fetchall()
+    print(len(rows))
+  choices:
+  - text: '3'
+    why: This counts cpu_cores >= 4. The test here is strictly greater.
+  - text: '2'
+    why: Only one server has more than 4 cores. The two 4-core rows are not greater than 4.
+  - text: '1'
+    why: Only d has more than 4 cores. Greater than excludes the equal rows.
+  - text: '4'
+    why: A WHERE clause removes rows. It would keep all four only if every row passed.
+  answer: 2
+  hint_levels:
+  - Check each row against the test.
+  - Does 4 > 4 pass?
+  - Only the 8-core row is strictly greater than 4.
+- id: st03
+  type: try
+  title: Change the filter
+  task: Change the WHERE test so the script lists the prod servers. It should print 2.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("web-01", "prod"), ("web-02", "staging"), ("db-01", "prod")])
+    rows = db.execute("SELECT hostname FROM servers WHERE env = 'staging'").fetchall()
+    print(len(rows))
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: The four basic clauses
+  body: |
+    A query reads like a sentence: `SELECT hostname FROM servers WHERE env = 'prod' ORDER BY hostname`.
+    SELECT names the columns. FROM names the table. WHERE keeps the rows that pass a test. ORDER BY sorts.
+    ORDER BY is ascending by default. Add DESC for biggest first. Give two columns to break ties.
+    SQL uses one `=` to compare. Not equal is `<>` or `!=`. Text goes in single quotes.
+    AND needs both tests. OR needs one. NOT flips a test. AND is stronger than OR, so use parentheses when you mix them.
+    In Python, `db.execute(sql)` returns a **cursor**. `fetchall()` gives a list of tuples, one tuple per row.
+    Without ORDER BY, SQL does not promise any row order.
+- id: st05
+  type: predict
+  title: AND before OR
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT, cpu_cores INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?, ?)",
+                   [("a", "prod", 2), ("b", "dev", 16), ("c", "prod", 16), ("d", "staging", 2)])
+    sql = "SELECT hostname FROM servers WHERE env = 'prod' OR env = 'dev' AND cpu_cores >= 8 ORDER BY hostname"
+    print([row[0] for row in db.execute(sql).fetchall()])
+  choices:
+  - text: '[''b'', ''c'']'
+    why: This reads the test as (prod OR dev) AND big. AND is stronger, so a prod row passes by itself.
+  - text: '[''c'']'
+    why: Row a is prod, and the first test passes for any prod row.
+  - text: '[''a'', ''c'']'
+    why: Row b is dev with 16 cores. It passes the AND part.
+  - text: '[''a'', ''b'', ''c'']'
+    why: 'AND runs first: dev AND big. Then OR adds every prod row. So a, b, and c all pass.'
+  answer: 3
+  hint_levels:
+  - Which operator is stronger, AND or OR?
+  - 'Group the AND part: env = ''dev'' AND cpu_cores >= 8.'
+  - Then every prod row passes the OR.
+- id: st06
+  type: parsons
+  title: Build and run one query
+  task: Put the lines in order. Build the table, then ask for the prod servers with a bound value.
+  lines:
+  - import sqlite3
+  - wanted = "prod"
+  - db = sqlite3.connect(":memory:")
+  - db.execute("CREATE TABLE servers (hostname TEXT, env TEXT)")
+  - db.execute("INSERT INTO servers VALUES ('web-01', 'prod')")
+  - rows = db.execute("SELECT hostname FROM servers WHERE env = ?", (wanted,)).fetchall()
+  - print(rows)
+  expected_stdout: '[(''web-01'',)]'
+  hint_levels:
+  - Import first, then connect.
+  - The table must exist before the row goes in.
+  - The query and print come last.
+  accepted_orders:
+  - [1, 0, 2, 3, 4, 5, 6]
+  - [0, 2, 1, 3, 4, 5, 6]
+  - [0, 2, 3, 1, 4, 5, 6]
+  - [0, 2, 3, 4, 1, 5, 6]
+- id: st07
+  type: code
+  title: Biggest servers first in one environment
+  task: |
+    servers_by_cores(db, env) returns (hostname, cpu_cores) tuples for the servers in the environment env.
+    db has servers(id, hostname, env, cpu_cores, owner, retired_on). env is text up to 20 characters.
+    Sort by cpu_cores from biggest to smallest, then by hostname A to Z. Bind env with a placeholder. Run one statement. Make no writes.
+    Example: prod servers web-01 (4 cores) and db-01 (16 cores) return [("db-01", 16), ("web-01", 4)].
+    An unknown env returns [].
+  exercise: exercises/practice.py
+  function: servers_by_cores
+  test_class: ServersByCores
+  hint_levels:
+  - Filter by env, then sort. Two sort keys are allowed in one ORDER BY.
+  - WHERE env = ? then ORDER BY cpu_cores DESC, hostname. Pass the value in a tuple.
+  - sql = "SELECT hostname, cpu_cores FROM servers WHERE env = ? ORDER BY cpu_cores DESC, hostname" and return db.execute(sql, (env,)).fetchall().
+- id: st08
+  type: read
+  title: NULL means unknown
+  body: |
+    **NULL** is a mark for "no value" or "not known". A server with no owner has owner = NULL.
+    NULL is not equal to anything, not even to NULL. Any normal comparison with NULL gives "unknown", and WHERE keeps only rows that give true.
+    So `owner = NULL` keeps nothing. Use `owner IS NULL` and `owner IS NOT NULL`.
+    `owner <> 'ops'` also drops the NULL rows. If you want them, add `OR owner IS NULL`.
+    In SQLite, ORDER BY puts NULL first when the order is ascending, and last when it is DESC.
+- id: st09
+  type: predict
+  title: Not equal and NULL
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, owner TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("a", "ops"), ("b", None), ("c", "data"), ("d", None)])
+    rows = db.execute("SELECT hostname FROM servers WHERE owner <> 'ops'").fetchall()
+    print(len(rows))
+  choices:
+  - text: '3'
+    why: This treats the NULL rows as not ops. A comparison with NULL is unknown, so those rows are dropped.
+  - text: '1'
+    why: Only c has a real owner that is not ops. The two NULL rows give unknown and are dropped.
+  - text: '2'
+    why: That is the number of NULL rows. They do not pass the test.
+  - text: '0'
+    why: Row c has the owner data, and data <> 'ops' is true.
+  answer: 1
+  hint_levels:
+  - What is NULL <> 'ops'?
+  - WHERE keeps only rows where the test is true.
+  - Only the row with owner data passes.
+- id: st10
+  type: fix
+  title: Find the unowned servers
+  task: |
+    unowned_hostnames(db) returns one-item tuples with the hostname of each server that has no owner (owner is NULL), sorted A to Z.
+    db has servers(hostname, owner). The query runs but returns nothing. Fix it. Make no writes.
+    Example: if cache-01 and web-03 have no owner, return [("cache-01",), ("web-03",)].
+  starter: |
+    def unowned_hostnames(db):
+        return db.execute("SELECT hostname FROM servers WHERE owner = NULL ORDER BY hostname").fetchall()
+  solution: |
+    def unowned_hostnames(db):
+        return db.execute("SELECT hostname FROM servers WHERE owner IS NULL ORDER BY hostname").fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, owner TEXT)")
+    assert unowned_hostnames(db) == []
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("web-01", "ops"), ("web-03", None), ("cache-01", None), ("db-01", ""), ("web-02", "ops")])
+    assert unowned_hostnames(db) == [("cache-01",), ("web-03",)]
+    db.execute("UPDATE servers SET owner = 'ops'")
+    assert unowned_hostnames(db) == []
+    assert db.execute("SELECT count(*) FROM servers").fetchone() == (5,)
+  hint_levels:
+  - The query is valid, but one comparison can never be true.
+  - NULL needs its own test.
+  - Replace = NULL with IS NULL.
+  explanation: 'IS NULL is the only test that can find a missing value. An empty string is a real value, so it is not matched. Without an index this scans every row: O(n) time and O(k) result space, plus O(k log k) for the sort.'
+- id: st11
+  type: predict
+  title: Where does NULL sort?
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (name TEXT, cores INTEGER)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)", [("a", 8), ("b", None), ("c", 2)])
+    rows = db.execute("SELECT name FROM servers ORDER BY cores").fetchall()
+    print([row[0] for row in rows])
+  choices:
+  - text: '[''c'', ''a'', ''b'']'
+    why: This puts NULL last. In SQLite, ascending order puts NULL first.
+  - text: '[''a'', ''c'', ''b'']'
+    why: This is descending order with NULL last. The query has no DESC.
+  - text: '[''b'', ''c'', ''a'']'
+    why: NULL counts as the smallest value in SQLite, so it comes first in ascending order.
+  - text: '[''b'', ''a'', ''c'']'
+    why: NULL is first, but 8 is bigger than 2, so a cannot come before c in ascending order.
+  answer: 2
+  hint_levels:
+  - Is the sort ascending or descending?
+  - NULL is smaller than any number in SQLite.
+  - The order is NULL, then 2, then 8.
+- id: st12
+  type: read
+  title: LIMIT, DISTINCT, and LIKE
+  body: |
+    LIMIT n returns at most n rows. Use it with ORDER BY. Without ORDER BY, "the first n rows" has no fixed meaning.
+    DISTINCT removes repeated rows from the result. Two NULLs count as the same for DISTINCT.
+    LIKE matches a **pattern**. A **wildcard** stands for unknown characters: `%` means any number of characters, and `_` means exactly one.
+    In SQLite, LIKE ignores case for plain English letters. `'web%'` matches `web-01` and `Web-04`.
+    A value can come from Python as a **placeholder** `?`. Build the pattern in Python: `prefix + "%"`, then bind it.
+- id: st13
+  type: predict
+  title: A LIKE pattern
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE hosts (name TEXT)")
+    db.executemany("INSERT INTO hosts VALUES (?)",
+                   [("web-01",), ("Web-02",), ("webhook",), ("db-web",), ("web-1",)])
+    rows = db.execute("SELECT name FROM hosts WHERE name LIKE 'web-%' ORDER BY name").fetchall()
+    print([row[0] for row in rows])
+  choices:
+  - text: '[''web-01'', ''web-1'']'
+    why: This treats LIKE as case sensitive. In SQLite, Web-02 matches too.
+  - text: '[''Web-02'', ''web-01'', ''web-1'']'
+    why: LIKE ignores letter case. The pattern needs the hyphen right after web, and % takes the rest. Capital W sorts first.
+  - text: '[''Web-02'', ''web-01'', ''web-1'', ''webhook'']'
+    why: webhook has no hyphen after web, so the pattern does not match it.
+  - text: '[]'
+    why: The percent sign matches any number of characters, so the pattern does match.
+  answer: 1
+  hint_levels:
+  - Which names start with web and then a hyphen?
+  - Is the match case sensitive in SQLite?
+  - ORDER BY name puts a capital letter before a small one.
+- id: st14
+  type: code
+  title: The n biggest servers
+  task: |
+    top_servers(db, n) returns one-item tuples with the hostnames of the n biggest servers.
+    db has servers(id, hostname, env, cpu_cores, owner, retired_on). n is an integer from 0 up.
+    Sort by cpu_cores from biggest to smallest, then by hostname A to Z. Keep the first n rows with LIMIT. Bind n. Run one statement.
+    Example: top 2 of web-01 (4 cores), db-01 (16 cores), api-01 (8 cores) returns [("db-01",), ("api-01",)].
+    n = 0 returns []. An n bigger than the table returns every server.
+  exercise: exercises/practice.py
+  function: top_servers
+  test_class: TopServers
+  hint_levels:
+  - Sort first, then keep n rows.
+  - ORDER BY cpu_cores DESC, hostname LIMIT ?. SQLite allows a placeholder after LIMIT.
+  - sql = "SELECT hostname FROM servers ORDER BY cpu_cores DESC, hostname LIMIT ?" and return db.execute(sql, (n,)).fetchall().
+- id: st15
+  type: try
+  title: Count the different environments
+  task: Add DISTINCT so each environment is listed once. The script should print 2.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?)",
+                   [("web-01", "prod"), ("web-02", "prod"), ("web-03", "staging"), ("db-01", "prod")])
+    rows = db.execute("SELECT env FROM servers").fetchall()
+    print(len(rows))
+  check:
+    stdout_line: '2'
+- id: st16
+  type: fix
+  title: Prod or staging, but only big ones
+  task: |
+    big_servers(db, min_cores) returns one-item tuples with hostnames of servers in prod or staging that have at least min_cores cores. Sort A to Z.
+    db has servers(hostname, env, cpu_cores). min_cores is an integer. The query returns small prod servers too. Fix it. Keep the bound value.
+    Example: web-01 (prod, 4 cores) must not appear when min_cores is 8.
+  starter: |
+    def big_servers(db, min_cores):
+        sql = "SELECT hostname FROM servers WHERE env = 'prod' OR env = 'staging' AND cpu_cores >= ? ORDER BY hostname"
+        return db.execute(sql, (min_cores,)).fetchall()
+  solution: |
+    def big_servers(db, min_cores):
+        sql = "SELECT hostname FROM servers WHERE (env = 'prod' OR env = 'staging') AND cpu_cores >= ? ORDER BY hostname"
+        return db.execute(sql, (min_cores,)).fetchall()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT, cpu_cores INTEGER)")
+    assert big_servers(db, 1) == []
+    db.executemany("INSERT INTO servers VALUES (?, ?, ?)",
+                   [("web-01", "prod", 4), ("db-01", "prod", 16), ("db-02", "staging", 8),
+                    ("web-03", "staging", 2), ("lab-01", "dev", 32), ("api-01", "prod", 8)])
+    assert big_servers(db, 8) == [("api-01",), ("db-01",), ("db-02",)]
+    assert big_servers(db, 4) == [("api-01",), ("db-01",), ("db-02",), ("web-01",)]
+    assert big_servers(db, 64) == []
+    assert db.execute("SELECT count(*) FROM servers").fetchone() == (6,)
+  hint_levels:
+  - The two environment tests and the size test are mixed.
+  - AND is stronger than OR. Group the two environments.
+  - Wrap env = 'prod' OR env = 'staging' in parentheses.
+  explanation: Parentheses make the OR run first, then AND applies the size test to both environments. Time is O(n) for the scan and O(k log k) for the sort of k matches; result space is O(k).
+- id: st17
+  type: predict
+  title: DISTINCT and NULL
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, env TEXT, owner TEXT)")
+    db.executemany("INSERT INTO servers VALUES (?, ?, ?)",
+                   [("a", "prod", None), ("b", "prod", None), ("c", "prod", "ops"), ("d", "dev", None)])
+    rows = db.execute("SELECT DISTINCT env, owner FROM servers").fetchall()
+    print(len(rows))
+  choices:
+  - text: '3'
+    why: The pairs are (prod, NULL), (prod, ops), and (dev, NULL). DISTINCT treats the two (prod, NULL) rows as the same.
+  - text: '4'
+    why: This assumes NULL values are never the same. DISTINCT groups NULLs together.
+  - text: '2'
+    why: That counts only different env values. DISTINCT here looks at env and owner together.
+  - text: '1'
+    why: The rows are not all the same pair.
+  answer: 0
+  hint_levels:
+  - DISTINCT looks at the whole row of selected columns.
+  - Do two NULLs count as the same for DISTINCT?
+  - List the pairs, then merge the repeats.
+- id: st18
+  type: code
+  title: 'Checkpoint: the active report'
+  task: |
+    active_report(db, prefix, min_cores) returns one-item tuples with hostnames of active servers.
+    db has servers(id, hostname, env, cpu_cores, owner, retired_on). A server is active when retired_on is NULL.
+    Keep servers whose hostname starts with prefix (ignore ASCII letter case; match all other characters literally) and that have cpu_cores >= min_cores.
+    Hostname and prefix are text without NUL characters.
+    Sort by cpu_cores from biggest to smallest, then hostname A to Z. Bind the prefix or a pattern built from it, and bind min_cores. Run one statement. Make no writes.
+    Example: prefix "web" and min_cores 4 return web-01, web-02, web-10 from the sample fleet. An empty prefix matches every active server.
+  exercise: exercises/practice.py
+  function: active_report
+  test_class: ActiveReport
+  hint_levels:
+  - 'Three tests must all pass: name, size, not retired.'
+  - If you use LIKE, choose an escape character. Escape the escape character itself, then % and _.
+  - |
+    With LIKE ? ESCAPE '!', replace ! with !!, % with !%, and _ with !_ in that order.
+    Append % to the result and bind it. Join cpu_cores >= ? and retired_on IS NULL with AND, then ORDER BY.
+- id: st19
+  type: explain
+  title: Explain NULL to a teammate
+  prompt: Write 2-4 English sentences. Explain why `owner = NULL` finds nothing and what to write instead. Say one more thing NULL changes in a query.
+  rubric:
+  - Say that NULL means unknown and is never equal to a value.
+  - Name IS NULL as the correct test.
+  - 'Give one more effect: not equal drops NULL rows, or NULL sorts first.'
+  model_answer: NULL means that a value is unknown, so a normal comparison with it is never true. I write owner IS NULL to find those rows. Also, a test such as owner <> 'ops' drops the NULL rows too.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Sort a fleet list'
+  guide: handson.md
+  check: Run the sample and match the two output lines.
+- id: st21
+  type: boss
+  title: 'Module checkpoint: filter, sort, and NULL'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st17
+  - st18
+  pass_rule: Get five of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st17
+  vocab: true

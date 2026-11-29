@@ -1,0 +1,2 @@
+- find: "http://api.internal"
+  replace: "https://api.internal"

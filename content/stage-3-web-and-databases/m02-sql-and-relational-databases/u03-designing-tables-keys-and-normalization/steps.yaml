@@ -1,0 +1,503 @@
+unit: s3.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A table is a promise
+  body: |
+    A table decides what your data may look like. A good design stops bad rows before they enter.
+    `CREATE TABLE` makes a table. It lists the columns and the rules. `INSERT` adds a row.
+    A **schema** is the whole design: the tables, columns, keys, and rules. Python can run each statement with `db.execute`.
+    Here is the idea in one line. Store each fact once, and let the database refuse bad rows.
+    You will build tables, link them with keys, split a messy table into clean ones, and change rows safely.
+- id: st02
+  type: predict
+  title: Who picks the id?
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT)")
+    db.execute("INSERT INTO teams (name) VALUES ('ops')")
+    db.execute("INSERT INTO teams (id, name) VALUES (10, 'data')")
+    db.execute("INSERT INTO teams (name) VALUES ('security')")
+    print([row[0] for row in db.execute("SELECT id FROM teams ORDER BY id")])
+  choices:
+  - text: '[1, 2, 3]'
+    why: The second row chose its own id, 10. SQLite continues after the largest id.
+  - text: '[1, 10, 11]'
+    why: ops gets 1. data chose 10. SQLite gives the next row one more than the largest id, so security gets 11.
+  - text: '[1, 10, 2]'
+    why: SQLite does not fill the gap. It uses the largest id plus one.
+  - text: '[1, 10, 3]'
+    why: The counter is not a row count. It follows the largest id.
+  answer: 1
+  hint_levels:
+  - An INTEGER PRIMARY KEY is filled in when you leave it out.
+  - What is the largest id before the third insert?
+  - The new id is that largest id plus one.
+- id: st03
+  type: try
+  title: Make the database say no
+  task: Change the table so the missing name is rejected. The script should print rejected. Declare a required name as name TEXT NOT NULL.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT)")
+    try:
+        db.execute("INSERT INTO teams (name) VALUES (?)", (None,))
+        print("stored")
+    except sqlite3.IntegrityError:
+        print("rejected")
+  check:
+    stdout_line: rejected
+- id: st04
+  type: read
+  title: Keys and constraints
+  body: |
+    A **primary key** identifies a row. In this ordinary SQLite table, `id INTEGER PRIMARY KEY` is an alias for the rowid. SQLite fills it when you omit it.
+    Some other SQLite primary keys, such as `TEXT PRIMARY KEY` in an ordinary table, can store NULL. Use NOT NULL when a declared key must have a value.
+    A **constraint** is a rule the database checks on every write. If a row breaks it, Python raises `sqlite3.IntegrityError`.
+    `NOT NULL` forbids a missing value. `UNIQUE` forbids repeats. `CHECK (cpu_cores > 0)` forbids values that fail a test.
+    In SQLite, UNIQUE allows many NULLs, because NULL is never equal to NULL. Add NOT NULL when a value is required.
+    `CREATE TABLE IF NOT EXISTS` does nothing if the table is already there, so setup code can run twice.
+    **DDL** is the set of commands that define tables. **DML** is the set that changes rows: INSERT, UPDATE, DELETE.
+    UNIQUE normally adds an index. INTEGER PRIMARY KEY uses the table's own row key and needs no separate index.
+    INTEGER gives a column **affinity**: SQLite tries to store values as integers, but can keep nonnumeric text or fractional numbers.
+    To require a positive stored integer, use `CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0)`.
+- id: st05
+  type: predict
+  title: UNIQUE and NULL
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, serial TEXT UNIQUE)")
+    db.execute("INSERT INTO servers VALUES ('a', NULL)")
+    db.execute("INSERT INTO servers VALUES ('b', NULL)")
+    try:
+        db.execute("INSERT INTO servers VALUES ('c', 'S1')")
+        db.execute("INSERT INTO servers VALUES ('d', 'S1')")
+    except sqlite3.IntegrityError:
+        print("duplicate serial")
+    print(db.execute("SELECT COUNT(*) FROM servers").fetchone()[0])
+  choices:
+  - text: '3'
+    why: The last insert repeats S1. UNIQUE rejects it, and the program prints a message first.
+  - text: |-
+      duplicate serial
+      2
+    why: The second NULL is allowed. Row c is stored, so the count is not 2.
+  - text: |-
+      duplicate serial
+      4
+    why: Row d is rejected, so it is not stored.
+  - text: |-
+      duplicate serial
+      3
+    why: Rows a and b both have NULL, and UNIQUE allows that. c is stored. d is rejected. Three rows remain.
+  answer: 3
+  hint_levels:
+  - Which inserts can fail?
+  - Does UNIQUE count two NULLs as the same?
+  - A rejected insert stores nothing.
+- id: st06
+  type: parsons
+  title: Create a table and fill it
+  task: Put the lines in order. Create teams with a primary key, add two teams, and print them.
+  lines:
+  - import sqlite3
+  - db = sqlite3.connect(":memory:")
+  - db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
+  - db.execute("INSERT INTO teams (name) VALUES ('ops')")
+  - db.execute("INSERT INTO teams (name) VALUES ('data')")
+  - print(db.execute("SELECT id, name FROM teams ORDER BY id").fetchall())
+  expected_stdout: '[(1, ''ops''), (2, ''data'')]'
+  hint_levels:
+  - The table must exist before the first insert.
+  - The ids follow the insert order.
+  - Print last.
+- id: st07
+  type: code
+  title: Create the teams table
+  task: |
+    create_teams(db) creates a table named teams with two columns: id and name.
+    id is an INTEGER PRIMARY KEY that SQLite fills in. name is text that must not be NULL and must be unique.
+    Calling the function twice on the same database must not raise an error. Do not insert rows. Return nothing.
+    Example: after the call, inserting name "ops" gives id 1, and inserting "ops" a second time raises sqlite3.IntegrityError.
+  exercise: exercises/practice.py
+  function: create_teams
+  test_class: CreateTeams
+  hint_levels:
+  - One CREATE TABLE statement is enough. Think about what makes a second call safe.
+  - Use CREATE TABLE IF NOT EXISTS teams (id ..., name ...). Put NOT NULL and UNIQUE after the type of name.
+  - db.execute("CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)").
+- id: st08
+  type: read
+  title: Foreign keys
+  body: |
+    A **foreign key** is a column that points at the primary key of another table. `team_id INTEGER REFERENCES teams(id)`.
+    The database then refuses a server whose team_id has no team. It also refuses to delete a team that still has servers.
+    Here is the SQLite trap. The default for foreign key checking can vary by SQLite build. Run `PRAGMA foreign_keys = ON` on each new connection.
+    Run it before you start a transaction. SQLite ignores a change to this setting during a transaction.
+    `ON DELETE CASCADE` changes the delete rule: deleting a team also deletes its servers.
+    Use it only when the child rows are worthless without the parent.
+- id: st09
+  type: predict
+  title: The switch that is off
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = OFF")
+    print(db.execute("PRAGMA foreign_keys").fetchone()[0])
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER REFERENCES teams(id))")
+    db.execute("INSERT INTO servers VALUES ('web-01', 99)")
+    print(db.execute("SELECT COUNT(*) FROM servers").fetchone()[0])
+  choices:
+  - text: |-
+      0
+      1
+    why: The script sets checking to 0 (off). A server for team 99 is stored even though no team 99 exists.
+  - text: |-
+      1
+      0
+    why: If checking were on, the insert would raise an error and the program would stop before it printed the count.
+  - text: |-
+      0
+      0
+    why: With checking off, nothing blocks the insert, so one row is stored.
+  - text: |-
+      1
+      1
+    why: The checking starts off. A value of 1 would mean it is on, and then the insert would fail.
+  answer: 0
+  hint_levels:
+  - What is the default of this pragma?
+  - If it is off, is the insert checked?
+  - No check means the row is stored.
+- id: st10
+  type: predict
+  title: Delete a parent
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE)")
+    db.execute("INSERT INTO teams VALUES (1)")
+    db.executemany("INSERT INTO servers VALUES (?, 1)", [("web-01",), ("web-02",)])
+    db.execute("DELETE FROM teams WHERE id = 1")
+    print(db.execute("SELECT COUNT(*) FROM servers").fetchone()[0])
+  choices:
+  - text: '2'
+    why: The delete rule is CASCADE, so the servers of the deleted team go with it.
+  - text: IntegrityError
+    why: Without CASCADE the delete would be refused. This table asks the database to cascade.
+  - text: '0'
+    why: Foreign keys are on and the rule is CASCADE. Deleting team 1 deletes both of its servers.
+  - text: '1'
+    why: A cascade deletes every child row, not just one.
+  answer: 2
+  hint_levels:
+  - Read the ON DELETE rule.
+  - Is checking on?
+  - CASCADE removes the child rows too.
+- id: st11
+  type: code
+  title: Create the full schema
+  task: |
+    create_schema(db) creates the teams table and a servers table, and turns on foreign key checking for this connection.
+    Call it before opening a transaction.
+    teams(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE).
+    servers(id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, team_id INTEGER NOT NULL, cpu_cores INTEGER NOT NULL).
+    team_id must point at teams(id). cpu_cores must be stored as a positive integer after SQLite applies column affinity.
+    A team that still has servers must not be deletable. Calling the function twice must not raise an error. Do not insert rows.
+    Example: inserting a server with team_id 99, or with cpu_cores 0, raises sqlite3.IntegrityError.
+  exercise: exercises/practice.py
+  function: create_schema
+  test_class: CreateSchema
+  hint_levels:
+  - 'Three jobs: turn the switch on, make teams, make servers with rules.'
+  - 'PRAGMA foreign_keys = ON first. In servers: team_id INTEGER NOT NULL REFERENCES teams(id), and CHECK (typeof(cpu_cores) = ''integer'' AND cpu_cores > 0). Use IF NOT EXISTS.'
+  - db.execute("PRAGMA foreign_keys = ON"); CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); then CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, team_id INTEGER NOT NULL REFERENCES teams(id), cpu_cores INTEGER NOT NULL CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0)).
+- id: st12
+  type: read
+  title: 'One fact in one place: normalization'
+  body: |
+    A flat table repeats facts. Look at `server_flat(hostname, env, team_name, team_email, tags)`. Every ops server repeats the ops email.
+    That is **redundancy**. If the email changes and you miss one row, the data disagrees with itself. This is an **update anomaly**.
+    **Normalization** splits a table so each fact lives once. The steps have names.
+    **1NF:** every cell holds one **atomic** value. No comma lists. Put each tag in its own row of a `server_tags` table.
+    **2NF:** with a key of two columns, every other column must depend on both. **3NF:** columns must depend on the key and nothing else. The email depends on the team, not on the server.
+    So `team_email` moves to a `teams` table. `servers` keeps a `team_id`. A **dependency** means one column decides another.
+    `COUNT(DISTINCT col)` counts the different values in a column.
+- id: st13
+  type: predict
+  title: The update that missed
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE server_flat (hostname TEXT, team_name TEXT, team_email TEXT)")
+    db.executemany("INSERT INTO server_flat VALUES (?, ?, ?)",
+                   [("web-01", "ops", "ops@old.example"), ("web-02", "ops", "ops@old.example"),
+                    ("web-03", "ops", "ops@old.example")])
+    db.execute("UPDATE server_flat SET team_email = 'ops@new.example' WHERE hostname = 'web-01'")
+    sql = "SELECT COUNT(DISTINCT team_email) FROM server_flat WHERE team_name = 'ops'"
+    print(db.execute(sql).fetchone()[0])
+  choices:
+  - text: '3'
+    why: Only one row changed. Two rows still hold the old email, and those two rows share one value.
+  - text: '2'
+    why: web-01 has the new email. web-02 and web-03 still have the old one. The team now has two emails.
+  - text: '1'
+    why: That would be true if every row had been updated. Only one was.
+  - text: '0'
+    why: Every row has an email, so there is at least one different value.
+  answer: 1
+  hint_levels:
+  - How many rows did the UPDATE change?
+  - Which emails exist now?
+  - Count the different emails for ops.
+- id: st14
+  type: fix
+  title: One tag per row
+  task: |
+    add_tag(db, hostname, tag) records one tag for one server. db has servers(id, hostname, tags) and server_tags(server_id, tag).
+    The starter stores tags in a comma list in servers.tags. That breaks 1NF. Store each tag as its own row in server_tags instead, and leave servers.tags unchanged.
+    An unknown hostname changes nothing and raises no error. Bind the values. Return nothing.
+    Example: add_tag(db, "web-01", "edge") adds one row with the id of web-01 and the tag "edge".
+  starter: |
+    def add_tag(db, hostname, tag):
+        db.execute("UPDATE servers SET tags = tags || ',' || ? WHERE hostname = ?", (tag, hostname))
+  solution: |
+    def add_tag(db, hostname, tag):
+        db.execute("INSERT INTO server_tags (server_id, tag) SELECT id, ? FROM servers WHERE hostname = ?",
+                   (tag, hostname))
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("CREATE TABLE servers (id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, tags TEXT NOT NULL DEFAULT '')")
+    db.execute("CREATE TABLE server_tags (server_id INTEGER NOT NULL REFERENCES servers(id), tag TEXT NOT NULL, "
+               "PRIMARY KEY (server_id, tag))")
+    db.executemany("INSERT INTO servers (hostname) VALUES (?)", [("web-01",), ("db-01",)])
+    add_tag(db, "web-01", "edge")
+    add_tag(db, "web-01", "blue")
+    add_tag(db, "db-01", "edge")
+    add_tag(db, "ghost-99", "edge")
+    assert db.execute("SELECT server_id, tag FROM server_tags ORDER BY server_id, tag").fetchall() == [
+        (1, "blue"), (1, "edge"), (2, "edge")]
+    assert db.execute("SELECT tags FROM servers ORDER BY id").fetchall() == [("",), ("",)]
+    assert db.execute("SELECT count(*) FROM servers").fetchone() == (2,)
+  hint_levels:
+  - The tags belong in the other table.
+  - One INSERT for one tag. The server id comes from servers.
+  - INSERT INTO server_tags (server_id, tag) SELECT id, ? FROM servers WHERE hostname = ?.
+  explanation: Each tag is its own row, so you can search, count, and remove tags without parsing text. Because the id comes from a SELECT, an unknown hostname inserts nothing. The primary key (server_id, tag) also stops repeats. Time is O(n) to find the server without an index on hostname, and O(log n) with the UNIQUE index; space is O(1).
+- id: st15
+  type: code
+  title: Split a flat table
+  task: |
+    split_flat_table(db) copies data from server_flat(hostname, env, team_name, team_email) into two empty tables, teams and servers.
+    teams(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, email TEXT NOT NULL). servers(id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, env TEXT NOT NULL, team_id INTEGER NOT NULL REFERENCES teams(id)).
+    Each team appears once in teams. Each flat row becomes one server that points at its team's id. Foreign key checking is on.
+    Assume each team name has one non-NULL email across all its rows. Check real source data before copying:
+    SELECT team_name FROM server_flat GROUP BY team_name HAVING COUNT(DISTINCT team_email) > 1 OR COUNT(team_email) < COUNT(*).
+    This query lists teams with conflicting or missing emails. Resolve any results before calling the function.
+    Use INSERT ... SELECT with at most four SQL statements. Do not change or delete server_flat. Return nothing.
+    Example: three ops rows give one ops team and three servers with the same team_id. An empty server_flat adds nothing.
+  exercise: exercises/practice.py
+  function: split_flat_table
+  test_class: SplitFlatTable
+  hint_levels:
+  - 'Two copies: first the teams, then the servers that point at them. The order matters.'
+  - INSERT INTO teams (name, email) SELECT DISTINCT ... FROM server_flat. Then INSERT INTO servers ... SELECT ... JOIN teams ON the team name.
+  - 'Teams: "INSERT INTO teams (name, email) SELECT DISTINCT team_name, team_email FROM server_flat". Servers: "INSERT INTO servers (hostname, env, team_id) SELECT f.hostname, f.env, t.id FROM server_flat f JOIN teams t ON t.name = f.team_name".'
+- id: st16
+  type: read
+  title: INSERT, UPDATE, DELETE
+  body: |
+    `INSERT INTO t (a, b) VALUES (?, ?)` adds a row. Always list the columns. Bind the values.
+    `UPDATE t SET a = ? WHERE b = ?` changes rows. `DELETE FROM t WHERE b = ?` removes rows.
+    **Without WHERE, both change every row.** Check the WHERE before you run it.
+    After a change, `cursor.rowcount` is the number of rows changed. After an insert, `cursor.lastrowid` is the new row's id.
+    A change that breaks a constraint raises `sqlite3.IntegrityError`, and the row is not changed.
+    Without an index, UPDATE and DELETE with a WHERE scan the table: O(n) time.
+- id: st17
+  type: predict
+  title: UPDATE without WHERE
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (name TEXT, oncall TEXT)")
+    db.executemany("INSERT INTO teams VALUES (?, ?)", [("ops", "a"), ("data", "b"), ("sec", "c")])
+    cursor = db.execute("UPDATE teams SET oncall = 'x'")
+    print(cursor.rowcount)
+    cursor = db.execute("UPDATE teams SET oncall = 'y' WHERE name = 'data'")
+    print(cursor.rowcount)
+    print(db.execute("SELECT COUNT(*) FROM teams WHERE oncall = 'x'").fetchone()[0])
+  choices:
+  - text: |-
+      1
+      1
+      0
+    why: The first UPDATE has no WHERE, so it changes all three rows.
+  - text: |-
+      3
+      1
+      3
+    why: The second UPDATE changes data from x to y. Only two rows are still x.
+  - text: |-
+      3
+      1
+      1
+    why: Two rows keep the value x. data was changed to y.
+  - text: |-
+      3
+      1
+      2
+    why: The first UPDATE changes all 3 rows. The second changes 1. Two rows still hold x.
+  answer: 3
+  hint_levels:
+  - Count the rows each UPDATE touches.
+  - Which rows hold x after the second UPDATE?
+  - The first has no WHERE.
+- id: st18
+  type: fix
+  title: Set the on-call email for one team
+  task: |
+    set_oncall(db, team, email) sets the oncall column of the team with that name and returns the number of rows changed.
+    db has teams(id, name, oncall). Names are unique. The starter changes every team. Fix it. Bind the values.
+    Example: set_oncall(db, "ops", "new@example.com") returns 1 and leaves the other teams unchanged. An unknown team returns 0.
+  starter: |
+    def set_oncall(db, team, email):
+        cursor = db.execute("UPDATE teams SET oncall = ?", (email,))
+        return cursor.rowcount
+  solution: |
+    def set_oncall(db, team, email):
+        cursor = db.execute("UPDATE teams SET oncall = ? WHERE name = ?", (email, team))
+        return cursor.rowcount
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, oncall TEXT)")
+    db.executemany("INSERT INTO teams (name, oncall) VALUES (?, ?)",
+                   [("ops", "ops@old"), ("data", "data@old"), ("sec", None)])
+    assert set_oncall(db, "nobody", "x@new") == 0
+    assert db.execute("SELECT oncall FROM teams ORDER BY id").fetchall() == [("ops@old",), ("data@old",), (None,)]
+    assert set_oncall(db, "ops", "ops@new") == 1
+    assert db.execute("SELECT name, oncall FROM teams ORDER BY id").fetchall() == [
+        ("ops", "ops@new"), ("data", "data@old"), ("sec", None)]
+    assert set_oncall(db, "sec", "o'neil@new") == 1
+    assert db.execute("SELECT oncall FROM teams WHERE name = 'sec'").fetchone() == ("o'neil@new",)
+    assert db.execute("SELECT count(*) FROM teams").fetchone() == (3,)
+  hint_levels:
+  - The statement runs. It touches too many rows.
+  - Which clause limits an UPDATE to some rows?
+  - Add WHERE name = ? and pass (email, team).
+  explanation: 'WHERE limits the change to the matching row. The parameters are in the order of the placeholders: first the new value, then the team. Without an index on name this scans the table: O(n) time and O(1) extra space.'
+- id: st19
+  type: code
+  title: Add a server safely
+  task: |
+    add_server(db, hostname, team_name, cpu_cores) inserts one server and returns its new id.
+    db has teams(id, name) and servers(id, hostname, team_id, cpu_cores) with all the constraints from this unit, and foreign key checking is on.
+    Look up the team id from team_name. Bind all the values. Do not catch errors: a duplicate hostname, an unknown team, or cpu_cores of 0 or less must raise sqlite3.IntegrityError and change nothing.
+    Example: add_server(db, "web-01", "ops", 4) on an empty servers table returns 1.
+  exercise: exercises/practice.py
+  function: add_server
+  test_class: AddServer
+  hint_levels:
+  - The team name must become a team id. A subquery can do it inside the INSERT.
+  - INSERT INTO servers (hostname, team_id, cpu_cores) VALUES (?, (SELECT id FROM teams WHERE name = ?), ?). An unknown team gives NULL, and NOT NULL rejects it.
+  - cursor = db.execute(sql, (hostname, team_name, cpu_cores)); return cursor.lastrowid.
+- id: st20
+  type: try
+  title: Turn the check on
+  task: Change one word so the database rejects the server for a team that does not exist. The script should print rejected.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER REFERENCES teams(id))")
+    try:
+        db.execute("INSERT INTO servers VALUES ('web-01', 99)")
+        print("stored")
+    except sqlite3.IntegrityError:
+        print("rejected")
+  check:
+    stdout_line: rejected
+- id: st21
+  type: predict
+  title: Which error?
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE servers (hostname TEXT, cpu_cores INTEGER CHECK (cpu_cores > 0))")
+    try:
+        db.execute("INSERT INTO servers VALUES ('a', 0)")
+    except sqlite3.Error as error:
+        print(type(error).__name__)
+  choices:
+  - text: IntegrityError
+    why: A broken CHECK, NOT NULL, UNIQUE, or FOREIGN KEY rule raises IntegrityError.
+  - text: OperationalError
+    why: That error is for problems such as a missing table or bad SQL text. The SQL here is valid.
+  - text: ValueError
+    why: SQLite does not raise Python's ValueError for a rule violation.
+  - text: ProgrammingError
+    why: That error is for misuse of the API, such as a wrong number of parameters.
+  answer: 0
+  hint_levels:
+  - Which rule is broken?
+  - Which error class do constraints use?
+  - The same class as a UNIQUE violation.
+- id: st22
+  type: explain
+  title: Explain a foreign key to a teammate
+  prompt: Write 2-4 English sentences. Explain what a foreign key protects. Say what you must run in SQLite for it to work.
+  rubric:
+  - Say that it makes a child row point to a real parent row.
+  - Say that SQLite needs PRAGMA foreign_keys = ON on each connection.
+  - Mention one blocked action, such as an insert for a missing team or a delete of a used team.
+  model_answer: A foreign key makes sure that a server points to a team that really exists. The database also refuses to delete a team that still has servers. In SQLite I must run PRAGMA foreign_keys = ON on every new connection, because the checking is off by default.
+- id: st23
+  type: terminal
+  title: 'Hands-on: The foreign key switch'
+  guide: handson.md
+  check: Run the sample and match the two output lines.
+- id: st24
+  type: boss
+  title: 'Module checkpoint: keys and rules'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st13
+  - st17
+  - st21
+  - st11
+  pass_rule: Get five of seven predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st10
+  - st13
+  - st17
+  - st21
+  vocab: true

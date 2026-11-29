@@ -95,7 +95,10 @@ def definition(source, kind, name):
 
 
 def function_source(source, name):
-    node = definition(source, ast.FunctionDef, name)
+    node = definition(source, (ast.FunctionDef, ast.ClassDef), name)
+    if node.decorator_list:
+        first = node.decorator_list[0].lineno - 1
+        return "\n".join(source.splitlines()[first:node.end_lineno]) + "\n"
     return ast.get_source_segment(source, node) + "\n"
 
 
@@ -108,6 +111,7 @@ class Problem:
     test_class: str = ""
     module: str = ""
     hints: tuple[str, ...] = ()
+    setup: str = ""
 
 
 @dataclass
@@ -169,6 +173,7 @@ def code_problem(step, directory):
         test_class=test_class,
         module=module,
         hints=hints,
+        setup=asset(directory, string(step["setup"]), "exercises", ".py") if "setup" in step else "",
     )
 
 
@@ -233,9 +238,12 @@ def load_unit(catalog, directory, metadata):
                 require(tuple(order) not in seen_orders, f"Duplicate accepted order: {sid}")
                 seen_orders.add(tuple(order))
         key = f"{uid}/{sid}"
-        catalog.steps[key] = step
         if kind in {"code", "fix", "try"}:
-            catalog.problems[key] = code_problem(step, directory)
+            problem = code_problem(step, directory)
+            catalog.problems[key] = problem
+            if problem.setup:
+                step = {**step, "code": problem.setup}
+        catalog.steps[key] = step
         if kind in PLAY_TYPES and not (kind == "explain" and step.get("optional") is True):
             playable.append(key)
 
