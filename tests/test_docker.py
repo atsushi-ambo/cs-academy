@@ -4,14 +4,15 @@ from tempfile import TemporaryDirectory
 from unittest import SkipTest
 
 from app.execution import run_problem
-from runner.host import IMAGE, OUTPUT_LIMIT, docker_endpoint, payload_for, run_container
+from runner.host import IMAGE, OUTPUT_LIMIT, docker_endpoint, run_container
 
 from .content_runs import (
     check_outputs,
     journey_runs,
+    local_journey,
     output_jobs,
     parallel,
-    run_local,
+    running_in_ci,
 )
 from .http_support import play_path, tcp_api
 from .support import FOR, LISTS, PLACEMENT_SOURCE, RECURSION, SOLUTIONS, AcademyCase
@@ -29,16 +30,19 @@ PLACEMENT_SOLUTIONS = {
 
 
 def docker_units(catalog):
-    if os.environ.get("CI") or os.environ.get("CS_ACADEMY_DOCKER_ALL"):
+    if running_in_ci() or os.environ.get("CS_ACADEMY_DOCKER_ALL"):
         return list(catalog.play)
     return [uid for uid in (LISTS, FOR, RECURSION) if uid in catalog.play]
 
 
 def docker_runner(catalog, units):
-    runs = list(journey_runs(catalog, units))
-    jobs = list(dict.fromkeys((key, source, stdin) for key, source, stdin, _ in runs))
-    results = dict(zip(jobs, parallel(run_problem, jobs), strict=True))
-    local = {}
+    in_docker = list(dict.fromkeys((key, source, stdin)
+                                   for key, source, stdin, _ in journey_runs(catalog, units)))
+    others = [uid for uid in catalog.play if uid not in units]
+    on_host = list(dict.fromkeys((key, source, stdin)
+                                 for key, source, stdin, _ in journey_runs(catalog, others)))
+    results = dict(zip(in_docker, parallel(run_problem, in_docker), strict=True))
+    results.update(zip(on_host, local_journey(catalog, [(*run, None) for run in on_host]), strict=True))
 
     def runner(key, source, stdin=None):
         found = results.get((key, source, stdin))
@@ -46,9 +50,7 @@ def docker_runner(catalog, units):
             return found
         if key.partition("/")[0] in units:
             return run_problem(key, source, stdin)
-        if (key, source, stdin) not in local:
-            local[key, source, stdin] = run_local(payload_for(catalog.problems[key], source, stdin))
-        return local[key, source, stdin]
+        raise AssertionError(f"Unexpected run outside Docker: {key}")
 
     return runner
 
