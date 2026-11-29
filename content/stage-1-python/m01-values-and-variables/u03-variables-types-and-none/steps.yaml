@@ -1,0 +1,344 @@
+unit: s1.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Give meaning to a reading
+  body: |
+    A monitor can report zero jobs, blank text, or no reading at all.
+    Those three states tell you different things. You will keep them separate and convert valid text to numbers.
+
+    An **object** holds a value and has a **type**, such as `int` or `str`.
+    A **variable** is a name. **Assignment** with `=` binds a name to an object.
+    To **rebind** a name means to make it point to another object.
+
+    ```python
+    current = "5"
+    saved = current
+    current = 6
+    print(saved)
+    ```
+
+    This prints `5`. Changing what current points to leaves saved pointing at the original string.
+- id: st02
+  type: predict
+  title: Two names, then one new value
+  code: |
+    current = 8
+    previous = current
+    current = current + 1
+    print(previous, current)
+  choices:
+  - text: 9 9
+    why: The new assignment only binds current to the sum.
+  - text: 8 8
+    why: The sum is assigned back to current, which becomes 9.
+  - text: 9 8
+    why: The right side reads the old current. The left side then updates current.
+  - text: 8 9
+    why: previous still refers to 8. current now refers to 9.
+  answer: 3
+- id: st03
+  type: read
+  title: Look at the type
+  body: |
+    `type(value)` gives the object's type. `print(type("5"))` shows `<class 'str'>`.
+    Here `class` is Python's label for the type you see.
+    `str` means string. `int` and `float` are numeric types.
+    An object keeps its type. A name can refer to an object of a different type after assignment.
+
+    For strings, `+` puts text together. For numbers, `+` adds.
+    `"5" + "1"` gives `"51"`. `5 + 1` gives `6`.
+- id: st04
+  type: predict
+  title: Same display, different work
+  code: |
+    age = "5"
+    print(type(age), age + "1")
+  choices:
+  - text: <class 'str'> 51
+    why: age holds a string. The + joins two pieces of text.
+  - text: <class 'int'> 6
+    why: Quotes make the first value a string. Both parts are text.
+  - text: <class 'str'> 6
+    why: Adding two strings puts them together in order.
+  - text: <class 'int'> 51
+    why: The text looks like a number but has the type str.
+  answer: 0
+- id: st05
+  type: try
+  title: Change the type of a reading
+  task: Edit the assignment to use the integer 42. Confirm that type prints int.
+  starter: |
+    reading = "42"
+    print(type(reading))
+  check:
+    stdout_line: <class 'int'>
+- id: st06
+  type: read
+  title: Convert text on purpose
+  body: |
+    A **conversion** makes a value of another type. `int("12")` gives the number 12.
+    `float("1.25")` gives 1.25. `str(12)` gives the text `"12"`.
+    For numeric text, Python accepts spaces around the number.
+
+    An **exception** reports a problem when Python runs a line.
+    `int("1.25")` raises **ValueError**. That string has the wrong form for a whole number.
+    `int("")` also raises ValueError. The empty string has no number to read.
+    `None` is the special object that marks a missing value.
+    `int(None)` raises **TypeError** because None is the wrong type for int to convert.
+- id: st07
+  type: predict
+  title: Conversion leaves the original name alone
+  code: |
+    raw = " 08 "
+    count = int(raw)
+    print(type(raw), count + 1)
+  choices:
+  - text: <class 'int'> 9
+    why: count holds the converted value. raw still holds the original string.
+  - text: <class 'str'> 9
+    why: int reads 8 and the addition gives 9. No assignment changes raw.
+  - text: <class 'str'> 081
+    why: count is an integer, so + performs arithmetic.
+  - text: ValueError
+    why: int accepts the surrounding spaces and the leading zero here.
+  answer: 1
+- id: st08
+  type: fix
+  title: Convert before adding one
+  task: 'Return the next job number as an integer. raw is a string up to 12 characters. It contains
+    a decimal integer with optional spaces and sign. Example: next_job(" 09 ") returns 10.'
+  starter: |
+    def next_job(raw):
+        int(raw)
+        return raw + 1
+  solution: |
+    def next_job(raw):
+        number = int(raw)
+        return number + 1
+  tests: |
+    assert next_job(" 09 ") == 10
+    assert next_job("0") == 1
+    assert next_job("-1") == 0
+  hint_levels:
+  - Track which name holds the result of int.
+  - Keep the converted number and add to it.
+  - Assign number = int(raw) before returning number + 1.
+  explanation: The conversion returns an integer. Saving it lets the addition use two numbers. For
+    the stated bounds, time and extra space are O(1).
+- id: st09
+  type: read
+  title: Read what the error is telling you
+  body: |
+    To see an error and keep going, put the risky line under `try:`.
+    An `except ValueError:` block handles that named exception. Indent both bodies by four spaces.
+    If you leave the error alone, Python sends it back to the caller.
+    That lets the caller choose how to deal with a bad data field.
+
+    Here, catching a conversion error gives a message. Nothing else handles TypeError.
+
+    ```python
+    try:
+        print(int("12.5"))
+    except ValueError:
+        print("whole number needed")
+    ```
+
+    It prints `whole number needed`.
+- id: st10
+  type: predict
+  title: A blank measurement is still text
+  code: |
+    try:
+        print(int(" "))
+    except ValueError:
+        print("bad number")
+    except TypeError:
+        print("wrong type")
+  choices:
+  - text: '0'
+    why: Whitespace by itself does not represent a number.
+  - text: wrong type
+    why: A string is a valid input type for int. The content is the problem.
+  - text: bad number
+    why: int receives text with no digits. ValueError takes the first handler.
+  - text: None
+    why: The conversion raises an exception before print can show a result.
+  answer: 2
+- id: st11
+  type: parsons
+  title: Read and display a counter
+  task: Bind the raw value and the label, convert the raw value, then print the report.
+  lines:
+  - raw = " 04 "
+  - label = "jobs"
+  - count = int(raw)
+  - print(f"{label}={count}")
+  expected_stdout: |
+    jobs=4
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 0
+    - 2
+    - 1
+    - 3
+- id: st12
+  type: try
+  title: Accept a fractional duration
+  task: Change the conversion so the program prints 12.5. Use a conversion that can read fractions.
+  starter: |
+    try:
+        print(int("12.5"))
+    except ValueError:
+        print("bad reading")
+  check:
+    stdout_line: '12.5'
+- id: st13
+  type: code
+  title: Convert a log duration to seconds
+  exercise: exercises/practice.py
+  function: read_seconds
+  test_class: ReadSeconds
+  hint_levels:
+  - The log gives text in a smaller unit than you need.
+  - Convert with a function that accepts a decimal point, then divide.
+  - Return float(raw) / 1000.
+- id: st14
+  type: read
+  title: Keep absence separate from zero
+  body: |
+    A name can point to the special object `None`.
+    A missing reading and the number 0 carry different information. An **empty string** is text of length zero.
+    It could mean a field was sent with no text inside.
+
+    Use `reading is None` to ask whether the object is None. `is` asks about the object itself.
+    When you only handle the missing case, put `if reading is None:` above an indented `return`.
+    That return ends the function. For other readings, the code after the indented block runs.
+- id: st15
+  type: predict
+  title: Three readings with different meanings
+  code: |
+    print(None is None, 0 is None, "" is None)
+  choices:
+  - text: True True False
+    why: 0 is a number, so it is a different object from None.
+  - text: True False False
+    why: Only None itself passes the identity check against None.
+  - text: False False False
+    why: The name None always refers to the same object.
+  - text: True True True
+    why: The three values may all feel empty. Only one is None.
+  answer: 1
+- id: st16
+  type: fix
+  title: Keep a real zero reading
+  task: 'Return 8 only when reading is None. Otherwise return the reading. reading is None or an integer
+    from 0 to 999. Example: timeout_value(0) returns 0.'
+  starter: |
+    def timeout_value(reading):
+        if reading == 0:
+            return 8
+        return reading
+  solution: |
+    def timeout_value(reading):
+        if reading is None:
+            return 8
+        return reading
+  tests: |
+    assert timeout_value(None) == 8
+    assert timeout_value(0) == 0
+    assert timeout_value(15) == 15
+  hint_levels:
+  - A real zero is still a reading.
+  - The condition should ask about the special missing object.
+  - 'Use if reading is None: before returning 8.'
+  explanation: The identity check detects a missing reading. All integers pass through. Time and extra
+    space are O(1).
+- id: st17
+  type: code
+  title: Show a missing field clearly
+  exercise: exercises/practice.py
+  function: field_label
+  test_class: FieldLabel
+  hint_levels:
+  - Missing data needs its own label.
+  - Handle None first. Put brackets around all string inputs.
+  - 'Use if value is None: to return "[missing]". After that block, return f"[{value}]".'
+- id: st18
+  type: read
+  title: Choose what counts as a bad field
+  body: |
+    A reader can preserve None as an absent field. It can turn `"0"` into the number 0.
+    If a field should hold whole-number text, a blank field is a data error.
+    Use `int` after the check for None. A bad string then raises ValueError.
+    Keeping that error helps you notice problems in the log format.
+- id: st19
+  type: predict
+  title: Handle the two kinds of conversion errors
+  code: |
+    try:
+        print(int(None))
+    except ValueError:
+        print("bad text")
+    except TypeError:
+        print("wrong type")
+  choices:
+  - text: '0'
+    why: None carries no numeric value for int to read.
+  - text: None
+    why: int does not return None. The conversion raises an exception.
+  - text: bad text
+    why: That handler would catch invalid numeric text. None is the wrong type.
+  - text: wrong type
+    why: int cannot convert the None object, so Python runs the TypeError handler.
+  answer: 3
+- id: st20
+  type: code
+  title: Read an optional queue count
+  exercise: exercises/practice.py
+  function: read_queue_count
+  test_class: ReadQueueCount
+  hint_levels:
+  - Split the task into missing and present readings.
+  - Check identity first. Convert any present text using int.
+  - Return None inside if raw is None:. After that block, return int(raw).
+- id: st21
+  type: terminal
+  title: 'Hands-on: run and change a script'
+  guide: handson.md
+  check: Match both outputs and explain why the edit changes the result.
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. A report gets None, 0, and an empty string. What does each
+    mean, and how do you detect a missing reading? Then compare with the model in the lesson summary.
+  rubric:
+  - Give a different meaning for each value.
+  - Use an identity check for the missing object.
+  model_answer: None means there was no reading. Zero means the count was measured and was zero. An
+    empty string means the text field has no characters. I use is None to detect a missing reading.
+- id: st23
+  type: boss
+  title: 'Unit challenge: Variables, types, and None'
+  time_limit_minutes: 12
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st15
+  - st19
+  pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st16 and the code tests in st20.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st15
+  - st19
+  vocab: true

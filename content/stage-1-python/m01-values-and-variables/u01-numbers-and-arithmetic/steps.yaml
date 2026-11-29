@@ -1,0 +1,318 @@
+unit: s1.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: From raw counters to useful numbers
+  body: |
+    A buffer holds data while a server moves or processes it.
+    If it holds 1,572,864 bytes, a dashboard can show that as 1.5 MiB.
+    You will convert units, pack items into groups, and read signed offsets.
+
+    An **integer** (`int`) is a whole number such as `-4`. A **floating-point number**
+    (`float`) can hold a fraction, such as `1.5`. Some fractions are only approximate.
+    With these numbers, `+`, `-`, and `*` add, subtract, and multiply.
+    The `/` operator gives a float, even when two integers divide evenly.
+    For two integers, `//` gives an integer by rounding the quotient down.
+
+    ```python
+    print(12 / 4)
+    ```
+
+    This prints `3.0`. When you pass `print` several values, it displays them on one line with spaces.
+- id: st02
+  type: predict
+  title: An exact division
+  code: |
+    print(24 / 6, 24 // 6)
+  choices:
+  - text: 4 4
+    why: / returns a float even when both inputs are integers.
+  - text: 4.0 4
+    why: / returns a float. // with two integers returns an integer.
+  - text: 4.0 4.0
+    why: // keeps the result as an integer when both inputs are integers.
+  - text: 4 0
+    why: // gives the whole quotient. % would give the remainder.
+  answer: 1
+- id: st03
+  type: read
+  title: Read the quotient and the remainder
+  body: |
+    To pack 17 records into groups of 5, use `17 // 5` for the **quotient**.
+    It gives 3 complete groups. Use `17 % 5` for the **remainder**, the 2 records left over.
+    `//` means **floor division**. It rounds the quotient down, even when it is negative.
+
+    ```text
+           -3         -2.4        -2
+            ^           |          ^
+          floor       -12 / 5    toward zero
+    ```
+
+    On this number line, the floor of -2.4 is -3.
+    With integers and a positive group size, the remainder is zero or more.
+    It stays below the group size.
+    Check it with `(-3) * 5 + 3 == -12`. The `==` symbol tests equality.
+    A divisor is the number you divide by. A zero divisor causes `ZeroDivisionError`.
+- id: st04
+  type: predict
+  title: A position before the start of a file
+  code: |
+    print(-12 // 5, -12 % 5)
+  choices:
+  - text: -2 -2
+    why: Floor division moves down to -3. The positive divisor gives a nonnegative remainder.
+  - text: -2 3
+    why: -2 times 5 plus 3 gives -7. The parts must rebuild -12.
+  - text: -3 -2
+    why: -3 times 5 plus -2 gives -17. Add 3 to get -12.
+  - text: -3 3
+    why: The floor is -3. Starting at -15, move forward by 3 to reach -12.
+  answer: 3
+- id: st05
+  type: try
+  title: Check a signed offset
+  task: Change offset to -1. Predict the remainder for a block of 8 bytes.
+  starter: |
+    offset = 9
+    print(offset % 8)
+  check:
+    stdout_line: '7'
+- id: st06
+  type: read
+  title: Keep both answers with divmod
+  body: |
+    `divmod(17, 5)` gives `(3, 2)`, the same answers as `//` and `%`.
+    A **tuple** groups several values in order. Use `groups, left = divmod(17, 5)`
+    to give a name to each of the two values.
+
+    In `def full_groups(records, size):`, the names after `def` describe the inputs.
+    A call like `full_groups(17, 5)` supplies two **arguments**, or input values.
+    Indent the function body by adding four spaces at the start of each line.
+    `return` sends a result to the caller.
+
+    We describe work with **time complexity** and memory use with **space complexity**.
+    Here O(1) means a fixed amount for the stated input sizes.
+- id: st07
+  type: predict
+  title: A full group and an empty remainder
+  code: |
+    print(divmod(40, 8))
+  choices:
+  - text: (5, 0)
+    why: 40 is exactly 5 groups of 8, with nothing left over.
+  - text: (5, 8)
+    why: A full group counts in the quotient, so 8 cannot be the remainder.
+  - text: (0, 5)
+    why: divmod puts the quotient first, then the remainder.
+  - text: '5.0'
+    why: divmod returns a pair of integers when both inputs are integers.
+  answer: 0
+- id: st08
+  type: fix
+  title: Count only full groups
+  task: 'Return the integer count of complete groups. records is an integer from 0 to 10,000. size
+    is an integer from 1 to 100. Example: full_groups(17, 5) returns 3.'
+  starter: |
+    def full_groups(records, size):
+        return records / size
+  solution: |
+    def full_groups(records, size):
+        return records // size
+  tests: |
+    assert full_groups(17, 5) == 3
+    assert type(full_groups(20, 5)) is int
+    assert full_groups(0, 5) == 0
+  hint_levels:
+  - Think about what to do with records in a partial group.
+  - Choose a division operator that rounds down and returns an integer for integer inputs.
+  - Use records // size.
+  explanation: The floor counts every complete group and leaves out the partial group. Time and extra
+    space are O(1) for these bounded inputs.
+- id: st09
+  type: read
+  title: Order the operations
+  body: |
+    A **power** repeats multiplication when the **exponent** is a positive whole number.
+    In `2 ** 3`, the exponent is 3, so the expression means `2 * 2 * 2`.
+    **Precedence** tells Python which operation to do first.
+    Powers go before multiplication and division. Those go before addition and subtraction.
+    Use parentheses to group a part first.
+
+    `-2 ** 2` means `-(2 ** 2)`. Use `(-2) ** 2` to square the negative number itself.
+    One **MiB** is `2 ** 20` bytes. Divide by that number to keep a fractional MiB.
+    Another way to write the same size is `1024 ** 2`.
+- id: st10
+  type: predict
+  title: Where the minus sign applies
+  code: |
+    print(-3 ** 2 + 2 * 4, (-3) ** 2 + 2 * 4)
+  choices:
+  - text: 17 17
+    why: Without parentheses the first minus applies after the square.
+  - text: -28 44
+    why: Multiplication happens before addition, so each expression adds 8.
+  - text: -1 17
+    why: The squares give -9 and 9 after the sign rules. Each result then gains 8.
+  - text: -17 17
+    why: The plus is outside the square and its sign. Add 8 to -9.
+  answer: 2
+- id: st11
+  type: parsons
+  title: Build a two-pool memory report
+  task: Compute the size of a MiB and the total byte count before printing the size in MiB.
+  lines:
+  - bytes_per_mib = 2 ** 20
+  - total_bytes = 1048576 + 524288
+  - print(total_bytes / bytes_per_mib)
+  expected_stdout: |
+    1.5
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+- id: st12
+  type: try
+  title: Keep the half MiB
+  task: Change the division operator so the report shows 0.5 MiB.
+  starter: |
+    size = 524288
+    print(size // (2 ** 20))
+  check:
+    stdout_line: '0.5'
+- id: st13
+  type: code
+  title: Convert a memory counter to MiB
+  exercise: exercises/practice.py
+  function: bytes_to_mib
+  test_class: BytesToMib
+  hint_levels:
+  - Which unit is larger, a byte or a MiB?
+  - Compute the number of bytes in one MiB, then divide the counter by it.
+  - Return byte_count / (2 ** 20).
+- id: st14
+  type: read
+  title: Choose truncation or rounding
+  body: |
+    `int(-4.8)` gives -4. It **truncates**, or removes the fraction toward zero.
+    `round(-4.8)` gives -5, the nearest integer. A **tie** is exactly halfway.
+    Python picks the even integer at a tie. So `round(2.5)` is 2 and `round(3.5)` is 4.
+
+    `round(1.375, 2)` keeps two decimal places and gives 1.38.
+    Some decimal fractions are approximate as floats. For example, `round(2.675, 2)` gives 2.67.
+    Use exact halves when you want to test the tie rule.
+- id: st15
+  type: predict
+  title: A negative reading and two ties
+  code: |
+    print(int(-4.8), round(-4.8), round(4.5), round(5.5))
+  choices:
+  - text: -5 -5 5 6
+    why: int moves toward zero. The tie at 4.5 goes to 4.
+  - text: -4 -5 4 6
+    why: int drops the fraction. round picks the nearest integer and picks even at ties.
+  - text: -4 -4 4 5
+    why: -5 is nearer than -4. The nearest even choice at 5.5 is 6.
+  - text: -4 -5 5 5
+    why: Both positive readings are ties, so each goes to the even neighbor.
+  answer: 1
+- id: st16
+  type: fix
+  title: Round a display reading
+  task: 'Return a finite float reading rounded to the nearest integer, with ties going to even. Readings
+    run from -1000.0 to 1000.0. Example: display_reading(-6.75) returns -7.'
+  starter: |
+    def display_reading(reading):
+        return int(reading)
+  solution: |
+    def display_reading(reading):
+        return round(reading)
+  tests: |
+    assert display_reading(-6.75) == -7
+    assert display_reading(5.5) == 6
+    assert display_reading(6.5) == 6
+  hint_levels:
+  - Compare the two integers nearest to -6.75.
+  - Choose the function that considers distance and handles ties.
+  - Return round(reading) with no second argument.
+  explanation: Rounding compares the distances to nearby integers. Time and extra space are O(1) here.
+- id: st17
+  type: code
+  title: Locate a byte in a file block
+  exercise: exercises/practice.py
+  function: block_position
+  test_class: BlockPosition
+  hint_levels:
+  - A negative offset can land in the previous block.
+  - Get the floor quotient first and the remainder second.
+  - Return divmod(offset, block_size).
+- id: st18
+  type: read
+  title: Round at the end
+  body: |
+    Two jobs use 0.375 MiB each. If you round them to one decimal place first, they appear to use 0.8 MiB.
+    The exact total is 0.75 MiB. To show the total, add the raw byte counts and convert once.
+    Round the total only when you have the unit you need.
+- id: st19
+  type: predict
+  title: Two buffers on one dashboard
+  code: |
+    first = 393216
+    second = 393216
+    print(round((first + second) / (2 ** 20), 2))
+  choices:
+  - text: '0.75'
+    why: Each buffer is 0.375 MiB. Their exact sum is 0.75 MiB.
+  - text: '0.76'
+    why: That sum would come from rounding each buffer to 0.38 MiB before adding.
+  - text: '0'
+    why: The / operator keeps the fractional MiB.
+  - text: '786432'
+    why: That is the sum in bytes. Dividing by the MiB size converts it.
+  answer: 0
+- id: st20
+  type: code
+  title: Report combined buffer size
+  exercise: exercises/practice.py
+  function: combined_mib
+  test_class: CombinedMib
+  hint_levels:
+  - Keep full precision until both buffers are counted.
+  - Add in bytes, divide by the byte count in one MiB, then round.
+  - Use round((first_bytes + second_bytes) / (2 ** 20), 2).
+- id: st21
+  type: terminal
+  title: 'Hands-on: run and change a script'
+  guide: handson.md
+  check: Match both outputs and explain why the edit changes the result.
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why is the byte position 7 for offset -1 in a block of size
+    8? Then compare with the model in the lesson summary.
+  rubric:
+  - Name the floor quotient.
+  - Explain how that block's start gives the remainder.
+  model_answer: The floor quotient is -1, so the block begins at offset -8. Offset -1 is seven bytes
+    from that start, so the remainder is 7.
+- id: st23
+  type: boss
+  title: 'Unit challenge: Numbers and arithmetic'
+  time_limit_minutes: 12
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st15
+  - st19
+  pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st16 and the code tests in st20.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st15
+  - st19
+  vocab: true

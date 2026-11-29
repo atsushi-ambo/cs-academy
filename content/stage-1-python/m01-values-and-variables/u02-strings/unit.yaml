@@ -1,0 +1,66 @@
+id: s1.m01.u02
+title: Strings
+stage: 1
+module: Values and Variables
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m01.u01
+objectives:
+- Read character positions and slice boundaries.
+- Use string methods without losing the raw text.
+- Parse log fields and format a short report.
+skills:
+- python.strings
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python string methods
+  url: https://docs.python.org/3.13/library/stdtypes.html#string-methods
+- kind: official_doc
+  title: Python formatted string literals
+  url: https://docs.python.org/3.13/tutorial/inputoutput.html#formatted-string-literals
+vocab:
+- en: string
+  ja: 文字列
+- en: character
+  ja: 文字
+- en: index
+  ja: 位置を表す番号
+- en: IndexError
+  ja: 範囲外の添字を指定したときの例外
+- en: slice
+  ja: 部分列
+- en: exclusive stop
+  ja: 切り出す範囲に含まない終了位置
+- en: immutable
+  ja: 作成後に値を変えられない
+- en: method
+  ja: 値に対して呼び出す関数
+- en: prefix
+  ja: 先頭につく文字列
+- en: whitespace
+  ja: 空白文字
+- en: separator
+  ja: 区切り文字
+- en: boundary
+  ja: 境目
+- en: field
+  ja: データの一項目
+- en: list
+  ja: 順序のある項目の列
+- en: f-string
+  ja: 値を埋め込める文字列
+- en: parse
+  ja: 形式に従ってデータの項目を取り出す
+- en: format
+  ja: 表示形式を整える
+- en: zero-pad
+  ja: 桁数をそろえるためにゼロを付ける

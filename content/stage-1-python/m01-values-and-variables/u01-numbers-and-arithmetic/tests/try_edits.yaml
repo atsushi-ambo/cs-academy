@@ -1,0 +1,4 @@
+- find: offset = 9
+  replace: offset = -1
+- find: size //
+  replace: size /

@@ -1,0 +1,60 @@
+id: s1.m02.u01
+title: if, elif, else
+stage: 1
+module: Control Flow
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m01.u04
+objectives:
+- Trace the first matching branch.
+- Put special cases and guards before broad checks.
+- Classify HTTP status codes and disk readings at exact boundaries.
+skills:
+- python.conditionals
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python if statements
+  url: https://docs.python.org/3.13/tutorial/controlflow.html#if-statements
+- kind: official_doc
+  title: Python compound statements
+  url: https://docs.python.org/3.13/reference/compound_stmts.html#the-if-statement
+- kind: official_doc
+  title: HTTP status codes (RFC 9110)
+  url: https://www.rfc-editor.org/rfc/rfc9110.html#section-15
+- kind: official_doc
+  title: HTTP 429 (RFC 6585)
+  url: https://www.rfc-editor.org/rfc/rfc6585.html#section-4
+vocab:
+- en: branch
+  ja: 条件によって選ばれる処理経路
+- en: indentation
+  ja: 字下げ
+- en: guard clause
+  ja: 処理を早く終えるための先頭の条件分岐
+- en: early return
+  ja: 処理の途中で関数を終えて値を返すこと
+- en: threshold
+  ja: しきい値
+- en: boundary
+  ja: 判定が切り替わる境界
+- en: HTTP status code
+  ja: HTTP応答の結果を示す番号
+- en: redirect
+  ja: 別の場所への案内
+- en: client
+  ja: リクエストを送る側
+- en: server
+  ja: リクエストを処理する側
+- en: retry
+  ja: 再試行する
+- en: back off
+  ja: 次の試行まで待つ

@@ -1,0 +1,322 @@
+unit: s1.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Turn one log line into usable fields
+  body: |
+    A log may pack a time, a service, and a message into one line.
+    You will find parts of text, clean them, and build a short report.
+
+    A **string** is text. A **character** is one part of that text.
+    An **index** is a position. In `"api"[0]`, index 0 reads the first character.
+    Index -1 reads the last one. A single index outside the string causes an error called `IndexError`.
+
+    A **slice** takes part of a string. `"api-7"[0:3]` gives `"api"`.
+    The stop at index 3 is **exclusive**. It marks the first position outside the slice.
+- id: st02
+  type: predict
+  title: Read an index and a slice
+  code: |
+    print("db-091"[-1], "db-091"[3:5])
+  choices:
+  - text: 0 09
+    why: -1 picks the last character, which is 1.
+  - text: 1 091
+    why: Index 5 holds 1, but the slice stops before it.
+  - text: 1 09
+    why: -1 picks the last character. The slice uses positions 3 and 4.
+  - text: 1 90
+    why: The slice reads the two characters in their original order.
+  answer: 2
+- id: st03
+  type: read
+  title: Keep the original text
+  body: |
+    Strings are **immutable**. You cannot set a character with `name[0] = "A"`.
+    A **method** is a function you call on a value. For example, `text.replace(" ", "-")` uses text.
+    It returns the result. Save the result to use it.
+    Use `+` to join two strings, such as `"api" + "-west"`.
+
+    A **prefix** is text at the start of a string. `name.startswith("api-")` checks that start.
+    It returns True for a match and False otherwise. Use `!=` to check that two values differ.
+    Omit the start of a slice to read from the left. Omit its stop to read to the end.
+    A slice beyond the end is safe. `"db"[3:]` gives an empty string.
+- id: st04
+  type: predict
+  title: A replacement without assignment
+  code: |
+    raw = "api api"
+    raw.replace(" ", "-")
+    print(raw)
+  choices:
+  - text: api api
+    why: replace gives a string back. The name raw still refers to the original.
+  - text: api-api
+    why: This would be the returned string. It was left unused.
+  - text: api
+    why: replace would change the space, while keeping both service names.
+  - text: TypeError
+    why: Calling replace is allowed on a string. Direct character assignment would fail.
+  answer: 0
+- id: st05
+  type: try
+  title: Stop before the dash
+  task: Edit the stop index so the output is api.
+  starter: |
+    print("api-west"[0:4])
+  check:
+    stdout_line: api
+- id: st06
+  type: read
+  title: Split fields and trim their edges
+  body: |
+    **Whitespace** includes spaces, tabs, and line breaks. `strip()` removes it from both ends.
+    The middle stays as it was. `" a  b ".strip()` gives `"a  b"`.
+
+    A **separator** marks a boundary. Each piece of data is a **field**.
+    `split("|")` returns a **list**, or an ordered group of items you can index.
+    A list such as `["api", "ok"]` starts at index 0, just like a string.
+    Passing `2` as in `split("|", 2)` limits the split to two cuts.
+
+    `split()` without a separator groups runs of whitespace. It drops empty fields at the ends.
+    `split(" ")` cuts at every space and keeps empty fields.
+- id: st07
+  type: predict
+  title: Two spaces between fields
+  code: |
+    print("api  ok".split(" "))
+  choices:
+  - text: '[''api'', ''ok'']'
+    why: split() would group the two spaces. An explicit space cuts twice.
+  - text: '[''api  ok'']'
+    why: The given separator occurs twice, so split has two cuts to make.
+  - text: '[''api'', '' '', ''ok'']'
+    why: The spaces are used up as separators. The middle field is empty.
+  - text: '[''api'', '''', ''ok'']'
+    why: Each space makes a cut. The substring between the cuts is empty.
+  answer: 3
+- id: st08
+  type: fix
+  title: Keep the space inside a message
+  task: 'Trim whitespace from the ends of a string up to 200 characters long. Keep all inner whitespace.
+    Example: clean_message(''  disk busy  '') returns ''disk busy''.'
+  starter: |
+    def clean_message(message):
+        return message.replace(" ", "")
+  solution: |
+    def clean_message(message):
+        return message.strip()
+  tests: |
+    assert clean_message("  disk busy  ") == "disk busy"
+    assert clean_message("\tlog  line\n") == "log  line"
+    assert clean_message("") == ""
+  hint_levels:
+  - The gap between two words carries meaning.
+  - Look for a method that acts at both ends.
+  - Return message.strip().
+  explanation: strip keeps the inner spaces. For n characters, worst-case time is O(n). The returned
+    string can use O(n) space.
+- id: st09
+  type: read
+  title: Join fields in a new layout
+  body: |
+    To **parse** text means to find its fields using a known layout.
+    After you split a log line, you can combine selected fields into a new string.
+    Call `join` on the separator you want to put between fields.
+
+    ```python
+    fields = "api|ok".split("|")
+    print(" / ".join(fields))
+    ```
+
+    It prints `api / ok`. The separator appears between the fields.
+    `" / ".join(["api"])` gives `"api"`. Joining an empty list gives an empty string.
+- id: st10
+  type: predict
+  title: Join fields with a gap
+  code: |
+    print("/".join("api||ok".split("|")))
+  choices:
+  - text: api/ok
+    why: The middle field is empty, but join still adds a separator on each side.
+  - text: api//ok
+    why: There are three fields. The middle one has no characters, so two slashes meet.
+  - text: api||ok
+    why: The split removes the original pipes. The join uses slashes.
+  - text: /api/ok/
+    why: The separator is inserted between fields, with none added at the ends.
+  answer: 1
+- id: st11
+  type: parsons
+  title: Give a log label a clear layout
+  task: Split the record, clean the two fields, then print them with a slash between them.
+  lines:
+  - fields = " api | ready ".split("|")
+  - service = fields[0].strip()
+  - state = fields[1].strip()
+  - print(" / ".join([service, state]))
+  expected_stdout: |
+    api / ready
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+- id: st12
+  type: try
+  title: Keep a pipe inside the message
+  task: Make split cut only once. The printed last field should be slow|cache.
+  starter: |
+    fields = "api|slow|cache".split("|")
+    print(fields[-1])
+  check:
+    stdout_line: slow|cache
+- id: st13
+  type: code
+  title: Make a service slug
+  exercise: exercises/practice.py
+  function: service_slug
+  test_class: ServiceSlug
+  hint_levels:
+  - Clean the edges before changing the middle.
+  - Use strip first. Then replace every ordinary space.
+  - Return label.strip().replace(" ", "-").
+- id: st14
+  type: fix
+  title: Check a namespace at the start
+  task: 'Return True when host starts with the exact prefix "db-". Return False otherwise. host is
+    a string up to 80 characters. It can be empty. Example: is_db("old-db-1") returns False.'
+  starter: |
+    def is_db(host):
+        return host.replace("db-", "") != host
+  solution: |
+    def is_db(host):
+        return host.startswith("db-")
+  tests: |
+    assert is_db("db-west")
+    assert is_db("db-")
+    assert not is_db("old-db-1")
+    assert not is_db("DB-west")
+    assert not is_db("")
+  hint_levels:
+  - A marker can appear anywhere in the name.
+  - Check only the first characters and respect case.
+  - Return host.startswith("db-").
+  explanation: The prefix must start at index zero and match exactly. For this fixed prefix, time
+    and extra space are O(1).
+- id: st15
+  type: read
+  title: Format a value for a reader
+  body: |
+    An **f-string** starts with `f` before the opening quote. It places values inside text.
+    Write a value between braces. `f"host={name}"` adds the current value of name.
+
+    A **format** controls how the value looks. `:04d` shows an integer with at least four digits.
+    For nonnegative numbers, it adds zeros on the left if more digits are needed.
+    The format `:.2f` displays a number with two digits after the decimal point.
+    It rounds the displayed value. The number itself stays the same.
+- id: st16
+  type: predict
+  title: A padded count and an unchanged number
+  code: |
+    count = 17
+    seconds = 1.375
+    print(f"{count:04d} {seconds:.2f}", seconds)
+  choices:
+  - text: 17 1.38 1.375
+    why: The integer format pads count to four digits.
+  - text: 0017 1.37 1.375
+    why: 1.375 is an exact tie. Formatting to two places picks 1.38.
+  - text: 0017 1.38 1.375
+    why: The f-string pads count and rounds the display. seconds stays the same.
+  - text: 0017 1.38 1.38
+    why: The formatted text does not change the value held by seconds.
+  answer: 2
+- id: st17
+  type: code
+  title: Format a short timing report
+  exercise: exercises/practice.py
+  function: timing_label
+  test_class: TimingLabel
+  hint_levels:
+  - Think of two formatted fields inside one string.
+  - Use integer padding for the count and fixed decimal places for the time.
+  - Return f"jobs={count:04d} seconds={elapsed:.2f}".
+- id: st18
+  type: read
+  title: Stop after the fixed fields
+  body: |
+    Suppose a log line has the layout `level|service|message`.
+    The first two pipes end the level and service. The message can contain more pipes.
+    Use `split("|", 2)` to keep the remaining message together.
+    After splitting, trim each field. Keep the spaces inside the message.
+
+    ```text
+    WARN | cache | miss | shard 2
+                   [ miss | shard 2 ]
+    ```
+
+    The bracketed region shows the entire last field.
+- id: st19
+  type: predict
+  title: Keep all of the message
+  code: |
+    fields = " WARN | api | slow | west ".split("|", 2)
+    print("[" + fields[2].strip() + "]")
+  choices:
+  - text: '[slow]'
+    why: That would be field 2 if the split cut at every pipe.
+  - text: '[west]'
+    why: west is part of the last field. The third pipe stays in the message.
+  - text: '[ slow | west ]'
+    why: strip removes the whitespace at both edges of the last field.
+  - text: '[slow | west]'
+    why: Two cuts leave the full message together. strip cleans only its edges.
+  answer: 3
+- id: st20
+  type: code
+  title: Parse a line for the incident board
+  exercise: exercises/practice.py
+  function: parse_event
+  test_class: ParseEvent
+  hint_levels:
+  - Find the first two separators and treat the rest as one field.
+  - Use a split limit. Then trim each of the three pieces.
+  - Use fields = line.split("|", 2) and return the three stripped items as a tuple.
+- id: st21
+  type: terminal
+  title: 'Hands-on: run and change a script'
+  guide: handson.md
+  check: Match both outputs and explain why the edit changes the result.
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. A log message can contain a pipe. How do you keep the whole
+    message and remove spaces at its edges? Then compare with the model in the lesson summary.
+  rubric:
+  - Describe the two cuts.
+  - Say what strip removes and what it keeps.
+  model_answer: I split on the pipe at most twice. The third field keeps any pipe inside the message.
+    I use strip to remove whitespace from the edges of that field.
+- id: st23
+  type: boss
+  title: 'Unit challenge: Strings'
+  time_limit_minutes: 12
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  vocab: true
