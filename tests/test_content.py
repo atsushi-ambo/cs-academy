@@ -12,6 +12,13 @@ from .support import LISTS, UNIT
 
 
 class ContentTest(unittest.TestCase):
+    def test_single_unit_load_matches_full_catalog(self):
+        full = load_catalog()
+        one = load_catalog(only=LISTS)
+        self.assertEqual(set(one.play), {LISTS})
+        self.assertEqual(one.play[LISTS], full.play[LISTS])
+        self.assertEqual({key: full.problems[key] for key in one.problems}, one.problems)
+
     def test_algorithm_units_have_the_required_play_and_review_steps(self):
         catalog = load_catalog()
         units = ("s1.m02.u02", "s1.m02.u03", "s1.m02.u04", "s2.m05.u01",
