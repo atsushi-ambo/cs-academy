@@ -52,7 +52,7 @@ steps:
   title: Override a method and call super()
   body: |
     A subclass can **override** a method: it defines one with the same name, and Python uses the child's version.
-    To keep the parent's behavior and add to it, call `super()`. It reaches the parent class:
+    To reuse a method, use `super()`. It looks next in the class's **method resolution order**, the order Python searches base classes. Here it finds the parent:
 
         class PageAlert(Alert):
             def __init__(self, text, oncall):
@@ -62,7 +62,7 @@ steps:
             def label(self):
                 return "PAGE " + super().label()
 
-    If you override `__init__`, call `super().__init__(...)`. Otherwise the parent's setup never runs.
+    If your subclass needs the parent's setup and overrides `__init__`, call `super().__init__(...)`.
     The parent's attributes will then be missing.
 - id: st04
   type: predict
@@ -88,7 +88,7 @@ steps:
   - text: PAGE ALERT disk
     why: The child's label runs, and super().label() inside it returns the parent's text.
   - text: RecursionError
-    why: super() reaches the parent. A call on self would recurse. This is not that case.
+    why: Here super() finds the parent method. Calling the same method on self would recurse.
   answer: 2
 - id: st05
   type: try
@@ -150,6 +150,7 @@ steps:
     " -> " plus oncall. Example: PageAlert("disk", "sam").label() is "[3] disk -> sam", and it is still an Alert.'
   exercise: exercises/practice.py
   function: PageAlert
+  setup: exercises/alert.py
   test_class: PageAlertTests
   hint_levels:
   - Write class PageAlert(Alert). Override only what changes.
@@ -425,11 +426,12 @@ steps:
   type: code
   title: Add write in a subclass
   task: 'Write the class WritableFile, a subclass of ReadableFile. ReadableFile is already defined for you: ReadableFile(text="")
-    keeps text, and read() returns it. It has no write method. WritableFile starts from the same text. write(text)
+    stores text in self._text, and read() returns it. It has no write method. WritableFile starts from the same text. write(text)
     appends to the end, and the inherited read() returns everything written so far. Do not define read again.
     Any function that needs only read must work with both classes. Example: f = WritableFile("a"); f.write("b"); f.read() is "ab".'
   exercise: exercises/practice.py
   function: WritableFile
+  setup: exercises/readable_file.py
   test_class: WritableFileTests
   hint_levels:
   - Only the child may have write. The parent has just read.

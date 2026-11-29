@@ -18,7 +18,7 @@ def create_schema(db):
         "id INTEGER PRIMARY KEY, "
         "hostname TEXT NOT NULL UNIQUE, "
         "team_id INTEGER NOT NULL REFERENCES teams(id), "
-        "cpu_cores INTEGER NOT NULL CHECK (cpu_cores > 0))"
+        "cpu_cores INTEGER NOT NULL CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0))"
     )
 
 

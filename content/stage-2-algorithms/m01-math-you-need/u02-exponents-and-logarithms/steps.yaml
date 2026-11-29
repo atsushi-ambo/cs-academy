@@ -76,8 +76,8 @@ steps:
   title: A logarithm counts halvings
   body: |
     Doubling grows fast. The reverse question shrinks fast: how many times
-    can you halve a number before it reaches 1? The answer is the **logarithm**
-    base 2, written log₂.
+    can you halve a positive integer with // 2 before it reaches 1? The answer is
+    the **logarithm** base 2 rounded down, written floor(log₂ n).
 
     For 8, we get 8 → 4 → 2 → 1. That is three **halvings**, so log₂ 8 = 3.
     This matches 2 ** 3 = 8.
@@ -272,6 +272,9 @@ steps:
 - id: st15
   type: fix
   title: Grow a buffer without one extra step
+  body: |
+    Float rounding can hide an integer boundary. For example, int(math.log2(2 ** 53 - 1)) can give 53.
+    The correct integer result is 52, because the input is smaller than 2 ** 53.
   task: |2
 
     Start with size 1 and double it. Return how many doublings are needed
@@ -308,17 +311,17 @@ steps:
   explanation: Size doubles each pass, so time is O(log limit) and extra space is O(1).
 - id: st16
   type: code
-  title: Write int_log2 with doubling
+  title: Find the integer base-2 logarithm
   task: |
     Return the largest k with 2 ** k <= n. Input: an integer from 1 to 10 ** 18.
-    Grow a power of two by doubling. Do not use math, log, bit_length or bin.
+    Use an integer loop. Doubling a power of two and counting halvings both work. Do not use math, log, bit_length or bin.
     Example: int_log2(1000) gives 9.
   exercise: exercises/practice.py
   function: int_log2
   test_class: IntLog2
   hint_levels:
-  - Start with power = 1 and k = 0. Double the power while the next one still fits.
-  - Test power * 2 <= n before you double.
+  - How can you find the largest power of two that still fits in n?
+  - Start at power = 1 and k = 0. Before doubling, test power * 2 <= n.
   - 'Loop: while power * 2 <= n: power = power * 2; k = k + 1. Return k.'
 - id: st17
   type: read
@@ -333,8 +336,8 @@ steps:
     Level 1 has 1 node, level 2 has up to 2, level 3 up to 4, level 4 up to 8.
     So h levels hold at most 2 ** h - 1 nodes.
 
-    A full tree with n nodes has a height of only about log₂ n.
-    That keeps a search through a balanced tree short.
+    A **perfect binary tree** fills every level and reaches this capacity.
+    Balanced trees have about log₂ n levels. If one branch keeps getting longer, the level count can grow with n.
 - id: st18
   type: predict
   title: How many nodes fit in a tree?

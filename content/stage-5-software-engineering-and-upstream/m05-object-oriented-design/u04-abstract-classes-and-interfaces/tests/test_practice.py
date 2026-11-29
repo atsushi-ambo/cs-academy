@@ -1,46 +1,24 @@
 import inspect
 import os
+import runpy
 import tempfile
 import unittest
-from abc import ABC, abstractmethod
 from pathlib import Path
 
 PRACTICE = Path(__file__).resolve().parents[1] / "exercises" / "practice.py"
 
 
-class Storage(ABC):
-    @abstractmethod
-    def save(self, key, value):
-        pass
-
-    @abstractmethod
-    def load(self, key):
-        pass
-
-    @abstractmethod
-    def delete(self, key):
-        pass
-
-    @abstractmethod
-    def keys(self):
-        pass
-
-    def load_or(self, key, default):
-        value = self.load(key)
-        return default if value is None else value
-
-    def copy_to(self, other):
-        copied = 0
-        for key in self.keys():
-            other.save(key, self.load(key))
-            copied += 1
-        return copied
+def submission():
+    setup = {}
+    for name in ("storage_base", "file_setup"):
+        path = PRACTICE.with_name(name + ".py")
+        if path.is_file():
+            setup.update(runpy.run_path(str(path)))
+    return runpy.run_path(str(PRACTICE), init_globals=setup)
 
 
 def load(name):
-    namespace = {"ABC": ABC, "abstractmethod": abstractmethod, "os": os, "Storage": Storage}
-    exec(compile(PRACTICE.read_text(encoding="utf-8"), str(PRACTICE), "exec"), namespace)
-    return namespace[name]
+    return submission()[name]
 
 
 def check_storage_contract(case, store):
@@ -140,11 +118,12 @@ class MemoryStorageTests(unittest.TestCase):
         check_storage_contract(self, load("MemoryStorage")())
 
     def test_is_a_storage_with_separate_data(self):
-        MemoryStorage = load("MemoryStorage")
+        namespace = submission()
+        MemoryStorage, Storage = namespace["MemoryStorage"], namespace["Storage"]
         first = MemoryStorage()
         second = MemoryStorage()
-        self.assertEqual(MemoryStorage.__mro__[1].__name__, "Storage")
-        self.assertIsInstance(first, MemoryStorage.__mro__[1])
+        self.assertTrue(issubclass(MemoryStorage, Storage))
+        self.assertIsInstance(first, Storage)
         first.save("a", "1")
         self.assertEqual(second.keys(), [])
 
@@ -196,12 +175,23 @@ class FileStorageTests(unittest.TestCase):
             self.assertEqual(os.listdir(root), ["data"])
             self.assertEqual(os.listdir(inner), [])
 
-    def test_keys_ignore_nothing_and_stay_sorted(self):
+    def test_round_trip_preserves_text(self):
+        FileStorage = load("FileStorage")
+        with tempfile.TemporaryDirectory() as root:
+            store = FileStorage(root)
+            text = "first\r\nsecond\r東京\n"
+            store.save("log", text)
+            self.assertEqual(store.load("log"), text)
+
+    def test_keys_include_only_valid_files_and_stay_sorted(self):
         FileStorage = load("FileStorage")
         with tempfile.TemporaryDirectory() as root:
             store = FileStorage(root)
             for key in ("c", "a_1", "B", "b-2"):
                 store.save(key, key)
+            (Path(root) / ".notes").write_text("ignored", encoding="utf-8")
+            (Path(root) / "not a key").write_text("ignored", encoding="utf-8")
+            (Path(root) / "folder").mkdir()
             self.assertEqual(store.keys(), sorted(["c", "a_1", "B", "b-2"]))
 
 

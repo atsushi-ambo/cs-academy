@@ -1,13 +1,12 @@
+import runpy
 import unittest
 from pathlib import Path
 
 PRACTICE = Path(__file__).resolve().parents[1] / "exercises" / "practice.py"
 
 
-def load(name, **given):
-    namespace = dict(given)
-    exec(compile(PRACTICE.read_text(encoding="utf-8"), str(PRACTICE), "exec"), namespace)
-    return namespace[name]
+def load(name):
+    return runpy.run_path(str(PRACTICE))[name]
 
 
 class PortTests(unittest.TestCase):
@@ -19,7 +18,7 @@ class PortTests(unittest.TestCase):
 
     def test_invalid_values_are_rejected_in_constructor(self):
         Port = load("Port")
-        for bad in (0, -1, 65536, "80", None, 80.5):
+        for bad in (0, -1, 65536, "80", None, 80.5, True, False):
             with self.subTest(value=bad):
                 with self.assertRaises(ValueError):
                     Port(bad)
@@ -29,7 +28,7 @@ class PortTests(unittest.TestCase):
         port = Port(80)
         port.value = 443
         self.assertEqual(port.value, 443)
-        for bad in (0, 70000, "x", None):
+        for bad in (0, 65536, "x", None, 80.0, True):
             with self.subTest(value=bad):
                 with self.assertRaises(ValueError):
                     port.value = bad
@@ -56,7 +55,7 @@ class ServerTests(unittest.TestCase):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError):
                     Server(name, 80)
-        for port in (0, 65536, "80", None):
+        for port in (0, 65536, "80", None, 80.0, True, False):
             with self.subTest(port=port):
                 with self.assertRaises(ValueError):
                     Server("web01", port)
@@ -73,9 +72,11 @@ class ServerTests(unittest.TestCase):
         web = Server("web01", 80)
         web.port = 8080
         self.assertEqual(web.address(), "web01:8080")
-        with self.assertRaises(ValueError):
-            web.port = 0
-        self.assertEqual(web.port, 8080)
+        for bad in (0, 65536, True, 80.0, "80"):
+            with self.subTest(port=bad):
+                with self.assertRaises(ValueError):
+                    web.port = bad
+                self.assertEqual(web.port, 8080)
 
     def test_tags_are_copied_on_the_way_in_and_out(self):
         Server = load("Server")
@@ -121,11 +122,14 @@ class EndpointTests(unittest.TestCase):
     def test_cannot_change(self):
         Endpoint = load("Endpoint")
         ep = Endpoint("web01", 80)
-        with self.assertRaises(AttributeError):
-            ep.port = 8080
-        with self.assertRaises(AttributeError):
-            ep.host = "web02"
+        entries = {ep: "saved"}
+        for field, value in (("port", 8080), ("host", "web02"), ("_port", 81)):
+            with self.subTest(field=field):
+                with self.assertRaises(AttributeError):
+                    setattr(ep, field, value)
         self.assertEqual(ep.address(), "web01:80")
+        self.assertEqual(entries[ep], "saved")
+        self.assertEqual(entries[Endpoint("web01", 80)], "saved")
 
     def test_equality_and_hash(self):
         Endpoint = load("Endpoint")
@@ -147,13 +151,15 @@ class EndpointTests(unittest.TestCase):
 
     def test_invalid_ports(self):
         Endpoint = load("Endpoint")
-        for port in (0, 65536, "80", None):
+        for port in (0, 65536, "80", None, 80.0, True, False):
             with self.subTest(port=port):
                 with self.assertRaises(ValueError):
                     Endpoint("web01", port)
         ep = Endpoint("web01", 80)
-        with self.assertRaises(ValueError):
-            ep.with_port(70000)
+        for bad in (0, 65536, True, 80.0, "80"):
+            with self.subTest(port=bad):
+                with self.assertRaises(ValueError):
+                    ep.with_port(bad)
         self.assertEqual(ep.port, 80)
         self.assertEqual(Endpoint("h", 1).port, 1)
         self.assertEqual(Endpoint("h", 65535).port, 65535)

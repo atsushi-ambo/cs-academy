@@ -1,9 +1,11 @@
+import ast
 import json
 import os
 import selectors
 import subprocess
 import sys
 import time
+from io import StringIO
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -139,6 +141,41 @@ def run_container(payload, environment):
             "truncated": truncated}
 
 
+def with_setup(source, setup):
+    setup = f"{setup.rstrip()}\n\n"
+    try:
+        module = ast.parse(source)
+    except (SyntaxError, RecursionError):
+        return setup + source
+
+    first = 1 if ast.get_docstring(module, clean=False) is not None else 0
+    last = first
+    for statement in module.body[first:]:
+        if not isinstance(statement, ast.ImportFrom) or statement.module != "__future__" or statement.level:
+            break
+        last += 1
+    if last == first:
+        return setup + source
+
+    lines = StringIO(source, newline="").readlines()
+    future = module.body[last - 1]
+    end_line = future.end_lineno
+    # AST columns count UTF-8 bytes. A semicolon can join the import and the next statement.
+    after_import = lines[end_line - 1].encode("utf-8")[future.end_col_offset:].lstrip()
+    while end_line < len(lines) and after_import.removeprefix(b";").lstrip().startswith(b"\\"):
+        end_line += 1
+        after_import = lines[end_line - 1].encode("utf-8").lstrip()
+    if last < len(module.body) and module.body[last].lineno == end_line:
+        statement = module.body[last]
+        line = lines[end_line - 1].encode("utf-8")
+        column = statement.col_offset
+        lines[end_line - 1:end_line] = [line[:column].decode() + "\n", line[column:].decode()]
+    prefix = "".join(lines[:end_line])
+    if not prefix.endswith(("\n", "\r")):
+        prefix += "\n"
+    return prefix + setup + "".join(lines[end_line:])
+
+
 def execute(problem_id, source, stdin=None):
     problems = load_catalog().problems
     if not isinstance(problem_id, str) or problem_id not in problems:
@@ -152,7 +189,8 @@ def execute(problem_id, source, stdin=None):
     if not tests and (not isinstance(stdin, str) or len(stdin.encode("utf-8")) > STDIN_LIMIT):
         raise ValueError("Invalid stdin")
 
-    payload = {"source": source, "stdin": stdin if not tests else ""}
+    payload = {"source": with_setup(source, problem.setup) if problem.setup else source,
+               "stdin": stdin if not tests else ""}
     if tests:
         payload.update(test_body=problem.test_body, test_class=problem.test_class,
                        module=problem.module)

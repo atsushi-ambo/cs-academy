@@ -38,7 +38,7 @@ class PageAlert(Alert):
         return super().label() + " -> " + self.oncall
 ```
 
-`super()` reaches the parent. Always call `super().__init__` when you override `__init__`.
+`super()` searches the next classes in the method resolution order. Here it reaches the parent. When overriding `__init__`, call `super().__init__(...)` if the subclass needs the parent setup.
 
 ## Common mistakes
 

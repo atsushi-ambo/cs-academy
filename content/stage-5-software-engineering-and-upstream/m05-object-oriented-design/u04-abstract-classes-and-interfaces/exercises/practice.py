@@ -35,12 +35,12 @@ class MemoryStorage(Storage):
 
 
 class FileStorage:
-    """FileStorage(directory). It does not inherit from anything. The directory already exists. os is imported.
-    save(key, value) writes the string value to a file named key.
+    """FileStorage(directory). Use an existing private app directory without symlinks or untrusted writers.
+    os is imported. save(key, value) writes UTF-8 text to a file named key and preserves line endings.
     load(key) returns the text, or None when there is no such file.
     delete(key) removes the file and returns True, or returns False when it is missing.
-    keys() returns the sorted file names.
-    A key must be non-empty and use only letters, digits, "-" and "_".
+    keys() returns sorted regular file names that are valid keys.
+    A valid key is non-empty and each character passes str.isalnum() or is "-" or "_".
     Anything else raises ValueError in save, load and delete, and nothing is written outside the directory."""
 
     def __init__(self, directory):

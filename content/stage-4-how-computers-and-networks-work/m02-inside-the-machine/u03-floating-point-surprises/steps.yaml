@@ -15,7 +15,7 @@ steps:
     safe habits: compare with a tolerance and keep money in whole cents.
 - id: st02
   type: predict
-  title: Add two tenths and two tenths again
+  title: Add one tenth and two tenths
   code: |
     print(0.1 + 0.2)
   choices:
@@ -61,14 +61,14 @@ steps:
   type: read
   title: Compare with a tolerance
   body: |
-    Never compare floats with `==`. Check that they are close.
+    Compare approximate calculation results with a tolerance when small rounding errors are expected.
     The **tolerance** is how big a difference you accept.
     `abs(a - b) < 0.000001` says that a and b differ by less than a millionth.
     `abs` gives the size of a number without its sign.
 
     Python has `math.isclose(a, b)`. Use `import math` first. It uses a
-    relative tolerance of 1e-09, which scales with the size of the numbers.
-    Near zero, relative checks fail. Add `abs_tol`, for example
+    relative tolerance of 1e-09 times the larger absolute value of the two inputs.
+    When one input is zero, this default relative tolerance cannot cover a nonzero difference. Add `abs_tol`, for example
     `math.isclose(x, 0.0, abs_tol=1e-9)`.
 - id: st06
   type: predict
@@ -79,9 +79,9 @@ steps:
     print(math.isclose(0.1 + 0.2, 0.3), math.isclose(1e-10, 0.0))
   choices:
   - text: True False
-    why: The sum is within the relative tolerance of 0.3. A tiny number is never relatively close to 0.
+    why: The sum is within the relative tolerance. In the second call the tolerance is 1e-19, smaller than the difference of 1e-10.
   - text: True True
-    why: A relative tolerance of 1e-09 times zero is zero. Only exactly 0.0 would match 0.0.
+    why: The relative tolerance is 1e-09 times 1e-10, the larger absolute value. That is too small to cover the difference.
   - text: False False
     why: isclose treats 0.30000000000000004 and 0.3 as close. That is its purpose.
   - text: False True
@@ -198,7 +198,7 @@ steps:
   type: code
   title: Parse a price without a float
   task: |
-    Return a price text as whole cents. The text is whole dollars like '5',
+    Return a nonnegative price as whole cents. The text has no sign. It is whole dollars like '5',
     or dollars and exactly two decimals like '19.99' or '0.07'.
     Do not use float, round, Decimal or the / operator.
     Example: to_cents('19.99') gives 1999 and to_cents('5') gives 500.
@@ -231,7 +231,7 @@ steps:
   task: |
     Return whole cents as dollars text with exactly two decimals.
     Input: an integer from 0 to 10 ** 9.
-    Do not use float, round, format or the / operator.
+    Use integer arithmetic. Do not call float(), round(), or format(), or use /. Integer padding such as an f-string with :02d is allowed.
     Example: format_cents(1999) gives '19.99' and format_cents(5) gives '0.05'.
   exercise: exercises/practice.py
   function: format_cents
@@ -244,7 +244,7 @@ steps:
   type: read
   title: Decimal, for exact decimal math
   body: |
-    Python has `decimal.Decimal` for exact decimal arithmetic.
+    Python has `decimal.Decimal` for decimal arithmetic. Its default precision allows 28 significant digits in arithmetic results. A larger result may be rounded.
     Write `from decimal import Decimal` first. Make a Decimal from **text**:
     `Decimal("0.1") + Decimal("0.2")` is exactly `Decimal("0.3")`.
 
@@ -285,7 +285,9 @@ steps:
   task: |2
 
     Add up price texts exactly and return a Decimal.
-    Input: a list of texts such as '0.10', up to 1,000 items.
+    Input: up to 1,000 nonnegative price texts with no sign.
+    Each has 1 to 23 digits before the dot and up to two digits after it. Whole-dollar text is allowed.
+    Even after a carry, the total fits in the default Decimal precision of 28 digits.
     Sample: decimal_total(['0.1', '0.2']) -> Decimal('0.3')
   starter: |
     from decimal import Decimal
@@ -306,16 +308,22 @@ steps:
             total = total + Decimal(text)
         return total
   tests: |
-    assert decimal_total(["0.1", "0.2"]) == Decimal("0.3")
-    assert decimal_total([]) == Decimal("0")
-    assert decimal_total(["19.99", "0.01"]) == Decimal("20.00")
-    assert decimal_total(["0.1"] * 10) == Decimal("1.0")
-    assert decimal_total(["0.07", "0.07", "0.07"]) == Decimal("0.21")
+    from decimal import Decimal as ExpectedDecimal
+
+    assert isinstance(decimal_total([]), ExpectedDecimal)
+    assert isinstance(decimal_total(["1.00"]), ExpectedDecimal)
+    assert decimal_total(["0.1", "0.2"]) == ExpectedDecimal("0.3")
+    assert decimal_total(["99999999999999999999999.99", "0.02"]) == ExpectedDecimal("100000000000000000000000.01")
+    assert decimal_total(["99999999999999999999999.99"] * 1000) == ExpectedDecimal("99999999999999999999999990.00")
+    assert decimal_total([]) == ExpectedDecimal("0")
+    assert decimal_total(["19.99", "0.01"]) == ExpectedDecimal("20.00")
+    assert decimal_total(["0.1"] * 10) == ExpectedDecimal("1.0")
+    assert decimal_total(["0.07", "0.07", "0.07"]) == ExpectedDecimal("0.21")
   hint_levels:
   - Print Decimal(float("0.1")) and compare it with Decimal("0.1").
   - Converting the text to a float first brings the float error back.
   - Pass the text straight to Decimal(text).
-  explanation: One pass over n texts gives O(n) time, ignoring the cost of long numbers, and O(1) extra space.
+  explanation: A 23-digit dollar amount can grow to 26 dollar digits across 1,000 inputs. With two cent digits, the sum fits in the default 28-digit precision. With bounded text sizes, one pass takes O(n) time and O(1) extra space.
 - id: st20
   type: read
   title: Special values and big numbers

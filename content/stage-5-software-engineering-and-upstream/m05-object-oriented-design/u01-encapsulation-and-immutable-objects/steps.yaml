@@ -132,7 +132,7 @@ steps:
     Callers write `web.port = 8080` and read `web.port`. The setter runs on every assignment.
     That includes `self.port = port` inside `__init__`, so one guard covers everything.
     A property with no setter is **read-only**. Assigning to it raises AttributeError.
-    `isinstance(value, int)` is True when `value` is an integer. Use it to check a type.
+    `type(value) is int` accepts a plain integer. Use it here because `isinstance(True, int)` also returns True.
 - id: st07
   type: predict
   title: The setter also guards the constructor
@@ -191,9 +191,9 @@ steps:
   - The decorator line sits directly above the def it marks.
 - id: st09
   type: fix
-  title: Make Limit reject negative numbers
-  task: 'A Limit holds a non-negative integer in `value`. A negative number must raise ValueError, both in the
-    constructor and in the setter. After a failed assignment the old value stays. Example: Limit(3), then
+  title: Make Limit accept only nonnegative integers
+  task: 'A Limit holds a plain int of zero or more in `value`. Reject every other value, including bool and float,
+    with ValueError in both the constructor and setter. After a failed assignment the old value stays. Example: Limit(3), then
     setting value to -1 raises ValueError and value is still 3.'
   starter: |
     class Limit:
@@ -218,37 +218,39 @@ steps:
 
         @value.setter
         def value(self, new_value):
-            if new_value < 0:
-                raise ValueError("limit must not be negative")
+            if type(new_value) is not int or new_value < 0:
+                raise ValueError("limit must be a nonnegative integer")
             self._value = new_value
   tests: |
     limit = Limit(3)
     assert limit.value == 3
     limit.value = 0
     assert limit.value == 0
-    try:
-        limit.value = -1
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("the setter accepted -1")
-    assert limit.value == 0
-    try:
-        Limit(-5)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("the constructor accepted -5")
+    assert Limit(0).value == 0
+    for bad in (-1, True, False, 1.5, "3"):
+        try:
+            limit.value = bad
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"the setter accepted {bad!r}")
+        assert limit.value == 0
+        try:
+            Limit(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"the constructor accepted {bad!r}")
   hint_levels:
   - Two places can store a value. Which of them skips the check?
   - Put the check in the setter. Make __init__ assign through the property.
-  - In __init__ write self.value = value. In the setter, raise ValueError when new_value < 0 before storing.
+  - In __init__ write self.value = value. In the setter, check type(new_value) is int and new_value >= 0 before storing.
   explanation: Assigning through the property in __init__ reuses one guard. Each check takes O(1) time and O(1) space.
 - id: st10
   type: code
   title: Write a Port class with a guarded value
-  task: 'Write the class Port. Port(value) stores an integer from 1 to 65535 in
-    the property `value`. Anything else raises ValueError: 0, 65536, the string "80", and None. Setting
+  task: 'Write the class Port. Port(value) stores a plain int from 1 to 65535 in
+    the property `value`. Anything else raises ValueError: 0, 65536, True, the string "80", and None. Setting
     `value` later uses the same rule, and a rejected value leaves the old one. The method is_privileged()
     returns True when the value is below 1024. Example: Port(80).is_privileged() is True and Port(8080).is_privileged()
     is False.'
@@ -257,8 +259,8 @@ steps:
   test_class: PortTests
   hint_levels:
   - Put the rule in one place, the setter, and let __init__ use it.
-  - In the setter, check the type with isinstance(new_value, int) and the range before storing in self._value.
-  - Raise ValueError if not isinstance(new_value, int) or not 1 <= new_value <= 65535. Then store it.
+  - In the setter, check the type with type(new_value) is int and the range before storing in self._value.
+  - Raise ValueError if type(new_value) is not int or not 1 <= new_value <= 65535. Then store it.
 - id: st11
   type: read
   title: Do not hand out your insides
@@ -299,8 +301,7 @@ steps:
   title: Write a Server that protects its state
   task: 'Write the class Server(name, port, tags=()). name must be a non-empty
     string with some non-space character, else ValueError. name is read-only: assigning to it raises AttributeError.
-    port is a property that must be an integer from 1 to 65535, in the constructor and in the setter, else
-    ValueError, and a rejected value leaves the old one. tags is a read-only property returning a tuple copy.
+    port is a property that must be a plain int from 1 to 65535. Reject other types, including bool, and out-of-range values with ValueError in the constructor and setter. and a rejected value leaves the old one. tags is a read-only property returning a tuple copy.
     The constructor copies the tags it is given. add_tag(tag) appends a non-empty string once and ignores
     duplicates, else ValueError for an empty or non-string tag. address() returns name:port, for example
     "web01:80".'
@@ -465,31 +466,36 @@ steps:
 
         from dataclasses import dataclass, replace
 
+        @dataclass(frozen=True)
+        class Endpoint:
+            host: str
+            port: int
+
         old = Endpoint("web01", 80)
         new = replace(old, port=8080)
 
     `old` is unchanged. Anyone who still holds `old` sees the same values as before.
     Immutability also protects dict keys. If a key could change after you stored it, its hash would change.
     The dict could then no longer find it.
-    You can also write a value object by hand. Use read-only properties, then add two methods:
-    `__eq__(self, other)` says when two objects are equal, and `__hash__(self)` returns `hash((self._host, self._port))`.
-    Python calls them for `==`, for sets, and for dict keys. Equal objects must have equal hashes.
-    A frozen dataclass writes all of this for you. Validation still matters: check the port in `__init__`.
+    A frozen dataclass blocks ordinary assignment, including to any backing fields.
+    Python generates equality and hashing from its fields. Use immutable field values such as strings and integers.
+    To check a value after the generated constructor sets the fields, define `__post_init__(self)`.
+    For example, `__post_init__` can raise ValueError when `type(self.port) is not int`.
 - id: st21
   type: code
   title: Write an immutable Endpoint class
-  task: 'Write the class Endpoint(host, port). host and port are read-only properties:
-    assigning to either raises AttributeError. Two endpoints with equal host and port are equal and
-    have equal hashes, so they collapse in a set. address() returns host:port. with_port(port) returns a
-    new Endpoint and leaves the original unchanged. A port outside 1-65535 raises ValueError, in the constructor
-    and in with_port. Example: Endpoint("web01", 80).with_port(8080).address() is "web01:8080".'
+  task: 'Write the class Endpoint(host, port). Assume host is a string. Block ordinary attribute assignment with
+    AttributeError so the endpoint remains a stable dictionary key. Two endpoints with equal host and port are equal and
+    have equal hashes. address() returns host:port. with_port(port) returns a new Endpoint and leaves the original unchanged.
+    Both the constructor and with_port raise ValueError unless port is a plain int from 1 to 65535. Reject bool. Example: Endpoint("web01", 80).with_port(8080).address() is "web01:8080".'
   exercise: exercises/practice.py
   function: Endpoint
+  setup: exercises/setup.py
   test_class: EndpointTests
   hint_levels:
-  - Store _host and _port, and expose them with properties that have no setter.
-  - Write __eq__ to compare both fields and __hash__ to hash the pair of fields. Validate the port in __init__.
-  - '__eq__: return isinstance(other, Endpoint) and self._host == other._host and self._port == other._port. __hash__: return hash((self._host, self._port)). with_port returns Endpoint(self._host, port).'
+  - How can a value object keep its hash stable after creation?
+  - A frozen dataclass can generate equality and hashing. Check the port in __post_init__.
+  - 'Use @dataclass(frozen=True) with host: str and port: int. Validate self.port in __post_init__. with_port returns Endpoint(self.host, port).'
 - id: st22
   type: explain
   title: Explain it to a teammate

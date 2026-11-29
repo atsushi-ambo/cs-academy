@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import MemberDescriptorType, SimpleNamespace
 
 PRACTICE = Path(__file__).resolve().parents[1] / "exercises" / "practice.py"
 
@@ -54,8 +54,16 @@ class DeployJobTests(unittest.TestCase):
         second = Recorder()
         job = DeployJob("web", [lambda: None])
         job.run(first)
-        for value in vars(job).values():
+        for value in getattr(job, "__dict__", {}).values():
             self.assertIsNot(value, first)
+        for cls in type(job).__mro__:
+            for descriptor in vars(cls).values():
+                if isinstance(descriptor, MemberDescriptorType):
+                    try:
+                        value = descriptor.__get__(job, type(job))
+                    except AttributeError:
+                        continue
+                    self.assertIsNot(value, first)
         job.run(second)
         self.assertEqual(first.sent, ["web started", "web done"])
         self.assertEqual(second.sent, ["web started", "web done"])

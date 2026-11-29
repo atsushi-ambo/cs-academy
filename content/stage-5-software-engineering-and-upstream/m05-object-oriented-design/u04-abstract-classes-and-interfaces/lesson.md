@@ -21,25 +21,25 @@ The caller knows only the box at the top. The three classes below can be swapped
 from abc import ABC, abstractmethod
 from typing import Protocol
 
-class Storage(ABC):                 # abstract class: needs inheritance
+class Storage(ABC):
     @abstractmethod
     def save(self, key, value): pass
     @abstractmethod
     def load(self, key): pass
 
-class Saver(Protocol):              # protocol: needs only matching methods
+class Saver(Protocol):
     def save(self, key, value): ...
 ```
 
 `Storage()` raises TypeError. A subclass must fill in `save` and `load` before it can be created.
-A class with a `save` method matches `Saver` without inheriting from it.
+A class with a compatible `save` signature matches `Saver` in static type checking without inheriting from it.
 
 ## Common mistakes
 
 - Raising `NotImplementedError` in a normal base class. The error appears late, only when someone calls the method.
 - Writing a base method that reaches into a subclass attribute such as `self.data`.
 - Forgetting `@runtime_checkable` and then calling `isinstance` on a Protocol. It also checks only method names, not arguments.
-- Putting an unchecked key into a file path. `../secret` leaves the directory. Allow a small set of characters.
+- Build file paths from validated keys in a private app directory that contains no symlinks and has no untrusted writers.
 
 ## At work
 
@@ -53,4 +53,4 @@ Either way, depend on the interface, not on one class.
 
 ## Model explanation
 
-An abstract base class needs subclasses to inherit from it, and Python refuses to create the object until every abstract method is filled in. A Protocol only describes the methods, so any class with them matches. If my code uses only the Storage interface, I can swap a memory version for a file version without changing it.
+A normal ABC subclass must supply the abstract methods before Python can create an instance. For a Protocol, a static checker looks for methods with compatible signatures. If my code uses only the Storage interface, I can swap a memory version for a file version without changing it.

@@ -94,54 +94,26 @@ steps:
 - id: st06
   type: parsons
   title: Join two tables
-  task: Put the lines in order. Create both tables, add one row to each, then join them.
+  task: Put the lines in order. Create and fill both tables, then join them.
   lines:
   - import sqlite3
   - db = sqlite3.connect(":memory:")
-  - db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
-  - db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
-  - db.execute("INSERT INTO teams VALUES (1, 'ops')")
-  - db.execute("INSERT INTO servers VALUES ('web-01', 1)")
-  - sql = "SELECT s.hostname, t.name FROM servers s JOIN teams t ON t.id = s.team_id"
-  - print(db.execute(sql).fetchall())
+  - |-
+    db.execute("CREATE TABLE teams (id INTEGER, name TEXT)")
+    db.execute("INSERT INTO teams VALUES (1, 'ops')")
+  - |-
+    db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER)")
+    db.execute("INSERT INTO servers VALUES ('web-01', 1)")
+  - |-
+    sql = "SELECT s.hostname, t.name FROM servers s JOIN teams t ON t.id = s.team_id"
+    print(db.execute(sql).fetchall())
   expected_stdout: '[(''web-01'', ''ops'')]'
   hint_levels:
   - Open the database before you create tables.
-  - A table must exist before you insert into it.
-  - Define sql before the line that prints.
+  - The teams and servers blocks are independent.
+  - Both tables must exist when the query runs.
   accepted_orders:
-  - - 0
-    - 1
-    - 3
-    - 2
-    - 4
-    - 5
-    - 6
-    - 7
-  - - 0
-    - 1
-    - 2
-    - 3
-    - 5
-    - 4
-    - 6
-    - 7
-  - - 0
-    - 1
-    - 2
-    - 4
-    - 3
-    - 5
-    - 6
-    - 7
-  - - 0
-    - 1
-    - 3
-    - 5
-    - 2
-    - 4
-    - 6
-    - 7
+  - [0, 1, 3, 2, 4]
 - id: st07
   type: code
   title: Servers with their team name
@@ -165,7 +137,7 @@ steps:
     An **aggregate function** turns many values into one. COUNT(*) counts rows. SUM adds. AVG gives the mean.
     COUNT(column) counts only the rows where that column is not NULL. SUM and AVG also skip NULL.
     SUM of no values is NULL. COUNT of no values is 0. AVG returns a float, such as 15.0.
-    Every selected column must be either in GROUP BY or inside an aggregate function.
+    Select grouped columns or aggregates for predictable results. SQLite also allows bare columns. Their values can come from a row chosen by SQLite.
     WHERE runs before grouping and filters rows. A group is built from the rows that are left.
 - id: st09
   type: predict
@@ -253,7 +225,7 @@ steps:
   - The counts are right. Some rows are missing.
   - Which side must keep its unmatched rows?
   - Replace JOIN with LEFT JOIN and keep COUNT(d.id).
-  explanation: LEFT JOIN keeps each server and gives its deployment columns NULL when there are none. COUNT(d.id) skips that NULL and returns 0. Time is O(n + m) with an index on server_id, O(n x m) without, plus the grouping sort; space is O(g) for g servers.
+  explanation: LEFT JOIN keeps each server and gives its deployment columns NULL when there are none. COUNT(d.id) skips that NULL and returns 0. With an index on server_id, n servers seek into m deployments in O(n log(m + 1) + j) time, where j is the joined row count. Without an index this can take O(n x m) comparisons. A temporary grouping sort can add O(j log j) time and O(j) space.
 - id: st12
   type: read
   title: The missing-row traps
@@ -262,7 +234,7 @@ steps:
     **Trap 1:** COUNT(*) counts that row as 1. COUNT(right_table.id) counts it as 0. Use the column.
     **Trap 2:** A WHERE test on a right-table column, such as `WHERE d.status = 'failed'`, is never true for NULL. It deletes the unmatched rows, and the LEFT JOIN acts like an INNER JOIN.
     **Fix:** Put the right-table test in the ON clause: `ON d.server_id = s.id AND d.status = 'failed'`.
-    Rule: use WHERE for the left table, use ON for extra tests on the right table.
+    To keep unmatched rows, place a right-side filter such as d.status = 'failed' in ON. To find unmatched rows, use WHERE d.id IS NULL when d.id is never NULL in a matched row.
 - id: st13
   type: predict
   title: COUNT(*) after LEFT JOIN
@@ -326,7 +298,7 @@ steps:
   - The join is right. Look at what is being counted.
   - Which COUNT counts the unmatched row?
   - Change COUNT(*) to COUNT(d.id).
-  explanation: COUNT(d.id) skips the NULL that a LEFT JOIN leaves for a server with no failed deployment. The status test stays in ON, so no server is removed. Time is O(n x m) without an index on server_id; space is O(g) for g servers.
+  explanation: COUNT(d.id) skips the NULL that a LEFT JOIN leaves for a server with no failed deployment. The status test stays in ON, so no server is removed. Without an index on server_id or an automatic index, n servers can scan m deployments each. For j joined rows, temporary grouping can add O(j log j) time and O(j) space.
 - id: st15
   type: predict
   title: WHERE versus ON
@@ -428,7 +400,7 @@ steps:
     team_summary(db, status) returns (team_name, number_of_deployments, average_duration_s) for every team, sorted by team name A to Z.
     Count and average only the deployments whose status equals the bound status, for example "failed" or "ok".
     db has teams(id, name), servers(id, hostname, team_id, env), and deployments(id, server_id, version, deployed_at, status, duration_s). duration_s can be NULL.
-    A team with no matching deployment must still appear, with count 0 and average None. Bind status. Run one statement. Make no writes.
+    Teams with the same name remain separate; their relative order is unspecified. A team with no matching deployment must still appear, with count 0 and average None. Bind status. Run one statement. Make no writes.
     Example: a team with one failed deployment of 45 seconds returns ("ops", 1, 45.0) for "failed".
   exercise: exercises/practice.py
   function: team_summary

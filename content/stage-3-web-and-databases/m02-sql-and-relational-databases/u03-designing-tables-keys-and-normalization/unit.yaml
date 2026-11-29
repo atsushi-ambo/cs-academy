@@ -68,3 +68,7 @@ vocab:
   ja: ある列が別の列で決まる関係
 - en: update anomaly
   ja: 更新時の食い違い
+- en: affinity
+  ja: SQLite が格納時に優先する型
+- en: rowid
+  ja: SQLite の行を識別する整数

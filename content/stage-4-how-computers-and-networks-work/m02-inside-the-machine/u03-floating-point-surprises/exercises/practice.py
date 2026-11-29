@@ -1,5 +1,5 @@
 def to_cents(text):
-    """Return a price text as whole cents. The text is whole dollars like '5',
+    """Return a nonnegative price as whole cents. The text has no sign. It is whole dollars like '5',
     or dollars and exactly two decimals like '19.99' or '0.07'.
     Do not use float, round, Decimal or the / operator.
     Example: to_cents('19.99') gives 1999 and to_cents('5') gives 500.
@@ -20,7 +20,7 @@ def split_bill(total_cents, people):
 def format_cents(cents):
     """Return whole cents as dollars text with exactly two decimals.
     Input: an integer from 0 to 10 ** 9.
-    Do not use float, round, format or the / operator.
+    Use integer arithmetic. Do not call float(), round(), or format(), or use /. Integer f-string padding is allowed.
     Example: format_cents(1999) gives '19.99' and format_cents(5) gives '0.05'.
     """
     raise NotImplementedError

@@ -6,11 +6,11 @@ WHERE keeps only the requested environment. ORDER BY then sorts by cores, bigges
 
 ## `top_servers`
 
-Sort first, then LIMIT keeps the first n rows. A bound LIMIT works the same as a bound value. Without an index, SQLite still sorts the matching rows: O(n log n) time, with O(n) work space at worst and O(n) result space when n is large.
+Sort first, then LIMIT keeps the first n rows. A bound LIMIT works the same as a bound value. With no ordering index and a positive limit L, SQLite can scan N rows and keep only the best K = min(N, L) rows in a temporary tree. This takes O(N log(K + 1)) time and O(K) space, including the result. A limit of zero returns immediately.
 
 ## `active_report`
 
-Three conditions are joined with AND. The prefix becomes a LIKE pattern in Python (`prefix + "%"`), and the pattern is bound. `retired_on IS NULL` is the only correct test for a missing date. With no index, time is O(n + k log k) and result space is O(k).
+Three conditions are joined with AND. The bound LIKE pattern ends in % to match any suffix. With ESCAPE '!', double literal ! and put ! before any literal % or _. SQLite's default LIKE folds ASCII letter case. `retired_on IS NULL` is the only correct test for a missing date. With no index, time is O(n + k log k) and result space is O(k).
 
 ## Next practice
 

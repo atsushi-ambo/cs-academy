@@ -102,24 +102,10 @@ steps:
   - Create the table before the insert.
   - The query string must exist before it runs.
   accepted_orders:
-  - - 0
-    - 4
-    - 1
-    - 2
-    - 3
-    - 5
-  - - 0
-    - 1
-    - 4
-    - 2
-    - 3
-    - 5
-  - - 0
-    - 1
-    - 2
-    - 4
-    - 3
-    - 5
+  - [4, 0, 1, 2, 3, 5]
+  - [0, 4, 1, 2, 3, 5]
+  - [0, 1, 4, 2, 3, 5]
+  - [0, 1, 2, 4, 3, 5]
 - id: st07
   type: code
   title: Servers with many incidents
@@ -226,6 +212,7 @@ steps:
     db.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, server_id INTEGER)")
     assert servers_without_incidents(db) == []
     db.executemany("INSERT INTO servers VALUES (?, ?)", [(1, "web-01"), (2, "web-02"), (3, "db-01")])
+    assert servers_without_incidents(db) == [("db-01",), ("web-01",), ("web-02",)]
     db.executemany("INSERT INTO incidents VALUES (?, ?)", [(1, 1), (2, 1)])
     assert servers_without_incidents(db) == [("db-01",), ("web-02",)]
     db.execute("INSERT INTO incidents VALUES (3, NULL)")
@@ -261,7 +248,7 @@ steps:
     CASE is an expression that picks a value. `CASE WHEN test THEN value ... ELSE value END`.
     SQL checks the WHEN tests from top to bottom. The first true test wins. Later tests are not used.
     Without ELSE, a row that matches nothing gets NULL.
-    A NULL value makes every comparison unknown, so it never matches a WHEN test. Put `WHEN x IS NULL` first, or it falls into ELSE.
+    With ordinary range comparisons, NULL never matches a range. Include `WHEN x IS NULL` before ELSE to give it its own label.
     Use CASE to build a **bucket**, a named range, such as short, medium, and long.
 - id: st14
   type: predict
@@ -294,14 +281,14 @@ steps:
   title: Label each incident by downtime
   task: |
     downtime_bucket(db) returns (id, bucket) tuples for every incident, sorted by id.
-    db has incidents(id, server_id, severity, opened_at, resolved_at, minutes_down). minutes_down can be NULL.
+    db has incidents(id, server_id, severity, opened_at, resolved_at, minutes_down). minutes_down is a nonnegative integer or NULL.
     bucket is "unknown" if minutes_down is NULL, "short" for 0 to 29, "medium" for 30 to 99, and "long" for 100 or more. Use CASE and BETWEEN. Run one statement. Make no writes.
     Example: 29 returns "short", 30 returns "medium", and 100 returns "long". An empty table returns [].
   exercise: exercises/practice.py
   function: downtime_bucket
   test_class: DowntimeBucket
   hint_levels:
-  - Test NULL first, then the ranges from small to large.
+  - Give NULL a label, and decide which ranges cover the remaining values.
   - CASE WHEN minutes_down IS NULL THEN 'unknown' WHEN minutes_down BETWEEN 0 AND 29 THEN 'short' ... ELSE 'long' END.
   - sql = "SELECT id, CASE WHEN minutes_down IS NULL THEN 'unknown' WHEN minutes_down BETWEEN 0 AND 29 THEN 'short' WHEN minutes_down BETWEEN 30 AND 99 THEN 'medium' ELSE 'long' END FROM incidents ORDER BY id".
 - id: st16
@@ -324,9 +311,10 @@ steps:
 
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, opened_at TEXT)")
+    db.execute("CREATE INDEX idx_opened_at ON incidents (opened_at)")
     assert incidents_between(db, "2026-01-01", "2026-12-31") == []
     db.executemany("INSERT INTO incidents VALUES (?, ?)",
-                   [(1, "2026-01-31"), (2, "2026-02-01"), (3, "2026-02-05"), (4, "2026-02-09"), (5, "2026-02-10")])
+                   [(1, "2026-01-31"), (2, "2026-02-09"), (3, "2026-02-05"), (4, "2026-02-01"), (5, "2026-02-10")])
     assert incidents_between(db, "2026-02-01", "2026-02-09") == [(2,), (3,), (4,)]
     assert incidents_between(db, "2026-02-05", "2026-02-05") == [(3,)]
     assert incidents_between(db, "2026-02-09", "2026-02-01") == []
@@ -336,7 +324,7 @@ steps:
   - The test drops rows exactly on the two boundary dates.
   - Which operator includes both ends?
   - Use opened_at BETWEEN ? AND ?.
-  explanation: 'BETWEEN is the same as >= start AND <= end, so both boundary days stay in. With ISO dates the text order equals the date order. Without an index this scans the table: O(n) time and O(k log k) for sorting k matches.'
+  explanation: 'BETWEEN is the same as >= start AND <= end, so both boundary days stay in. With ISO dates the text order equals the date order. Without the date index, the fixture can scan in primary-key order in O(n) time. With an index range seek, it finds k matches in O(log n + k) time and may sort them by id in O(k log k) time and O(k) temporary space.'
 - id: st17
   type: try
   title: Below the average
