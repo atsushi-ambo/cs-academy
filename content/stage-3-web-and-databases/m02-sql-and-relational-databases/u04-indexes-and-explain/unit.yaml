@@ -65,3 +65,9 @@ vocab:
   ja: 範囲
 - en: planner
   ja: 実行計画を選ぶ部分
+- en: expression index
+  ja: 式の結果に作るインデックス
+- en: skip-scan
+  ja: 先頭列の値ごとに残りの列を探索する方式
+- en: instruction
+  ja: SQLite の内部命令

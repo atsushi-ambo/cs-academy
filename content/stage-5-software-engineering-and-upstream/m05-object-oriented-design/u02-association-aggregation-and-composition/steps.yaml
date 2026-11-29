@@ -22,6 +22,9 @@ steps:
 
     `__init__` sets up the object. `self` is the object. `run` is a method.
     An attribute can hold another object. That is how one object **has** another.
+    The example checks only the URL text. It makes no network request.
+    `hasattr(obj, "name")` asks whether an object has a named attribute.
+    For example, `hasattr(check, "url")` is True.
 - id: st02
   type: predict
   title: Using an object is not holding it
@@ -47,7 +50,7 @@ steps:
   - text: "True []"
     why: The message was sent, so the list is not empty. And no attribute was stored.
   - text: "False ['deployed']"
-    why: The notifier only lives for the call. It was never stored on the job.
+    why: The job used the notifier only during the call. The notifier still exists and was never stored on the job.
   - text: "False []"
     why: The message was sent. The notifier's list holds it.
   answer: 2
@@ -55,8 +58,9 @@ steps:
   type: read
   title: Three ways to be related
   body: |
-    **Association** is a "uses-a" link. A method gets another object as an argument, uses it, and lets go.
-    The deploy job above only uses a notifier during one call.
+    **Association** is a general relationship between objects.
+    A short use inside a call is often called a **dependency** in UML, a way to draw software designs.
+    The deploy job above depends on its notifier during one call.
     **Aggregation** is a "has-a" link where the part can be shared. A team holds servers, but the servers exist on their own.
     Delete the team and the servers still live. Two teams may hold the same server.
     **Composition** is a "has-a" link with **ownership**. The whole creates its parts, and nobody else holds them.
@@ -93,6 +97,8 @@ steps:
 - id: st05
   type: try
   title: A service owns its health check
+  body: |
+    This dummy health check only looks at the start of a string. It never connects to the service or checks its security.
   starter: |
     class HealthCheck:
         def __init__(self, url):
@@ -213,6 +219,9 @@ steps:
 - id: st10
   type: code
   title: A deploy job that uses a notifier
+  body: |
+    `enumerate(items, 1)` gives a number and an item on each pass.
+    For example, `list(enumerate(["build", "test"], 1))` is `[(1, "build"), (2, "test")]`.
   task: 'Write the class DeployJob(name, steps). steps is a list of zero-argument
     functions; the job keeps its own copy of the list. run(notifier) first calls notifier.send(name + " started").
     Then it calls each step in order. If a step raises any Exception, call notifier.send(name + " failed
@@ -223,7 +232,7 @@ steps:
   function: DeployJob
   test_class: DeployJobTests
   hint_levels:
-  - This is association. The notifier comes in as an argument and leaves when the call ends.
+  - The notifier is needed only for this call. Where can you use it without storing it on the job?
   - Loop with enumerate(steps, 1). Wrap each call in try and except Exception.
   - Send started first. In the except branch send failed at step and return False. After the loop send done and return True.
 - id: st11

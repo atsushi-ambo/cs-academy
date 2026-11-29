@@ -13,7 +13,7 @@ It gives the same answer as `halvings`, reached from the other direction.
 
 ## `levels_needed`
 
-A tree with h levels holds 2 ** h - 1 nodes. Add levels until the capacity reaches the node count.
+A binary tree with h levels holds at most 2 ** h - 1 nodes. A perfect binary tree reaches that capacity. Add levels until the capacity reaches the node count.
 The capacity of the next level is `capacity * 2 + 1`. Time is O(log count) and extra space is O(1).
 
 ## Next practice

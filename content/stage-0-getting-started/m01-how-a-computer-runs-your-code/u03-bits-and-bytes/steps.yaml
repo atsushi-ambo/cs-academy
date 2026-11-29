@@ -104,7 +104,8 @@ steps:
   title: Two operators for converting
   body: |
     To write a number in binary you need two operators.
-    `//` is **floor division**. It divides and drops everything after the dot,
+    `//` is **floor division**. It rounds the quotient down to the nearest integer.
+    For nonnegative numbers this drops everything after the dot,
     so `13 // 2` is 6.
     `%` gives the **remainder** of a division, so `13 % 2` is 1.
 
@@ -119,16 +120,19 @@ steps:
   - text: 6 1
     why: Thirteen is six pairs plus one left over.
   - text: 6.5 1
-    why: The / operator gives 6.5. The // operator drops the decimal part.
+    why: The / operator gives 6.5. Since 13 is positive, floor division drops the decimal part.
   - text: 1 6
     why: The two values are swapped. The quotient comes first in the code.
   - text: 7 1
-    why: Floor division never rounds up. It drops the fraction.
+    why: Floor division rounds down, so the result is 6.
   answer: 0
 - id: st10
   type: read
   title: Build binary by halving
   body: |
+    A function names a small job. `def twice(n):` starts a function with input `n`.
+    An indented `return n * 2` sends the result back. Then `twice(3)` gives 6.
+
     To write 13 in binary, divide by 2 again and again. Write down each
     remainder. Stop when the number reaches 0.
 

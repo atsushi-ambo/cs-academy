@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+
+
 class Port:
     def __init__(self, value):
         self.value = value
@@ -8,7 +11,7 @@ class Port:
 
     @value.setter
     def value(self, new_value):
-        if not isinstance(new_value, int) or not 1 <= new_value <= 65535:
+        if type(new_value) is not int or not 1 <= new_value <= 65535:
             raise ValueError("port must be an integer from 1 to 65535")
         self._value = new_value
 
@@ -36,7 +39,7 @@ class Server:
 
     @port.setter
     def port(self, value):
-        if not isinstance(value, int) or not 1 <= value <= 65535:
+        if type(value) is not int or not 1 <= value <= 65535:
             raise ValueError("port must be an integer from 1 to 65535")
         self._port = value
 
@@ -54,29 +57,17 @@ class Server:
         return self._name + ":" + str(self._port)
 
 
+@dataclass(frozen=True)
 class Endpoint:
-    def __init__(self, host, port):
-        if not isinstance(port, int) or not 1 <= port <= 65535:
+    host: str
+    port: int
+
+    def __post_init__(self):
+        if type(self.port) is not int or not 1 <= self.port <= 65535:
             raise ValueError("port must be an integer from 1 to 65535")
-        self._host = host
-        self._port = port
-
-    @property
-    def host(self):
-        return self._host
-
-    @property
-    def port(self):
-        return self._port
 
     def address(self):
-        return self._host + ":" + str(self._port)
+        return self.host + ":" + str(self.port)
 
     def with_port(self, port):
-        return Endpoint(self._host, port)
-
-    def __eq__(self, other):
-        return isinstance(other, Endpoint) and self._host == other._host and self._port == other._port
-
-    def __hash__(self):
-        return hash((self._host, self._port))
+        return Endpoint(self.host, port)

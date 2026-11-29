@@ -39,7 +39,7 @@ steps:
 - id: st03
   type: try
   title: Make the database say no
-  task: Change the table so the missing name is rejected. The script should print rejected.
+  task: Change the table so the missing name is rejected. The script should print rejected. Declare a required name as name TEXT NOT NULL.
   starter: |
     import sqlite3
 
@@ -56,13 +56,16 @@ steps:
   type: read
   title: Keys and constraints
   body: |
-    A **primary key** names a row. It is unique and never NULL. `id INTEGER PRIMARY KEY` also fills itself in.
+    A **primary key** identifies a row. In this ordinary SQLite table, `id INTEGER PRIMARY KEY` is an alias for the rowid. SQLite fills it when you omit it.
+    Some other SQLite primary keys, such as `TEXT PRIMARY KEY` in an ordinary table, can store NULL. Use NOT NULL when a declared key must have a value.
     A **constraint** is a rule the database checks on every write. If a row breaks it, Python raises `sqlite3.IntegrityError`.
     `NOT NULL` forbids a missing value. `UNIQUE` forbids repeats. `CHECK (cpu_cores > 0)` forbids values that fail a test.
     In SQLite, UNIQUE allows many NULLs, because NULL is never equal to NULL. Add NOT NULL when a value is required.
     `CREATE TABLE IF NOT EXISTS` does nothing if the table is already there, so setup code can run twice.
     **DDL** is the set of commands that define tables. **DML** is the set that changes rows: INSERT, UPDATE, DELETE.
-    UNIQUE and PRIMARY KEY build an index. Each insert then takes O(log n) time, not O(1).
+    UNIQUE normally adds an index. INTEGER PRIMARY KEY uses the table's own row key and needs no separate index.
+    INTEGER gives a column **affinity**: SQLite tries to store values as integers, but can keep nonnumeric text or fractional numbers.
+    To require a positive stored integer, use `CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0)`.
 - id: st05
   type: predict
   title: UNIQUE and NULL
@@ -136,8 +139,8 @@ steps:
   body: |
     A **foreign key** is a column that points at the primary key of another table. `team_id INTEGER REFERENCES teams(id)`.
     The database then refuses a server whose team_id has no team. It also refuses to delete a team that still has servers.
-    Here is the SQLite trap. Foreign key checking is **off** by default. You must run `PRAGMA foreign_keys = ON` on each new connection.
-    Run it before you start a transaction. Without it, REFERENCES is only a note and nothing is checked.
+    Here is the SQLite trap. The default for foreign key checking can vary by SQLite build. Run `PRAGMA foreign_keys = ON` on each new connection.
+    Run it before you start a transaction. SQLite ignores a change to this setting during a transaction.
     `ON DELETE CASCADE` changes the delete rule: deleting a team also deletes its servers.
     Use it only when the child rows are worthless without the parent.
 - id: st09
@@ -147,6 +150,7 @@ steps:
     import sqlite3
 
     db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = OFF")
     print(db.execute("PRAGMA foreign_keys").fetchone()[0])
     db.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY)")
     db.execute("CREATE TABLE servers (hostname TEXT, team_id INTEGER REFERENCES teams(id))")
@@ -156,7 +160,7 @@ steps:
   - text: |-
       0
       1
-    why: The setting starts at 0 (off). A server for team 99 is stored even though no team 99 exists.
+    why: The script sets checking to 0 (off). A server for team 99 is stored even though no team 99 exists.
   - text: |-
       1
       0
@@ -207,9 +211,10 @@ steps:
   title: Create the full schema
   task: |
     create_schema(db) creates the teams table and a servers table, and turns on foreign key checking for this connection.
+    Call it before opening a transaction.
     teams(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE).
     servers(id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, team_id INTEGER NOT NULL, cpu_cores INTEGER NOT NULL).
-    team_id must point at teams(id). cpu_cores must be greater than 0.
+    team_id must point at teams(id). cpu_cores must be stored as a positive integer after SQLite applies column affinity.
     A team that still has servers must not be deletable. Calling the function twice must not raise an error. Do not insert rows.
     Example: inserting a server with team_id 99, or with cpu_cores 0, raises sqlite3.IntegrityError.
   exercise: exercises/practice.py
@@ -217,8 +222,8 @@ steps:
   test_class: CreateSchema
   hint_levels:
   - 'Three jobs: turn the switch on, make teams, make servers with rules.'
-  - 'PRAGMA foreign_keys = ON first. In servers: team_id INTEGER NOT NULL REFERENCES teams(id), and CHECK (cpu_cores > 0). Use IF NOT EXISTS.'
-  - db.execute("PRAGMA foreign_keys = ON"); CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); then CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, team_id INTEGER NOT NULL REFERENCES teams(id), cpu_cores INTEGER NOT NULL CHECK (cpu_cores > 0)).
+  - 'PRAGMA foreign_keys = ON first. In servers: team_id INTEGER NOT NULL REFERENCES teams(id), and CHECK (typeof(cpu_cores) = ''integer'' AND cpu_cores > 0). Use IF NOT EXISTS.'
+  - db.execute("PRAGMA foreign_keys = ON"); CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); then CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, team_id INTEGER NOT NULL REFERENCES teams(id), cpu_cores INTEGER NOT NULL CHECK (typeof(cpu_cores) = 'integer' AND cpu_cores > 0)).
 - id: st12
   type: read
   title: 'One fact in one place: normalization'
@@ -302,7 +307,10 @@ steps:
     split_flat_table(db) copies data from server_flat(hostname, env, team_name, team_email) into two empty tables, teams and servers.
     teams(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, email TEXT NOT NULL). servers(id INTEGER PRIMARY KEY, hostname TEXT NOT NULL UNIQUE, env TEXT NOT NULL, team_id INTEGER NOT NULL REFERENCES teams(id)).
     Each team appears once in teams. Each flat row becomes one server that points at its team's id. Foreign key checking is on.
-    Use INSERT ... SELECT with at most four execute calls. Do not change or delete server_flat. Return nothing.
+    Assume each team name has one non-NULL email across all its rows. Check real source data before copying:
+    SELECT team_name FROM server_flat GROUP BY team_name HAVING COUNT(DISTINCT team_email) > 1 OR COUNT(team_email) < COUNT(*).
+    This query lists teams with conflicting or missing emails. Resolve any results before calling the function.
+    Use INSERT ... SELECT with at most four SQL statements. Do not change or delete server_flat. Return nothing.
     Example: three ops rows give one ops team and three servers with the same team_id. An empty server_flat adds nothing.
   exercise: exercises/practice.py
   function: split_flat_table

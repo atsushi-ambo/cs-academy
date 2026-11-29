@@ -58,3 +58,7 @@ vocab:
   ja: 部品
 - en: reference
   ja: 参照
+- en: dependency
+  ja: 依存関係
+- en: enumerate
+  ja: 番号付きで要素を取り出す関数

@@ -35,6 +35,7 @@ Expected output
 ['api is down', 'db is down']
 ```
 
-Now change `Service` so it creates its own notifier: `self._notifier = Notifier()` and no parameter.
-Predict what `shared.sent` holds before you run it again.
+Change the constructor to `def __init__(self, name):` and set `self._notifier = Notifier()`.
+Change the calls to `Service("api")` and `Service("db")`. Keep `shared = Notifier()` and the print.
+Predict its output, then run the script. It prints `[]` because each service sends to its own notifier.
 Which relation was it before, and which is it now?

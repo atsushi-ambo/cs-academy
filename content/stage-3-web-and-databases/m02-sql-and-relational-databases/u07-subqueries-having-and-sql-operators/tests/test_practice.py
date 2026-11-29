@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import sys
 import unittest
@@ -37,6 +38,14 @@ class SpyCursor:
         return getattr(self.cursor, name)
 
 
+def sql_words(sql):
+    tokens = re.findall(
+        r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\x60[^\x60]*\x60|\[[^\]]*\]"
+        r"|[:@$][\w$]+|[A-Za-z_][\w$]*", sql
+    )
+    return " ".join(token.upper() for token in tokens if token[0].isalpha() or token[0] == "_")
+
+
 def bound_values(params):
     return list(params.values()) if isinstance(params, dict) else list(params)
 
@@ -45,7 +54,7 @@ class OneBoundStatement(unittest.TestCase):
     def run_spied(self, db, function, *args):
         spy = SpyDb(db)
         result = function(spy, *args)
-        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement with db.execute")
+        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement")
         sql, params = spy.calls[0]
         return result, sql, bound_values(params)
 
@@ -55,11 +64,11 @@ class OneBoundStatement(unittest.TestCase):
             _, sql, values = self.run_spied(db, function, *args)
             texts.add(sql)
             for value in args:
-                if isinstance(value, str) and value:
-                    self.assertNotIn(value, sql, "the value must not be placed in the SQL text")
+                self.assertIn(value, values)
             if keyword:
-                self.assertIn(keyword, sql.upper())
+                self.assertRegex(sql_words(sql), rf"\b{keyword}\b")
         self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
+
 
 TEAMS = [(1, "platform"), (2, "data"), (3, "ops"), (4, "security")]
 SERVERS = [
@@ -113,6 +122,13 @@ class BusyServers(OneBoundStatement):
         self.assertEqual(practice.busy_servers(db, 4), [])
         self.assertEqual(totals(db), [4, 6, 7])
 
+    def test_same_hostname_servers_are_separate(self):
+        db = make_db()
+        db.execute("INSERT INTO servers VALUES (7, 'web-01', 3, 'dev', 2)")
+        db.execute("INSERT INTO incidents VALUES (8, 7, 1, '2026-02-20', NULL, NULL)")
+        self.assertEqual(practice.busy_servers(db, 1),
+                         [("web-01", 3), ("db-01", 2), ("api-01", 1), ("web-01", 1)])
+
     def test_ties_and_empty(self):
         db = make_db()
         db.execute("INSERT INTO incidents VALUES (8, 5, 3, '2026-02-20', '2026-02-20', 5)")
@@ -147,7 +163,8 @@ class ServersWithOpenIncident(OneBoundStatement):
         self.assertEqual(practice.servers_with_open_incident(make_db(seed=False)), [])
 
     def test_one_statement(self):
-        self.run_spied(make_db(), practice.servers_with_open_incident)
+        _, sql, _ = self.run_spied(make_db(), practice.servers_with_open_incident)
+        self.assertRegex(sql_words(sql), r"\bEXISTS\b")
 
 
 class DowntimeBucket(OneBoundStatement):
@@ -168,7 +185,8 @@ class DowntimeBucket(OneBoundStatement):
 
     def test_one_statement(self):
         _, sql, _ = self.run_spied(make_db(), practice.downtime_bucket)
-        self.assertIn("CASE", sql.upper())
+        self.assertRegex(sql_words(sql), r"\bCASE\b")
+        self.assertRegex(sql_words(sql), r"\bBETWEEN\b")
 
 
 class WorstTeams(OneBoundStatement):
@@ -180,6 +198,13 @@ class WorstTeams(OneBoundStatement):
         self.assertEqual(practice.worst_teams(db, 56), [("ops", 150)])
         self.assertEqual(practice.worst_teams(db, 1000), [])
         self.assertEqual(totals(db), [4, 6, 7])
+
+    def test_same_name_teams_are_separate(self):
+        db = make_db()
+        db.execute("INSERT INTO teams VALUES (5, 'ops')")
+        db.execute("INSERT INTO servers VALUES (7, 'lab-02', 5, 'dev', 2)")
+        db.execute("INSERT INTO incidents VALUES (8, 7, 1, '2026-02-20', '2026-02-20', 20)")
+        self.assertEqual(practice.worst_teams(db, 20), [("ops", 150), ("data", 55), ("ops", 20)])
 
     def test_ties_and_unowned_incidents(self):
         db = make_db()

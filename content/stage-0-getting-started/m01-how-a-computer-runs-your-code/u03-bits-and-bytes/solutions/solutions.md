@@ -5,7 +5,7 @@
 Each pass of the loop takes the last binary digit with `n % 2` and drops it with `n // 2`.
 New digits go on the left, because the first remainder is the right-most digit. Zero needs its own case:
 the loop would run zero times and return an empty text.
-Time is O(log n), since n halves each pass. The text has about log n characters, so space is O(log n).
+For k output digits, there are k passes. Adding a digit on the left copies the text built so far, so the solution takes Θ(k²) character work and O(k) space.
 
 ## `from_binary`
 

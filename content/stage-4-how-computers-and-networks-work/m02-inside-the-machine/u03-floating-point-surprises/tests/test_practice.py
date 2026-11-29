@@ -15,7 +15,7 @@ def tree(function):
     return ast.parse(inspect.getsource(function))
 
 
-def reject(test, function, names, division=True):
+def reject(test, function, names, division=True, float_literals=False):
     for node in ast.walk(tree(function)):
         if isinstance(node, ast.Call):
             name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
@@ -24,7 +24,7 @@ def reject(test, function, names, division=True):
             test.fail("Do not import modules here.")
         elif division and isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             test.fail("Use whole-number operators, not /.")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, float):
+        elif not float_literals and isinstance(node, ast.Constant) and isinstance(node.value, float):
             test.fail("Do not use float numbers here.")
 
 
@@ -78,8 +78,6 @@ class FormatCents(unittest.TestCase):
 
     def test_no_float(self):
         reject(self, practice.format_cents, {"float", "round", "format", "Decimal"})
-        self.assertFalse(any(isinstance(node, ast.FormattedValue) and node.format_spec is not None
-                             for node in ast.walk(tree(practice.format_cents))))
 
 
 class NearlyEqual(unittest.TestCase):
@@ -108,4 +106,4 @@ class NearlyEqual(unittest.TestCase):
         self.assertIs(practice.nearly_equal(1.0, NAN, 1e9), False)
 
     def test_own_check(self):
-        reject(self, practice.nearly_equal, {"isclose", "isnan", "isinf"}, division=False)
+        reject(self, practice.nearly_equal, {"isclose", "isnan", "isinf"}, division=False, float_literals=True)

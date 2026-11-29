@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import sys
 import unittest
@@ -37,6 +38,14 @@ class SpyCursor:
         return getattr(self.cursor, name)
 
 
+def sql_words(sql):
+    tokens = re.findall(
+        r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\x60[^\x60]*\x60|\[[^\]]*\]"
+        r"|[:@$][\w$]+|[A-Za-z_][\w$]*", sql
+    )
+    return " ".join(token.upper() for token in tokens if token[0].isalpha() or token[0] == "_")
+
+
 def bound_values(params):
     return list(params.values()) if isinstance(params, dict) else list(params)
 
@@ -45,7 +54,7 @@ class OneBoundStatement(unittest.TestCase):
     def run_spied(self, db, function, *args):
         spy = SpyDb(db)
         result = function(spy, *args)
-        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement with db.execute")
+        self.assertEqual(len(spy.calls), 1, "run exactly one SQL statement")
         sql, params = spy.calls[0]
         return result, sql, bound_values(params)
 
@@ -55,11 +64,11 @@ class OneBoundStatement(unittest.TestCase):
             _, sql, values = self.run_spied(db, function, *args)
             texts.add(sql)
             for value in args:
-                if isinstance(value, str) and value:
-                    self.assertNotIn(value, sql, "the value must not be placed in the SQL text")
+                self.assertIn(value, values)
             if keyword:
-                self.assertIn(keyword, sql.upper())
+                self.assertRegex(sql_words(sql), rf"\b{keyword}\b")
         self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
+
 
 SERVERS = [
     (1, "web-01", "prod", 4, "ops", None),
@@ -138,13 +147,25 @@ class ActiveReport(OneBoundStatement):
         self.assertEqual(practice.active_report(db, "web", 99), [])
         self.assertEqual(db.execute("SELECT count(*) FROM servers").fetchone(), (10,))
 
+    def test_literal_prefix_and_ascii_case(self):
+        db = make_db()
+        for server_id, hostname in enumerate(("%-one", "_-one", "!-one", "Ä-x", "ä-x"), 11):
+            db.execute("INSERT INTO servers VALUES (?, ?, 'dev', 4, NULL, NULL)", (server_id, hostname))
+        for prefix, hostname in (("%", "%-one"), ("_", "_-one"), ("!", "!-one"), ("Ä", "Ä-x")):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(practice.active_report(db, prefix, 4), [(hostname,)])
+        self.assertEqual(practice.active_report(db, "WEB", 4),
+                         [("web-01",), ("web-02",), ("web-10",)])
+
     def test_one_bound_statement(self):
         db = make_db()
-        self.assert_same_text(db, practice.active_report, [("web", 4), ("cache", 2), ("api", 8)])
-        result, sql, values = self.run_spied(db, practice.active_report, "cache", 8)
-        self.assertEqual(result, [("cache-01",)])
-        self.assertIn(8, values)
-        self.assertTrue(any(isinstance(v, str) and "cache" in v for v in values))
+        texts = set()
+        for prefix, cores in (("web", 4), ("cache", 2), ("api", 8)):
+            _, sql, values = self.run_spied(db, practice.active_report, prefix, cores)
+            texts.add(sql)
+            self.assertIn(cores, values)
+            self.assertTrue(any(isinstance(value, str) and prefix.lower() in value.lower() for value in values))
+        self.assertEqual(len(texts), 1, "the SQL text must not change with the data")
 
 
 if __name__ == "__main__":

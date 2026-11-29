@@ -2,7 +2,7 @@
 
 ## `Storage`
 
-`Storage` lists the four promises as abstract methods, so Python refuses to create it, or any subclass that leaves one open. The two concrete methods use only those four, so every implementation gets them for free. `copy_to` visits each key once: O(n) calls.
+`Storage` lists the four promises as abstract methods, so Python refuses to create it, or any subclass that leaves one open. The two concrete methods use only those four, so every implementation gets them for free. `copy_to` calls keys once, then load and save once per key. Time includes those backend operations. Its auxiliary space includes the O(n) key list and one value at a time, up to O(b) bytes when the largest loaded value has b bytes. This excludes data saved in the destination.
 
 ## `MemoryStorage`
 
@@ -10,7 +10,7 @@
 
 ## `FileStorage`
 
-The class inherits from nothing. It matches the interface only by having the same four methods, which is duck typing. Every method goes through one `_path` helper that allows only letters, digits, `-`, and `_`. This keeps a key like `../secret` inside the directory. Each save, load, or delete is one file operation, and `keys()` lists the directory and sorts: O(n log n) time for n files.
+The class inherits from nothing. It matches the interface only by having the same four methods, which is duck typing. Save, load, and delete validate the key before using it as a filename. The lesson assumes a private app directory without symlinks or untrusted writers. Reading b bytes takes O(b) time and space, and writing them takes O(b) time. UTF-8 text mode with `newline=""` preserves line endings. For n directory entries and k valid files, keys() uses O(n + k log k) time and O(n) extra space, treating names and file checks as bounded.
 
 ## `CachedStorage`
 

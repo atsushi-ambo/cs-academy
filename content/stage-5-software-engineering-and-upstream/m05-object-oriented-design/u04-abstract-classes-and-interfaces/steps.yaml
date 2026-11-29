@@ -55,9 +55,9 @@ steps:
   title: abc, ABC, and abstractmethod
   body: |
     Import them from the `abc` module: `from abc import ABC, abstractmethod`.
-    A class that inherits from `ABC` can mark methods with `@abstractmethod`. These are **abstract methods**: they name a promise and have no real body.
-    You cannot create an object of the class until every abstract method has been filled in by a subclass.
-    A method with real code is **concrete**. A concrete method in the base class can call the abstract ones. All subclasses get it for free.
+    A class that inherits from `ABC` can mark methods with `@abstractmethod`. These are **abstract methods**: a concrete subclass must supply them. An abstract method can include code that a subclass can call with super().
+    You can create an object once its class has no abstract methods left. An ABC can also register a virtual subclass with register(). Registration gives it no inherited methods.
+    A method with real code is **concrete**. A concrete method in the base class can call the abstract ones. Ordinary subclasses inherit it.
     Python checks this when you create the object, not when you call the method. The error comes early.
     A **type hint** such as `text: str` or `-> str` is a label for people and tools. Python does not check it.
 - id: st04
@@ -259,6 +259,7 @@ steps:
     Example: Storage() raises TypeError, and a subclass that leaves keys open also raises TypeError.'
   exercise: exercises/practice.py
   function: Storage
+  setup: exercises/setup.py
   test_class: StorageTests
   hint_levels:
   - Storage lists the promises. Inherit from ABC and mark each promise with the decorator.
@@ -273,6 +274,7 @@ steps:
     Each object has its own dict. Example: after save("b", "2") and save("a", "1"), keys() is ["a", "b"].'
   exercise: exercises/practice.py
   function: MemoryStorage
+  setup: exercises/storage_base.py
   test_class: MemoryStorageTests
   hint_levels:
   - The subclass must fill in all four abstract methods. Keep the data in a dict.
@@ -289,7 +291,7 @@ steps:
         class Saver(Protocol):
             def save(self, key: str, value: str) -> None: ...
 
-    A class matches if it has these methods. It does not inherit from `Saver`. This is **structural typing**: the shape decides.
+    A class can match without inheriting from `Saver`. Static tools check method names and compatible signatures: the parameters and return types. This is **structural typing**: the shape decides.
     Tools such as mypy check the match before you run the program. At run time Python does not check, unless you add `@runtime_checkable`.
     Then `isinstance(obj, Saver)` is True when the methods exist. It looks only at the names, not at the arguments.
     A Protocol class itself cannot be created.
@@ -482,19 +484,20 @@ steps:
   type: code
   title: Write a file-based storage
   task: 'Write the class FileStorage(directory). `os` is already imported for you. It does not inherit from anything.
-    The directory already exists. It has the same four methods as before. save(key, value) writes the string value to
-    a file named key. load(key) returns the text, or None when there is no such file. delete(key) removes the file
-    and returns True, or returns False when it is missing. keys() returns the sorted file names. A key must be
-    non-empty and use only letters, digits, "-", and "_". Anything else raises ValueError in save, load, and
-    delete, and nothing is written outside the directory. Example: after save("b", "2") and save("a", "1"),
+    Use an existing directory owned by the app, with no symlinks in it and no untrusted writers.
+    save(key, value) writes the string as UTF-8. load(key) returns the exact string, including line endings,
+    or None when there is no such file. delete(key) removes the file and returns True, or False when it is missing.
+    keys() returns sorted regular file names that are valid keys. A valid key is non-empty and each character
+    passes str.isalnum() or is "-" or "_". Invalid keys raise ValueError in save, load, and delete. Example: after save("b", "2") and save("a", "1"),
     keys() is ["a", "b"].'
   exercise: exercises/practice.py
   function: FileStorage
+  setup: exercises/file_setup.py
   test_class: FileStorageTests
   hint_levels:
   - Write one private helper that checks a key and builds the path.
   - Use the imported os. A helper like _path(key) raises ValueError for a bad key, then returns os.path.join.
-  - load and delete test os.path.isfile first. keys uses os.listdir and sorted.
+  - Open with encoding="utf-8" and newline="" to preserve line endings. Filter os.listdir to valid keys that are files, then sort.
 - id: st18
   type: read
   title: Choose the right tool
@@ -526,11 +529,10 @@ steps:
   prompt: Write 2–4 English sentences. What is the difference between an abstract base class and a Protocol? Use a Storage with a memory and a file
     version as the example. Compare with the model answer after writing.
   rubric:
-  - Say that an ABC needs inheritance and a Protocol only needs matching methods.
+  - Describe what an ordinary ABC subclass must implement and what a static checker checks for a Protocol.
   - Explain one benefit of depending on the interface.
-  model_answer: An abstract base class needs subclasses to inherit from it, and Python refuses to create the object
-    until every abstract method is filled in. A Protocol only describes the methods, so any class with them matches,
-    even if it does not inherit. If my code uses only the Storage interface, I can swap a memory version for a file version,
+  model_answer: Python lets me create an ordinary ABC subclass once it supplies every abstract method.
+    A static checker accepts a class with compatible Protocol methods and signatures without requiring inheritance. If my code uses only the Storage interface, I can swap a memory version for a file version,
     or a test fake, without changing it.
 - id: st21
   type: terminal

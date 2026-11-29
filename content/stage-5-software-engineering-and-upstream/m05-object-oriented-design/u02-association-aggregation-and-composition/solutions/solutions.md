@@ -2,7 +2,7 @@
 
 ## `DeployJob`
 
-This is association. The notifier arrives as an argument, is used, and is forgotten when the call ends, so one job can talk to any notifier. The job copies its step list so later edits by the caller cannot change it. A run visits each step once: O(n) time for n steps and O(1) extra space.
+The job depends on a notifier only while it runs. The notifier arrives as an argument, so each call can use a different one. The job copies its step list so later edits by the caller cannot change it. A run visits each step once: O(n) time for n steps and O(1) extra space.
 
 ## `Team`
 

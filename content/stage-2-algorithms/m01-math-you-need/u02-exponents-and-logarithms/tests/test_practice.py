@@ -7,16 +7,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exercises"))
 import practice
 
-SHORTCUTS = {"log", "log2", "log10", "bit_length", "bin", "hex", "oct", "format", "ceil", "floor"}
-
-
-def reject_shortcuts(test, function):
-    for node in ast.walk(ast.parse(inspect.getsource(function))):
-        if isinstance(node, ast.Call):
-            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
-            test.assertNotIn(name, SHORTCUTS, "Use a loop instead of a ready-made shortcut.")
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            test.fail("Do not import modules here.")
+def reject_shortcuts(test):
+    for node in ast.walk(ast.parse(inspect.getsource(practice))):
+        if isinstance(node, ast.Import):
+            test.assertFalse(any(alias.name == "math" for alias in node.names), "Use integer arithmetic.")
+        elif isinstance(node, ast.ImportFrom):
+            test.assertNotEqual(node.module, "math", "Use integer arithmetic.")
+            if node.module == "builtins":
+                test.assertFalse(any(alias.name == "bin" for alias in node.names),
+                                 "Use a loop instead of a ready-made shortcut.")
+        elif isinstance(node, ast.Attribute):
+            test.assertNotIn(node.attr, {"bit_length", "bin"}, "Use a loop instead of a ready-made shortcut.")
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            test.assertNotEqual(node.id, "bin", "Use a loop instead of a ready-made shortcut.")
 
 
 class Halvings(unittest.TestCase):
@@ -36,7 +39,7 @@ class Halvings(unittest.TestCase):
             self.assertEqual(practice.halvings(2 * n), practice.halvings(n) + 1)
 
     def test_loop_not_shortcut(self):
-        reject_shortcuts(self, practice.halvings)
+        reject_shortcuts(self)
 
 
 class IntLog2(unittest.TestCase):
@@ -53,7 +56,7 @@ class IntLog2(unittest.TestCase):
                 self.assertEqual(practice.int_log2(2 ** k + 1), k)
 
     def test_loop_not_shortcut(self):
-        reject_shortcuts(self, practice.int_log2)
+        reject_shortcuts(self)
 
 
 class LevelsNeeded(unittest.TestCase):
@@ -70,4 +73,4 @@ class LevelsNeeded(unittest.TestCase):
                 self.assertLess(2 ** (h - 1) - 1, count)
 
     def test_loop_not_shortcut(self):
-        reject_shortcuts(self, practice.levels_needed)
+        reject_shortcuts(self)

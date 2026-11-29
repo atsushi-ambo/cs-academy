@@ -2,7 +2,7 @@
 
 ## `plan_kinds`
 
-EXPLAIN QUERY PLAN returns rows, and the fourth column is the plan text. Its first word tells the story: SCAN reads every row, SEARCH uses an index, and USE marks an extra step such as a temporary sort. The text after the first word changes between SQLite versions, so only the first word is stable. The function does not run the query, so it changes nothing. Joining the SQL text is safe here only because the SQL is written by the program, never taken from users. Time is O(p) for p plan rows, and space is O(p).
+EXPLAIN QUERY PLAN returns rows, and the fourth column is the plan text. Its first word tells the story: In the lesson builds, SCAN marks a table or index walk, SEARCH marks a lookup or range, and USE can mark a temporary sort. SQLite can change the output format, including the first word. The function does not run the query, so it changes nothing. Joining the SQL text is safe here only because the SQL is written by the program, never taken from users. Time is O(p) for p plan rows, and space is O(p).
 
 ## `create_host_index`
 

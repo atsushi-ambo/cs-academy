@@ -29,12 +29,12 @@ CREATE INDEX idx_deployments_server ON deployments (server_id);
 -- SEARCH deployments USING COVERING INDEX idx_deployments_server (server_id=?)
 ```
 
-A composite index `(env, deployed_at)` works for `env = ?` and for `env = ? AND deployed_at >= ?`. It does not help a query on `deployed_at` alone, because the index is sorted by env first.
+A composite index `(env, deployed_at)` works for `env = ?` and for `env = ? AND deployed_at >= ?`. The lesson example scans for `deployed_at` alone. With suitable data and statistics, SQLite may use a skip-scan across the env values.
 
 ## Common mistakes
 
 - Wrong column order in a composite index. Put equality columns first and the range or sort column last.
-- Wrapping the column in a function or calculation, such as `date(col) = ?` or `col + 0 = ?`. The index no longer matches.
+- Wrapping the column in a function or calculation, such as `date(col) = ?` or `col + 0 = ?`. These expressions cannot seek on a plain index on col. A matching expression index can help.
 - Indexing every column. Each index slows INSERT, UPDATE, and DELETE and uses disk space.
 - Guessing instead of measuring. Run EXPLAIN QUERY PLAN before and after.
 - Expecting an index to help on a tiny table, or when a query needs most of the rows.
@@ -45,4 +45,4 @@ A slow dashboard or API usually means one missing index. Teams read the plan, ad
 
 ## Summary
 
-SCAN reads everything: O(n). SEARCH uses an index: O(log n). Composite indexes work from the left. Keep columns bare in WHERE. Every index costs time on every write, so add only the ones you need.
+In these plans, SCAN walks the table or index. SEARCH seeks to a subset. Plan labels can change between SQLite releases. Composite indexes work from the left. Keep columns bare in WHERE. Every index costs time on every write, so add only the ones you need.
