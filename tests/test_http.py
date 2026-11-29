@@ -182,9 +182,11 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertEqual(units[outline]["status"], "outline")
         self.assertEqual([blocker["id"] for blocker in units[FOR]["blockers"]], [CONDITIONALS])
         self.assertEqual([blocker["id"] for blocker in units[WHILE]["blockers"]], [FOR])
+        self.assertEqual(self.api.request(f"/api/play?unit={FOR}")[0], 409)
         self.seed_completed_units(CONDITIONALS)
         units = {unit["id"]: unit for unit in self.units()}
         self.assertFalse(units[FOR]["blockers"])
+        self.assertEqual(self.api.request(f"/api/play?unit={FOR}")[0], 200)
         for route in ("play", "reference", "placement"):
             for uid in ("../data", "unknown", outline):
                 self.assertEqual(self.api.request(f"/api/{route}?" + urlencode({"unit": uid}))[0], 404)

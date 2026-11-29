@@ -305,7 +305,7 @@ steps:
     Leaving the scratch block removes unused temporary files, even if writing fails.
     This pattern protects the old content from a failed write. A power loss needs extra steps for durability.
     The published file keeps the draft's permissions. These rules say who can read or change a file.
-    On POSIX systems such as Linux, create a private draft with `draft.touch(mode=0o600)` in the scratch folder.
+    In this exercise the report becomes private. On POSIX systems such as Linux, create the draft with `draft.touch(mode=0o600)` in the scratch folder.
     The number `0o600` gives the file owner read and write access and gives others no access.
 - id: st16
   type: predict
@@ -354,8 +354,8 @@ steps:
   type: code
   title: Publish a complete report
   task: 'Implement `replace_report(target, text)` for a supplied Path whose parent exists. Write UTF-8
-    with LF settings to a unique temporary location under the target''s parent. On POSIX, create the
-    draft with owner-only access before writing. Close it before replacing target. Remove scratch files
+    with LF settings to a unique temporary location under the target''s parent. On POSIX, the published
+    report must be owner-only, so create the draft with owner-only access. Close it before replacing target. Remove scratch files
     after success or failure. Let write errors reach the caller. Return None. Example: with `''old''`
     at target, passing `''準備完了\n''` replaces it with that text.'
   exercise: exercises/practice.py

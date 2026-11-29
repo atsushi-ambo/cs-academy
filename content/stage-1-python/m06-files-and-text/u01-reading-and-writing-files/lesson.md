@@ -45,7 +45,7 @@ Use a file loop for a big log so you keep only the current line.
 ## At work
 
 Count alerts by scanning a log. Publish a new report by closing a temporary file and moving it over the old one.
-The published file keeps the draft's permissions. For a private report, set those permissions when creating the draft.
+The published file keeps the draft's permissions. To make a private report, set those permissions when creating the draft.
 
 ## Summary
 

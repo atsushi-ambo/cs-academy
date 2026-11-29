@@ -178,7 +178,7 @@ steps:
 - id: st10
   type: code
   title: Count matching lines from an input stream
-  task: 'Implement `count_lines(stdin, prefix)`. Read the given text stream in one pass. Return the
+  task: 'Implement `count_lines(stdin, prefix)`. Read the given text stream in one pass, line by line or in small chunks. Do not load the whole input at once. Return the
     number of lines that start with the exact prefix. Prefixes contain no line breaks. An empty prefix
     matches every line. Count repeated lines and a final line without LF. Example: `''ok\nWARN disk\nWARN
     fan''` with prefix `''WARN ''` returns `2`.'

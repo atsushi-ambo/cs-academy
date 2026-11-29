@@ -16,8 +16,11 @@ steps:
     A parameter is a **local name** for one call.
     A name assigned in a function is also local by default.
     A **global name** is defined at the top level of the file.
-    Python checks the local scope first. A nested function then looks in the functions around it.
-    The nearest outer function with that name wins. If none has it, Python checks the global scope.
+    Python checks the local scope first. If a function is defined inside another function,
+    Python then checks the outer function. The nearest outer function with that name wins.
+    If none has it, Python checks the global scope.
+    For example, if `inner` is defined inside `outer` and `outer` sets `x = 1`,
+    then `print(x)` in `inner` prints 1, even when a global `x` exists.
 - id: st03
   type: predict
   title: Which status does the caller see?
