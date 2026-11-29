@@ -1,0 +1,9 @@
+- find: status = "busy"
+  replace: status = "paused"
+- find: |2-
+        bump()
+        return count
+  replace: |2-
+        bump()
+        bump()
+        return count

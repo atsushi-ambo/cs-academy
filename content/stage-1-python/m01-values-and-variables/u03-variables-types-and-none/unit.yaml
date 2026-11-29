@@ -1,0 +1,61 @@
+id: s1.m01.u03
+title: Variables, types, and None
+stage: 1
+module: Values and Variables
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m01.u02
+objectives:
+- Trace how assignment binds a name to an object.
+- Inspect types and convert numeric text.
+- Keep a missing reading separate from zero and empty text.
+skills:
+- python.variables-and-types
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python objects, values and types
+  url: https://docs.python.org/3.13/reference/datamodel.html#objects-values-and-types
+- kind: official_doc
+  title: Python built-in functions
+  url: https://docs.python.org/3.13/library/functions.html
+- kind: official_doc
+  title: Python errors and exceptions
+  url: https://docs.python.org/3.13/tutorial/errors.html#exceptions
+vocab:
+- en: variable
+  ja: 値を指す名前（変数）
+- en: assignment
+  ja: 代入
+- en: bind
+  ja: 名前を値に結び付ける
+- en: rebind
+  ja: 名前を別の値に結び直す
+- en: object
+  ja: Pythonの値の実体（オブジェクト）
+- en: type
+  ja: 型
+- en: conversion
+  ja: 型変換
+- en: exception
+  ja: 例外
+- en: ValueError
+  ja: 型は扱えるが値の形式などが正しくない場合の例外
+- en: TypeError
+  ja: 型が処理に合わない場合の例外
+- en: None
+  ja: 値がないことを表す特別なオブジェクト
+- en: empty string
+  ja: 空文字列
+- en: reading
+  ja: 機器などから取得した測定値
+- en: millisecond
+  ja: ミリ秒（1000分の1秒）

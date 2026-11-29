@@ -1,0 +1,2 @@
+- find: csv.reader(file)
+  replace: csv.DictReader(file)

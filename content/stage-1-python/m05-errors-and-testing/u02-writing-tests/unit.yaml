@@ -1,0 +1,75 @@
+id: s1.m05.u02
+title: Writing tests with unittest and pytest
+stage: 1
+module: Errors and Testing
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s1.m03.u01
+- s1.m04.u02
+- s1.m05.u01
+objectives:
+- Turn a function’s rules into tests with clear expected results.
+- Use assertEqual, assertRaises, and subTest with unittest.
+- Write tests that pass on correct code and catch bugs in boundary cases.
+- Read pytest-style assert checks.
+skills:
+- python.unittest
+- python.test-case-design
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3.13/library/unittest.html
+- kind: official_doc
+  title: pytest assertions
+  url: https://docs.pytest.org/en/stable/how-to/assert.html
+vocab:
+- en: unit test
+  ja: 小さな処理単位の振る舞いを確認するテスト
+- en: unittest
+  ja: 標準ライブラリのテストツール
+- en: pytest
+  ja: 外部の Python テストツール
+- en: TestCase
+  ja: テスト用の機能を備えたクラス
+- en: method
+  ja: クラスの中に定義した関数
+- en: self
+  ja: メソッドが呼ばれた対象を受け取る引数
+- en: test runner
+  ja: テストを集めて実行するツール
+- en: assertion
+  ja: 期待どおりかを確かめる判定
+- en: expected result
+  ja: 期待する結果
+- en: actual result
+  ja: 実際に得た結果
+- en: arrange-act-assert
+  ja: 準備して、実行し、結果を確認する
+- en: assertEqual
+  ja: 期待した値との等しさを確認する
+- en: assertRaises
+  ja: 期待した型の例外が出るか確認する
+- en: AssertionError
+  ja: 期待が満たされないときの例外
+- en: subTest
+  ja: 入力ごとの結果を記録する小テスト
+- en: test suite
+  ja: いくつかのテストをまとめたもの
+- en: edge case
+  ja: 一般的な入力では見逃しやすい条件
+- en: boundary
+  ja: 結果が切り替わる境目
+- en: build function
+  ja: テストクラスを作って返す関数
+- en: target function
+  ja: テスト対象として渡される関数

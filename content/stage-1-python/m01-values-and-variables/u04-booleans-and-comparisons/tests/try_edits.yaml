@@ -1,0 +1,4 @@
+- find: label = "web"
+  replace: label = ""
+- find: 50 < 50
+  replace: 50 <= 50

@@ -1,0 +1,80 @@
+id: s1.m06.u03
+title: CSV and JSON
+stage: 1
+module: Files and Text
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m03.u01
+- s1.m03.u02
+- s1.m03.u03
+- s1.m03.u04
+- s1.m06.u01
+objectives:
+- Read quoted CSV fields and use a header to name them.
+- Write CSV with csv.writer and round-trip supported values with json.
+- Convert an inventory CSV file to JSON with numeric quantities.
+skills:
+- python.csv
+- python.json
+- python.data-conversion
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: CSV readers and writers
+  url: https://docs.python.org/3.13/library/csv.html
+- kind: official_doc
+  title: JSON encoding and decoding
+  url: https://docs.python.org/3.13/library/json.html
+- kind: official_doc
+  title: Text streams in memory
+  url: https://docs.python.org/3.13/library/io.html#io.StringIO
+vocab:
+- en: CSV
+  ja: カンマ区切りの表形式
+- en: row
+  ja: 行
+- en: column
+  ja: 列
+- en: field
+  ja: 各行の項目
+- en: delimiter
+  ja: 区切り文字
+- en: quote
+  ja: フィールドを引用符で囲む
+- en: header
+  ja: 列名の行
+- en: text stream
+  ja: テキストを順に読み書きするもの
+- en: StringIO
+  ja: メモリ上のテキストストリーム
+- en: reader
+  ja: 読み取り用のしくみ
+- en: writer
+  ja: 書き出し用のしくみ
+- en: JSON
+  ja: 値を交換するテキスト形式
+- en: JSON object
+  ja: キーが文字列のJSONの辞書形式
+- en: JSON array
+  ja: 順番を保つJSONの値の並び
+- en: 'null'
+  ja: JSONで値がないことを表す値
+- en: encode
+  ja: 値を別の形式に変換する
+- en: decode
+  ja: 別形式の値を読み戻す
+- en: round trip
+  ja: 書き出してから読み戻すこと
+- en: inventory
+  ja: 在庫一覧
+- en: quantity
+  ja: 数量

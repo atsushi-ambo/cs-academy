@@ -1,0 +1,80 @@
+id: s1.m01.u01
+title: Numbers and arithmetic
+stage: 1
+module: Values and Variables
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s0.m01.u03
+objectives:
+- Choose between /, // and % for a calculation.
+- Trace powers, parentheses, and negative division.
+- Convert bytes to MiB and choose where to round.
+skills:
+- python.arithmetic
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python expressions
+  url: https://docs.python.org/3.13/reference/expressions.html
+- kind: official_doc
+  title: Python built-in functions
+  url: https://docs.python.org/3.13/library/functions.html
+vocab:
+- en: integer
+  ja: 整数
+- en: floating-point number
+  ja: 浮動小数点数
+- en: quotient
+  ja: 商
+- en: remainder
+  ja: 余り
+- en: divisor
+  ja: 割る数（除数）
+- en: ZeroDivisionError
+  ja: ゼロで割ったときの例外
+- en: floor division
+  ja: 負の無限大方向に丸める除算
+- en: power
+  ja: 累乗
+- en: exponent
+  ja: 指数
+- en: precedence
+  ja: 演算の優先順位
+- en: truncate
+  ja: ゼロ方向に切り捨てる
+- en: round
+  ja: 丸める
+- en: tie
+  ja: 丸め候補のちょうど中間
+- en: tuple
+  ja: 組（タプル）
+- en: argument
+  ja: 関数に渡す値（引数）
+- en: return
+  ja: 呼び出し元に値を返す
+- en: MiB
+  ja: メビバイト（2の20乗バイト）
+- en: buffer
+  ja: データを一時的に置く領域
+- en: fraction
+  ja: 数の小数部分
+- en: decimal place
+  ja: 小数点以下の桁
+- en: approximate
+  ja: 近似の
+- en: indent
+  ja: 字下げする
+- en: offset
+  ja: 基準位置からのずれ
+- en: time complexity
+  ja: 入力に応じた処理量の増え方
+- en: space complexity
+  ja: 入力に応じたメモリ使用量の増え方
