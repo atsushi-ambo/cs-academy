@@ -47,8 +47,14 @@ class PromoteTaskTests(unittest.TestCase):
         promote = load("promote_task")
         backlog = ["print", "group", "search"]
         self.assertEqual(promote(backlog, "group"), ["group", "print", "search"])
-        self.assertEqual(promote(backlog, "print"), ["print", "group", "search"])
         self.assertEqual(backlog, ["print", "group", "search"])
+
+    def test_already_first_still_returns_a_new_list(self):
+        promote = load("promote_task")
+        backlog = ["print", "group", "search"]
+        result = promote(backlog, "print")
+        self.assertEqual(result, ["print", "group", "search"])
+        self.assertIsNot(result, backlog)
 
     def test_missing_still_returns_a_new_list(self):
         promote = load("promote_task")

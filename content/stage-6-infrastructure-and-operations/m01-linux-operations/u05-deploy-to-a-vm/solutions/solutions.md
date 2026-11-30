@@ -6,7 +6,7 @@ Returning a copy lets a caller change the result without editing the table. For 
 
 ## `certificate_status`
 
-The caller gets a distinct reason for the first failed check. Time is O(n) for n fixed-size names. Extra space is O(1).
+The caller gets a distinct reason for the first failed check. The date check still passes at `not_after`. Time is O(n) for n fixed-size names. Extra space is O(1).
 
 ## `release_status`
 

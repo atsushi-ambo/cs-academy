@@ -11,6 +11,8 @@ steps:
 
     This is **NAPT**, the address-and-port form of **NAT**.
     The gateway saves each translation as a **mapping**. A reply uses that mapping in reverse.
+    If outside port 5000 is free, the gateway can map 10.0.0.7:5000 to 203.0.113.8:5000.
+    If that outside port is taken, the gateway can map 10.0.0.8:5000 to 203.0.113.8:41001.
     A dictionary can store a port and its endpoint, as in `{41000: ("10.0.0.7", 5000)}`.
     The port is the key. Read its value with `returns[41000]`.
     Our example uses private addresses inside. It uses a documentation address in place of a real public IP.
@@ -96,7 +98,8 @@ steps:
     7. Application defines what the messages do.
 
     IP addresses are layer 3 data. TCP and UDP ports are layer 4 data.
-    NAPT changes both. Real devices update **checksums**, which help detect damage to data.
+    NAPT maps an IP address and port together. The port number can stay the same.
+    Real devices update **checksums**, which help detect damage to data.
     Write `returns[key] = endpoint` to store a value.
     Use `if key in returns` to check if the key exists.
     Use `del returns[key]` to remove an existing key when its mapping expires.

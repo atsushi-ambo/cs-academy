@@ -8,8 +8,9 @@ steps:
     A patch changes when a full disk alert appears. A **patch** is a proposed change to code.
     In **code review**, someone other than the author checks the change before it goes in.
     Ask what the patch should do. Then read the changed lines and try a case that could fail.
-    A **blocker** is a confirmed problem that must be fixed before approval. A **suggestion** can wait.
-    For example, a missed disk alert can be a blocker. A clearer variable name can be a suggestion.
+    A **potential blocker** is a claim that would require a fix if confirmed. A **suggestion** can wait.
+    A claim about a missed disk alert can be a potential blocker. A clearer variable name can be a suggestion.
+    Only an open, confirmed blocker currently requires changes before approval.
     Describe the effect on the user. This gives the author a reason they can check.
 - id: st02
   type: predict
@@ -36,12 +37,13 @@ steps:
     A **location** names the file and line. **Evidence** is what you saw when you checked the code.
     A **request** says what change or check you want.
     Example: "At disk.py line 4, 90% use gives no alert. Our rule includes 90%. Add a test and fix the check."
-    A question helps when the intent is unclear. Ask about it before you call it a blocker.
+    Ask a question when the intent is unclear. Record what you still need to verify.
     In this model a note has text fields for location, evidence, and request.
     A **dictionary** pairs a key with a value. For example, note = {"location": "disk.py:4"}.
     Read its location with note["location"]. Add or change a field with note["request"] = "Check the cutoff.".
     Use note.get("evidence", "") for a field that may be missing. text.strip() trims blanks at both ends.
     **Severity** is how serious a finding is. Our model uses "blocker" and "suggestion".
+    The severity label records the possible impact. Verification records whether the claim holds up.
 - id: st04
   type: predict
   title: A note without evidence

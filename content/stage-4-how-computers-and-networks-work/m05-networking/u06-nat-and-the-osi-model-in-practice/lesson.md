@@ -26,6 +26,7 @@ Expected output is `10.0.0.8`.
 ## Common mistakes
 
 Two laptops can use the same inside port. Their IP addresses differ.
+The gateway can keep an inside port number when that outside port is free.
 A local socket can show a private address even when a peer sees a translated address.
 A missing mapping tells you about translation state. It gives no HTTP status.
 
@@ -36,7 +37,7 @@ A carrier may add its own translation, called CGNAT, after your home gateway.
 
 ## Summary
 
-NAPT uses network and transport fields. The gateway changes those fields and saves how to reverse the change.
+NAPT maps network and transport fields together. The gateway saves the mapping so it can direct replies to the right device.
 
 ## Unit checkpoint
 

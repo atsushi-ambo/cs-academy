@@ -30,6 +30,7 @@ The IPv4 answer is correct. The IPv6 answer still points to the old VM.
 ## Common mistakes
 An A record covers IPv4. You need to check AAAA too.
 A certificate for museum.example alone does not cover tickets.museum.example.
+The date check passes at the certificate's `notAfter` time. It fails after that time.
 Certificate issuance and serving the new certificate are separate steps.
 
 ## Real-world use

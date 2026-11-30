@@ -126,7 +126,7 @@ steps:
   - Set wrapped = (header, wrapped) inside the loop, then return wrapped.
 - id: st09
   type: predict
-  title: Which layer gave this result?
+  title: Which HTTP status code does this line contain?
   code: |
     # One response line from curl --http1.1 -I
     line = "HTTP/1.1 404 Not Found"

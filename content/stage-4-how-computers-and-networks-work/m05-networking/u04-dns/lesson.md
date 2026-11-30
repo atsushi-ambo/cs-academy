@@ -46,4 +46,4 @@ A name has a cached A answer but no AAAA answer. Explain what a resolver must lo
 
 ## English model answer
 
-The authoritative server can already have the new address. A resolver may still have the old answer until its TTL runs out. After expiry, it needs a fresh answer.
+The cached A answer only gives an IPv4 address. If the resolver has no usable cached AAAA result, it makes a separate AAAA lookup. Once the cached A answer expires, the next A request needs a fresh A lookup too.

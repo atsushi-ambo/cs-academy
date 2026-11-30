@@ -21,10 +21,16 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 From your client, use a practice account that already has your public key.
+Replace ~/.ssh/library_lab with the path to the matching private key on your client.
 
 ```sh
-ssh -p 2222 -o StrictHostKeyChecking=ask reader@library.example whoami
+ssh -F /dev/null -p 2222 -i ~/.ssh/library_lab \
+    -o IdentitiesOnly=yes -o PreferredAuthentications=publickey \
+    -o StrictHostKeyChecking=ask reader@library.example whoami
 ```
+
+This command skips SSH config files and selects the lab key. It tries only public-key login.
+If the local key is locked, SSH may ask for the key's passphrase.
 
 A first connection may ask you to accept a new host key. Compare its fingerprint with the console before accepting.
 Stop on a mismatch or changed-key warning. Check the VM's history with its owner.

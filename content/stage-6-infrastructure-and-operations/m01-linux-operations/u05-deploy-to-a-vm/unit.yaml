@@ -35,6 +35,9 @@ references:
   title: Service identity in TLS
   url: https://www.rfc-editor.org/rfc/rfc9525
 - kind: official_doc
+  title: X.509 certificate validity
+  url: https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.5
+- kind: official_doc
   title: curl command options
   url: https://curl.se/docs/manpage.html
 vocab:
@@ -70,6 +73,8 @@ vocab:
   ja: 証明書を発行する認証局
 - en: expiry
   ja: 有効期限
+- en: notAfter
+  ja: 証明書が有効な最後の時刻
 - en: ACME
   ja: 証明書の発行と更新を自動化する通信規約
 - en: HTTP-01

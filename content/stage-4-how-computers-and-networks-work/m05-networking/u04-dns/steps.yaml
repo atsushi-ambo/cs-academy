@@ -95,9 +95,13 @@ steps:
     A records hold IPv4 addresses. AAAA records hold IPv6 addresses.
     CNAME records point from an alias to another name. MX records name mail servers.
     TXT records hold text. A certificate service can ask for a TXT record as proof of domain control.
+
+    Suppose desk.example exists and has only an A record. An AAAA query gets NOERROR with no AAAA answer.
+    A query for a missing name, spare.example, gets NXDOMAIN in this example. Neither example follows a CNAME chain.
+    The exercise calls the first case NODATA. That is a label for the result. The reply's status is NOERROR.
 - id: st07
   type: predict
-  title: What did the A query return?
+  title: What record type does this answer row show?
   code: |
     # Sample answer row from dig +noall +answer
     row = "desk.example. 300 IN A 192.0.2.40"
@@ -127,9 +131,9 @@ steps:
   - Read records = zone[name] after checking membership, then check kind in records.
 - id: st09
   type: predict
-  title: Does the queried name exist?
+  title: What DNS status does this header show?
   code: |
-    # Sample status line from dig for a missing name
+    # Sample status line from dig for a missing name with no CNAME chain
     line = ";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 41"
     print(line.split("status: ")[1].split(",")[0])
   answer: 3

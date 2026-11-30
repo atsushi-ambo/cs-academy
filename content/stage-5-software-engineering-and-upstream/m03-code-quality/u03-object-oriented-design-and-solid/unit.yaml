@@ -63,7 +63,5 @@ vocab:
   ja: 依存先を外から渡すこと
 - en: duck typing
   ja: 必要な操作を満たすオブジェクトを使うこと
-- en: composition
-  ja: オブジェクトを組み合わせて別のオブジェクトを作ること
 - en: amortized time
   ja: 操作の列でならした時間

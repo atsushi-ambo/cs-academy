@@ -35,6 +35,12 @@ class ReadStatus(unittest.TestCase):
 
 
 class FirstFailed(unittest.TestCase):
+    def test_ip_failure(self):
+        self.assertEqual(practice.first_failed([True, False, True, True]), "IP")
+
+    def test_ip_before_tcp(self):
+        self.assertEqual(practice.first_failed([True, False, False, True]), "IP")
+
     def test_multiple_failures(self):
         self.assertEqual(practice.first_failed([True, True, False, False]), "TCP")
 

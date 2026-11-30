@@ -12,13 +12,17 @@ Pick a fresh name and use it in every command that follows.
 ssh -p 2222 -o StrictHostKeyChecking=yes reader@lab.example 'mkdir -m 700 transfer-lab'
 ```
 
+Continue only after the remote directory is created. The next block needs a fresh local directory too.
+
 ```sh
-lab=$(mktemp -d)
-cd "$lab"
-printf 'count=12\n' > count.txt
-scp -P 2222 -o StrictHostKeyChecking=yes count.txt reader@lab.example:transfer-lab/count.txt.part
-sftp -P 2222 -o StrictHostKeyChecking=yes reader@lab.example
+lab=$(mktemp -d) &&
+    cd "$lab" &&
+    printf 'count=12\n' > count.txt &&
+    scp -P 2222 -o StrictHostKeyChecking=yes count.txt reader@lab.example:transfer-lab/count.txt.part &&
+    sftp -P 2222 -o StrictHostKeyChecking=yes reader@lab.example
 ```
+
+Each `&&` runs the next command only after the previous one succeeds. Stop if setup or upload fails.
 
 At the sftp prompt, try these commands. The local directory is the one created above.
 

@@ -44,4 +44,4 @@ A proxy returns HTTP 503. Trace the reply through the four layers. Name the firs
 
 ## English model answer
 
-A router writes a new destination MAC address for the next link. The IP destination stays the same in ordinary forwarding. A 404 shows that an HTTP service replied, but it could be a proxy.
+The proxy makes an HTTP reply with status 503. TCP carries the reply as ordered bytes. IP routes the packets back to the client. Ethernet frames carry them on each Ethernet link. The client reads them in reverse layer order. I would first check the proxy's error log at the time of the request for clues about the upstream service.

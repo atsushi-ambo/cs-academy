@@ -4,15 +4,19 @@ This optional lab is ungraded. Use fresh, disposable instances of both servers o
 Use unused ports 16379 and 11212. Start each server in a separate terminal on your own machine.
 
 ```sh
-redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no
+redis_lab=$(mktemp -d) &&
+    redis-server --bind 127.0.0.1 --port 16379 --dir "$redis_lab" --save '' --appendonly no
 ```
 
 ```sh
 memcached -l 127.0.0.1 -p 11212 -U 0
 ```
 
-Stop if either port is busy. Choose another unused port and update the client command.
-The commands bind to loopback. They use disposable data.
+The fresh directory keeps Redis from loading a snapshot left by another instance.
+Wait for your Redis terminal to show that it is ready to accept connections.
+Keep the memcached process running in its own terminal. It can start without printing a message.
+If either process exits or reports a startup error, stop before using its client.
+For a busy port, choose an unused one and use it in the start and client commands.
 
 ## Check Redis TTL
 

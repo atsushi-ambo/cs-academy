@@ -33,7 +33,7 @@ class CertificateStatus(unittest.TestCase):
         self.assertEqual(practice.certificate_status("tickets", [], 20, 25), "name mismatch")
 
     def test_expiry(self):
-        self.assertEqual(practice.certificate_status("tickets", ["tickets"], 20, 20), "expired")
+        self.assertEqual(practice.certificate_status("tickets", ["tickets"], 20, 20), "valid")
         self.assertEqual(practice.certificate_status("tickets", ["tickets"], 21, 20), "expired")
 
     def test_valid_later_name_and_unchanged(self):

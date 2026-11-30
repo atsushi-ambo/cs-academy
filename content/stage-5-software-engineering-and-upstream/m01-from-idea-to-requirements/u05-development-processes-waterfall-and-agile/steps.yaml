@@ -79,7 +79,7 @@ steps:
 - id: st06
   type: parsons
   title: Use feedback to set the next focus
-  task: Print the chosen task when a demo produced a request.
+  task: Print the chosen task. Set both inputs first so the same order works when feedback is empty.
   lines:
   - current = "print"
   - feedback = "group"

@@ -2,10 +2,10 @@ def lookup_addresses(records, name, kind):
     return records.get((name, kind), [])[:]
 
 
-def certificate_status(host, names, now, expires_at):
+def certificate_status(host, names, now, not_after):
     if host not in names:
         return "name mismatch"
-    if now >= expires_at:
+    if now > not_after:
         return "expired"
     return "valid"
 

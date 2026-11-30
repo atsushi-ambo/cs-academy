@@ -186,8 +186,9 @@ steps:
     HTTP-01 proves control by serving a challenge on port 80. DNS-01 uses a TXT record.
     A browser checks trust, the requested name, and the certificate's dates.
 
-    Here the trust chain and start date have already passed. Compare exact names and the expiry time.
-    We use whole seconds and treat the expiry number as the first invalid second.
+    Our model assumes the trust and start date checks passed. Compare exact names and whole seconds.
+    The certificate's notAfter field is the last valid time. We call it not_after in Python.
+    At that exact time the certificate still passes the date check. A later time fails.
     For a real site, use your TLS client to verify the certificate. Keep the certificate's private key private.
 - id: st11
   type: predict
@@ -208,53 +209,52 @@ steps:
   answer: 2
 - id: st12
   type: try
-  title: Set the first invalid tick after now
-  task: Increase expires_at by one second so this exact name is valid at time 100.
+  title: Make the last valid second match now
+  task: Set not_after to 100 so this exact name is valid at time 100.
   starter: |
     names = ["tickets.museum.example"]
     host = "tickets.museum.example"
     now = 100
-    expires_at = 100
-    print("valid" if host in names and now < expires_at else "blocked")
+    not_after = 99
+    print("valid" if host in names and now <= not_after else "blocked")
   check:
     stdout_line: valid
 - id: st13
   type: fix
-  title: Treat the expiry boundary as invalid
+  title: Include the last valid second
   task: |
-    Fix within_dates(now, expires_at). Inputs are whole seconds. The start date already passed.
-    Return True only before the first invalid second. Example: within_dates(70, 70) returns False.
+    Fix within_dates(now, not_after). Inputs are whole seconds. The start date already passed.
+    Return True when now is at or before not_after. Example: within_dates(70, 70) returns True.
   starter: |
-    def within_dates(now, expires_at):
-        return now <= expires_at
+    def within_dates(now, not_after):
+        return now < not_after
   solution: |
-    def within_dates(now, expires_at):
-        return now < expires_at
+    def within_dates(now, not_after):
+        return now <= not_after
   tests: |
     assert within_dates(69, 70) is True
-    assert within_dates(70, 70) is False
+    assert within_dates(70, 70) is True
     assert within_dates(71, 70) is False
   hint_levels:
   - Test the exact boundary.
-  - The first invalid second must return False.
-  - Use now < expires_at.
-  explanation: A strict comparison matches the model's expiry rule. It takes O(1) time and space for fixed-size
-    times.
+  - Equality must return True.
+  - Use now <= not_after.
+  explanation: An inclusive comparison keeps the last valid second. It takes O(1) time and space for fixed-size times.
 - id: st14
   type: code
   title: Check name and expiry together
   task: |
-    names is a list of exact lower-case names. All times are whole seconds.
+    names is a list of exact lower-case names. All times are whole seconds. not_after is the last valid second.
     Assume trust and the start date have already passed. Return "name mismatch" if host is absent.
-    Otherwise return "expired" when now >= expires_at, or "valid" when now < expires_at.
-    Keep names unchanged. Example: certificate_status("tickets", ["tickets"], 20, 20) returns "expired".
+    Otherwise return "expired" when now > not_after, or "valid" when now <= not_after.
+    Keep names unchanged. Example: certificate_status("tickets", ["tickets"], 20, 20) returns "valid".
   exercise: exercises/practice.py
   function: certificate_status
   test_class: CertificateStatus
   hint_levels:
   - Check the requested name before checking time.
-  - Return early when the name is absent or the expiry has arrived.
-  - Use host not in names and now >= expires_at as the two failure tests.
+  - Return early when the name is absent or the last valid second has passed.
+  - Test host not in names first. Then test now > not_after.
 - id: st15
   type: read
   title: Work through the checks from the outside
@@ -332,7 +332,7 @@ steps:
   type: terminal
   title: 'Optional terminal: verify a practice deploy'
   guide: handson.md
-  check: Compare DNS answers, a verified HTTPS request, and the renewal dry-run result.
+  check: Verify TLS and the health reply at every published address. Check the renewal dry-run result.
 - id: st21
   type: boss
   title: Checkpoint

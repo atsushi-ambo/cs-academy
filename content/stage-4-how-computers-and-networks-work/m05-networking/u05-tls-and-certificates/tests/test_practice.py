@@ -38,6 +38,11 @@ class PathOk(unittest.TestCase):
             practice.path_ok(["leaf", "mid", "root"], [("mid", "root")], ["root"]), False
         )
 
+    def test_missing_second(self):
+        self.assertIs(
+            practice.path_ok(["leaf", "mid", "root"], [("leaf", "mid")], ["root"]), False
+        )
+
     def test_reversed_link(self):
         self.assertEqual(practice.path_ok(["leaf", "root"], [("root", "leaf")], ["root"]), False)
 

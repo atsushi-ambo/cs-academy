@@ -37,6 +37,8 @@ vocab:
   ja: 他の人が変更内容を確認する工程
 - en: blocker
   ja: 承認前に解決が必要な指摘
+- en: potential blocker
+  ja: 確認されれば承認前に解決が必要な指摘
 - en: suggestion
   ja: 任意の改善提案
 - en: location

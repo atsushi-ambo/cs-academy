@@ -183,7 +183,8 @@ steps:
   title: Put objects together
   body: |
     A **dependency** is something your code needs in order to work. Here the service needs a formatter and a sink.
-    **Composition** builds one object from others. Keep the formatter and sink as attributes of the service.
+    The formatter and sink are injected dependencies. The caller passes them in and may share them with other services.
+    Keep the two dependencies as attributes of the service.
     The service coordinates the call order. It first asks the formatter for text, then gives that text to the sink.
     The service can use a test sink that records text in memory. Its list makes the result easy to check.
     List append takes constant time on average across many calls. This is called amortized time.

@@ -16,7 +16,7 @@ steps:
     Check that a list has an item at the current index before reading it.
 - id: st02
   type: predict
-  title: What arrives first when responses run in series?
+  title: Which piece arrives second when responses run in series?
   code: |
     image = ["image1", "image2"]
     menu = ["menu1"]

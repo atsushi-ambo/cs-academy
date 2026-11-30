@@ -31,19 +31,15 @@ class NeedsRetryTests(unittest.TestCase):
 
 
 class RetryLabelTests(unittest.TestCase):
-    def test_labels_are_returned(self):
-        label = load("retry_label")
-        self.assertEqual(label(True), "retry")
-        self.assertEqual(label(False), "stop")
-
-    def test_no_output_side_effect(self):
+    def test_labels_are_returned_without_printing(self):
         from contextlib import redirect_stdout
         from io import StringIO
 
         label = load("retry_label")
         output = StringIO()
         with redirect_stdout(output):
-            label(False)
+            self.assertEqual(label(True), "retry")
+            self.assertEqual(label(False), "stop")
         self.assertEqual(output.getvalue(), "")
 
 

@@ -49,6 +49,9 @@ steps:
     TTL is the time left before an entry expires. A server may also evict entries to make room.
     Eviction means dropping a copy, even if the time limit has not passed.
 
+    In Redis, TTL can round a short positive lifetime to 0. A missing or expired key gives -2.
+    Use PTTL to read the remaining time in milliseconds.
+
     Model an entry as (value, deadline). A deadline is the first whole second when it cannot be used.
     None means this entry has no time limit. A missing key has no tuple.
     `cache.get(key)` returns the tuple if found, or None if missing.
@@ -121,7 +124,7 @@ steps:
   - text: '-1'
     why: The key exists and has no time limit.
   - text: '0'
-    why: An existing key with no expiry uses a different reply.
+    why: A timed key can still be live when Redis rounds the time left to zero seconds.
   - text: '12'
     why: A positive number is time left on a timed key.
   answer: 1

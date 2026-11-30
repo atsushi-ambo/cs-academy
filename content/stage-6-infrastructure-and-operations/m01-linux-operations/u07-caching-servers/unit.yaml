@@ -49,6 +49,8 @@ vocab:
   ja: キャッシュから値を返せないこと
 - en: TTL
   ja: キャッシュの残り有効時間
+- en: PTTL
+  ja: Redisで残り有効時間をミリ秒で調べるコマンド
 - en: expiry
   ja: 時間が来て使えなくなること
 - en: eviction
