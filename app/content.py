@@ -18,13 +18,17 @@ class ContentError(ValueError):
     pass
 
 
-class ContentYAML(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+class StrictMappings:
     def construct_mapping(self, node, deep=False):
         self.flatten_mapping(node)
         result = super().construct_mapping(node, deep)
         if len(result) != len(node.value):
             raise ContentError("Duplicate YAML key")
         return result
+
+
+class ContentYAML(StrictMappings, getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    pass
 
 
 def require(condition, context):

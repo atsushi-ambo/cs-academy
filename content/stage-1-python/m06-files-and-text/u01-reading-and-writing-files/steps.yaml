@@ -1,0 +1,432 @@
+unit: s1.m06.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Save text for the next run
+  body: |
+    A server writes a **log**, a record of events such as errors.
+    A file keeps this text after the program ends.
+    You will open files, count lines in a log, and safely replace a report.
+
+    A **path** gives the location of a file or a **directory**, a folder for files.
+    Use `from pathlib import Path` to bring in the path tool.
+    `Path(folder) / "service.log"` joins the folder and file name. It does not create a file.
+    Use `path.parent` for its folder path and `path.name` for the final name in the path.
+    Try examples in a **temporary directory**, a scratch folder that is removed when its block ends.
+    Import it with `from tempfile import TemporaryDirectory`.
+    `with TemporaryDirectory() as folder:` gives you the folder path inside the block.
+    On this app, use that folder or paths from tests. The rest of the sandbox is **read-only**.
+- id: st02
+  type: predict
+  title: Join a folder and a file name
+  code: |
+    from pathlib import Path
+
+    path = Path("reports") / "service.log"
+    print(path.parent.name, path.name)
+  choices:
+  - text: service.log reports
+    why: parent is the folder. name is the final part.
+  - text: reports reports/service.log
+    why: path.name gives only the final part.
+  - text: reports service.log
+    why: The parent path ends in reports. The file path ends in service.log.
+  - text: reports service
+    why: path.name includes the .log ending.
+  answer: 2
+- id: st03
+  type: read
+  title: Choose a mode and an encoding
+  body: |
+    A **file mode** tells Python what you plan to do.
+    `"r"` reads an existing file. A missing file raises FileNotFoundError.
+    `"w"` creates a file or **truncates** it. This means it empties an existing file as soon as it opens.
+    `"a"` creates a file or **appends** to it. New text goes at the end.
+
+    An **encoding** maps text to bytes. Use `encoding="utf-8"` to read and write **UTF-8** text.
+    Use `with path.open("w", encoding="utf-8") as file:` to open a Path for writing.
+    The object from open is a **context manager**. It closes the file when the with block ends, even on error.
+    Inside the block, `file.write(text)` adds no newline by itself.
+    The `newline` setting controls how it writes any newlines in the text.
+    `file.read()` reads all remaining text in read mode.
+    `path.write_text(text, encoding="utf-8")` opens, writes, and closes in one call.
+    `path.read_text(encoding="utf-8")` does the same for reading.
+- id: st04
+  type: predict
+  title: Opening in write mode can erase text
+  code: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "shift.log"
+        path.write_text("morning", encoding="utf-8")
+        with path.open("w", encoding="utf-8") as file:
+            file.write("night")
+        print(path.read_text(encoding="utf-8"))
+  choices:
+  - text: night
+    why: Mode w empties the file before the new text is written.
+  - text: morningnight
+    why: Mode a would keep morning and append night.
+  - text: morning
+    why: Mode w removes the old content.
+  - text: morning night
+    why: Mode w removes morning. write also adds no spaces.
+  answer: 0
+- id: st05
+  type: try
+  title: Keep the first status
+  task: Change the open mode so the new status follows the old one. The sample folder is disposable.
+  starter: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "shift.txt"
+        path.write_text("ready,", encoding="utf-8")
+        with path.open("w", encoding="utf-8") as file:
+            file.write("online")
+        print(path.read_text(encoding="utf-8"))
+  check:
+    stdout_line: ready,online
+- id: st06
+  type: read
+  title: Keep track of line endings
+  body: |
+    A **newline** marks a new line. In a Python string, `\n` is the newline character.
+    A **line ending** may use LF (line feed, `\n`) or CRLF (a carriage return followed by LF, `\r\n`).
+    With the default read settings, Python turns CRLF and lone CR into `\n`.
+    Use `newline="\n"` when writing if the file must always store LF.
+    `write` adds no line ending on its own. `repr(line)` shows the string with quotes and visible escapes.
+
+    To read a big log, use `for line in file:` inside the with block.
+    This keeps one line at a time in your code. `file.read()` keeps the whole text in memory.
+    Each line may end with `\n`. The last line can lack a line ending.
+    `line.rstrip("\n")` removes trailing LF characters but keeps spaces.
+- id: st07
+  type: predict
+  title: See what Python reads from mixed line endings
+  code: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "stations.txt"
+        with path.open("w", encoding="utf-8", newline="\n") as file:
+            file.write("north\r\nsouth")
+        with path.open("r", encoding="utf-8") as file:
+            for line in file:
+                print(repr(line))
+  choices:
+  - text: '''north\r\n''
+
+      ''south'''
+    why: The default text reader turns CRLF into LF.
+  - text: '''north\n''
+
+      ''south'''
+    why: The first line has a normalized LF. The last line has no ending.
+  - text: '''north''
+
+      ''south'''
+    why: Iteration keeps the line ending when one is present.
+  - text: '''north\n''
+
+      ''south\n'''
+    why: The reader adds no ending to the last line.
+  answer: 1
+- id: st08
+  type: fix
+  title: Append a label without clearing the file
+  task: Fix `append_label(path, label)`. Append one UTF-8 label plus LF to the supplied Path. Keep existing
+    content. A label may be empty but has no line breaks. An existing file is empty or ends in LF. For
+    a file holding `'east\n'`, appending `'西'` leaves `'east\n西\n'`.
+  starter: |
+    def append_label(path, label):
+        with path.open("w", encoding="utf-8", newline="\n") as file:
+            file.write(label + "\n")
+  solution: |
+    def append_label(path, label):
+        with path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(label + "\n")
+  tests: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "labels.txt"
+        append_label(path, "east")
+        append_label(path, "西")
+        append_label(path, "")
+        assert path.read_bytes() == "east\n西\n\n".encode("utf-8")
+  hint_levels:
+  - Find which mode controls what happens to old text.
+  - Use the mode that places writes at the end.
+  - Change the mode from 'w' to 'a'.
+  explanation: Append mode keeps the previous text and writes at the end. For a label of length n, writing
+    takes O(n) time and O(n) extra memory for the line and its encoded form.
+- id: st09
+  type: parsons
+  title: Write, close, then read
+  task: Join the file name inside the scratch folder. Read it back only after the write block closes.
+  lines:
+  - from pathlib import Path
+  - from tempfile import TemporaryDirectory
+  - 'with TemporaryDirectory() as folder:'
+  - '    path = Path(folder) / "status.txt"'
+  - '    with path.open("w", encoding="utf-8") as file:'
+  - '        file.write("ready")'
+  - '    print(path.read_text(encoding="utf-8"))'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  expected_stdout: ready
+- id: st10
+  type: code
+  title: Read a note as UTF-8
+  task: 'Return all text from the given Path. Read it as UTF-8 with normal text newline handling. Keep
+    spaces and final newlines. Do not change the file. Example: a file with `'' 夜 \r\n''` returns `''
+    夜 \n''`.'
+  exercise: exercises/practice.py
+  function: read_note
+  test_class: ReadNote
+  hint_levels:
+  - The mode should let you read an existing file.
+  - Open with UTF-8 inside a with block.
+  - Return file.read() from inside the block.
+- id: st11
+  type: read
+  title: Count matches as the log flows past
+  body: |
+    A **prefix** is the first part of a string. `"WARN disk".startswith("WARN ")` is True.
+    The space matters here. It keeps a label like `WARNING` out of a count for `WARN `.
+    Start a count at zero. For each line, add one if it starts with the prefix.
+    For time cost, count the work to read the text. For memory cost, count the data kept at once.
+    `O(n)` means cost grows at most in proportion to n. `O(1)` means the cost stays bounded as n grows.
+- id: st12
+  type: predict
+  title: Read from the file's current position
+  code: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "log.txt"
+        path.write_text("WARN disk", encoding="utf-8")
+        with path.open(encoding="utf-8") as file:
+            print(repr(file.read()))
+            print(repr(file.read()))
+  choices:
+  - text: '''WARN disk''
+
+      ''WARN disk'''
+    why: The first read leaves the position at the end.
+  - text: '''''
+
+      ''WARN disk'''
+    why: The first read starts at the beginning.
+  - text: '''WARN disk\n''
+
+      '''''
+    why: Reading adds no line ending to the text.
+  - text: '''WARN disk''
+
+      '''''
+    why: The first read reaches the end. The second read has nothing left.
+  answer: 3
+- id: st13
+  type: fix
+  title: Keep the label's spaces
+  task: Return the first line from an existing UTF-8 file at the given Path. Drop its line ending only.
+    Return `''` for an empty file. A file holding `' db  \nnext\n'` returns `' db  '`. Use normal text
+    newline handling.
+  starter: |
+    def first_label(path):
+        with path.open("r", encoding="utf-8") as file:
+            for line in file:
+                return line.strip()
+        return ""
+  solution: |
+    def first_label(path):
+        with path.open("r", encoding="utf-8") as file:
+            for line in file:
+                return line.rstrip("\n")
+        return ""
+  tests: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "label.txt"
+        path.write_text(" db  \r\nnext", encoding="utf-8")
+        assert first_label(path) == " db  "
+        path.write_text(" ", encoding="utf-8")
+        assert first_label(path) == " "
+        path.write_text("", encoding="utf-8")
+        assert first_label(path) == ""
+  hint_levels:
+  - Compare the expected spaces with what strip removes.
+  - Remove only LF from the right of the line.
+  - Replace line.strip() with line.rstrip('\n').
+  explanation: The reader normalizes the line ending to LF. The suffix removal leaves the label's spaces
+    in place. For a first line of length L, the work and extra memory are O(L).
+- id: st14
+  type: code
+  title: Count log entries with a prefix
+  task: 'Given an existing UTF-8 log Path and a string prefix, count lines that start with the prefix.
+    Match case and spaces exactly. An empty prefix matches every line, including blank ones. Read one
+    line at a time. Example: `''WARN disk\nINFO ok\nWARN fan''` with `''WARN ''` returns `2`.'
+  exercise: exercises/practice.py
+  function: count_prefix
+  test_class: CountPrefix
+  hint_levels:
+  - Keep a count while reading.
+  - Loop over the open file and check the beginning of each line.
+  - Use if line.startswith(prefix) inside the loop, then return count.
+- id: st15
+  type: read
+  title: Write the new file before replacing the old one
+  body: |
+    Opening a report in mode w empties it at once. A write error can leave a partial report.
+    First create a scratch folder beside the report with `TemporaryDirectory(dir=target.parent)`.
+    Write a complete file there using a with block that closes the file.
+    Next call `draft.replace(target)` to move the new file over the old one.
+    Use `draft.exists()` to see if the old draft path still points to a file.
+    Keep both paths on the same **file system**, the system that stores the files.
+    Readers opening the path see either the old file or the new file. This is **atomic replacement**.
+
+    Leaving the scratch block removes unused temporary files, even if writing fails.
+    This pattern protects the old content from a failed write. A power loss needs extra steps for durability.
+    The published file keeps the draft's permissions. These rules say who can read or change a file.
+    In this exercise the report becomes private. On POSIX systems such as Linux, create the draft with `draft.touch(mode=0o600)` in the scratch folder.
+    The number `0o600` gives the file owner read and write access and gives others no access.
+- id: st16
+  type: predict
+  title: The target changes at replace time
+  code: |
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        target = Path(folder) / "status.txt"
+        target.write_text("old", encoding="utf-8")
+        with TemporaryDirectory(dir=target.parent) as scratch:
+            draft = Path(scratch) / "draft.txt"
+            draft.write_text("new", encoding="utf-8")
+            print(target.read_text(encoding="utf-8"))
+            draft.replace(target)
+            print(target.read_text(encoding="utf-8"))
+            print(draft.exists())
+  choices:
+  - text: 'new
+
+      new
+
+      False'
+    why: Writing draft leaves the old target in place until replace.
+  - text: 'old
+
+      new
+
+      False'
+    why: The target changes after replace. The draft path is gone because replace moves the file.
+  - text: 'old
+
+      new
+
+      True'
+    why: replace moves the file instead of keeping a copy at draft.
+  - text: 'old
+
+      old
+
+      False'
+    why: replace places the new text at the target path.
+  answer: 1
+- id: st17
+  type: code
+  title: Publish a complete report
+  task: 'Implement `replace_report(target, text)` for a supplied Path whose parent exists. Write UTF-8
+    with LF settings to a unique temporary location under the target''s parent. On POSIX, the published
+    report must be owner-only, so create the draft with owner-only access. Close it before replacing target. Remove scratch files
+    after success or failure. Let write errors reach the caller. Return None. Example: with `''old''`
+    at target, passing `''準備完了\n''` replaces it with that text.'
+  exercise: exercises/practice.py
+  function: replace_report
+  test_class: ReplaceReport
+  hint_levels:
+  - Keep the old report in place while you write.
+  - Create a private draft inside a temporary folder. Close the file before moving it.
+  - Inside the temporary folder, call draft.touch(mode=0o600). Write and close the draft, then call draft.replace(target).
+- id: st18
+  type: explain
+  title: Explain a failed report write
+  prompt: Write 2–4 English sentences. A server cannot finish writing a report. Explain why using a
+    temporary file helps.
+  rubric:
+  - Say what mode w does to an existing file.
+  - Explain when the temporary file takes the target path.
+  model_answer: Mode w clears a file when it opens. I write to a temporary file beside the report and
+    close it first. If the write fails, I never replace the old report.
+- id: st19
+  type: terminal
+  title: Run the experiment in a terminal
+  guide: handson.md
+  check: The original example prints the expected output. Check the changed output before restoring
+    the correct code.
+- id: st20
+  type: boss
+  title: Repair the shift report
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the repair tests.
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  plus:
+  - type: fix
+    title: Append a label without clearing the file
+    task: Fix `append_label(path, label)`. Append one UTF-8 label plus LF to the supplied Path. Keep
+      existing content. A label may be empty but has no line breaks. An existing file is empty or ends
+      in LF. For a file holding `'east\n'`, appending `'西'` leaves `'east\n西\n'`.
+    starter: |
+      def append_label(path, label):
+          with path.open("w", encoding="utf-8", newline="\n") as file:
+              file.write(label + "\n")
+    solution: |
+      def append_label(path, label):
+          with path.open("a", encoding="utf-8", newline="\n") as file:
+              file.write(label + "\n")
+    tests: |
+      from pathlib import Path
+      from tempfile import TemporaryDirectory
+
+      with TemporaryDirectory() as folder:
+          path = Path(folder) / "labels.txt"
+          append_label(path, "east")
+          append_label(path, "西")
+          append_label(path, "")
+          assert path.read_bytes() == "east\n西\n\n".encode("utf-8")
+    hint_levels:
+    - Find which mode controls what happens to old text.
+    - Use the mode that places writes at the end.
+    - Change the mode from 'w' to 'a'.
+    explanation: Append mode keeps the previous text and writes at the end. For a label of length n,
+      writing takes O(n) time and O(n) extra memory for the line and its encoded form.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st12
+  - st16
+  vocab: true

@@ -1,0 +1,303 @@
+unit: s1.m01.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Turn monitor readings into decisions
+  body: |
+    A monitor needs to tell if a service is healthy. It may need both low latency and enough free disk.
+    Here **latency** is how long the service takes to respond.
+    A **condition** is a check whose result is treated as true or false.
+    A **comparison** such as `used >= 90` gives a **Boolean**, either `True` or `False`.
+    `>` and `<` exclude equality. `>=` and `<=` include it. `==` asks if values are equal.
+
+    **Truthiness** means how a value acts in a condition. Zero, empty strings, and None are **falsy**.
+    Nonempty strings and nonzero numbers are **truthy**. Use `bool(value)` to see the truth value.
+- id: st02
+  type: predict
+  title: The log gives a zero as text
+  code: |
+    print(bool("0"), bool(0), bool(""))
+  choices:
+  - text: True False False
+    why: The string has one character. The number zero and empty text are falsy.
+  - text: False False False
+    why: The string has text in it. bool does not convert that text to a number.
+  - text: True True False
+    why: The integer zero is falsy.
+  - text: True False True
+    why: An empty string is falsy even when it is a valid field.
+  answer: 0
+- id: st03
+  type: read
+  title: See what and, or, and not return
+  body: |
+    An **operand** is a value used by an operator. Python reads the left operand first.
+    With `a and b`, return a if it is falsy. Otherwise, evaluate and return b.
+    With `a or b`, return a if it is truthy. Otherwise, evaluate and return b.
+    That early stop is called **short-circuiting**.
+
+    `not a` returns an actual Boolean. It gives True when a is falsy.
+    Comparisons run before `not`, then `and`, then `or`. Use parentheses to make a group clear.
+- id: st04
+  type: predict
+  title: Which operands are returned?
+  code: |
+    print("api" and "ready", 0 or 3, not "down")
+  choices:
+  - text: True True False
+    why: and and or return operands, while not returns a Boolean.
+  - text: api 3 False
+    why: api is truthy, so and evaluates and returns the second operand.
+  - text: ready 0 True
+    why: 0 is falsy, so or takes 3. The text down is truthy, so not gives False.
+  - text: ready 3 False
+    why: and takes the right text. or takes 3. not flips the truth value of down.
+  answer: 3
+- id: st05
+  type: try
+  title: Try a fallback label
+  task: Change label to the empty string. Check that the fallback "unknown" appears.
+  starter: |
+    label = "web"
+    print(label or "unknown")
+  check:
+    stdout_line: unknown
+- id: st06
+  type: read
+  title: Guard an operation with short-circuiting
+  body: |
+    A **fallback** is a value to use when the original is unavailable.
+    `label or "unknown"` works when any empty label should use the fallback.
+    For a number, `count or 5` also replaces a real zero. Use `is None` when only missing counts need a fallback.
+
+    Short-circuiting can also skip work that would fail. For example, test the string before reading its first character.
+    Use `bool(label) and label[0] == "w"`. With empty text, the index is never read.
+- id: st07
+  type: predict
+  title: Can the empty text be indexed?
+  code: |
+    label = ""
+    print(bool(label) and label[0] == "w")
+  choices:
+  - text: IndexError
+    why: The left side is False, so Python never evaluates the index.
+  - text: 'False'
+    why: bool returns False for an empty string. and returns that result right away.
+  - text: 'True'
+    why: The condition fails at the first operand because the string is empty.
+  - text: A blank line
+    why: The left operand is bool(label), so the result is False instead of empty text.
+  answer: 1
+- id: st08
+  type: fix
+  title: Use the default only for missing counts
+  task: 'Return 10 if count is None. Return count as-is otherwise. count is None or an integer from
+    0 to 100. Example: retry_limit(0) returns 0.'
+  starter: |
+    def retry_limit(count):
+        return count or 10
+  solution: |
+    def retry_limit(count):
+        if count is None:
+            return 10
+        return count
+  tests: |
+    assert retry_limit(None) == 10
+    assert retry_limit(0) == 0
+    assert retry_limit(7) == 7
+  hint_levels:
+  - Check which inputs the current expression replaces.
+  - Use an explicit check for the missing object.
+  - Return 10 inside if count is None:. Return count after that block.
+  explanation: or replaces every falsy count. The identity check replaces only the missing count.
+    Time and extra space are O(1).
+- id: st09
+  type: read
+  title: Put a value inside a band
+  body: |
+    A **chained comparison** joins two checks around a middle value.
+    For a delay, `10 <= delay < 50` means `10 <= delay and delay < 50`.
+    It is **inclusive** at 10, so it accepts that boundary. It is **exclusive** at 50, so it rejects 50.
+    The middle expression is evaluated once. If the first comparison fails, Python skips the second.
+- id: st10
+  type: predict
+  title: A value at each boundary
+  code: |
+    print(10 <= 10 < 50, 10 <= 50 < 50, 10 <= 9 < 50)
+  choices:
+  - text: False False False
+    why: 10 passes the lower check because <= includes equality.
+  - text: True True False
+    why: 50 fails the upper check because < leaves it out.
+  - text: True False False
+    why: The range includes 10, excludes 50, and rejects anything below 10.
+  - text: True False True
+    why: 9 fails the lower check. The chain needs both comparisons to pass.
+  answer: 2
+- id: st11
+  type: parsons
+  title: Make a combined health check
+  task: Set both readings before printing. Require low latency and enough free space.
+  lines:
+  - latency = 25
+  - free_gib = 10
+  - print(latency < 50 and free_gib >= 10)
+  expected_stdout: |
+    True
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+- id: st12
+  type: try
+  title: Include the high endpoint
+  task: Change the upper comparison so 50 passes too.
+  starter: |
+    print(10 <= 50 < 50)
+  check:
+    stdout_line: 'True'
+- id: st13
+  type: code
+  title: Recognize worker names safely
+  exercise: exercises/practice.py
+  function: is_worker
+  test_class: IsWorker
+  hint_levels:
+  - The empty string cannot supply a first character.
+  - Use a prefix check or guard the index with a Boolean check.
+  - Return name.startswith("w"). You can also use bool(name) and name[0] == "w".
+- id: st14
+  type: fix
+  title: Fix an overlapping range check
+  task: 'Return a Boolean for whether percent lies in [70, 90). That means 70 is included and 90 is
+    excluded. percent is an integer from 0 to 100. Example: in_warning_band(90) returns False.'
+  starter: |
+    def in_warning_band(percent):
+        return percent >= 70 or percent < 90
+  solution: |
+    def in_warning_band(percent):
+        return 70 <= percent < 90
+  tests: |
+    assert in_warning_band(69) is False
+    assert in_warning_band(70) is True
+    assert in_warning_band(89) is True
+    assert in_warning_band(90) is False
+    assert in_warning_band(100) is False
+  hint_levels:
+  - Try 0 and 100 against the two checks separately.
+  - The value must pass both boundaries.
+  - Return 70 <= percent < 90, or combine the two comparisons with and.
+  explanation: Every input passed at least one old check. Now the result needs both bounds. Time and
+    extra space are O(1).
+- id: st15
+  type: read
+  title: Check values or check the object
+  body: |
+    **Equality** asks whether values compare equal. Use `==` for this.
+    **Identity** asks whether two names refer to the same object. Use `is` for this.
+    Writing a list directly in brackets creates a new list. Two uses of `["api"]` create two different lists.
+    Their values are equal. If you write `alias = first`, both names point to the same list.
+    For missing data, `is None` checks for that specific object.
+    Write `is not None` to check for any other object.
+- id: st16
+  type: predict
+  title: Same fields, two log records
+  code: |
+    first = ["api"]
+    second = ["api"]
+    alias = first
+    print(first == second, first is second, first is alias)
+  choices:
+  - text: True False True
+    why: The lists have equal items. Only alias shares the first list.
+  - text: True True True
+    why: Equal items do not turn the two list objects into one.
+  - text: False False True
+    why: == checks list contents. Both lists contain the same string.
+  - text: True False False
+    why: The assignment to alias binds a name to the existing list.
+  answer: 0
+- id: st17
+  type: code
+  title: Check an optional latency budget
+  exercise: exercises/practice.py
+  function: within_budget
+  test_class: WithinBudget
+  hint_levels:
+  - Only compare the ranges once you know the reading exists.
+  - Use is not None before the chained comparison.
+  - Return latency is not None and 0 <= latency < limit.
+- id: st18
+  type: read
+  title: Group a rule before joining it
+  body: |
+    A service alert can be sent for two reasons. It may be too slow, or it may have too many errors.
+    During **maintenance**, planned work on a system, suppress both alerts.
+    Put the two reasons inside parentheses. Then combine the group with `and not maintenance`.
+- id: st19
+  type: predict
+  title: Maintenance must guard both reasons
+  code: |
+    slow = True
+    errors = True
+    maintenance = True
+    print(slow or errors and not maintenance, (slow or errors) and not maintenance)
+  choices:
+  - text: False False
+    why: In the first expression, slow alone is enough for or to return True.
+  - text: True False
+    why: and binds before or. The parentheses make the maintenance check cover both reasons.
+  - text: True True
+    why: The grouped reasons are true, but not maintenance is False.
+  - text: False True
+    why: Only the second expression uses maintenance to block both reasons.
+  answer: 1
+- id: st20
+  type: code
+  title: Decide whether to page an operator
+  exercise: exercises/practice.py
+  function: should_page
+  test_class: ShouldPage
+  hint_levels:
+  - Decide how to represent each reason to send an alert.
+  - Group the two reasons together. Apply maintenance to that entire group.
+  - Return (latency >= 250 or errors >= 5) and not maintenance.
+- id: st21
+  type: terminal
+  title: 'Hands-on: run and change a script'
+  guide: handson.md
+  check: Match both outputs and explain why the edit changes the result.
+- id: st22
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why can latency is not None and 0 <= latency < limit handle
+    a missing reading and still accept zero? Then compare with the model in the lesson summary.
+  rubric:
+  - Say when and skips the range check.
+  - Explain why zero passes the lower boundary.
+  model_answer: If latency is None, the first check is False and Python skips the range. Zero is present,
+    so Python checks the range. The lower bound includes zero.
+- id: st23
+  type: boss
+  title: 'Unit challenge: Booleans and comparisons'
+  time_limit_minutes: 12
+  draws_from:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  - st14
+  - st20
+  pass_rule: Answer 5 of 6 predicts correctly. Pass the fix in st14 and the code tests in st20.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st07
+  - st10
+  - st16
+  - st19
+  vocab: true
