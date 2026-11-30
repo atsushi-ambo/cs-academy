@@ -1,0 +1,414 @@
+unit: s7.m04.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A spoken question at a help desk
+  body: |
+    A volunteer wants to ask, “Where is the lift?” They can speak while their hands are busy.
+    **Speech-to-text** (STT) turns the sound into a **transcript**, or written words.
+    An LLM reads those words and writes a reply. **Text-to-speech** (TTS) turns the reply into sound.
+    This series of stages is a **pipeline**. A full question and reply make one **voice turn**.
+    You will build a small offline version. Each practice stage uses made-up data you can test.
+- id: st02
+  type: read
+  title: Keep the parts of a clip in order
+  body: |
+    A **clip** is a short piece of audio. Digital audio is data made of **bytes**.
+    In Python, `b"ab"` is a bytes value. `b""` has no bytes. These examples stand in for real audio.
+    A **chunk** is one piece of the data. Our chunks have **sequence numbers**, starting at zero.
+    The pair `(0, b"ab")` stores a number and its bytes. Use `index, data = pair` to unpack it.
+    `b"".join([b"ab", b"cd"])` makes one bytes value. It yields `b"abcd"`.
+    This works for pieces of one clip.
+    A **WAV** file stores audio with format details. Joining complete files also joins their headers.
+    In this lesson, a gap or an extra chunk makes the clip invalid. We reject it before reading the clip.
+- id: st03
+  type: predict
+  title: Check whether a piece is missing
+  code: |
+    chunks = [(0, b"ab"), (2, b"cd")]
+    next_index = 0
+    for index, data in chunks:
+        if index != next_index:
+            break
+        next_index += 1
+    print(next_index)
+  answer: 2
+  choices:
+  - text: '0'
+    why: The chunk at index zero matches and advances next_index.
+  - text: '2'
+    why: The second chunk has index two. The code breaks before increasing next_index again.
+  - text: '1'
+    why: Index zero passes. Index one is missing, so the loop stops at the next chunk.
+  - text: '3'
+    why: The code advances by one for each match. It does not use the last index as a count.
+- id: st04
+  type: try
+  title: Repair the index of the second chunk
+  task: Change the second sequence number so all chunks are in order. The script must print b'abc'.
+  starter: |
+    chunks = [(0, b"ab"), (2, b"c")]
+    first, last = chunks
+    if first[0] == 0 and last[0] == 1:
+        print(b"".join([first[1], last[1]]))
+    else:
+        print("broken clip")
+  check:
+    stdout_line: b'abc'
+- id: st05
+  type: code
+  title: Assemble the clip without gaps
+  task: |
+    Write join_chunks(chunks, expected_count). Return the joined bytes.
+    chunks is a list of (index, data) pairs. Each data value is non-empty bytes.
+    expected_count is a non-negative integer from the practice sender.
+    Require exactly expected_count pieces, in order, with indexes 0 through expected_count - 1.
+    Raise ValueError("broken clip") for a wrong count or index. Do not sort or edit chunks.
+    For example, join_chunks([(0, b"ha"), (1, b"t")], 2) returns b"hat". With count 3, it raises ValueError.
+    join_chunks([], 0) returns b"".
+  exercise: exercises/practice.py
+  function: join_chunks
+  test_class: JoinChunks
+  hint_levels:
+  - Check the number of chunks before looking at their order.
+  - Compare each sequence number with the number of good chunks already collected.
+  - Collect the data in parts. Raise ValueError("broken clip") on an index mismatch. Return b"".join(parts).
+- id: st06
+  type: read
+  title: Use a fake transcriber with known outputs
+  body: |
+    A real transcriber finds words from patterns in sound. Its words can be wrong, especially with noise.
+    Our fake transcriber uses bytes as dictionary keys. Known clips return a fixed text value.
+    Use `transcripts.get(clip, "")` to return empty text for a missing key.
+    An unknown clip returns an empty transcript in this model. A real service can instead report an error.
+    A **blank** transcript is empty or contains only whitespace. Use `strip()` to remove spaces at both edges.
+    The reply model takes text. The speech stage takes the reply text.
+- id: st07
+  type: predict
+  title: A transcript can contain only spaces
+  code: |
+    transcript = " \t  "
+    print(bool(transcript), bool(transcript.strip()))
+  answer: 0
+  choices:
+  - text: True False
+    why: The original has characters. After strip there are none.
+  - text: False False
+    why: The original string is non-empty, even though it holds only whitespace.
+  - text: True True
+    why: Strip removes these spaces and the tab.
+  - text: False True
+    why: The first check sees the original string with its whitespace.
+- id: st08
+  type: fix
+  title: Skip the model when no speech was found
+  task: |
+    Fix ask_from_transcript(transcript, reply). transcript is a string. reply is a function that accepts text.
+    Strip whitespace from the edges. If the result is empty, return "no speech" without calling reply.
+    Otherwise, call reply once with the clean text and return its result.
+    For example, " \t " returns "no speech". With reply returning "hello" for "hi", " hi " returns "hello".
+  starter: |
+    def ask_from_transcript(transcript, reply):
+        if not transcript:
+            return "no speech"
+        return reply(transcript)
+  solution: |
+    def ask_from_transcript(transcript, reply):
+        text = transcript.strip()
+        if not text:
+            return "no speech"
+        return reply(text)
+  tests: |
+    seen = []
+
+
+    def reply(text):
+        seen.append(text)
+        return text + "!"
+
+
+    assert ask_from_transcript("", reply) == "no speech"
+    assert ask_from_transcript("  \t\n", reply) == "no speech"
+    assert seen == []
+    assert ask_from_transcript("  check the door \n", reply) == "check the door!"
+    assert seen == ["check the door"]
+  hint_levels:
+  - The starting string may have characters but no spoken words.
+  - Call strip before testing the text. Keep the clean value for the model.
+  - Use text = transcript.strip(). Return early if not text. Otherwise return reply(text).
+  explanation: |-
+    The early return saves a model call when the transcript is blank.
+    Excluding the model work, cleaning n characters uses O(n) time and O(n) extra space.
+- id: st09
+  type: parsons
+  title: Connect the three voice stages
+  task: Set up the clip and table. Get the transcript, build the reply, and send it through the fake speech
+    stage.
+  lines:
+  - clip = b"hall"
+  - 'transcripts = {b"hall": "Where is the hall?"}'
+  - text = transcripts[clip]
+  - 'reply = "Desk heard: " + text'
+  - 'print({"Desk heard: Where is the hall?": b"sound"}[reply])'
+  expected_stdout: b'sound'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - The lookup needs the clip and the table.
+  - Read the transcript before making the reply.
+  - Set both inputs first. Read text, build reply, then use it to look up the audio.
+- id: st10
+  type: predict
+  title: Which text should TTS hear?
+  code: |
+    transcript = "Where is the hall?"
+    reply = "Go past the desk."
+    speak = {"Where is the hall?": b"question", "Go past the desk.": b"answer"}
+    print(speak[reply])
+  answer: 3
+  choices:
+  - text: b'question'
+    why: The key is the reply, so the question is unused.
+  - text: Go past the desk.
+    why: The table returns audio bytes rather than the text key.
+  - text: Where is the hall?
+    why: This is the input transcript. The speech stage uses the reply.
+  - text: b'answer'
+    why: The reply is the input to the speech stage.
+- id: st11
+  type: code
+  title: Look up a fake transcript
+  task: |
+    Write transcribe_clip(clip, transcripts). clip is bytes. transcripts maps known non-empty clips to strings.
+    Return the stored string unchanged. For empty or unknown bytes, return an empty string.
+    Keep the dictionary unchanged. For example, transcribe_clip(b"hi", {b"hi": "Hello?"}) returns "Hello?".
+    With b"bye" and the same dictionary, it returns "".
+  exercise: exercises/practice.py
+  function: transcribe_clip
+  test_class: TranscribeClip
+  hint_levels:
+  - The bytes are the key. A clip may not appear in the dictionary.
+  - Use get with an empty string as its default.
+  - Return transcripts.get(clip, "").
+- id: st12
+  type: read
+  title: Time until the reply can play
+  body: |
+    **Latency** is the time you wait for a result. We count it in **milliseconds** (ms).
+    In this lesson, all stages run in order. The app waits for STT, the LLM, and TTS before **playback**.
+    The time to the start of playback is the sum of those three stages.
+    The time until the sound ends also includes the playback time.
+    With **streaming**, a stage sends small pieces as soon as it has them. Some stages can then overlap.
+    Our addition rule is for the version that waits for each whole stage.
+- id: st13
+  type: predict
+  title: How long until the answer starts?
+  code: |
+    stt_ms = 100
+    llm_ms = 220
+    tts_ms = 80
+    playback_ms = 1100
+    start_ms = stt_ms + llm_ms + tts_ms
+    print(start_ms, start_ms + playback_ms)
+  answer: 1
+  choices:
+  - text: 220 1100
+    why: The model and playback are only two of the four stages.
+  - text: 400 1500
+    why: The three preparation stages add to 400 ms. Playback adds another 1100 ms.
+  - text: 1500 400
+    why: Playback begins before it ends, so the smaller number comes first.
+  - text: 320 1420
+    why: These numbers leave out the time TTS takes to make audio.
+- id: st14
+  type: code
+  title: Measure two waits for one turn
+  task: |
+    Write voice_times(stt_ms, llm_ms, tts_ms, playback_ms). All inputs are non-negative integers.
+    The stages run in order. Return a pair (start_ms, end_ms) for the time playback begins and ends.
+    For example, voice_times(100, 220, 80, 1100) returns (400, 1500).
+    Zero-length stages count as zero. For example, voice_times(0, 100, 20, 0) returns (120, 120).
+  exercise: exercises/practice.py
+  function: voice_times
+  test_class: VoiceTimes
+  hint_levels:
+  - The start time counts work that happens before playback.
+  - Add STT, LLM, and TTS. Add playback once to that value.
+  - Return start_ms, start_ms + playback_ms.
+- id: st15
+  type: try
+  title: Reduce the wait before playback
+  task: Set the TTS delay to 30 ms. Leave the other times as they are. The result should be 300.
+  starter: |
+    stt_ms = 110
+    llm_ms = 160
+    tts_ms = 90
+    print(stt_ms + llm_ms + tts_ms)
+  check:
+    stdout_line: '300'
+- id: st16
+  type: read
+  title: Give the user a result when sound fails
+  body: |
+    A **fallback** is another result you can give when part of the app fails.
+    When STT finds no speech, stop before making a reply. When the reply is blank, skip the speech stage.
+    If the speech stage fails, keep the reply on screen. That text may still answer the question.
+    Use a tuple of four values to tell the caller what it got.
+    Keep the text and audio separate. A practice return value `b""` means there is no audio to play.
+- id: st17
+  type: fix
+  title: Keep the text if the speaker fails
+  task: |
+    Fix play_or_show(reply_text, speak). speak takes text and returns non-empty bytes or raises ValueError.
+    Call it once. Return (reply_text, audio) on success, and (reply_text, b"") on ValueError.
+    reply_text is a non-blank string. Keep its exact text.
+    For example, if speak("Go left.") raises ValueError, return ("Go left.", b"").
+  starter: |
+    def play_or_show(reply_text, speak):
+        try:
+            return reply_text, speak(reply_text)
+        except ValueError:
+            return "", b""
+  solution: |
+    def play_or_show(reply_text, speak):
+        try:
+            return reply_text, speak(reply_text)
+        except ValueError:
+            return reply_text, b""
+  tests: |
+    seen = []
+
+
+    def reject(text):
+        seen.append(text)
+        raise ValueError("speaker busy")
+
+
+    def speak(text):
+        seen.append(text)
+        return b"clip2"
+
+
+    assert play_or_show("  Go left. ", reject) == ("  Go left. ", b"")
+    assert play_or_show("Go right.", speak) == ("Go right.", b"clip2")
+    assert seen == ["  Go left. ", "Go right."]
+  hint_levels:
+  - The text was ready before speak failed.
+  - Keep the supplied text in the first part of the pair in both paths.
+  - In the except block, return reply_text, b"".
+  explanation: |-
+    This fallback returns the usable reply with an empty audio value.
+    Excluding the speech stage, returning two references uses O(1) time and space.
+- id: st18
+  type: predict
+  title: What survives when speech fails?
+  code: |
+    def speak(text):
+        raise ValueError("speaker busy")
+
+
+    reply = "Try the lift."
+    try:
+        audio = speak(reply)
+    except ValueError:
+        audio = b""
+    print(reply, len(audio))
+  answer: 3
+  choices:
+  - text: speaker busy 0
+    why: The error is caught. The original reply is still stored.
+  - text: Try the lift. 12
+    why: The number is the length of the audio, not of the reply text.
+  - text: '0'
+    why: The print includes the reply before the audio length.
+  - text: Try the lift. 0
+    why: The handler keeps the written reply and there are no bytes to play.
+- id: st19
+  type: read
+  title: Read the format before sending audio
+  body: |
+    A **WAV** file can hold audio plus details about the format.
+    A **sample rate** counts audio measurements in one second. **Mono** means one channel of sound.
+    **PCM** saves the sound as a series of numbers. In the home lab, each PCM value uses 16 bits.
+    The terminal tool `ffprobe` reads these details. In CSV output, commas separate the values.
+    The home lab makes a WAV with mono audio at 16,000 samples per second. This suits the local STT example.
+- id: st20
+  type: predict
+  title: Read a real audio tool's format line
+  code: |
+    # Model the printed fields in the home ffprobe example.
+    sample_rate = 16000
+    channels = 1
+    print(sample_rate, channels, sep=",")
+  answer: 2
+  choices:
+  - text: 16000 1
+    why: The sep argument uses a comma instead of a space.
+  - text: 1,16000
+    why: The sample rate is printed first.
+  - text: 16000,1
+    why: The sample rate is 16,000. One channel means mono.
+  - text: 16000,16
+    why: Sixteen is the number of bits per PCM value. There is one channel.
+- id: st21
+  type: code
+  title: run a voice turn from end to end
+  task: |
+    Write voice_turn(clip, transcribe, reply, speak). Return (status, transcript, reply_text, audio).
+    clip is bytes. The other inputs are functions. transcribe takes bytes and returns text. reply maps text to text.
+    speak takes text and returns non-empty bytes or raises ValueError. Call each stage at most once.
+    For an empty clip, skip all stages and return ("no_speech", "", "", b"").
+    For a non-empty clip, strip the transcript. If it is blank, return the same result and skip reply and speak.
+    Strip the reply as well. If it is blank, return ("no_reply", transcript, "", b"") without calling speak.
+    If speak raises ValueError, return ("text_only", transcript, reply_text, b"").
+    Otherwise, return ("ok", transcript, reply_text, audio) with the cleaned text.
+    For example, b"hall" may give ("ok", "Where is the hall?", "Go left.", b"voice").
+  exercise: exercises/practice.py
+  function: voice_turn
+  test_class: VoiceTurn
+  hint_levels:
+  - Work stage by stage. Return early for an empty clip or blank text.
+  - Clean both text values before passing them on. Wrap only the speak call in try.
+  - After audio = speak(reply_text), return ("ok", transcript, reply_text, audio). Use "text_only" for ValueError.
+- id: st22
+  type: terminal
+  title: Try the real tools at home
+  guide: handson.md
+  check: Optional and ungraded. Compare your result with the guide.
+- id: st23
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In two to four English sentences, describe the three voice stages. Explain what the app shows if
+    TTS fails. Then compare with the model answer in the reference lesson.
+  rubric:
+  - Follow the order from audio to transcript, reply text, and audio again.
+  - State why the app can still show the reply when TTS fails.
+  model_answer: Speech-to-text changes the clip into words. The LLM makes a reply from those words. Text-to-speech
+    turns that reply into sound. If it fails, the app still shows the reply text.
+- id: st24
+  type: boss
+  title: keep a reply when audio fails
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st18
+  - st20
+  - st21
+  pass_rule: Answer at least five of six predict questions correctly. Pass the graded Code task in st21.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st18
+  - st20
+  vocab: true

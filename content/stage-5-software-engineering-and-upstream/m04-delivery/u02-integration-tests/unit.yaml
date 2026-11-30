@@ -1,0 +1,67 @@
+id: s5.m04.u02
+title: Integration tests
+stage: 5
+module: Delivery
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m05.u02
+- s1.m06.u01
+- s1.m06.u03
+- s5.m05.u04
+objectives:
+- Distinguish unit tests from tests that join real components.
+- Use a temporary fixture to test a JSON store and check exact data.
+- Build a service that writes a summary and check its on-disk contract.
+skills:
+- testing.integration
+- testing.fixtures
+- testing.round-trip
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: unittest
+  url: https://docs.python.org/3.13/library/unittest.html
+- kind: official_doc
+  title: tempfile
+  url: https://docs.python.org/3.13/library/tempfile.html
+- kind: official_doc
+  title: json
+  url: https://docs.python.org/3.13/library/json.html
+vocab:
+- en: unit test
+  ja: 一つの処理を対象にするテスト
+- en: integration test
+  ja: 実際の部品をつないで確かめる結合テスト
+- en: boundary
+  ja: 部品の境界
+- en: contract
+  ja: 入出力などの取り決め
+- en: fixture
+  ja: テスト用のデータ・環境
+- en: temporary directory
+  ja: 作業後に消す一時ディレクトリ
+- en: isolation
+  ja: テスト間や実データとの分離
+- en: round trip
+  ja: 保存してから読み戻す往復
+- en: test double
+  ja: 本物の依存先を置き換えるテスト用の部品
+- en: snapshot
+  ja: ある時点の状態を保存したもの
+- en: schema
+  ja: データの形と型の取り決め
+- en: regression
+  ja: 以前に直した不具合の再発
+- en: negative case
+  ja: 異常や拒否を確かめるケース
+- en: wire format
+  ja: 境界をまたぐデータの形式

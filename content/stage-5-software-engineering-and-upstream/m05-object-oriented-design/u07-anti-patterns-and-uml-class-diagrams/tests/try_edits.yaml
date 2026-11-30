@@ -1,0 +1,4 @@
+- find: '>= 600'
+  replace: '>= 500'
+- find: self.shared.append
+  replace: self.probes.append

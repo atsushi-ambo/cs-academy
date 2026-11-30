@@ -1,0 +1,4 @@
+- find: (2, b"c")
+  replace: (1, b"c")
+- find: tts_ms = 90
+  replace: tts_ms = 30

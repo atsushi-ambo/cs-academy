@@ -1,0 +1,402 @@
+unit: s7.m04.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A short log and a long reply
+  body: |
+    The night shift asks a model to explain a slow server. The latest log line says the disk is full.
+    An older line says the network was slow. Which line should the model see?
+    A **large language model**, or **LLM**, learns patterns in text during **training**.
+    Training adjusts numbers inside the model called **weights**.
+    Using a trained model to make an answer is called **inference**. The input is called a **prompt**.
+    The model has a limit on how much text it can use. A small Python model will help you see that limit.
+- id: st02
+  type: read
+  title: Tokens and room for an answer
+  body: |
+    A **tokenizer** turns text into **tokens**, which the model represents as numbers.
+    A token may cover a whole word, part of a word, or a mark like a comma.
+    A tokenizer may attach a space to a token. The exact rules depend on the model.
+    Our practice model uses `text.split()`. It splits at **whitespace** such as spaces, tabs, and newlines.
+    With no argument, `split()` skips runs of whitespace and returns an empty list for blank text.
+    The input and the answer so far form the model's **context**.
+    The **context window** is the maximum number of tokens it can handle at once.
+    Leave a **token budget**, or number of tokens, for the answer when you pack the input.
+- id: st03
+  type: predict
+  title: Repeated spaces and punctuation
+  code: |
+    line = " disk,  full\nnow "
+    print(len(line.split()), line.split()[0])
+  answer: 2
+  choices:
+  - text: 4 disk
+    why: In this toy rule, the comma stays with disk.
+  - text: 5 disk,
+    why: Runs of whitespace add no items to the list.
+  - text: 3 disk,
+    why: The newline starts a third item. The comma stays with the first item.
+  - text: 2 disk,
+    why: A newline splits words just as a space does.
+- id: st04
+  type: try
+  title: Count only the two log words
+  task: Change the text to contain disk and full only. Keep the repeated spaces and print the toy token count.
+  starter: |
+    line = "disk  almost  full"
+    print(len(line.split()))
+  check:
+    stdout_line: '2'
+- id: st05
+  type: code
+  title: Count tokens in the toy model
+  task: |
+    Write count_tokens(text). Return the number of items from the whitespace rule.
+    text is a string and can be empty. Use the same rule for spaces, tabs, and newlines.
+    Keep punctuation with its word. Return an integer.
+    For example, count_tokens("ops,  ready") returns 2. A blank string returns 0.
+  exercise: exercises/practice.py
+  function: count_tokens
+  test_class: CountTokens
+  hint_levels:
+  - First make a list using the whitespace rule.
+  - Call text.split() without a separator.
+  - Return len(text.split()).
+- id: st06
+  type: predict
+  title: The prompt fits exactly
+  code: |
+    window = 8
+    reserve = 3
+    prompt = "logs from the west rack"
+    print(len(prompt.split()) + reserve <= window)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Five input tokens plus three reserved tokens fill all eight places.
+  - text: 'False'
+    why: The test uses <=, so an exact fit is allowed.
+  - text: '5'
+    why: The comparison prints a Boolean value, not the input count.
+  - text: '8'
+    why: Eight is the combined count. The print shows the result of comparing it with the window.
+- id: st07
+  type: fix
+  title: Reserve room before sending
+  task: |
+    Fix can_send(prompt, window, reserve). Return True when the prompt and the full reply budget fit.
+    prompt is text. window and reserve are non-negative integers. An exact fit is allowed.
+    Use the toy whitespace rule. For example, can_send("disk full", 4, 2) returns True.
+    With a window of 3 and the same reserve, it returns False.
+  starter: |
+    def can_send(prompt, window, reserve):
+        return len(prompt.split()) <= window
+  solution: |
+    def can_send(prompt, window, reserve):
+        return len(prompt.split()) + reserve <= window
+  tests: |
+    assert not can_send("disk full", 3, 2)
+    assert can_send("disk full", 4, 2)
+    assert can_send("   \n", 2, 2)
+    assert not can_send("", 2, 3)
+    assert can_send("rack", 1, 0)
+  hint_levels:
+  - The reply needs room even before the model writes it.
+  - Add reserve to the number of tokens in prompt.
+  - Return len(prompt.split()) + reserve <= window.
+  explanation: |-
+    The fixed check covers the input and the reply in the same window. It uses O(n) time and O(n) extra space.
+    Here n is the number of characters in prompt.
+- id: st08
+  type: read
+  title: Pick a token, then predict again
+  body: |
+    A model assigns a **probability**, or chance, to each possible next token.
+    **Greedy decoding** picks a token with the highest probability. **Sampling** draws from the chances instead.
+    Higher **temperature** usually makes the chances more even. It does not give the model new facts.
+    The toy model uses a dictionary of **scores**, or points, in place of model probabilities.
+    It looks up candidates by the last token only.
+    Real language models can use **attention**. It helps them use relevant parts of the context, even much earlier tokens.
+    Start with no best score. Walk through the candidates, keeping the best one so far.
+    A dictionary links each key to a value. Here each token key has a score value.
+    Dictionaries keep the order in which keys were added. Using `>` keeps the first candidate when scores tie.
+    Read `table.get(key, {})` to get a score table, with an empty table as the default.
+    After each pick, use the new token for the next lookup. An empty candidate table acts as our **stop marker**.
+- id: st09
+  type: predict
+  title: Two equally likely endings
+  code: |
+    scores = {"warm": 8, "cold": 8, "quiet": 3}
+    best = ""
+    best_score = -1
+    for token in scores:
+        if scores[token] > best_score:
+            best = token
+            best_score = scores[token]
+    print(best)
+  answer: 3
+  choices:
+  - text: cold
+    why: The second score is equal, so it never beats the first score.
+  - text: quiet
+    why: The last score is smaller than 8.
+  - text: '8'
+    why: The code prints the candidate text, not its score.
+  - text: warm
+    why: Warm reaches 8 first. The strict comparison keeps it when cold ties.
+- id: st10
+  type: code
+  title: Choose the next toy token
+  task: |
+    Write choose_next(scores). The dictionary maps token strings to non-negative integer scores.
+    Return the highest-scoring token. A token may be the empty string; return it if it wins.
+    For a tie, return the one added first.
+    Return None for an empty dictionary. Keep scores unchanged.
+    For example, choose_next({"quiet": 2, "warm": 4, "cold": 4}) returns "warm".
+  exercise: exercises/practice.py
+  function: choose_next
+  test_class: ChooseNext
+  hint_levels:
+  - Walk through the keys in the order they were added.
+  - Start with best = None. Change it for the first key or a strictly higher score.
+  - Use if best is None or scores[token] > scores[best], then set best = token.
+- id: st11
+  type: parsons
+  title: Read the new context after each pick
+  task: Set up the table and the first token. Look up two tokens in a row, then print the second one.
+  lines:
+  - 'next_token = {"disk": "is", "is": "full"}'
+  - last = "disk"
+  - first_pick = next_token[last]
+  - second_pick = next_token[first_pick]
+  - print(second_pick)
+  expected_stdout: full
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Both starting values must exist before the first lookup.
+  - The second lookup uses first_pick.
+  - Assign next_token and last first in either order. Print after both lookups.
+- id: st12
+  type: predict
+  title: What the next pick reads
+  code: |
+    next_token = {"disk": "is", "is": "full", "full": None}
+    last = "disk"
+    for step in range(3):
+        last = next_token[last]
+    print(last)
+  answer: 1
+  choices:
+  - text: full
+    why: Full is the second result. The loop makes a third lookup.
+  - text: None
+    why: The three lookups give is, full, then None.
+  - text: is
+    why: Is is the first result. The loop continues with the new key.
+  - text: disk
+    why: The loop assigns a new value to last during every lookup.
+- id: st13
+  type: fix
+  title: Feed the new token back
+  task: |
+    Fix continue_line(next_token, start, limit). Return up to limit generated strings in a list.
+    next_token maps strings to one next string or None. A missing key also ends the line.
+    start is a string and limit is non-negative. Keep the table unchanged.
+    For example, continue_line({"sky": "is", "is": "bright"}, "sky", 4) returns ["is", "bright"].
+  starter: |
+    def continue_line(next_token, start, limit):
+        result = []
+        last = start
+        for _ in range(limit):
+            token = next_token.get(last)
+            if token is None:
+                break
+            result.append(token)
+        return result
+  solution: |
+    def continue_line(next_token, start, limit):
+        result = []
+        last = start
+        for _ in range(limit):
+            token = next_token.get(last)
+            if token is None:
+                break
+            result.append(token)
+            last = token
+        return result
+  tests: |
+    table = {"sky": "is", "is": "bright", "bright": None, "again": "again"}
+    assert continue_line(table, "sky", 4) == ["is", "bright"]
+    assert continue_line(table, "sky", 1) == ["is"]
+    assert continue_line(table, "unknown", 4) == []
+    assert continue_line(table, "again", 3) == ["again", "again", "again"]
+    assert continue_line(table, "sky", 0) == []
+    assert table["bright"] is None
+  hint_levels:
+  - Check which key the second lookup uses.
+  - last must change after a successful pick.
+  - Set last = token after result.append(token).
+  explanation: |-
+    Each pick changes the key for the next lookup. The limit still ends a cycle.
+    With t lookups, this uses O(t) time and O(t) space for the output.
+- id: st14
+  type: read
+  title: Keep a recent block of context
+  body: |
+    A **suffix** is a block from the end of a list. It keeps every item between its start and the end.
+    For history, keep the newest lines as a suffix. Stop if the next older line would exceed the budget.
+    Skipping that line could leave a gap. A warning might then lose the detail that explains it.
+    In Python, `range(len(lines) - 1, -1, -1)` walks the indexes from the last to the first.
+    A slice such as `lines[2:]` makes a new list from index 2 to the end.
+- id: st15
+  type: try
+  title: Leave more space for the reply
+  task: Raise the reserved budget to 4. The script should print the room left for old lines.
+  starter: |
+    window = 9
+    current_prompt = "read recent logs"
+    reserved = 1
+    print(window - len(current_prompt.split()) - reserved)
+  check:
+    stdout_line: '2'
+- id: st16
+  type: predict
+  title: Why a kept history may have room left
+  code: |
+    lines = ["idle", "long disk check failed", "watch now"]
+    remaining = 3
+    kept = []
+    for index in range(len(lines) - 1, -1, -1):
+        cost = len(lines[index].split())
+        if cost > remaining:
+            break
+        kept.append(lines[index])
+        remaining -= cost
+    print(len(kept), remaining)
+  answer: 2
+  choices:
+  - text: 2 0
+    why: That result skips the middle line. The break stops the search there.
+  - text: 0 3
+    why: The last line costs two tokens, so it fits.
+  - text: 1 1
+    why: The last line fits. The middle line costs four and ends the loop.
+  - text: 1 0
+    why: The last line uses only two of the three tokens.
+- id: st17
+  type: code
+  title: Fit a recent suffix of whole lines
+  task: |
+    Write fit_history(lines, budget). Return the longest suffix whose token count is at most budget.
+    lines lists non-blank strings from oldest to newest. budget is a non-negative integer.
+    Count tokens by whitespace. Keep the original order and leave lines unchanged.
+    For example, fit_history(["idle", "long disk check failed", "watch now"], 3) returns ["watch now"].
+    If even the newest line is too large, return an empty list.
+  exercise: exercises/practice.py
+  function: fit_history
+  test_class: FitHistory
+  hint_levels:
+  - Start at the end and track how much budget remains.
+  - Record the first index of the current suffix. Stop at the first line that costs too much.
+  - Start with start = len(lines). Move start to index on a fit. Return lines[start:].
+- id: st18
+  type: read
+  title: A likely answer still needs a check
+  body: |
+    The model learns to finish text. It can make an **unsupported claim**, a claim without enough evidence.
+    A high score for a token tells you it fits the text pattern. It does not show that the claim is true.
+    Give the model the latest relevant lines and ask it which lines support its answer.
+    Check those lines yourself. If the evidence is missing, make space for an answer like “unknown.”
+    Use `min(a, b)` to pick the smaller of two limits. With a negative stop, `range(stop)` is empty.
+    In the boss task, `choose_next` is ready to use. An empty score table returns None.
+    A blank prompt starts at the empty-string key. A non-blank prompt starts at its last token.
+- id: st19
+  type: predict
+  title: Which tokenizer check keeps the spaces?
+  code: |
+    # Model the real tokenizer's lossless round trip with one token ID.
+    original = "rock  slide"
+    decoded_text = {41: original}
+    print(decoded_text[41] == original)
+    print(" ".join(original.split()) == original)
+  answer: 3
+  choices:
+  - text: |-
+      False
+      True
+    why: The first check preserves the spaces. The second drops one space.
+  - text: |-
+      True
+      True
+    why: Joining with one space loses the extra space in the original.
+  - text: |-
+      False
+      False
+    why: The stored decoded text contains both original spaces.
+  - text: |-
+      True
+      False
+    why: A real encoding can preserve the spaces. The toy split and join loses one.
+- id: st20
+  type: code
+  title: complete one log message
+  task: |
+    Write complete(prompt, scores_by_last, window, max_new). Return a list of new tokens only.
+    prompt is text, and window and max_new are non-negative integers. Use the toy whitespace rule.
+    If the prompt alone exceeds window, return []. Otherwise, stop at max_new or when the window fills.
+    For each pick, use the score table keyed by the current last token. Use "" if the prompt is blank.
+    Each candidate is one non-blank toy token without spaces.
+    choose_next(scores) is provided. It chooses the highest score, keeps the first tie, and returns None for {}.
+    Treat a missing row like {}. Stop when there is no pick. Do not change the score tables.
+    For example, complete("disk", {"disk": {"is": 7}, "is": {"full": 4}}, 3, 6) returns ["is", "full"].
+  exercise: exercises/practice.py
+  function: complete
+  test_class: Complete
+  hint_levels:
+  - Count the starting tokens and find the key for the first score table.
+  - Use the smaller of max_new and the room left. After a pick, update last.
+  - Loop over range(min(max_new, window - len(tokens))). Pass scores_by_last.get(last, {}) to choose_next.
+  setup: exercises/selection.py
+- id: st21
+  type: terminal
+  title: Try the real tools at home
+  guide: handson.md
+  check: Optional and ungraded. Compare your result with the guide.
+- id: st22
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In two to four English sentences, explain why the newest log stays and why a likely reply can still
+    be wrong. Then compare with the model answer in the reference lesson.
+  rubric:
+  - Explain how the token budget keeps room for the reply.
+  - Describe a check against the source log.
+  model_answer: I keep the newest log lines that fit after leaving space for the reply. A likely token only
+    fits a text pattern. I check the reply against the actual log.
+- id: st23
+  type: boss
+  title: keep context and produce a reply
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st16
+  - st19
+  - st20
+  pass_rule: Answer at least five of six predict questions correctly. Pass the graded Code task in st20.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st16
+  - st19
+  vocab: true

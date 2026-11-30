@@ -1,0 +1,408 @@
+unit: s5.m04.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A report works until it crosses a boundary
+  body: |
+    A service counts failed checks. Its storage module writes the count to a file.
+    Both parts pass their own tests. The dashboard still shows zero failures.
+    One part writes `failed`. The other looks for `failures`.
+    A **unit test** checks one part. An **integration test** checks real parts working together.
+    A **boundary** is where the parts meet. A **contract** says what must cross that boundary.
+    Here you will test a contract between a summary function and a JSON file.
+- id: st02
+  type: predict
+  title: A green unit test can miss a broken handoff
+  code: |
+    def report():
+        return {"failed": 2}
+
+    def dashboard(data):
+        return data.get("failures", 0)
+
+    print(report()["failed"], dashboard({"failures": 2}), dashboard(report()))
+  choices:
+  - text: 2 2 2
+    why: The first two calls each get the key they expect. The joined call reads a different key.
+  - text: 2 0 2
+    why: The second call gets failures directly. The joined call lacks that key.
+  - text: 2 2 0
+    why: Each part works alone. The joined call uses the fallback because failures is absent.
+  - text: KeyError
+    why: get uses its supplied fallback for a missing key.
+  answer: 2
+- id: st03
+  type: try
+  title: Make the keys agree
+  task: Edit the reader to use the writer's key. The joined parts should print 3.
+  starter: |
+    def report():
+        return {"failed": 3}
+
+    def dashboard(data):
+        return data.get("failures", 0)
+
+    print(dashboard(report()))
+  check:
+    stdout_line: '3'
+- id: st04
+  type: read
+  title: Use a fresh file in each test
+  body: |
+    A **fixture** is data or a place set up for a test. Use a fresh fixture for each test.
+    `TemporaryDirectory()` provides an empty folder. Its `with` block removes the folder at the end.
+    `os.path.join(folder, "report.json")` builds a path in that folder.
+    `os.path.exists(path)` checks if something already exists at that path.
+    Use a comma in a with line to open two temporary folders at once.
+    Write with `json.dump(data, stream)`. Read with `json.load(stream)`.
+    The saved JSON is the **wire format**, the data shape that crosses the boundary.
+    The write and read form a **round trip**. Assert the exact result, not just that a file exists.
+    **Isolation** keeps tests from changing real reports or depending on another test.
+- id: st05
+  type: predict
+  title: Two fixtures can use the same filename
+  code: |
+    from os.path import exists, join
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as first, TemporaryDirectory() as second:
+        with open(join(first, "report.json"), "w", encoding="utf-8") as stream:
+            stream.write("1")
+        print(exists(join(first, "report.json")), exists(join(second, "report.json")))
+  choices:
+  - text: True False
+    why: The write touches only the file in the first folder.
+  - text: True True
+    why: A shared filename does not make two paths refer to the same file.
+  - text: False False
+    why: The file is closed, but the first folder still exists inside the with block.
+  - text: False True
+    why: The write uses first, not second.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Arrange a JSON round trip
+  task: Build a JSON string and read it back. Print the failed count.
+  lines:
+  - import json
+  - 'report = {"failed": 3}'
+  - wire = json.dumps(report)
+  - print(json.loads(wire)["failed"])
+  expected_stdout: '3'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: predict
+  title: A tuple changes shape at a JSON boundary
+  code: |
+    import json
+
+    value = {"hosts": ("web", "db")}
+    decoded = json.loads(json.dumps(value))
+    print(type(decoded["hosts"]).__name__, decoded == value)
+  choices:
+  - text: tuple True
+    why: JSON stores the tuple as an array and reads the array as a list.
+  - text: list True
+    why: A list and a tuple compare unequal even when their items match.
+  - text: tuple False
+    why: The round trip does change the value, and the result uses a list.
+  - text: list False
+    why: JSON arrays become lists. The original still has a tuple.
+  answer: 3
+- id: st08
+  type: fix
+  title: Make a check that can catch a lost field
+  task: |
+    `verify_report(save, load, path)` tests an injected save/load pair.
+    Call `save(path, {"failed": 2})` and then `load(path)` once each.
+    Raise AssertionError if the loaded value differs. Return None on success.
+    Use only the supplied functions to access the path.
+    A loader that returns `{"failed": 0}` must fail this check.
+  starter: |
+    def verify_report(save, load, path):
+        save(path, {"failed": 2})
+        assert load(path) is not None
+  solution: |
+    def verify_report(save, load, path):
+        save(path, {"failed": 2})
+        assert load(path) == {"failed": 2}
+  tests: |
+    calls = []
+
+    def save(path, value):
+        calls.append(("save", path, value))
+
+    def load(path):
+        calls.append(("load", path))
+        return {"failed": count}
+
+    for path, count in [("reports/today.json", 2), ("scratch/other.json", 0)]:
+        calls.clear()
+        if count == 2:
+            assert verify_report(save, load, path) is None
+        else:
+            try:
+                verify_report(save, load, path)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("The wrong count went unnoticed")
+        assert calls == [("save", path, {"failed": 2}), ("load", path)], "Save then load this path once"
+  hint_levels:
+  - A nonempty result can still be wrong.
+  - Compare the loaded dictionary to the one you saved.
+  - 'Assert load(path) == {"failed": 2}.'
+  explanation: |
+    Equality checks the value across the boundary. The fixture is fixed, so the check adds O(1) work and space.
+- id: st09
+  type: code
+  title: Define the wire shape
+  task: |
+    Implement `make_payload(hosts)`. The input is a tuple of host name strings.
+    Return a dictionary with just `hosts` and `total`. Use a list for the names.
+    Keep their order and all repeats. Do not change the input.
+    `make_payload(("web", "web"))` returns `{"hosts": ["web", "web"], "total": 2}`.
+  exercise: exercises/practice.py
+  function: make_payload
+  test_class: Payload
+  hint_levels:
+  - Use the container shape that JSON reads back.
+  - Convert the tuple to a list and count its items.
+  - 'Return {"hosts": list(hosts), "total": len(hosts)}.'
+  setup: exercises/setup.py
+- id: st10
+  type: read
+  title: Test the real part at the boundary you care about
+  body: |
+    A **test double** stands in for a real part. A dictionary can stand in for a remote store.
+    That keeps tests fast. It cannot prove that real storage uses the right keys or encoding.
+    For a file test, use the real writer and reader in a fresh folder.
+    A round trip alone can miss a shared bug. Both ends might agree on the same wrong key.
+    Read the raw file with `json.load` in a separate test. Check the **schema**, or shape and types.
+    A **negative case** checks a failure path. Check that bad data trips your test.
+- id: st11
+  type: predict
+  title: Two wrong components can agree
+  code: |
+    import json
+
+    def save(value):
+        return json.dumps({"bad": value["failed"]})
+
+    def load(wire):
+        return {"failed": json.loads(wire)["bad"]}
+
+    wire = save({"failed": 2})
+    print(load(wire) == {"failed": 2}, "failed" in json.loads(wire))
+  choices:
+  - text: True True
+    why: The round trip works, but the file uses bad as its key.
+  - text: True False
+    why: The reader hides the wrong key. Checking the file exposes it.
+  - text: False True
+    why: The reader translates the key back, and the file has no failed key.
+  - text: False False
+    why: The direct file check fails. The two functions still agree on the decoded value.
+  answer: 1
+- id: st12
+  type: try
+  title: Check the type as well as the number
+  task: Fix the writer so the JSON value is the number 2. The script should print True.
+  starter: |
+    import json
+
+    wire = json.dumps({"failed": "2"})
+    print(json.loads(wire) == {"failed": 2})
+  check:
+    stdout_line: 'True'
+- id: st13
+  type: code
+  title: Write an integration check for a store
+  task: |
+    Write `check_round_trip(save, load, path)`. The caller gives you a path in a fresh folder.
+    Use the exact fixture `{"hosts": ["db", "edge"], "failed": 1}`.
+    Save it once using `save(path, fixture)`. Then call `load(path)` once.
+    Compare to the fixture with an assertion. Also require `type(result['failed']) is int`.
+    Raise AssertionError on any mismatch. Python treats True as equal to 1.
+    The save and load functions do not mutate their inputs. Return None on success.
+  exercise: exercises/practice.py
+  function: check_round_trip
+  test_class: RoundTrip
+  hint_levels:
+  - The loaded value must match every field.
+  - Call the injected writer, then read from the same path.
+  - Save the loaded value. Assert that it equals fixture and its failed field has type int.
+  setup: exercises/setup.py
+- id: st14
+  type: predict
+  title: An empty report is still a report
+  code: |
+    import json
+
+    counts = {"total": 0, "failed": 0}
+    print(json.loads(json.dumps(counts)).get("failed", -1))
+  choices:
+  - text: '0'
+    why: The failed key exists and maps to zero. The fallback is for a missing key.
+  - text: '-1'
+    why: A value of zero is still a stored value.
+  - text: None
+    why: The dict contains an integer and get has an explicit fallback.
+  - text: '{}'
+    why: The round trip keeps both keys and the print reads just one value.
+  answer: 0
+- id: st15
+  type: fix
+  title: Check the written snapshot
+  task: |
+    `check_file(load, path)` receives a reader for one stored snapshot.
+    Call it once with path and raise AssertionError unless the result equals
+    `{"total": 0, "failed": 0}`. Return None on success. Do not write the file.
+    Missing `failed` and a failing count of 1 must both fail.
+  starter: |
+    def check_file(load, path):
+        assert load(path)["total"] == 0
+  solution: |
+    def check_file(load, path):
+        assert load(path) == {"total": 0, "failed": 0}
+  tests: |
+    calls = []
+
+    def load(path):
+        calls.append(path)
+        return value
+
+    expected = {"total": 0, "failed": 0}
+    for path, value in [
+        ("snapshots/empty.json", expected),
+        ("snapshots/missing.json", {"total": 0}),
+        ("snapshots/failed.json", {"total": 0, "failed": 1}),
+    ]:
+        calls.clear()
+        if value == expected:
+            assert check_file(load, path) is None
+        else:
+            try:
+                check_file(load, path)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("A bad snapshot passed")
+        assert calls == [path], "Read the supplied path once"
+  hint_levels: &id001
+  - The total alone cannot detect a missing field.
+  - Check the complete dictionary.
+  - 'Use assert load(path) == {"total": 0, "failed": 0}.'
+  explanation: |
+    The check compares the entire fixed-size result in O(1) time and extra space after the read.
+- id: st16
+  type: read
+  title: Build a real write and inspect it from a second path
+  body: |
+    A **snapshot** is a saved view at one time. Here it stores counts from a check list.
+    You get three helpers in the final task. `summarize` counts checks and failures.
+    `save_json` writes the dictionary. `load_json` reads it from disk.
+    Join those helpers. The test opens the file itself to check the keys.
+    This catches a **regression**, such as a lost key after a later code change.
+- id: st17
+  type: predict
+  title: Write mode replaces yesterday's result
+  code: |
+    from tempfile import TemporaryDirectory
+    from os.path import join
+
+    with TemporaryDirectory() as folder:
+        path = join(folder, "status.txt")
+        for value in ["down", "up"]:
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(value)
+        with open(path, encoding="utf-8") as stream:
+            print(stream.read())
+  choices:
+  - text: downup
+    why: Append mode would keep both writes. Write mode replaces the old text.
+  - text: down
+    why: The second write replaces the first.
+  - text: up
+    why: The final contents come from the last write in mode w.
+  - text: FileNotFoundError
+    why: The read happens inside the temporary directory's with block.
+  answer: 2
+- id: st18
+  type: code
+  title: 'Project: publish a snapshot'
+  task: |
+    Implement `publish_snapshot(checks, path)`. Each check is a pair of a label and a bool.
+    Use the supplied `summarize`, `save_json`, and `load_json` in that order.
+    Pass the summary to the writer, and return the value read back from the same path.
+    Do not change checks. The path is safe and writable. Let storage errors reach the caller.
+    For `[("db", False), ("web", True)]`, write and return `{"total": 2, "failed": 1}`.
+  exercise: exercises/practice.py
+  function: publish_snapshot
+  test_class: Snapshot
+  hint_levels:
+  - The saved file links the three calls.
+  - Summarize the list and pass the dict to save_json.
+  - Call save_json(path, summarize(checks)); then return load_json(path).
+  setup: exercises/setup.py
+- id: st19
+  type: terminal
+  title: Run an integration test in your terminal
+  guide: handson.md
+  check: See a passing test and observe the failure after changing a key.
+- id: st20
+  type: explain
+  title: Explain your design in English
+  prompt: In two to four sentences, explain why a unit test for the counter can miss a wrong key on
+    disk.
+  rubric:
+  - Name the file boundary.
+  - Give one assertion and explain why the fixture is isolated.
+  model_answer: The counter test never reads the file. An integration test opens the saved JSON and
+    checks the failed key. A fresh folder protects other reports.
+- id: st21
+  type: boss
+  title: Defend the snapshot boundary
+  time_limit_minutes: 20
+  pass_rule: Pass the graded project at st18 and answer at least 5 of 6 predicts.
+  draws_from: &id002
+  - st02
+  - st05
+  - st07
+  - st11
+  - st14
+  - st17
+  plus:
+  - type: fix
+    title: Check the written snapshot
+    task: |
+      `check_file(load, path)` receives a reader for one stored snapshot.
+      Call it once with path and raise AssertionError unless the result equals
+      `{"total": 0, "failed": 0}`. Return None on success. Do not write the file.
+      Missing `failed` and a failing count of 1 must both fail.
+    starter: |
+      def check_file(load, path):
+          assert load(path)["total"] == 0
+    solution: |
+      def check_file(load, path):
+          assert load(path) == {"total": 0, "failed": 0}
+    tests: |
+      assert check_file(lambda path: {"total": 0, "failed": 0}, "snapshot") is None
+      for value in [{"total": 0}, {"total": 0, "failed": 1}]:
+          try:
+              check_file(lambda path: value, "snapshot")
+          except AssertionError:
+              pass
+          else:
+              raise AssertionError("A bad snapshot passed")
+    hint_levels: *id001
+    explanation: |
+      The check compares the entire fixed-size result in O(1) time and extra space after the read.
+review_cards:
+  from_steps: *id002
+  vocab: true

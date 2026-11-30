@@ -1,0 +1,89 @@
+id: s7.m04.u07
+title: 'Voice AI: speech-to-text, LLM, and text-to-speech in one app'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m02.u01
+- s1.m02.u02
+- s1.m03.u01
+- s1.m04.u04
+- s1.m05.u01
+- s7.m04.u01
+objectives:
+- Trace audio to a transcript, a reply, and audio again.
+- Assemble an ordered clip and reject broken input.
+- Calculate the wait before playback and the time for a full turn.
+- Keep a text reply when speech generation fails.
+skills:
+- ai.voice-pipeline
+- ai.voice-latency
+- ai.voice-fallback
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OpenAI audio and voice
+  url: https://developers.openai.com/api/docs/guides/audio
+- kind: official_doc
+  title: whisper.cpp command-line examples
+  url: https://github.com/ggml-org/whisper.cpp
+- kind: official_doc
+  title: FFmpeg media inspection
+  url: https://ffmpeg.org/ffprobe.html
+- kind: official_doc
+  title: Ollama command line
+  url: https://docs.ollama.com/cli
+vocab:
+- en: voice turn
+  ja: 音声での1回の入力と応答
+- en: pipeline
+  ja: 処理を順につないだ流れ
+- en: speech-to-text (STT)
+  ja: 音声認識（音声をテキストに変える処理）
+- en: transcript
+  ja: 文字起こし結果
+- en: text-to-speech (TTS)
+  ja: 音声合成（テキストを音声に変える処理）
+- en: clip
+  ja: 短い音声データ
+- en: byte
+  ja: バイト（データの単位）
+- en: chunk
+  ja: データの小片
+- en: sequence number
+  ja: 順番を表す番号
+- en: mono
+  ja: 音声チャンネルが1つの形式
+- en: sample rate
+  ja: 1秒あたりに音の値を記録する回数
+- en: PCM
+  ja: 音の大きさを一定間隔で数値にする方式
+- en: CSV
+  ja: 値をカンマで区切るテキスト形式
+- en: WAV
+  ja: 音声ファイルの形式
+- en: file header
+  ja: ファイルの先頭にある形式などの情報
+- en: latency
+  ja: 処理や応答までの待ち時間
+- en: playback
+  ja: 音声の再生
+- en: millisecond (ms)
+  ja: ミリ秒（1秒の1000分の1）
+- en: fallback
+  ja: 失敗時の代替処理
+- en: streaming
+  ja: データを小分けにして受け渡す方式
+- en: blank
+  ja: 空または空白だけ
+- en: synthetic
+  ja: 人工的に作った

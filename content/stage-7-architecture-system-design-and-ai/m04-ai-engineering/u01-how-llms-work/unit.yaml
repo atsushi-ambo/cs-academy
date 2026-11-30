@@ -1,0 +1,83 @@
+id: s7.m04.u01
+title: How LLMs work (enough to use them well)
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s1.m01.u02
+- s1.m02.u02
+- s1.m03.u01
+- s1.m04.u01
+objectives:
+- Distinguish words, characters, and tokens.
+- Trace how one more token changes the next prediction.
+- Reserve room for a reply and keep the most recent context that fits.
+- Explain why a likely answer can still be wrong.
+skills:
+- ai.token-counting
+- ai.next-token
+- ai.context-budget
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Machine Learning Glossary
+  url: https://developers.google.com/machine-learning/glossary
+- kind: official_doc
+  title: OpenAI tokenizer library
+  url: https://github.com/openai/tiktoken
+vocab:
+- en: inference
+  ja: 推論（学習済みモデルを使う段階）
+- en: large language model (LLM)
+  ja: 大規模言語モデル
+- en: training
+  ja: 学習（モデルの内部数値をデータで調整すること）
+- en: weights
+  ja: 重み（学習で調整されるモデルの内部数値）
+- en: attention
+  ja: 注意機構（文脈の一部を強く参照する仕組み）
+- en: prompt
+  ja: プロンプト（モデルに渡す入力）
+- en: token
+  ja: トークン（モデルが処理するテキストの単位）
+- en: tokenizer
+  ja: トークナイザー（テキストをトークンに変える仕組み）
+- en: token ID
+  ja: トークンを表す整数
+- en: context
+  ja: 文脈（今回モデルが使える入力や出力途中の情報）
+- en: context window
+  ja: コンテキストウィンドウ（扱えるトークン数の上限）
+- en: token budget
+  ja: トークン予算
+- en: probability
+  ja: 確率
+- en: score
+  ja: 候補に付ける点数
+- en: greedy decoding
+  ja: 各段階で最も確からしい候補を選ぶ方法
+- en: sampling
+  ja: 確率に従って候補を選ぶこと
+- en: temperature
+  ja: 候補の確率の差を調整する設定
+- en: stop marker
+  ja: 出力終了を示す印
+- en: unsupported claim
+  ja: 根拠のない主張
+- en: whitespace
+  ja: 空白文字（スペース、改行、タブなど）
+- en: suffix
+  ja: 末尾から連続した部分
+- en: encoding
+  ja: テキストとトークンIDの変換規則
+- en: round trip
+  ja: 変換してから元の形式に戻すこと

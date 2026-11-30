@@ -1,0 +1,4 @@
+- find: make_sink("quiet")
+  replace: make_sink("memory")
+- find: '"INFO"'
+  replace: '"ALERT"'

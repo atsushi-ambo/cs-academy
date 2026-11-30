@@ -1,0 +1,4 @@
+- find: disk  almost  full
+  replace: disk  full
+- find: reserved = 1
+  replace: reserved = 4

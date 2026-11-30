@@ -1,0 +1,66 @@
+id: s5.m05.u06
+title: 'Design patterns: creational, structural, behavioral'
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m04.u04
+- s5.m05.u02
+- s5.m05.u03
+- s5.m05.u04
+objectives:
+- Separate object creation, interface translation, and a choice of behavior.
+- Implement a simple factory, an adapter, and a strategy-based sender.
+- Explain when passing a function is enough.
+skills:
+- design.factory
+- design.adapter
+- design.strategy
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Python tutorial: Classes'
+  url: https://docs.python.org/3.13/tutorial/classes.html
+- kind: official_doc
+  title: 'Python glossary: duck typing'
+  url: https://docs.python.org/3.13/glossary.html#term-duck-typing
+vocab:
+- en: design pattern
+  ja: よくある設計課題に使える解決の型
+- en: creational
+  ja: 生成に関する
+- en: structural
+  ja: 構造や組み合わせに関する
+- en: behavioral
+  ja: 振る舞いに関する
+- en: simple factory
+  ja: 選択に応じてオブジェクトを作る関数など
+- en: adapter
+  ja: 異なる使い方を変換する部品
+- en: strategy
+  ja: 取り替えられる判断や処理
+- en: policy
+  ja: 判断の規則
+- en: sink
+  ja: ログなどの出力先
+- en: null sink
+  ja: 受け取った出力を捨てる出力先
+- en: legacy
+  ja: 既存の古い方式の
+- en: interface
+  ja: 呼び出し方の取り決め
+- en: delegate
+  ja: 他の部品に処理を任せる
+- en: dependency injection
+  ja: 必要な部品を外から渡すこと
+- en: fan-out
+  ja: 一件を複数の出力先に送ること

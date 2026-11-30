@@ -1,0 +1,75 @@
+id: s7.m04.u04
+title: Agents and tool use
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m04.u04
+- s1.m05.u01
+- s1.m06.u03
+- s7.m04.u01
+objectives:
+- Trace a model reply, a tool call, and its result.
+- Check a tool name and an argument before a read-only lookup.
+- Send the result back with its call ID.
+- Write a loop that stops on an answer, an invalid call, or a round limit.
+skills:
+- ai.tool-dispatch
+- ai.tool-observation
+- ai.bounded-agent-loop
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OpenAI function calling
+  url: https://developers.openai.com/api/docs/guides/function-calling
+- kind: official_doc
+  title: Ollama tool calling
+  url: https://docs.ollama.com/capabilities/tool-calling
+- kind: official_doc
+  title: jq manual
+  url: https://jqlang.org/manual/
+vocab:
+- en: agent
+  ja: エージェント（目標に向けてモデルの判断と処理を繰り返すアプリ）
+- en: tool
+  ja: ツール（アプリがモデルに提示する関数など）
+- en: tool call
+  ja: ツール呼び出しの要求
+- en: argument
+  ja: 引数
+- en: read-only
+  ja: 読み取り専用
+- en: fake model
+  ja: 本物の代わりに決まった処理をするモデル
+- en: allowlist
+  ja: 許可リスト
+- en: validation
+  ja: 入力の検証
+- en: observation
+  ja: 観測結果（ツールの実行結果）
+- en: call ID
+  ja: 呼び出しを識別するID
+- en: history
+  ja: やり取りの履歴
+- en: round
+  ja: ここではモデルに問い合わせる1回
+- en: round limit
+  ja: モデルへの問い合わせ回数の上限
+- en: dispatch
+  ja: 名前に応じて処理を選んで呼ぶこと
+- en: timeout
+  ja: 待ち時間の上限
+- en: JSON
+  ja: データを表すテキスト形式
+- en: raw output
+  ja: 文字列を引用符なしで表示する出力

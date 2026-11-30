@@ -1,0 +1,420 @@
+unit: s1.boss.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A small tool for the on-call desk
+  body: |
+    You get a saved report from a server **health check**.
+    Each **probe** asked one server for a response. Each **sample** stores its host and HTTP **status code**.
+    Your **CLI** is a command-line tool. It reads those samples and tells the shell if any check failed.
+    Use codes 200 to 299 as healthy for this report. Every other valid code counts as unhealthy.
+    Our tool reads saved data. A real checker can first collect responses from the servers it monitors.
+    The notation **2xx** means an HTTP status from 200 to 299.
+- id: st02
+  type: predict
+  title: A health check counts 204 too
+  code: |
+    codes = [199, 200, 204, 299, 300, 503]
+    healthy = 0
+    for code in codes:
+        if 200 <= code < 300:
+            healthy += 1
+    print(healthy, len(codes) - healthy)
+  choices:
+  - text: 1 5
+    why: Health includes the full 2xx range, not only 200.
+  - text: 3 3
+    why: 200, 204, and 299 count as healthy. Three other codes do not.
+  - text: 4 2
+    why: The comparison excludes 300.
+  - text: 2 4
+    why: Both 200 and 299 count, and so does 204.
+  answer: 1
+- id: st03
+  type: try
+  title: Count all successful responses
+  task: Replace the equality check with the full 2xx range. Expect 2.
+  starter: |
+    count = 0
+    for code in [204, 299, 300]:
+        if code == 200:
+            count += 1
+    print(count)
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: Parse a line, then check its shape
+  body: |
+    **JSON Lines** puts one JSON value on each line. Here, every sample must be an object.
+    `json.loads(line)` turns one JSON string into a Python value.
+    Some valid JSON has the wrong shape. `[]` is a list, and `null` becomes None.
+    **Validate** means check what your code accepts. Use `isinstance(value, dict)` before reading keys.
+    `value.get("host")` gives None when the key is missing. Use `strip()` to remove outer spaces.
+    Require a nonempty host and an integer status from 100 to 599.
+    Catch `json.JSONDecodeError` for broken JSON. It is a kind of ValueError.
+    Use `type(status) is int` to require an integer and exclude True or False.
+    Use `StringIO(text)` from `io` to stand in for a stream of text.
+    Use `enumerate(stream, start=1)` to walk through its lines with numbers.
+- id: st05
+  type: predict
+  title: A JSON string does not become an integer
+  code: |
+    import json
+
+    data = json.loads('{"host": "web", "status": "204"}')
+    print(isinstance(data, dict), type(data["status"]).__name__)
+  choices:
+  - text: True str
+    why: The outer object becomes a dict. Quotes keep the status a string.
+  - text: True int
+    why: Digits in quotes stay a string.
+  - text: False str
+    why: The outer braces describe a JSON object, which loads as a dict.
+  - text: False int
+    why: The outer object becomes a dict and the quoted value becomes a string.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Decode before reading the fields
+  task: Import json, set up the sample, then read and classify the status.
+  lines:
+  - import json
+  - line = '{"host":"web","status":204}'
+  - row = json.loads(line)
+  - status = row["status"]
+  - print(200 <= status < 300)
+  expected_stdout: 'True'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: Keep the status type from the input contract
+  task: |
+    `status_code(value)` accepts a decoded JSON value.
+    Return it unchanged only when it is an integer from 100 to 599 inclusive.
+    Raise ValueError otherwise. Require `type(value) is int` so bool values are excluded.
+    For 204 return 204. For "204" raise ValueError.
+  starter: |
+    def status_code(value):
+        value = int(value)
+        if not 100 <= value <= 599:
+            raise ValueError("bad status")
+        return value
+  solution: |
+    def status_code(value):
+        if type(value) is not int or not 100 <= value <= 599:
+            raise ValueError("bad status")
+        return value
+  tests: |
+    assert status_code(100) == 100
+    assert status_code(599) == 599
+    for value in ["204", 204.5, True, None, 99, 600]:
+        try:
+            status_code(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Accepted a bad status")
+  hint_levels:
+  - The input type is part of the contract.
+  - Reject nonintegers before range checking.
+  - Use if type(value) is not int or not 100 <= value <= 599.
+  explanation: |
+    The type and range checks use O(1) time and extra space for these bounded status values.
+- id: st08
+  type: code
+  title: Parse and validate one saved health sample
+  task: |
+    Implement `parse_sample(line)` for short JSON records. Decode one object with a host and status.
+    Host must be a string with at least one character after strip. Status must be an int in 100–599.
+    Check the whole line for valid JSON, then ignore extra keys.
+    Reject bare NaN, Infinity, and -Infinity even inside an extra field.
+    Return (stripped_host, status). Raise ValueError for any bad line.
+    JSONDecodeError already counts as ValueError. Use the supplied json import.
+    For `'{"host":" web ","status":204}'`, return `("web", 204)`.
+  exercise: exercises/practice.py
+  function: parse_sample
+  test_class: ParseSample
+  hint_levels:
+  - Check the JSON syntax first. Then check the two required fields.
+  - Python accepts some extra number spellings. The decoder calls parse_constant when it sees one.
+  - 'Define reject_constant(value) to raise ValueError. Pass it to json.loads(line, parse_constant=reject_constant).
+    Check for a dict, a host string with text after strip, and an exact int in range.'
+  setup: exercises/setup.py
+- id: st09
+  type: predict
+  title: Skipping blanks keeps the original line number
+  code: |
+    from io import StringIO
+
+    source = StringIO("db\n\nweb\n")
+    for number, line in enumerate(source, start=1):
+        if line.strip():
+            print(number, line.strip())
+  choices:
+  - text: '0 db
+
+      2 web'
+    why: enumerate starts at 1 because start=1 is set.
+  - text: '1 db
+
+      2 web'
+    why: The blank still takes one physical line number.
+  - text: "1 db\n2 \n3 web"
+    why: The if check skips the blank line.
+  - text: '1 db
+
+      3 web'
+    why: The middle line is counted by enumerate and skipped by the if check.
+  answer: 3
+- id: st10
+  type: read
+  title: Count samples, then choose where to report
+  body: |
+    A **summary** holds two counts. Count every sample, including repeats from one host.
+    `for host, status in samples` takes the two fields out of each pair.
+    `stdin` is standard input. `stdout` is standard output. `stderr` carries error messages.
+    Use `print(text, file=stream)` to choose the destination.
+    A **physical line** keeps its number even if blank. Use `enumerate(stdin, start=1)`.
+    Check every input line before printing totals. This avoids a partial success report.
+    An **exit code** tells the shell what happened. Use 0 for healthy, 1 for unhealthy, and 2 for input errors.
+- id: st11
+  type: try
+  title: Send errors to the error stream
+  task: 'Change which stream receives usage. Expect stderr: usage.'
+  starter: |
+    from io import StringIO
+
+    out = StringIO()
+    err = StringIO()
+    print("usage", file=out)
+    print("stderr:", err.getvalue().strip())
+  check:
+    stdout_line: 'stderr: usage'
+- id: st12
+  type: code
+  title: Count healthy and unhealthy samples
+  task: |
+    Implement `summarize_samples(samples)`. Each list item is a (host, status) pair from the parser.
+    Return (healthy_count, unhealthy_count). A healthy status is 200 to 299 inclusive.
+    Count each sample once, even when host or status repeats. Keep the list intact.
+    For [("db", 204), ("db", 503)], return (1, 1). For [], return (0, 0).
+  exercise: exercises/practice.py
+  function: summarize_samples
+  test_class: Summary
+  hint_levels:
+  - Only one range counts as healthy.
+  - Loop over the pairs and count the 2xx values.
+  - Return healthy, len(samples) - healthy after the loop.
+  setup: exercises/setup.py
+- id: st13
+  type: predict
+  title: Bad arguments should leave stdin unread
+  code: |
+    from io import StringIO
+
+    def main(argv, stdin, stdout, stderr):
+        if argv != ["--summary"]:
+            print("usage", file=stderr)
+            return 2
+        print(stdin.readline().strip(), file=stdout)
+        return 0
+
+    samples = StringIO("db\n")
+    out = StringIO()
+    err = StringIO()
+    print(main([], samples, out, err), samples.readline().strip(), err.getvalue().strip())
+  choices:
+  - text: 0 db usage
+    why: The invalid argument branch returns 2.
+  - text: 2 usage db
+    why: The print reads the first sample before it reads the error text.
+  - text: 2 db usage
+    why: The early return leaves the sample unread. The error is in stderr.
+  - text: 2 db db
+    why: stderr receives usage. The db line stays in stdin.
+  answer: 2
+- id: st14
+  type: fix
+  title: Keep an unhealthy result machine-readable
+  task: |
+    `report(healthy, unhealthy, stdout)` prints `healthy=N unhealthy=M` plus a newline.
+    Both counts are nonnegative integers. Return 1 when unhealthy is positive, else 0.
+    Write exactly one line to the supplied stream. For 2 and 1, print `healthy=2 unhealthy=1` and return 1.
+  starter: |
+    def report(healthy, unhealthy, stdout):
+        print(f"healthy={healthy} unhealthy={unhealthy}", file=stdout)
+        return 0
+  solution: |
+    def report(healthy, unhealthy, stdout):
+        print(f"healthy={healthy} unhealthy={unhealthy}", file=stdout)
+        if unhealthy:
+            return 1
+        return 0
+  tests: |
+    from io import StringIO
+
+    out = StringIO()
+    assert report(2, 1, out) == 1
+    assert report(2, 0, out) == 0
+    assert out.getvalue() == "healthy=2 unhealthy=1\nhealthy=2 unhealthy=0\n"
+  hint_levels: &id001
+  - The caller reads both the summary and the return code.
+  - Decide the code from the unhealthy count.
+  - After printing, return 1 when unhealthy is nonzero. Otherwise return 0.
+  explanation: |
+    The decision uses O(1) work. With d digits across both counts, formatting takes O(d) time and space.
+- id: st15
+  type: read
+  title: Run the real CLI and record its history
+  body: |
+    The final task links parsing, counting, and output. `StringIO` lets tests check those streams in memory.
+    At home, wrap `main` in `sys.exit`. It turns the returned integer into the program's exit code.
+    `sys.argv[1:]` skips the script name. In a shell, `echo $?` prints the last command's code.
+    For Git, use `git add` to **stage** changes for the next saved **snapshot**.
+    `git commit -m "message"` records that snapshot. The first line of its message is the **subject**.
+    `git log --format=%s` prints commit subjects, newest first in our simple linear example.
+- id: st16
+  type: predict
+  title: What will the shell print after an unhealthy run?
+  code: |
+    # Model of two shell commands: python3 health.py --summary, then echo $?
+    def run():
+        print("healthy=1 unhealthy=1")
+        return 1
+
+    status = run()
+    print(status)
+  choices:
+  - text: 'healthy=1 unhealthy=1
+
+      1'
+    why: The tool writes totals, then echo prints its returned exit code.
+  - text: '1
+
+      healthy=1 unhealthy=1'
+    why: The shell prints the exit code after the tool prints its report.
+  - text: 'healthy=1 unhealthy=1
+
+      0'
+    why: An unhealthy sample makes the tool return 1.
+  - text: '1'
+    why: The tool still prints its summary before echo runs.
+  answer: 0
+- id: st17
+  type: predict
+  title: Which commit does the log show first?
+  code: |
+    # Model of git log --format=%s in a linear history.
+    history = ["add health CLI", "test unhealthy samples"]
+    staged = "write notes"
+    for subject in history[::-1]:
+        print(subject)
+  choices:
+  - text: 'add health CLI
+
+      test unhealthy samples'
+    why: Git prints the latest commit first in this linear history.
+  - text: 'write notes
+
+      test unhealthy samples
+
+      add health CLI'
+    why: The staged change has no commit and is absent from the log.
+  - text: 'test unhealthy samples
+
+      write notes'
+    why: The staged change is absent and the earlier commit still appears.
+  - text: 'test unhealthy samples
+
+      add health CLI'
+    why: The two commits appear newest first. Staged changes do not appear.
+  answer: 3
+- id: st18
+  type: code
+  title: 'Boss project: build the server health-check CLI'
+  task: |
+    Implement `main(argv, stdin, stdout, stderr)` using the supplied parse_sample and summarize_samples.
+    Require argv to be ["--summary"], with no script name. Otherwise write `usage: health --summary`
+    to stderr and return 2 before reading stdin. All output messages end with one newline.
+
+    Read JSON Lines from stdin. Skip blank or whitespace-only lines.
+    On the first bad sample, write `invalid sample at line N` to stderr and return 2.
+    N counts all physical lines from 1, even the blank ones. If no sample exists,
+    write `no samples` to stderr and return 2. Never write to stdout on these error paths.
+
+    For valid data write `healthy=N unhealthy=M` to stdout. Return 1 if M > 0, else 0.
+    Do not close the streams or change argv. With samples for status 204 and 503,
+    print `healthy=1 unhealthy=1` and return 1. The caller uses this return value as the exit code.
+  exercise: exercises/practice.py
+  function: main
+  test_class: HealthCLI
+  hint_levels:
+  - Handle bad arguments first. Only print totals after all rows pass.
+  - Use enumerate(stdin, start=1). Ignore blanks, and catch ValueError from parse_sample.
+  - Accumulate valid pairs. On an error print to stderr and return 2. Otherwise summarize and print
+    to stdout.
+  setup: exercises/cli_setup.py
+- id: st19
+  type: terminal
+  title: Run and commit the CLI in a scratch repository
+  guide: handson.md
+  check: Check both the exit code and the two real Git commits.
+- id: st20
+  type: explain
+  title: Explain your design in English
+  prompt: In two to four sentences, explain how a shell caller can tell a server issue from a bad
+    report.
+  rubric:
+  - Name both exit codes and both output streams.
+  - Explain what happens to the totals if one input line is invalid.
+  model_answer: A server issue writes totals to stdout and exits with code 1. A bad input line writes
+    to stderr and exits with code 2. It never sends partial totals to the next command.
+- id: st21
+  type: boss
+  title: Ship the health-check CLI
+  time_limit_minutes: 35
+  pass_rule: Pass the graded project at st18 and answer at least 5 of 6 predicts.
+  draws_from: &id002
+  - st02
+  - st05
+  - st09
+  - st13
+  - st16
+  - st17
+  plus:
+  - type: fix
+    title: Keep an unhealthy result machine-readable
+    task: |
+      `report(healthy, unhealthy, stdout)` prints `healthy=N unhealthy=M` plus a newline.
+      Both counts are nonnegative integers. Return 1 when unhealthy is positive, else 0.
+      Write exactly one line to the supplied stream. For 2 and 1, print `healthy=2 unhealthy=1` and return 1.
+    starter: |
+      def report(healthy, unhealthy, stdout):
+          print(f"healthy={healthy} unhealthy={unhealthy}", file=stdout)
+          return 0
+    solution: |
+      def report(healthy, unhealthy, stdout):
+          print(f"healthy={healthy} unhealthy={unhealthy}", file=stdout)
+          if unhealthy:
+              return 1
+          return 0
+    tests: |
+      from io import StringIO
+
+      out = StringIO()
+      assert report(2, 1, out) == 1
+      assert report(2, 0, out) == 0
+      assert out.getvalue() == "healthy=2 unhealthy=1\nhealthy=2 unhealthy=0\n"
+    hint_levels: *id001
+    explanation: |
+      The decision uses O(1) work. With d digits across both counts, formatting takes O(d) time and space.
+review_cards:
+  from_steps: *id002
+  vocab: true
