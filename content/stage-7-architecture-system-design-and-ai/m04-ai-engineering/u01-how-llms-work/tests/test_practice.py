@@ -30,6 +30,9 @@ class ChooseNext(unittest.TestCase):
     def test_empty_has_no_candidate(self):
         self.assertIsNone(practice.choose_next({}))
 
+    def test_empty_string_can_be_the_winning_token(self):
+        self.assertEqual(practice.choose_next({"end": 2, "": 5}), "")
+
 
 class FitHistory(unittest.TestCase):
     def test_exact_fit_preserves_order_and_input(self):

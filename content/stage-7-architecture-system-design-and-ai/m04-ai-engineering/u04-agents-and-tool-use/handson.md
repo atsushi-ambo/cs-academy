@@ -39,6 +39,8 @@ curl -fsS --max-time 60 http://127.0.0.1:11434/api/chat \
 Look for a request named `lookup_room` with an argument `room` of `maps`. The model may return `null`.
 The function definition gives the model a description. Only the app could perform the actual room lookup.
 Read the name and argument yourself. Use the toy room list in the lesson to check the expected result.
+Ollama can return several calls in one reply. Its tool result messages use `tool_name`.
+In an app, check the reply fields and send results back in the order and format the API expects.
 
 - [ ] Compare the two jq outputs from the fixed JSON.
 - [ ] If you tried Ollama, record whether the model asked for the expected tool.

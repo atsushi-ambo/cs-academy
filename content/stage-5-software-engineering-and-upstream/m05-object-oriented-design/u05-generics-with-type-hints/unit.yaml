@@ -37,7 +37,7 @@ vocab:
 - en: type variable
   ja: 入力や戻り値の型の関係を表す変数
 - en: type parameter
-  ja: 型として渡す引数
+  ja: ジェネリックな定義が受け取る型の仮引数（Generic[T] の T）
 - en: type annotation
   ja: 変数や関数の型を示す注釈
 - en: static checker
@@ -59,4 +59,4 @@ vocab:
 - en: FIFO
   ja: 先に入れたものを先に取り出す順序
 - en: type argument
-  ja: 型に渡す具体的な型
+  ja: 型の仮引数に渡す型（Slot[int] の int）

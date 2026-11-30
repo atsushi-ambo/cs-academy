@@ -12,14 +12,17 @@ A big object that knows every rule is hard to change. Draw the jobs and their li
 +-----------------------+
 
 Monitor ---- 1 LatencyRule
-Monitor ---- 1 Sink
+Monitor 0..* ---- 1 Sink
 ProbeGroup *---- 0..* Probe
 ConsoleSink ----|> Sink
 ```
 
 The box names a class, then a private field and a public method.
-Each monitor links to one rule and one sink.
+Each monitor links to one rule.
+Read the number next to Sink from the monitor's side. Each monitor has one sink.
+Read the number next to Monitor from the sink's side. A sink can serve zero or more monitors.
 A group owns zero or more probes. The asterisk stands for the filled diamond at the group end.
+In composition, a part can belong to at most one whole at a time.
 The hollow triangle points from ConsoleSink to its base, Sink.
 
 ## Example

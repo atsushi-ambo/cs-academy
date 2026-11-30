@@ -26,6 +26,18 @@ class Factory(unittest.TestCase):
 
 
 class Adapter(unittest.TestCase):
+    def test_adapters_keep_their_own_logs(self):
+        first_log = practice.LegacyLog()
+        second_log = practice.LegacyLog()
+        first = practice.LogAdapter(first_log)
+        second = practice.LogAdapter(second_log)
+
+        first.send("db")
+        second.send("edge")
+
+        self.assertEqual(first_log.entries, [("ALERT", "db")])
+        self.assertEqual(second_log.entries, [("ALERT", "edge")])
+
     def test_forwards_to_the_given_legacy_log(self):
         log = practice.LegacyLog()
         adapter = practice.LogAdapter(log)
@@ -74,3 +86,12 @@ class Delivery(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "closed"):
             practice.deliver(["ERR"], lambda text: True, ClosedSink())
+
+    def test_propagates_policy_error(self):
+        def policy(message):
+            raise ValueError("bad policy")
+
+        sink = practice.MemorySink()
+        with self.assertRaisesRegex(ValueError, "bad policy"):
+            practice.deliver(["ERR"], policy, sink)
+        self.assertEqual(sink.messages, [])

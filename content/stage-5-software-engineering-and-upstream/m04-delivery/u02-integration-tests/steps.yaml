@@ -132,21 +132,27 @@ steps:
         save(path, {"failed": 2})
         assert load(path) == {"failed": 2}
   tests: |
+    calls = []
+
     def save(path, value):
-        assert path == "fixture"
-        assert value == {"failed": 2}
+        calls.append(("save", path, value))
 
-    def load_ok(path):
-        assert path == "fixture"
-        return {"failed": 2}
+    def load(path):
+        calls.append(("load", path))
+        return {"failed": count}
 
-    assert verify_report(save, load_ok, "fixture") is None
-    try:
-        verify_report(save, lambda path: {"failed": 0}, "fixture")
-    except AssertionError:
-        pass
-    else:
-        raise AssertionError("The wrong count went unnoticed")
+    for path, count in [("reports/today.json", 2), ("scratch/other.json", 0)]:
+        calls.clear()
+        if count == 2:
+            assert verify_report(save, load, path) is None
+        else:
+            try:
+                verify_report(save, load, path)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("The wrong count went unnoticed")
+        assert calls == [("save", path, {"failed": 2}), ("load", path)], "Save then load this path once"
   hint_levels:
   - A nonempty result can still be wrong.
   - Compare the loaded dictionary to the one you saved.
@@ -265,14 +271,29 @@ steps:
     def check_file(load, path):
         assert load(path) == {"total": 0, "failed": 0}
   tests: |
-    assert check_file(lambda path: {"total": 0, "failed": 0}, "snapshot") is None
-    for value in [{"total": 0}, {"total": 0, "failed": 1}]:
-        try:
-            check_file(lambda path: value, "snapshot")
-        except AssertionError:
-            pass
+    calls = []
+
+    def load(path):
+        calls.append(path)
+        return value
+
+    expected = {"total": 0, "failed": 0}
+    for path, value in [
+        ("snapshots/empty.json", expected),
+        ("snapshots/missing.json", {"total": 0}),
+        ("snapshots/failed.json", {"total": 0, "failed": 1}),
+    ]:
+        calls.clear()
+        if value == expected:
+            assert check_file(load, path) is None
         else:
-            raise AssertionError("A bad snapshot passed")
+            try:
+                check_file(load, path)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("A bad snapshot passed")
+        assert calls == [path], "Read the supplied path once"
   hint_levels: &id001
   - The total alone cannot detect a missing field.
   - Check the complete dictionary.

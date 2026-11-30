@@ -42,6 +42,19 @@ class GroupTests(unittest.TestCase):
 
 
 class MonitorTests(unittest.TestCase):
+    def test_unknown_label_does_not_send(self):
+        calls = []
+
+        class Rule:
+            def label(self, ms):
+                calls.append(ms)
+                return "unknown"
+
+        sink = practice.MemorySink()
+        self.assertIs(practice.Monitor(Rule(), sink).record("edge", 12), False)
+        self.assertEqual(calls, [12])
+        self.assertEqual(sink.messages, [])
+
     def test_delegates_once_and_keeps_wire_text(self):
         class Rule:
             def __init__(self):

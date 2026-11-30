@@ -133,17 +133,19 @@ steps:
   task: |
     Implement `parse_sample(line)` for short JSON records. Decode one object with a host and status.
     Host must be a string with at least one character after strip. Status must be an int in 100–599.
-    Ignore extra keys. Return (stripped_host, status). Raise ValueError for any bad line.
+    Check the whole line for valid JSON, then ignore extra keys.
+    Reject bare NaN, Infinity, and -Infinity even inside an extra field.
+    Return (stripped_host, status). Raise ValueError for any bad line.
     JSONDecodeError already counts as ValueError. Use the supplied json import.
     For `'{"host":" web ","status":204}'`, return `("web", 204)`.
   exercise: exercises/practice.py
   function: parse_sample
   test_class: ParseSample
   hint_levels:
-  - Valid JSON can still have the wrong fields.
-  - Check that the result is a dict before reading host and status.
-  - Read each field with get. Test host with isinstance and strip, then check the exact int type and
-    range.
+  - Check the JSON syntax first. Then check the two required fields.
+  - Python accepts some extra number spellings. The decoder calls parse_constant when it sees one.
+  - 'Define reject_constant(value) to raise ValueError. Pass it to json.loads(line, parse_constant=reject_constant).
+    Check for a dict, a host string with text after strip, and an exact int in range.'
   setup: exercises/setup.py
 - id: st09
   type: predict

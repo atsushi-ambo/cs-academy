@@ -1,6 +1,8 @@
 import runpy
 import unittest
+from collections import deque
 from typing import get_args, get_origin, get_type_hints
+from unittest.mock import patch
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,7 +31,7 @@ class SlotTests(unittest.TestCase):
     def test_replace_and_independent_values(self):
         left = practice.Slot[int](8)
         right = practice.Slot[str]("db")
-        left.replace(0)
+        self.assertIsNone(left.replace(0))
         self.assertEqual(left.get(), 0)
         self.assertEqual(right.get(), "db")
 
@@ -38,7 +40,9 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(slot.__parameters__, (practice.T,))
         self.assertIs(get_type_hints(slot.__init__)["value"], practice.T)
         self.assertIs(get_type_hints(slot.get)["return"], practice.T)
-        self.assertIs(get_type_hints(slot.replace)["value"], practice.T)
+        replace_hints = get_type_hints(slot.replace)
+        self.assertIs(replace_hints["value"], practice.T)
+        self.assertIs(replace_hints.get("return"), type(None))
 
 
 class WorkQueueTests(unittest.TestCase):
@@ -46,7 +50,7 @@ class WorkQueueTests(unittest.TestCase):
         jobs = practice.WorkQueue[int]()
         self.assertIsNone(jobs.take())
         for value in [0, 5, 5]:
-            jobs.add(value)
+            self.assertIsNone(jobs.add(value))
         self.assertEqual([jobs.take(), jobs.take(), jobs.take()], [0, 5, 5])
         self.assertIsNone(jobs.take())
 
@@ -56,8 +60,31 @@ class WorkQueueTests(unittest.TestCase):
         left.add("")
         self.assertIsNone(right.take())
         self.assertEqual(left.take(), "")
-        self.assertIs(get_type_hints(practice.WorkQueue.add)["item"], practice.T)
+        add_hints = get_type_hints(practice.WorkQueue.add)
+        self.assertIs(add_hints["item"], practice.T)
+        self.assertIs(add_hints.get("return"), type(None))
         self.assertEqual(
             set(get_args(get_type_hints(practice.WorkQueue.take)["return"])),
             {practice.T, type(None)},
         )
+
+    def test_each_queue_stores_items_in_its_own_deque(self):
+        created = []
+
+        class RecordingDeque(deque):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                created.append(self)
+
+        with patch("collections.deque", RecordingDeque):
+            queue_type = runpy.run_path(str(source))["WorkQueue"]
+            left = queue_type()
+            right = queue_type()
+            self.assertEqual(len(created), 2)
+            left.add("db")
+            left.add("web")
+            right.add("edge")
+            self.assertEqual([list(items) for items in created], [["db", "web"], ["edge"]])
+            self.assertEqual(left.take(), "db")
+            self.assertEqual(right.take(), "edge")
+            self.assertEqual([list(items) for items in created], [["web"], []])

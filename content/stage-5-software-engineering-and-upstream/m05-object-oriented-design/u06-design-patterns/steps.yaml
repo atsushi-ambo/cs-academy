@@ -25,12 +25,14 @@ steps:
     def make_sink(kind):
         if kind == "memory":
             return MemorySink()
-        return NullSink()
+        if kind == "quiet":
+            return NullSink()
+        raise ValueError("unknown sink")
 
     print(make_sink("memory").send("db down"))
   choices:
   - text: ignored
-    why: The memory branch returns before the default branch.
+    why: The quiet branch makes NullSink. This call chooses the memory branch.
   - text: saved
     why: The factory creates MemorySink. Its send method returns saved.
   - text: db down
@@ -57,7 +59,9 @@ steps:
     def make_sink(kind):
         if kind == "memory":
             return MemorySink()
-        return NullSink()
+        if kind == "quiet":
+            return NullSink()
+        raise ValueError("unknown sink")
 
     sink = make_sink("quiet")
     sink.send("db down")

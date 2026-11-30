@@ -2,7 +2,9 @@
 
 ## Parse and validate one saved health sample (`parse_sample`)
 
-The decoder handles malformed JSON. Field checks handle valid JSON that does not fit our contract.
+Python's decoder accepts bare `NaN`, `Infinity`, and `-Infinity` by default.
+Give `json.loads` a `parse_constant` function that raises `ValueError` for these spellings.
+The decoder checks the whole line before we read the fields we need.
 For a line of length n with ordinary bounded fields, parsing and checking take O(n) time and space.
 
 ### Next practice

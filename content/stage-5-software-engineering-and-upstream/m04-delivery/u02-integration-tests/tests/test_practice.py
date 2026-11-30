@@ -3,6 +3,7 @@ import os
 import runpy
 import unittest
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -65,6 +66,26 @@ class RoundTrip(unittest.TestCase):
 
 
 class Snapshot(unittest.TestCase):
+    def test_returns_loader_result_after_saving(self):
+        events = []
+        stored = {"total": 10, "failed": 4}
+
+        def save(path, payload):
+            events.append(("save", path, payload))
+
+        def load(path):
+            events.append(("load", path))
+            return stored
+
+        publish = practice.publish_snapshot
+        with patch.dict(publish.__globals__, save_json=save, load_json=load):
+            result = publish([("db", False)], "nightly.json")
+        self.assertEqual(events, [
+            ("save", "nightly.json", {"total": 1, "failed": 1}),
+            ("load", "nightly.json"),
+        ])
+        self.assertEqual(result, stored)
+
     def test_actual_file_and_return_value(self):
         checks = [("db", False), ("web", True), ("edge", False)]
         expected = {"total": 3, "failed": 2}

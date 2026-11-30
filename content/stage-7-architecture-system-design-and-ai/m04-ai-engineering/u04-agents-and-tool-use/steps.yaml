@@ -149,13 +149,14 @@ steps:
     why: The code prints a status or a default. It never prints the key itself.
 - id: st10
   type: read
-  title: Send a result with the call ID
+  title: Match a result to a call in the toy protocol
   body: |
     The result of a tool is an **observation**. Add it to the **history**, the list of messages so far.
-    Copy the **call ID** so the model can match the result to the right request.
-    Our toy format is `{"kind": "observation", "id": "r1", "text": "open"}`.
-    Put the call into history first, then put its observation right after it.
-    A real API can use other field names. In each case the app must keep the link.
+    Our toy protocol uses a **call ID** to match a result to a request.
+    For example, `{"kind": "observation", "id": "r1", "text": "open"}` links back to call r1.
+    In this exercise, put each observation immediately after its call in history.
+    With a real API, check the response shape before dispatching any call.
+    Follow the provider's message format and rules for matching calls to results.
 - id: st11
   type: parsons
   title: Link a call to its result

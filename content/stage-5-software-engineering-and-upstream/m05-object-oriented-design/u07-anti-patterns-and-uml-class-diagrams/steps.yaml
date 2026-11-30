@@ -155,11 +155,12 @@ steps:
   type: read
   title: Read the ends of a link
   body: |
-    An **association** links two classes. `Monitor ---- 1 Sink` gives each Monitor one Sink.
+    An **association** links two classes. Read `Monitor 0..* ---- 1 Sink` from either end.
     A **multiplicity** counts objects at one end for each object at the other end.
-    `0..*` means zero or more. A filled diamond marks the whole in **composition**.
+    Each monitor uses one sink, and a sink can serve zero or more monitors.
+    A filled diamond marks the whole in **composition**.
     Here `ProbeGroup *---- 0..* Probe` uses an asterisk for that diamond.
-    The group creates and owns its probes. Other groups create their own.
+    Each probe can belong to at most one group at a time.
     A hollow triangle marks **generalization**, or inheritance, and points to the base class.
     `ConsoleSink ----|> Sink` means ConsoleSink is a kind of Sink.
 - id: st10
@@ -211,7 +212,7 @@ steps:
     stdout_line: 1 0
 - id: st12
   type: predict
-  title: Composition makes fresh parts for each group
+  title: Each group constructor creates its own probe
   code: |
     class Probe:
         def __init__(self, label):

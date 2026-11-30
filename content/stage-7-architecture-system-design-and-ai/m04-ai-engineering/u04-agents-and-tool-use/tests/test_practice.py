@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exercises"))
 import practice
@@ -21,6 +22,13 @@ class LookupRoom(unittest.TestCase):
 
 
 class RunTool(unittest.TestCase):
+    def test_passes_the_room_to_the_lookup_helper(self):
+        rooms = {"cafe": "closing"}
+        with patch.object(practice, "lookup_room", return_value="lookup result") as lookup:
+            result = practice.run_tool(rooms, "lookup_room", " cafe ")
+        lookup.assert_called_once_with(rooms, " cafe ")
+        self.assertEqual(result, "lookup result")
+
     def test_different_rooms_and_no_edits(self):
         rooms = {"west": "open", "cafe": "closing"}
         self.assertEqual(practice.run_tool(rooms, "lookup_room", "cafe"), "closing")
@@ -88,15 +96,26 @@ class AnswerVisitor(unittest.TestCase):
 
     def test_round_limits(self):
         rounds = []
+        rooms = {"new": "open", "old": "closed"}
+        replies = iter([
+            {"kind": "call", "id": "x", "name": "lookup_room", "room": "new"},
+            {"kind": "call", "id": "y", "name": "lookup_room", "room": "old"},
+        ])
 
         def model(history):
             rounds.append(len(history))
-            return {"kind": "call", "id": "x", "name": "lookup_room", "room": "new"}
+            return next(replies)
 
-        self.assertEqual(practice.answer_visitor("When?", {}, model, 0), "limit reached")
-        self.assertEqual(rounds, [])
-        self.assertEqual(practice.answer_visitor("When?", {}, model, 2), "limit reached")
+        with patch.object(practice, "run_tool", wraps=practice.run_tool) as dispatch:
+            self.assertEqual(practice.answer_visitor("When?", rooms, model, 0), "limit reached")
+            self.assertEqual(rounds, [])
+            dispatch.assert_not_called()
+            self.assertEqual(practice.answer_visitor("When?", rooms, model, 2), "limit reached")
         self.assertEqual(rounds, [1, 3])
+        self.assertEqual(dispatch.call_args_list, [
+            call(rooms, "lookup_room", "new"),
+            call(rooms, "lookup_room", "old"),
+        ])
 
     def test_immediate_answer(self):
         seen = []

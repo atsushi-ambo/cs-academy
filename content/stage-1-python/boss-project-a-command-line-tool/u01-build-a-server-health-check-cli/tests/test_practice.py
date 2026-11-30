@@ -11,7 +11,7 @@ practice = SimpleNamespace(**runpy.run_path(str(source)))
 
 class ParseSample(unittest.TestCase):
     def test_strips_host_and_allows_extra_fields(self):
-        self.assertEqual(practice.parse_sample('{"host":" web ","status":204,"zone":"lab"}'),
+        self.assertEqual(practice.parse_sample('{"host":" web ","status":204,"note":"NaN"}'),
                          ("web", 204))
 
     def test_valid_status_edges(self):
@@ -22,6 +22,11 @@ class ParseSample(unittest.TestCase):
         for line in ["{", "[]", "null", '{"status":200}', '{"host":"web"}']:
             with self.subTest(line=line), self.assertRaises(ValueError):
                 practice.parse_sample(line)
+
+    def test_rejects_nonstandard_numbers_even_in_ignored_fields(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                practice.parse_sample('{"host":"db","status":200,"extra":' + value + '}')
 
     def test_rejects_wrong_types_and_ranges(self):
         for line in ['{"host":"   ","status":200}', '{"host":5,"status":200}',
@@ -77,3 +82,9 @@ class HealthCLI(unittest.TestCase):
 
     def test_blank_input(self):
         self.assertEqual(self.run_main(["--summary"], "  \n\n"), (2, "", "no samples\n", ""))
+
+    def test_invalid_json_constant_uses_the_input_error_path(self):
+        self.assertEqual(
+            self.run_main(["--summary"], '{"host":"db","status":200,"extra":NaN}\n'),
+            (2, "", "invalid sample at line 1\n", ""),
+        )

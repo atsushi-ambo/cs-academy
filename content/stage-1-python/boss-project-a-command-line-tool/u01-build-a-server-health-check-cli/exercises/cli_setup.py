@@ -2,7 +2,10 @@ import json
 
 
 def parse_sample(line):
-    data = json.loads(line)
+    def reject_constant(value):
+        raise ValueError(f"invalid JSON constant: {value}")
+
+    data = json.loads(line, parse_constant=reject_constant)
     if not isinstance(data, dict):
         raise ValueError("expected object")
     host = data.get("host")
