@@ -1,0 +1,99 @@
+id: s0.m04.u01
+title: 'Commits: saving snapshots'
+stage: 0
+module: Git and GitHub
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s0.m02.u03
+objectives:
+- Tell working files, the index, and a commit apart.
+- Record snapshots and follow parent links in a model.
+- Use status, ignore rules, history, and tags.
+skills:
+- git.staging
+- git.commits
+- git.history
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Git add
+  url: https://git-scm.com/docs/git-add
+- kind: official_doc
+  title: Git status
+  url: https://git-scm.com/docs/git-status
+- kind: official_doc
+  title: Git ignore rules
+  url: https://git-scm.com/docs/gitignore
+- kind: official_doc
+  title: Git tag
+  url: https://git-scm.com/docs/git-tag
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: Git
+  ja: バージョン管理システム
+- en: repository
+  ja: 履歴を保存するリポジトリ
+- en: working tree
+  ja: 現在編集しているファイル群
+- en: index
+  ja: 次のコミット用の領域（ステージ）
+- en: stage
+  ja: コミット候補として登録する
+- en: staged
+  ja: コミット候補に登録済みの
+- en: snapshot
+  ja: ある時点の状態を保存したもの
+- en: commit
+  ja: スナップショットと履歴情報を記録したもの
+- en: tracked
+  ja: Gitの追跡対象になっている
+- en: untracked
+  ja: Gitの追跡対象に入っていない
+- en: .gitignore
+  ja: 追跡対象外のファイルを指定するルール
+- en: branch
+  ja: 履歴の先端を指す名前
+- en: HEAD
+  ja: 現在のブランチまたはコミットを指す参照
+- en: parent commit
+  ja: 直前につながるコミット
+- en: commit ID
+  ja: コミットを識別する値
+- en: hash
+  ja: 内容から計算される識別用の値
+- en: tag
+  ja: 特定のコミットに付ける名前
+- en: message
+  ja: コミットの変更意図を書く説明
+- en: history
+  ja: コミットの履歴
+- en: porcelain format
+  ja: 機械処理向けに安定した表示形式
+- en: diff
+  ja: 二つの状態の差分
+- en: blob
+  ja: ファイル内容を保持するGitオブジェクト

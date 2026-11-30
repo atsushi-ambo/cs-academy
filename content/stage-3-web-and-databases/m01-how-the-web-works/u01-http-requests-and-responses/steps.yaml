@@ -1,0 +1,340 @@
+unit: s3.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A check on the status board
+  body: |
+    A status board needs the latest note about a server. It acts as a **client**.
+    The client sends a **request**. A **server** reads it and sends a **response**.
+    **HTTP** gives both sides rules for these messages. **curl** is a client you run from a terminal.
+    A **URL** like http://127.0.0.1:8000/status.txt gives curl a place to contact.
+    The **path** /status.txt names what the client wants. This address stays on your own device.
+    We will inspect short HTTP/1.1 samples in Python and try real requests at home.
+- id: st02
+  type: read
+  title: Three parts of a request line
+  body: |
+    The **request line** is the first line. Read GET /status.txt HTTP/1.1 from left to right.
+    GET is the **method**. It asks for data. POST sends data for the server to process.
+    /status.txt is the **request target**. It may include a **query string** like ?detail=1.
+    HTTP/1.1 is the **HTTP version**. These examples use one space between each part.
+    Python's split(" ") cuts text at spaces and returns a list.
+- id: st03
+  type: predict
+  title: Which field is the target?
+  code: |
+    fields = "GET /status.txt?detail=1 HTTP/1.1".split(" ")
+    print(fields[1])
+  choices:
+  - text: GET
+    why: GET is the method, at index 0.
+  - text: /status.txt?detail=1
+    why: Index 1 holds the target, including the query string.
+  - text: /status.txt
+    why: Splitting at spaces keeps the query string.
+  - text: HTTP/1.1
+    why: The version is at index 2.
+  answer: 1
+- id: st04
+  type: try
+  title: Show the target
+  task: Change the index so the program prints /health.
+  starter: |
+    fields = "GET /health HTTP/1.1".split(" ")
+    print(fields[0])
+  check:
+    stdout_line: /health
+- id: st05
+  type: parsons
+  title: Read a line in order
+  task: Build the list of fields, then print the method and target on one line.
+  lines:
+  - line = "POST /notes HTTP/1.1"
+  - fields = line.split(" ")
+  - method = fields[0]
+  - target = fields[1]
+  - print(method, target)
+  expected_stdout: POST /notes
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+- id: st06
+  type: code
+  title: Split a sample request line
+  task: |
+    Write request_parts(line). Take one sample request line with exactly three non-empty fields.
+    There is one space between fields and no line ending. Return a list in wire order.
+    Example: request_parts("GET /ready HTTP/1.1") returns ["GET", "/ready", "HTTP/1.1"].
+    Keep the complete target. Work on the given string only.
+  exercise: exercises/practice.py
+  function: request_parts
+  test_class: RequestParts
+  hint_levels:
+  - Look for the gap between fields.
+  - Split on one space and keep all three pieces.
+  - Return line.split(" ").
+- id: st07
+  type: read
+  title: From headers to the body
+  body: |
+    A **header** gives extra information, such as Content-Type: text/plain.
+    **Content-Type** tells the receiver the format of the data. The **body** holds the data itself.
+    In HTTP/1.1, CRLF ends each line in the opening part. In Python, write it as "\r\n".
+    A blank line ends the headers. In Python, repr shows string quotes and escape codes.
+    Use split("\r\n\r\n", 1) to cut there once.
+    After the cut, the body may be empty or contain its own blank lines.
+    The samples here are complete text messages with an explicit blank line.
+    Split into two variables to name both parts, as in opening, body = parts.
+    For a header such as X-Time: 08:15, split at the first colon.
+    Use lower() to compare names without regard to case, and strip() to trim outer whitespace.
+- id: st08
+  type: predict
+  title: A blank line inside a note
+  code: |
+    sample = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nup\r\n\r\nready"
+    opening, body = sample.split("\r\n\r\n", 1)
+    print(repr(body))
+  choices:
+  - text: '''up'''
+    why: The cut happens once, so the second part keeps the whole note.
+  - text: '''ready'''
+    why: The first separator is used, not the last one.
+  - text: '''Content-Type: text/plain\r\n\r\nup\r\n\r\nready'''
+    why: The header stays in the opening part.
+  - text: '''up\r\n\r\nready'''
+    why: Both lines and the blank line between them belong to the body.
+  answer: 3
+- id: st09
+  type: fix
+  title: Keep the whole body
+  task: |
+    Fix body_text(message). Return all text after the first blank line.
+    The given sample contains a CRLF blank line. The body can be empty.
+    For "head\r\n\r\nA\r\n\r\nB", return "A\r\n\r\nB". Keep spaces and line endings.
+  starter: |
+    def body_text(message):
+        return message.split("\r\n\r\n")[1]
+  solution: |
+    def body_text(message):
+        return message.split("\r\n\r\n", 1)[1]
+  tests: |
+    assert body_text("head\r\n\r\nA\r\n\r\nB") == "A\r\n\r\nB"
+    assert body_text("head\r\n\r\n") == ""
+    assert body_text("head\r\n\r\n \r\n") == " \r\n"
+  hint_levels:
+  - Find the blank line that ends the headers.
+  - Limit how often split can cut.
+  - Use message.split("\r\n\r\n", 1)[1].
+  explanation: Cutting once saves the rest of the body as one string. The split takes O(n) time and O(n) space for
+    n characters.
+- id: st10
+  type: predict
+  title: A request with no body
+  code: |
+    sample = "GET /status.txt HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    opening, body = sample.split("\r\n\r\n", 1)
+    print(len(body))
+  choices:
+  - text: '0'
+    why: The sample ends after the header separator, so the body is empty.
+  - text: '2'
+    why: Both CRLF pairs belong to the separator.
+  - text: '4'
+    why: None of the four separator characters belong to the body.
+  - text: '15'
+    why: 'Host: localhost belongs to the opening part.'
+  answer: 0
+- id: st11
+  type: read
+  title: From a status line to a result
+  body: |
+    The first response line is the **status line**. It starts with the HTTP version.
+    In HTTP/1.1 404 Not Found, 404 is the **status code**. Not Found is the **reason phrase**.
+    The phrase can contain spaces. Use split(" ", 2) to keep it together.
+    Status 200 means success. Status 404 means the requested item was not found.
+    A HEAD request asks for the headers a GET would return, with no response body.
+    Use int(text) to change a string of digits into an integer.
+- id: st12
+  type: predict
+  title: Spaces in a reason phrase
+  code: |
+    print("HTTP/1.1 404 Not Found".split(" ", 2)[2])
+  choices:
+  - text: '404'
+    why: The status code is at index 1.
+  - text: Not
+    why: The second cut leaves the entire phrase in the last item.
+  - text: Not Found
+    why: After two cuts, the rest of the string stays together.
+  - text: Found
+    why: The result keeps the phrase from its first word.
+  answer: 2
+- id: st13
+  type: fix
+  title: Read the code, not the version
+  task: |
+    Fix status_number(line) to return the integer code in a sample status line.
+    The first two fields use one space between them. A reason phrase may follow.
+    For "HTTP/1.1 404 Not Found", return 404. Use the digits in the line.
+  starter: |
+    def status_number(line):
+        return int(line.split(" ")[0])
+  solution: |
+    def status_number(line):
+        return int(line.split(" ", 2)[1])
+  tests: |
+    assert status_number("HTTP/1.1 404 Not Found") == 404
+    assert status_number("HTTP/1.1 200 OK") == 200
+    assert status_number("HTTP/1.0 503") == 503
+  hint_levels:
+  - Check which piece is all digits.
+  - The version is the first piece, then the code.
+  - Convert line.split(" ", 2)[1] with int.
+  explanation: The code is the second field for every sample version. For n characters the split takes O(n) time
+    and O(n) space.
+- id: st14
+  type: code
+  title: Pick a header value
+  task: |
+    Write header_value(lines, name). The list holds header lines such as "X-Time: 08:15".
+    Each line has a name and colon. A value may have more colons. Compare names without regard to case.
+    Use the first match. Trim outer whitespace from its value and return it as text. Return None if absent.
+    Example: header_value(["X-Time: 08:15 "], "x-time") returns "08:15".
+    Use split(":", 1), lower(), and strip(). Leave lines unchanged.
+  exercise: exercises/practice.py
+  function: header_value
+  test_class: HeaderValue
+  hint_levels:
+  - Look at one header line at a time.
+  - Split once at the colon. Lowercase each name before comparison.
+  - For the first equal name, return value.strip(). Return None after the loop.
+- id: st15
+  type: read
+  title: Inspect a real curl result
+  body: |
+    curl -i shows response headers along with the body. curl -I sends HEAD and shows headers.
+    The home lab uses curl -s -o /dev/null -w '%{http_code}\n' URL to show only the status.
+    -s hides progress output. -o /dev/null discards the body. -w writes one summary after the transfer.
+    The curl **exit code** tells the shell whether the command failed.
+    By default, curl can finish a transfer with exit code 0 even if HTTP sends 404.
+    Add --fail if your script should treat an HTTP 404 as an error.
+- id: st16
+  type: predict
+  title: Predict the curl status lines
+  code: |
+    # The home server has status.txt. It has no missing.txt.
+    # Both curl commands use -s -o /dev/null -w '%{http_code}\n'.
+    files = {"status.txt": "ready"}
+    for path in ["status.txt", "missing.txt"]:
+        if path in files:
+            print(200)
+        else:
+            print(404)
+  choices:
+  - text: |-
+      200
+      404
+    why: The first path exists and the second does not.
+  - text: |-
+      200
+      200
+    why: missing.txt is not in files, so the else branch prints 404.
+  - text: |-
+      ready
+      404
+    why: The body goes to /dev/null, so ready is not printed.
+  - text: |-
+      0
+      0
+    why: The format asks for HTTP status codes. It does not ask for shell exit codes.
+  answer: 0
+- id: st17
+  type: try
+  title: Show two different results
+  task: Change the second result to 404 so the program prints missing.
+  starter: |
+    status = 200
+    if status == 404:
+        print("missing")
+    else:
+        print("ready")
+  check:
+    stdout_line: missing
+- id: st18
+  type: predict
+  title: HEAD keeps the result code
+  code: |
+    # The home server answers HEAD /status.txt successfully.
+    # This models curl -I and its status line and response body.
+    method, code = "HEAD", 200
+    body = "ready"
+    if method == "HEAD":
+        body = ""
+    print(code, len(body))
+  choices:
+  - text: 0 0
+    why: HEAD still gets a normal response status.
+  - text: 200 5
+    why: The file has content. HEAD sends no body.
+  - text: 404 0
+    why: The file exists. The empty body is due to HEAD.
+  - text: 200 0
+    why: The server found the file and sends no body for HEAD.
+  answer: 3
+- id: st19
+  type: code
+  title: Summarize a sample response
+  task: |
+    Write response_summary(message). Accept a complete HTTP/1.x text sample.
+    It has a status line, optional headers, a CRLF blank line, and a body.
+    Return (integer status code, body string). Keep the body as sent, even if it has blank lines.
+    Example: "HTTP/1.0 200 OK\r\n\r\nready" returns (200, "ready").
+    Use only the sample string. Split at the first separator, then read the first response line.
+  exercise: exercises/practice.py
+  function: response_summary
+  test_class: ResponseSummary
+  hint_levels:
+  - Find the blank line first.
+  - The line before any headers holds the code.
+  - Split once at "\r\n\r\n", then split the opening at "\r\n". Convert field 1 of the first line.
+- id: st20
+  type: explain
+  title: Explain a missing file
+  prompt: In 2–4 English sentences, explain why curl can exit with 0 after HTTP 404. Say where the 404 appears.
+  rubric:
+  - Name the client and the server.
+  - Explain the status line and what 404 means.
+  - Explain how curl can finish a transfer with exit code 0.
+  model_answer: curl sends the request as the client. The server sends 404 in the status line because it cannot
+    find the file. By default, curl can complete the transfer and exit with 0.
+- id: st21
+  type: terminal
+  title: Compare GET and HEAD with curl
+  guide: handson.md
+  check: Check the status lines and look for the body on GET.
+- id: st22
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st08
+  - st10
+  - st12
+  - st16
+  - st18
+  - st19
+  pass_rule: Get at least 5 predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st03
+  - st08
+  - st10
+  - st12
+  - st16
+  - st18
+  vocab: true

@@ -1,0 +1,4 @@
+- find: late\n"
+  replace: late\nWARN retry\n"
+- find: '"OK"'
+  replace: '"WARN"'

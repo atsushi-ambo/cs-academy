@@ -1,0 +1,378 @@
+unit: s4.m03.u03
+steps:
+- id: st01
+  type: read
+  title: A number for an open file
+  body: |
+    A service can write to a log without looking up its name on every write.
+    A **file path** names a place in the file system.
+    When the service opens the path, the OS returns a **file descriptor** (FD).
+    It is a small integer in that process's **descriptor table**.
+    An entry points to an **open file description** in the kernel.
+    For a regular file, this record keeps the **file offset**, the current byte position.
+    Two processes can each use FD 3 for different files.
+    We use dictionaries for tables and ASCII text to model bytes.
+- id: st02
+  type: predict
+  title: Same descriptor number, different process
+  code: |
+    api = {3: "access.log"}
+    worker = {3: "jobs.log"}
+    print(api[3], worker[3])
+  choices:
+  - text: access.log access.log
+    why: The worker has its own descriptor table.
+  - text: access.log jobs.log
+    why: The two processes use FD 3 to reach different records.
+  - text: jobs.log jobs.log
+    why: The worker's table never changes the API process's table.
+  - text: 3 3
+    why: The code prints each lookup result instead of the key.
+  answer: 1
+- id: st03
+  type: read
+  title: An offset moves by bytes read
+  body: |
+    A read starts at the current offset and asks for a maximum number of bytes.
+    If fewer bytes remain, the read returns just those bytes.
+    Advance the offset by the number returned.
+    A positive-size read at **EOF**, the end of the file, returns no bytes.
+
+    Use a slice such as `text[start:start + limit]` in the model.
+    The slice stops at the end of the text even if its upper bound is larger.
+    Every ASCII character counts as one byte here.
+- id: st04
+  type: predict
+  title: A short read at the end
+  code: |
+    text = "ready"
+    offset = 3
+    part = text[offset:offset + 4]
+    offset += len(part)
+    print(part, offset)
+  choices:
+  - text: dy 7
+    why: The offset advances by two bytes read, not four requested.
+  - text: ready 5
+    why: The slice begins at offset 3, so it skips the first three bytes.
+  - text: dy 5
+    why: The slice returns two bytes and the offset reaches 5.
+  - text: dy 3
+    why: The offset changes after the read delivers two bytes.
+  answer: 2
+- id: st05
+  type: try
+  title: Read the last two bytes
+  task: Change the offset so the program prints ok.
+  starter: |
+    file = {"text": "boot-ok", "offset": 0}
+    start = file["offset"]
+    print(file["text"][start:start + 2])
+  check:
+    stdout_line: ok
+- id: st06
+  type: fix
+  title: Advance by the actual count
+  task: |
+    Given a record with ASCII text and an offset from 0 to the text length, read up to limit bytes.
+    limit is positive. Return the text read and update the same record's offset.
+    Example: reading record {"text": "abc", "offset": 2} with limit 5 returns 'c' and sets offset to 3.
+  starter: |
+    def read_part(record, limit):
+        start = record["offset"]
+        part = record["text"][start:start + limit]
+        record["offset"] += limit
+        return part
+  solution: |
+    def read_part(record, limit):
+        start = record["offset"]
+        part = record["text"][start:start + limit]
+        record["offset"] += len(part)
+        return part
+  tests: |
+    file = {"text": "abc", "offset": 2}
+    assert read_part(file, 5) == "c"
+    assert file["offset"] == 3
+    assert read_part(file, 5) == ""
+    assert file["offset"] == 3
+    file = {"text": "alarm", "offset": 0}
+    assert read_part(file, 2) == "al"
+    assert file["offset"] == 2
+  hint_levels:
+  - Near EOF, the slice can be shorter than limit.
+  - Use the part you already read to find the change in offset.
+  - Add len(part) to record["offset"].
+  explanation: The slice copies k returned bytes in O(k) time and O(k) result space. Updating the offset
+    takes O(1) extra space.
+- id: st07
+  type: code
+  title: Read from an open record
+  task: |
+    A record has keys 'text' and 'offset'. The text is ASCII. Offset is from 0 to len(text).
+    Read at most limit bytes from that offset, return the part, and update the record.
+    limit is a non-negative integer. If limit is 0 or the file is at EOF, return '' and keep the offset.
+    Example: reading {"text": "ping", "offset": 1} with limit 2 gives 'in' and sets offset to 3.
+    Keep the text and other keys unchanged.
+  exercise: exercises/practice.py
+  function: read_record
+  test_class: ReadRecord
+  hint_levels:
+  - Read from the saved offset.
+  - Slice to offset plus limit, then count the bytes you got.
+  - Set record["offset"] to start + len(part) and return part.
+  explanation: |
+    Slicing k bytes takes O(k) time and O(k) result space. The model updates the offset with O(1) extra space.
+- id: st08
+  type: read
+  title: Share a record with dup
+  body: |
+    Opening the same file twice can create two open file descriptions with separate offsets.
+    **dup** makes another descriptor point to the same open file description.
+    A read through either descriptor moves their shared offset.
+    In Python, `table[4] = table[3]` shares the record. No copy of the record is made.
+
+    **Close** drops one link in the descriptor table. Other links still work.
+    The OS can reuse the now free number. open and dup normally choose the lowest free number.
+    Our model will use a table with no reserved descriptors in its allocator exercise.
+- id: st09
+  type: predict
+  title: Does dup reset the offset?
+  code: |
+    table = {3: {"text": "log", "offset": 0}}
+    table[4] = table[3]
+    table[4]["offset"] += 2
+    print(table[3]["offset"], table[4]["offset"])
+  choices:
+  - text: 2 2
+    why: Both numbers lead to the same record. Its offset is now 2.
+  - text: 0 2
+    why: The assignment copies a reference, so the first offset changes too.
+  - text: 2 0
+    why: The code updates through FD 4. Both links see that update.
+  - text: 0 0
+    why: The update advances the record's offset by two.
+  answer: 0
+- id: st10
+  type: parsons
+  title: Copy the link and move the offset
+  task: Use all lines. Both descriptors must show offset 3.
+  lines:
+  - 'table = {3: {"offset": 1}}'
+  - table[5] = table[3]
+  - step = 2
+  - table[5]["offset"] += step
+  - print(table[3]["offset"], table[5]["offset"])
+  expected_stdout: 3 3
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Make a table and set how far the offset moves.
+  - Point descriptor 5 at the record for descriptor 3.
+  - Update the offset through descriptor 5, then print both offsets.
+- id: st11
+  type: fix
+  title: Duplicate and share the offset
+  task: |
+    Given a descriptor table and two distinct non-negative integers old and new, add new as a link to old.
+    old is present and new is free. Return new. Keep all existing links.
+    Example: duplicate({3: {"offset": 1}}, 3, 5) gives 5. Changing the offset via 5 must change it via 3.
+  starter: |
+    def duplicate(table, old, new):
+        table[new] = table[old].copy()
+        return new
+  solution: |
+    def duplicate(table, old, new):
+        table[new] = table[old]
+        return new
+  tests: |
+    table = {3: {"offset": 1}, 9: {"offset": 2}}
+    assert duplicate(table, 3, 5) == 5
+    assert set(table) == {3, 5, 9}
+    table[5]["offset"] = 7
+    assert table[3]["offset"] == 7 and table[9]["offset"] == 2
+    assert table[5] is table[3]
+  hint_levels:
+  - Think about what changes when the new descriptor reads.
+  - Copy the reference to the record. Keep the same record object.
+  - Assign table[new] = table[old] and return new.
+  explanation: Assigning one reference is O(1) average time. The table gains one entry and the record
+    is shared.
+- id: st12
+  type: code
+  title: Find the lowest unused descriptor
+  task: |
+    Return the smallest non-negative integer missing from table. The table keys are descriptor numbers.
+    The values can be any records. Read only the keys and leave the table unchanged.
+    Example: lowest_free({0: {}, 2: {}, 8: {}}) gives 1. An empty table gives 0.
+  exercise: exercises/practice.py
+  function: lowest_free
+  test_class: LowestFree
+  hint_levels:
+  - Start at descriptor number 0.
+  - Skip numbers that are keys in the table, even if their values are empty.
+  - While fd in table, add 1 to fd. Return the first fd that is missing.
+  explanation: |
+    If the first free number is g, the search makes g + 1 key checks. It takes O(g + 1) average time and O(1) extra space.
+- id: st13
+  type: read
+  title: Give standard streams new destinations
+  body: |
+    Shell programs usually start with three open descriptors.
+    **stdin** (0) is standard input. **stdout** (1) is normal output.
+    **stderr** (2) is for error or status messages.
+    A **redirection** tells the shell to change a descriptor for a command.
+    In `command > notes.txt`, the shell sends FD 1 to the file.
+    Use `2> errors.txt` to send FD 2 to a file. Plain `>` leaves FD 2 alone.
+    The shell creates the output file or empties an existing file when opening it with `>`.
+- id: st14
+  type: predict
+  title: Which line goes into output.txt?
+  code: |
+    # Terminal in a new folder:
+    # sh -c 'printf "ready\n"; printf "warn\n" >&2' > output.txt
+    # cat output.txt
+    # Predict the output of cat only, after the first command finishes.
+    destinations = {1: "output.txt", 2: "terminal"}
+    messages = [(1, "ready"), (2, "warn")]
+    for fd, text in messages:
+        if destinations[fd] == "output.txt":
+            print(text)
+  choices:
+  - text: warn
+    why: The warning goes through FD 2 and still reaches the terminal.
+  - text: |-
+      ready
+      warn
+    why: Plain > changes only FD 1. It leaves the warning out of the file.
+  - text: |-
+      warn
+      ready
+    why: The file has only the ready line, so there is no reverse order here.
+  - text: ready
+    why: Cat prints the normal output saved through FD 1.
+  answer: 3
+- id: st15
+  type: try
+  title: Separate the warning stream
+  task: Change the destination of FD 2 to errors.txt so this program prints only warn.
+  starter: |
+    destinations = {1: "output.txt", 2: "terminal"}
+    for fd, text in [(1, "ready"), (2, "warn")]:
+        if destinations[fd] == "errors.txt":
+            print(text)
+  check:
+    stdout_line: warn
+- id: st16
+  type: read
+  title: Combine open, dup, read, and close
+  body: |
+    In the next model, each FileTable object stands for one process.
+    The table starts empty. open takes file text directly and makes a fresh record.
+    dup adds another link to an existing record. close removes just one link.
+    Use `del table[fd]` to delete an entry. Check if the key exists before deleting.
+
+    The real OS signals an error when a descriptor is invalid.
+    In this model, read and dup return None for a missing FD.
+    A valid read at EOF returns an empty string.
+- id: st17
+  type: predict
+  title: Closing the first link
+  code: |
+    table = {3: {"offset": 2}}
+    table[4] = table[3]
+    del table[3]
+    print(3 in table, table[4]["offset"])
+  choices:
+  - text: False 0
+    why: Dropping one link does not reset the shared offset.
+  - text: False 2
+    why: FD 3 is gone, but FD 4 still leads to the record at offset 2.
+  - text: True 2
+    why: Deleting the key removes descriptor 3 from the table.
+  - text: False None
+    why: The second link still has a record with offset 2.
+  answer: 1
+- id: st18
+  type: predict
+  title: Two opens have two offsets
+  code: |
+    text = "log"
+    first = {"text": text, "offset": 0}
+    second = {"text": text, "offset": 0}
+    first["offset"] += 3
+    print(first["offset"], second["offset"])
+  choices:
+  - text: 3 3
+    why: The text is shared, but the two offset fields live in different records.
+  - text: 0 3
+    why: The update changes the first record, not the second.
+  - text: 3 0
+    why: Each open has a separate offset. Only the first was advanced.
+  - text: 0 0
+    why: The first record's offset was changed to 3.
+  answer: 2
+- id: st19
+  type: code
+  title: Build a descriptor table
+  task: |
+    Complete FileTable. Each instance starts empty. All file texts are ASCII and read limits are non-negative.
+    open(text) returns the lowest free FD and starts a fresh record at offset 0.
+    dup(fd) returns the lowest free FD sharing the same record. Return None for a missing fd.
+    read(fd, limit) returns up to limit bytes as text and advances the shared offset.
+    Return '' at EOF and None for a missing fd. close(fd) removes the entry if it exists and returns None.
+    Other links must keep working. Example: open('abc') gives 0, dup(0) gives 1.
+    After read(0, 1) gives 'a' and close(0) runs, read(1, 2) gives 'bc'.
+  exercise: exercises/practice.py
+  function: FileTable
+  test_class: Filetable
+  hint_levels:
+  - Use a table for each FileTable instance. Store text and offset in one record per open.
+  - Reuse the lowest free number for open and dup. Only dup links to an existing record.
+  - For read, slice using the linked record's offset and add len(part). For close, delete the key if present.
+  explanation: |
+    For first free number g, open and dup take O(g + 1) average time. Read takes O(k) time and result space for k bytes. Close takes O(1) average time. The table needs one entry per FD and one record per distinct open that still has a link.
+- id: st20
+  type: terminal
+  title: 'At home: redirect streams and test a shared offset'
+  guide: handson.md
+  check: Compare the terminal output with the guide and explain the changed run.
+- id: st21
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–4 English sentences. A tool makes FD 5 with dup(3). What happens to the offset when
+    FD 5 reads? What happens when the tool closes FD 3?
+  rubric:
+  - Say whether the two numbers lead to one or two records.
+  - Say why reading through one changes what the other will read next.
+  - Explain why the second descriptor can still work.
+  model_answer: Both descriptors lead to the same open file description. Reading through FD 5 moves the
+    shared offset. Closing FD 3 only removes that link, so FD 5 can still read from the new offset.
+- id: st22
+  type: boss
+  title: 'Unit challenge: Files and file descriptors'
+  time_limit_minutes: 15
+  pass_rule: Get at least four of these five predicts right and pass st19 from a fresh starter.
+  draws_from:
+  - st02
+  - st04
+  - st09
+  - st14
+  - st18
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st09
+  - st14
+  - st17
+  - st18
+  vocab: true

@@ -1,0 +1,4 @@
+- find: target = "/hours"
+  replace: target = "/health"
+- find: 'query = {"day": "sat"}'
+  replace: query = {}

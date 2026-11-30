@@ -1,0 +1,68 @@
+id: s4.m03.u01
+title: Processes and system calls
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m06.u05
+- s1.m07.u01
+- s2.m02.u01
+- s2.m03.u02
+objectives:
+- Distinguish a program from one running process.
+- Trace a system call from user code to the kernel and back.
+- Model process states, CPU time sharing, and shell exit status.
+skills:
+- os.processes-and-system-calls
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python operating system interfaces
+  url: https://docs.python.org/3/library/os.html
+- kind: official_doc
+  title: 'Bash Reference Manual: exit status'
+  url: https://www.gnu.org/software/bash/manual/html_node/Exit-Status.html
+vocab:
+- en: program
+  ja: 実行可能な命令やコード
+- en: process
+  ja: 実行中のプログラムの実体
+- en: PID
+  ja: プロセスID
+- en: operating system
+  ja: オペレーティングシステム
+- en: kernel
+  ja: OSの中核
+- en: user mode
+  ja: ユーザーモード
+- en: kernel mode
+  ja: カーネルモード
+- en: system call
+  ja: システムコール
+- en: shell
+  ja: コマンドを解釈して実行するプログラム
+- en: exit status
+  ja: 終了ステータス
+- en: scheduler
+  ja: 実行順を決める仕組み
+- en: ready
+  ja: 実行可能でCPUを待つ状態
+- en: running
+  ja: CPUで実行中の状態
+- en: blocked
+  ja: 処理に必要なイベントを待つ状態
+- en: context switch
+  ja: 実行状態を切り替えること
+- en: time slice
+  ja: 連続してCPUを使える持ち時間
+- en: round robin
+  ja: 順番に持ち時間を与える方式

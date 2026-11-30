@@ -1,0 +1,4 @@
+- find: incoming = "limit=45"
+  replace: incoming = "limit=30"
+- find: '"server"'
+  replace: '"limits"'

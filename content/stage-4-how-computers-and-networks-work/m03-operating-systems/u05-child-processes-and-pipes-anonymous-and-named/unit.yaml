@@ -1,0 +1,74 @@
+id: s4.m03.u05
+title: Child processes and pipes (anonymous and named)
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m06.u05
+- s4.m03.u01
+objectives:
+- Trace fork, exec, and wait through a child process's life.
+- Tell apart data, a blocked read, and end of file in a pipe.
+- Explain how an anonymous pipe and a named FIFO connect processes.
+skills:
+- os.child-processes-and-pipes
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python process and descriptor operations
+  url: https://docs.python.org/3/library/os.html
+- kind: official_doc
+  title: 'Bash Reference Manual: pipelines'
+  url: https://www.gnu.org/software/bash/manual/html_node/Pipelines.html
+- kind: official_doc
+  title: 'Linux man-pages: pipe semantics'
+  url: https://man7.org/linux/man-pages/man7/pipe.7.html
+- kind: official_doc
+  title: 'Linux man-pages: FIFO semantics'
+  url: https://man7.org/linux/man-pages/man7/fifo.7.html
+vocab:
+- en: parent process
+  ja: 親プロセス
+- en: child process
+  ja: 子プロセス
+- en: fork
+  ja: 実行中のプロセスを元に子を作る操作
+- en: exec
+  ja: 同じプロセスでプログラムを置き換える操作
+- en: wait
+  ja: 子の終了結果を受け取る操作
+- en: reap
+  ja: 終了した子の情報を回収する
+- en: pipe
+  ja: プロセス間で一方向にバイトを流す通路
+- en: anonymous pipe
+  ja: 無名パイプ
+- en: pipe end
+  ja: パイプの読み書き口
+- en: file descriptor
+  ja: ファイルディスクリプタ
+- en: inherit
+  ja: 親から引き継ぐ
+- en: buffer
+  ja: 一時的にデータをためる領域
+- en: byte stream
+  ja: バイト列の流れ
+- en: EOF
+  ja: データ列の終端
+- en: pipeline
+  ja: パイプでつないだコマンド列
+- en: named pipe
+  ja: 名前付きパイプ
+- en: FIFO
+  ja: 書いた順に読める名前付きパイプ
+- en: back pressure
+  ja: 受け手の遅さが送り手を待たせる仕組み

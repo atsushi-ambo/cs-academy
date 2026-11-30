@@ -1,0 +1,365 @@
+unit: s3.m03.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep database details out of a status page
+  body: |-
+    An operations page needs the zone for a node. Today it reads a test table.
+    Next month it may read PostgreSQL. The page can keep the same lookup call.
+    A data access layer holds the storage work. A DAO, or data access object, exposes named operations.
+    For example, find_node(name) can hide how the node is found. Here one function models a DAO operation.
+- id: st02
+  type: predict
+  title: The caller needs only the lookup contract
+  code: |
+    def find_zone(nodes, name):
+        return nodes.get(name)
+
+    nodes = {"web-2": "east", "db-1": "west"}
+    print(find_zone(nodes, "api-4"))
+  choices:
+  - text: east
+    why: The lookup asks for api-4, not web-2.
+  - text: api-4
+    why: The return is a stored zone or the missing value.
+  - text: None
+    why: The DAO model returns None when the key is absent.
+  - text: '{}'
+    why: The lookup does not return the whole table.
+  answer: 2
+- id: st03
+  type: read
+  title: Send values separately from the SQL text
+  body: |-
+    We use sqlite3 in the app. connect(":memory:") makes a database in memory. No server is needed.
+    Call db.execute(text, values) on a connection to run SQL. A ? is a placeholder for a bound value.
+    Put each value in a tuple. A comma in (name,) makes a tuple with one value.
+    The result cursor can read rows. fetchone() returns one row as a tuple, or None on a miss.
+    fetchall() returns a list of remaining rows. Use ORDER BY when you need a stable order.
+    Never join user text into the SQL string. A name like x' OR '1'='1 would change the query itself. This attack is called SQL injection.
+    A placeholder keeps the value as plain data, so the query stays the same.
+- id: st04
+  type: predict
+  title: An apostrophe can be part of a name
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE nodes (name TEXT, zone TEXT)")
+    db.execute("INSERT INTO nodes VALUES (?, ?)", ("Kim's node", "east"))
+    row = db.execute("SELECT zone FROM nodes WHERE name = ?", ("Kim's node",)).fetchone()
+    print(row)
+  choices:
+  - text: ('east',)
+    why: Binding keeps the apostrophe in the name. fetchone returns a one-column tuple.
+  - text: east
+    why: fetchone returns a tuple even when the query selects only one column.
+  - text: None
+    why: The bound name is exactly the stored name.
+  - text: SQL error
+    why: The apostrophe is part of the bound value. The SQL text stays the same.
+  answer: 0
+- id: st05
+  type: try
+  title: Switch the lookup value
+  task: Change the bound value to west. Print the name of the node in that zone.
+  starter: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE nodes (name TEXT, zone TEXT)")
+    db.execute("INSERT INTO nodes VALUES (?, ?), (?, ?)", ("web", "east", "db", "west"))
+    zone = "east"
+    print(db.execute("SELECT name FROM nodes WHERE zone = ?", (zone,)).fetchone()[0])
+  check:
+    stdout_line: db
+- id: st06
+  type: parsons
+  title: Bind a value and read one row
+  task: Prepare the value, run the query, and print the row. The first three lines build the test table in
+    order.
+  lines:
+  - import sqlite3
+  - db = sqlite3.connect(":memory:")
+  - db.execute("CREATE TABLE nodes (name TEXT)")
+  - db.execute("INSERT INTO nodes VALUES (?)", ("db",))
+  - name = "db"
+  - row = db.execute("SELECT name FROM nodes WHERE name = ?", (name,)).fetchone()
+  - print(row)
+  expected_stdout: ('db',)
+  accepted_orders:
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+    - 5
+    - 6
+  - - 0
+    - 1
+    - 4
+    - 2
+    - 3
+    - 5
+    - 6
+  - - 0
+    - 4
+    - 1
+    - 2
+    - 3
+    - 5
+    - 6
+  - - 4
+    - 0
+    - 1
+    - 2
+    - 3
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Bind a single value as a tuple
+  task: |-
+    read_zone(db, name) runs the given query and returns one tuple or None.
+    Fix only the value argument to execute. Use a one-item tuple so the entire name is one value.
+    Example: for a node named "db-1" in "west", return ("west",).
+  starter: |
+    def read_zone(db, name):
+        sql = "SELECT zone FROM nodes WHERE name = ?"
+        return db.execute(sql, (name)).fetchone()
+  solution: |
+    def read_zone(db, name):
+        sql = "SELECT zone FROM nodes WHERE name = ?"
+        return db.execute(sql, (name,)).fetchone()
+  tests: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE nodes (name TEXT, zone TEXT)")
+    db.execute("INSERT INTO nodes VALUES (?, ?)", ("db-1", "west"))
+    assert read_zone(db, "db-1") == ("west",)
+    assert read_zone(db, "") is None
+  explanation: |-
+    The comma creates a tuple. Without it, sqlite3 sees a string and can treat its characters as separate values.
+    This table has no index on name, so a lookup can scan O(n) rows. The function retains one result row.
+  hint_levels:
+  - Count the values sent for the one placeholder.
+  - Parentheses alone do not create a tuple.
+  - Change (name) to (name,).
+- id: st08
+  type: code
+  title: Build a DAO lookup
+  task: |-
+    Write find_node(db, name). The table nodes has id, name, and zone. Name values are unique strings.
+    Use one SELECT with a bound name. Do not change the table. Return (id, name, zone), or None if missing.
+    Example: with one row (7, "web", "east"), find_node(db, "web") returns (7, "web", "east").
+  exercise: exercises/practice.py
+  function: find_node
+  test_class: FindNode
+  hint_levels:
+  - Let SQL filter the rows by the name column.
+  - Use WHERE name = ? and pass the name separately.
+  - Select id, name, zone and return fetchone() from the cursor.
+- id: st09
+  type: read
+  title: Map a row to an object
+  body: |-
+    An ORM maps Python objects to relational tables. ORM means object-relational mapper.
+    A row for (7, "web", "east") can become a Node with id, name, and zone attributes.
+    Use a constructor such as Node(7, "web", "east") to make a practice object.
+    A full ORM can also send queries, map related rows, and track changes in a session.
+    A session groups database work. Our small model only makes objects. It does not save object changes.
+- id: st10
+  type: predict
+  title: An object can hold different data from its source
+  code: |
+    class Node:
+        def __init__(self, name, zone):
+            self.name = name
+            self.zone = zone
+
+    row = ("web", "east")
+    node = Node(row[0], row[1])
+    node.zone = "west"
+    print(row[1], node.zone)
+  choices:
+  - text: west west
+    why: This small object has no link that writes back to its source tuple.
+  - text: east east
+    why: The assignment updates the object.
+  - text: west east
+    why: The print shows row[1] first, and the row still holds east.
+  - text: east west
+    why: The row keeps east. The object now has west.
+  answer: 3
+- id: st11
+  type: fix
+  title: Match each field to the right attribute
+  task: |-
+    to_node(row, make_node) calls make_node(id, name, zone) once and returns its value.
+    The row holds those three fields in that order. Change only the arguments.
+    Example: (4, "db", "west") gives a Node with name "db" and zone "west".
+  starter: |
+    def to_node(row, make_node):
+        return make_node(row[0], row[2], row[1])
+  solution: |
+    def to_node(row, make_node):
+        return make_node(row[0], row[1], row[2])
+  tests: |
+    class Node:
+        def __init__(self, node_id, name, zone):
+            self.id = node_id
+            self.name = name
+            self.zone = zone
+
+    node = to_node((4, "db", "west"), Node)
+    assert (node.id, node.name, node.zone) == (4, "db", "west")
+  explanation: |-
+    Map from the SELECT order to the constructor order. The names and order are part of the contract.
+    For these three fields, mapping adds O(1) time and O(1) space besides the constructor's work.
+  hint_levels:
+  - Trace the name and zone from the row to the call.
+  - Name is field 1 and zone is field 2.
+  - Call make_node(row[0], row[1], row[2]).
+- id: st12
+  type: predict
+  title: Read psql output as values
+  task: Predict the rows printed by the psql -X -qAt terminal example for SELECT id, name FROM nodes ORDER
+    BY id. The Python model mirrors the selected output.
+  code: |
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE nodes (id INTEGER, name TEXT)")
+    db.execute("INSERT INTO nodes VALUES (7, 'web'), (3, 'db')")
+    for node_id, name in db.execute("SELECT id, name FROM nodes ORDER BY id"):
+        print(f"{node_id}|{name}")
+  choices:
+  - text: |-
+      id|name
+      3|db
+      7|web
+    why: The -t option hides column names and row counts.
+  - text: |-
+      3|db
+      7|web
+    why: ORDER BY id sorts the rows. -A uses unaligned output with a pipe separator by default.
+  - text: |-
+      7|web
+      3|db
+    why: The result follows ID order, not insert order.
+  - text: |-
+      (3, 'db')
+      (7, 'web')
+    why: psql shows separate fields, rather than Python tuple syntax.
+  answer: 1
+- id: st13
+  type: try
+  title: Construct one object with the right zone
+  task: Pass "west" as the third constructor argument. Print west.
+  starter: |
+    class Node:
+        def __init__(self, node_id, name, zone):
+            self.id = node_id
+            self.name = name
+            self.zone = zone
+
+    node = Node(4, "db", "east")
+    print(node.zone)
+  check:
+    stdout_line: west
+- id: st14
+  type: code
+  title: Map many rows to objects
+  task: |-
+    Write map_nodes(rows, make_node). Each input row is a tuple (id, name, zone).
+    For each row in order, call make_node(id, name, zone) once. Return a list of the returned objects.
+    Keep rows unchanged. An empty list returns an empty list without calling make_node.
+    Example: [(4, "db", "west")] returns a list containing the object built with those three values.
+  exercise: exercises/practice.py
+  function: map_nodes
+  test_class: MapNodes
+  hint_levels:
+  - Make an empty result list before the loop.
+  - Unpack each row into three variables.
+  - Append make_node(node_id, name, zone) for every row and return the list.
+- id: st15
+  type: read
+  title: Choose where to put the SQL
+  body: |-
+    A DAO can use direct SQL or an ORM inside. It gives the caller a stable interface either way.
+    Use direct SQL for detailed control or a complex report. An ORM can save repeated work for common record changes.
+    Some ORMs load related objects on first access. This is lazy loading.
+    Watch for N+1 queries: one query for a list, then one more for each row.
+    A batch fetch reads several rows at once. Count queries as well as results.
+- id: st16
+  type: predict
+  title: Count database calls for a list
+  code: |
+    zones = ["east", "west", "north"]
+    queries = ["load all zones"]
+    for zone in zones:
+        queries.append("load nodes for " + zone)
+    print(len(queries))
+  choices:
+  - text: '3'
+    why: The three per-zone loads come after the first query.
+  - text: '1'
+    why: The loop starts three more queries.
+  - text: '6'
+    why: Each zone adds one query in this model.
+  - text: '4'
+    why: One list query plus three lookups gives four.
+  answer: 3
+- id: st17
+  type: code
+  title: Read a zone in one query and map its nodes
+  task: |-
+    Write list_nodes(db, zone, make_node). The table has id, name, and zone.
+    Run one read-only SELECT for the supplied zone using a bound parameter. Sort by id in SQL.
+    Call make_node(id, name, zone) once for each matched row and return the objects in order.
+    Example: rows (9, "web", "east") and (2, "db", "west") give only a web object for east.
+  exercise: exercises/practice.py
+  function: list_nodes
+  test_class: ListNodes
+  hint_levels:
+  - Fetch the whole matching group in one query.
+  - Filter with WHERE zone = ? and sort with ORDER BY id.
+  - Loop over db.execute(sql, (zone,)) and call make_node with each row's three values.
+- id: st18
+  type: explain
+  title: Choose a DAO and a mapping approach
+  prompt: In three English sentences, explain how you would read many nodes. Say when you would use direct
+    SQL or an ORM.
+  rubric:
+  - Name what the DAO hides.
+  - Give one reason to choose direct SQL.
+  - Give one benefit and one issue to watch with an ORM.
+  model_answer: The DAO hides how we read the nodes. I use direct SQL when I need control over a large report.
+    An ORM can map rows for me, but I check that it avoids one query per node.
+- id: st19
+  type: terminal
+  title: Read rows with psql and try an ORM
+  guide: handson.md
+  check: Compare raw rows with the attributes on a mapped object.
+- id: st20
+  type: boss
+  title: 'Checkpoint: Data access layer: DAO and ORM, and when to use each'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  - st17
+  pass_rule: Get four of the five predictions right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st12
+  - st16
+  vocab: true

@@ -1,0 +1,4 @@
+- find: print(value)
+  replace: print(value[0])
+- find: path = "/"
+  replace: path = "/notes"

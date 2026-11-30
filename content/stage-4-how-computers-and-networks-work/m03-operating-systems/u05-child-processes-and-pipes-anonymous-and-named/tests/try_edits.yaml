@@ -1,0 +1,4 @@
+- find: limit = 7
+  replace: limit = 3
+- find: writers = 2
+  replace: writers = 1

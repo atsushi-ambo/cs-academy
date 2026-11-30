@@ -1,0 +1,317 @@
+unit: s0.m04.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Save a version of a server checklist
+  body: |
+    You change a server checklist. Your team needs the old version as well as the new one.
+    **Git** keeps versions in a **repository**, a store for project history.
+    The files you can edit form the **working tree**.
+
+    `git add path` **stages** the current file text in the **index**.
+    The index holds the contents for the next save. Later edits can leave the staged text behind.
+    `git commit` records a **snapshot** of the index plus information such as a message.
+
+    Our Python model uses one dictionary for each set of files.
+    `work["check.txt"] = "ready"` changes one entry. Reading `work["check.txt"]` gets its current value.
+    A line that starts with `#` is a note. The Python interpreter skips it.
+- id: st02
+  type: predict
+  title: Edit after staging
+  code: |
+    work = {"check.txt": "draft"}
+    index = {}
+    index["check.txt"] = work["check.txt"]
+    work["check.txt"] = "ready"
+    print(index["check.txt"])
+  choices:
+  - text: ready
+    why: Only the working tree received the later edit.
+  - text: draft
+    why: The index keeps the text from the time of git add.
+  - text: check.txt
+    why: That is the key. The print reads its value.
+  - text: None
+    why: The earlier assignment placed draft under that key.
+  answer: 1
+- id: st03
+  type: try
+  title: Stage the new text
+  task: Move the simulated add line below the edit. The staged text should become ready.
+  starter: |
+    work = {"check.txt": "draft"}
+    index = {}
+    index["check.txt"] = work["check.txt"]
+    work["check.txt"] = "ready"
+    print(index["check.txt"])
+  check:
+    stdout_line: ready
+- id: st04
+  type: read
+  title: Read the two status columns
+  body: |
+    `git status --porcelain=v1` uses a stable two-column format.
+    The first column compares the index to the last commit. The second compares work to the index.
+    `M` means modified. A space means no change in that column.
+    In Python, `a != b` is true when the two values differ.
+    Below, square brackets show the two status columns, so spaces are visible. Real Git prints no brackets.
+    `A` in the first column means added. `??` marks a new untracked path.
+
+    A file is **tracked** when Git records it in the index. A new file starts **untracked**.
+    Use `git diff --cached` to see the staged difference before you commit.
+    In Python, `files.copy()` makes a new dictionary. It shares its values with the old one.
+    Our file values are strings. A new assignment in one dictionary leaves the other alone.
+- id: st05
+  type: predict
+  title: One file changed in two places
+  code: |
+    # Model of git status --porcelain=v1 for a tracked file.
+    # Stage "ready" with git add, then edit the file again to "hold".
+    head = "draft"
+    index = "ready"
+    work = "hold"
+    first = " "
+    if index != head:
+        first = "M"
+    second = " "
+    if work != index:
+        second = "M"
+    print("[" + first + second + "] check.txt")
+  choices:
+  - text: '[M ] check.txt'
+    why: This would show a staged change only. The later edit also counts.
+  - text: '[ M] check.txt'
+    why: This would show a working change only. The index also differs from HEAD.
+  - text: '[??] check.txt'
+    why: This file is already tracked, so Git uses the modified codes.
+  - text: '[MM] check.txt'
+    why: It differs in both comparisons. Each M describes one difference.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Stage one file without losing the rest
+  task: Set up work and index, copy the value into index, then print it.
+  lines:
+  - 'work = {"check.txt": "ready"}'
+  - 'index = {"owner.txt": "ops"}'
+  - index["check.txt"] = work["check.txt"]
+  - print(index["check.txt"], index["owner.txt"])
+  expected_stdout: |
+    ready ops
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: fix
+  title: Freeze a saved snapshot
+  task: 'Return a snapshot of index, a map from file names to text. Later updates to the index must
+    leave it intact. Example: save_snapshot({''a'': ''1''}) returns its own {''a'': ''1''}.'
+  starter: |
+    def save_snapshot(index):
+        return index
+  solution: |
+    def save_snapshot(index):
+        return index.copy()
+  tests: |
+    index = {"a": "1"}
+    saved = save_snapshot(index)
+    assert saved == {"a": "1"}
+    index["a"] = "2"
+    assert saved == {"a": "1"}
+    assert save_snapshot({}) == {}
+  hint_levels:
+  - Ask if two names point to one dictionary.
+  - Copy the map before returning it.
+  - Return index.copy().
+  explanation: A copy holds the staged strings at save time. Time and extra space are O(n) for n
+    file entries.
+- id: st08
+  type: read
+  title: Link commits into a history
+  body: |
+    Git gives each commit an ID, a **hash** based on its stored data.
+    A **parent commit** is a previous commit linked to the new one.
+    A **branch** is a name that points to a commit and moves as you commit on it.
+    Usually **HEAD** points to your current branch. It can also point directly to a commit.
+    A **tag** names a fixed commit, such as the version your team released.
+
+    Our model uses short labels such as A and B as IDs. Each commit has at most one parent here.
+    `None` means no parent. `history["B"]["parent"]` looks up B's parent in a dictionary inside another.
+    Real Git stores file contents as objects called **blobs**. Unchanged content can reuse a blob.
+    The model copies a map of strings to stand for a whole snapshot.
+- id: st09
+  type: predict
+  title: A tag stays at release A
+  code: |
+    branch = "A"
+    release = branch
+    branch = "B"
+    print(branch, release)
+  choices:
+  - text: B A
+    why: Changing the branch's ID leaves the release tag at A.
+  - text: B B
+    why: The tag keeps the old ID. It does not follow the branch name.
+  - text: A B
+    why: The moving name is branch, which is printed first.
+  - text: A A
+    why: The third line moves the branch to B.
+  answer: 0
+- id: st10
+  type: code
+  title: Stage a working file
+  exercise: exercises/practice.py
+  function: stage_file
+  test_class: StageFile
+  hint_levels:
+  - The next index starts with what was already staged.
+  - Copy the index and update just path from work.
+  - Use updated = index.copy(), then updated[path] = work[path].
+- id: st11
+  type: predict
+  title: Two commits keep two versions
+  code: |
+    history = {"A": {"files": {"check": "old"}, "parent": None}}
+    history["B"] = {"files": {"check": "new"}, "parent": "A"}
+    print(history["B"]["parent"], history["A"]["files"]["check"])
+  choices:
+  - text: B new
+    why: The parent entry points back from B, and the last lookup reads A.
+  - text: A new
+    why: A stores old. The later snapshot is separate.
+  - text: A old
+    why: B names A as parent, and A still has the earlier text.
+  - text: None old
+    why: A has no parent. The parent lookup here starts at B.
+  answer: 2
+- id: st12
+  type: read
+  title: Control which files enter history
+  body: |
+    A `.gitignore` file holds rules for paths Git should skip when they are untracked.
+    A rule such as `temp.log` can hide a new scratch log from normal status output.
+    Adding the rule leaves an already tracked file tracked.
+    Our model uses exact name matches. Real ignore rules also support patterns.
+
+    Use `git log --oneline` to see commit IDs and messages in a compact list.
+    In our model, a `while head is not None:` loop keeps going until it reaches the oldest commit.
+    `head is not None` is true while head still holds a commit ID.
+    `x in items` checks whether a list holds x. `x not in items` is the opposite.
+    `messages.append(text)` puts a value at the end of the list.
+- id: st13
+  type: fix
+  title: Keep tracked logs visible
+  task: 'Model an ignore rule that matches exact file names. ignored is a list of names. tracked
+    is True or False. Return True only if path is untracked and appears in ignored. Example: should_ignore(''temp.log'',
+    True, [''temp.log'']) returns False.'
+  starter: |
+    def should_ignore(path, tracked, ignored):
+        return path in ignored
+  solution: |
+    def should_ignore(path, tracked, ignored):
+        if tracked:
+            return False
+        return path in ignored
+  tests: |
+    assert should_ignore("temp.log", True, ["temp.log"]) is False
+    assert should_ignore("temp.log", False, ["temp.log"]) is True
+    assert should_ignore("log", False, ["temp.log"]) is False
+  hint_levels:
+  - An ignore rule helps keep new files untracked.
+  - Return False early when the file is already tracked.
+  - After the tracked check, return path in ignored.
+  explanation: Only an untracked path can be skipped by the rule. With bounded names, checking a
+    list takes O(n) time for n rules and O(1) extra space.
+- id: st14
+  type: predict
+  title: Ignore a new log but keep a tracked one
+  code: |
+    ignored = ["temp.log", "audit.log"]
+    for path in ["temp.log", "audit.log"]:
+        tracked = False
+        if path == "audit.log":
+            tracked = True
+        if tracked or path not in ignored:
+            print(path)
+  choices:
+  - text: audit.log
+    why: The audit file is already tracked. The rule hides the new temp file.
+  - text: temp.log
+    why: The temp file is new and matches a rule.
+  - text: |-
+      temp.log
+      audit.log
+    why: The new temp file matches a rule so the model skips it.
+  - text: No output
+    why: The audit file is tracked, which makes the first condition true.
+  answer: 0
+- id: st15
+  type: code
+  title: Record the staged snapshot
+  exercise: exercises/practice.py
+  function: make_commit
+  test_class: MakeCommit
+  hint_levels:
+  - A commit needs saved files and a link to its parent.
+  - Build one dictionary with the three keys. Copy the file map.
+  - Use index.copy() as the value for 'files'.
+- id: st16
+  type: try
+  title: Look up an earlier release
+  task: Change ref from B to A. See the checklist text saved in the first commit.
+  starter: |
+    history = {"A": {"files": {"check": "draft"}}, "B": {"files": {"check": "ready"}}}
+    ref = "B"
+    print(history[ref]["files"]["check"])
+  check:
+    stdout_line: draft
+- id: st17
+  type: code
+  title: Read the history from HEAD
+  exercise: exercises/practice.py
+  function: log_messages
+  test_class: LogMessages
+  hint_levels:
+  - Follow the links from the chosen start.
+  - Read the current record, save its message, then move head to its parent.
+  - Use while head is not None. Return the list after the loop.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. You stage one edit, make a second edit, and commit. Which
+    text does Git save?
+  rubric:
+  - Say when Git takes the staged copy.
+  - Identify the text recorded by commit.
+  - Explain what happens to the later edit.
+  model_answer: Git stages the file text when I run git add. The commit saves that staged text. The
+    later edit remains in my working tree until I stage it.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Save two checklist versions'
+  guide: handson.md
+  check: See MM before the commit, then check the tagged file and the saved file.
+- id: st20
+  type: boss
+  title: 'Unit challenge: Commits: saving snapshots'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  - st13
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st13 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  vocab: true

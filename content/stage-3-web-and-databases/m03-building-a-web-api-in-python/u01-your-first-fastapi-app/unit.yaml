@@ -1,0 +1,79 @@
+id: s3.m03.u01
+title: Your first FastAPI app
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s1.m04.u05
+- s1.m06.u03
+objectives:
+- Match a request method and path to a handler.
+- Read a query option and return JSON.
+- Trace a FastAPI request from curl to its response.
+skills:
+- web.fastapi
+- web.request-routing
+- web.json-response
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: FastAPI first steps
+  url: https://fastapi.tiangolo.com/tutorial/first-steps/
+- kind: official_doc
+  title: FastAPI query parameters
+  url: https://fastapi.tiangolo.com/tutorial/query-params/
+- kind: official_doc
+  title: HTTP semantics
+  url: https://www.rfc-editor.org/rfc/rfc9110.html
+vocab:
+- en: API
+  ja: プログラム同士が使う窓口
+- en: client
+  ja: リクエストを送る側
+- en: server
+  ja: リクエストを受ける側
+- en: HTTP
+  ja: ウェブで使う通信規約
+- en: request
+  ja: クライアントからの要求
+- en: response
+  ja: サーバーからの応答
+- en: method
+  ja: 要求した操作の種類
+- en: path
+  ja: URLの場所を示す部分
+- en: route
+  ja: メソッドとパスから処理を選ぶ設定
+- en: handler
+  ja: 要求を処理する関数
+- en: decorator
+  ja: 関数の定義時に処理を追加する構文
+- en: query string
+  ja: URLの疑問符の後にある文字列
+- en: query parameter
+  ja: クエリ文字列内の名前付きの値
+- en: status code
+  ja: 応答結果を表す番号
+- en: body
+  ja: メッセージの本文
+- en: JSON
+  ja: 構造化データを表すテキスト形式
+- en: serialize
+  ja: データを送信できる形式に変換する
+- en: loopback
+  ja: 自分の端末だけに届く通信経路
+- en: URL
+  ja: ウェブ上の場所を特定する文字列
+- en: header
+  ja: 本文などの情報を示す付加データ
+- en: interactive docs
+  ja: ブラウザでAPIを試せる説明画面

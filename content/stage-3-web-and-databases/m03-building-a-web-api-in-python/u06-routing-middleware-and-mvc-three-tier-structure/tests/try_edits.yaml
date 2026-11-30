@@ -1,0 +1,4 @@
+- find: '["/servers/{name}", "/servers/latest"]'
+  replace: '["/servers/latest", "/servers/{name}"]'
+- find: print("start")
+  replace: print("start", method)

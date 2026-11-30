@@ -1,0 +1,93 @@
+id: s0.m04.u03
+title: 'GitHub: push, pull, and pull requests'
+stage: 0
+module: Git and GitHub
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s0.m04.u02
+objectives:
+- Distinguish local, remote-tracking, and server branch tips.
+- Predict what fetch, push, and pull change.
+- Explain the base, head, and review roles in a pull request.
+skills:
+- git.remotes
+- git.synchronization
+- github.pull-requests
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Git fetch
+  url: https://git-scm.com/docs/git-fetch
+- kind: official_doc
+  title: Git push
+  url: https://git-scm.com/docs/git-push
+- kind: official_doc
+  title: Git pull
+  url: https://git-scm.com/docs/git-pull
+- kind: official_doc
+  title: GitHub pull requests
+  url: https://docs.github.com/en/pull-requests/reference/pull-requests
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: GitHub
+  ja: Gitリポジトリのホスティングと共同作業サービス
+- en: local
+  ja: 自分のPC上の
+- en: remote
+  ja: 別の場所にあるリポジトリやその登録名
+- en: origin
+  ja: クローン時の既定のリモート名
+- en: remote-tracking branch
+  ja: 最後に確認したリモートの先端を記録するローカル参照
+- en: fetch
+  ja: リモートのデータと参照を取得する
+- en: push
+  ja: リモートへコミットを送り参照を更新する
+- en: pull
+  ja: 取得した変更を現在の履歴へ取り込む
+- en: clone
+  ja: リポジトリのコピーを作る
+- en: upstream
+  ja: ローカルブランチの既定の相手として設定されたブランチ
+- en: non-fast-forward
+  ja: 現在の先端を祖先に持たない参照更新
+- en: pull request
+  ja: 変更を取り込む提案
+- en: base branch
+  ja: 変更を取り込む先のブランチ
+- en: head branch
+  ja: 提案する変更のあるブランチ
+- en: review
+  ja: 変更を点検し意見を伝えること
+- en: check
+  ja: 自動で変更を検証する処理
+- en: bare repository
+  ja: 作業ファイルを持たないGitリポジトリ
+- en: ahead
+  ja: 相手にないコミットがある状態
+- en: behind
+  ja: こちらにないコミットが相手にある状態
