@@ -1,0 +1,63 @@
+id: s5.m05.u07
+title: Anti-patterns and UML class diagrams
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s1.m04.u02
+- s5.m05.u02
+- s5.m05.u06
+objectives:
+- Read class boxes, multiplicity, inheritance, association, and composition.
+- Spot a god object, unexplained values, and shared mutable state.
+- Use a class diagram to refactor a monitoring tool while keeping its output.
+skills:
+- design.anti-patterns
+- design.uml-class-diagrams
+- design.refactor-responsibilities
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OMG Unified Modeling Language 2.5.1
+  url: https://www.omg.org/spec/UML/2.5.1
+- kind: official_doc
+  title: 'Python tutorial: Classes'
+  url: https://docs.python.org/3.13/tutorial/classes.html
+vocab:
+- en: anti-pattern
+  ja: よくあるが後で問題を生む設計
+- en: god object
+  ja: 多くの責務を抱え込んだオブジェクト
+- en: magic number
+  ja: 意味が名前や設定で表されていない数値
+- en: shared mutable state
+  ja: 複数の場所が共有する変更可能な状態
+- en: responsibility
+  ja: 部品が受け持つ仕事
+- en: refactor
+  ja: 外から見える動作を保ったまま構造を変える
+- en: UML
+  ja: 設計を図に表すための共通記法
+- en: class diagram
+  ja: クラスとその関係を示す図
+- en: association
+  ja: クラス同士が関係を持つこと
+- en: composition
+  ja: 全体が専有する部分を持つ関係
+- en: generalization
+  ja: 具体的なクラスから一般的なクラスへの関係
+- en: multiplicity
+  ja: 関係の片側にいくつの対象を持てるか
+- en: visibility
+  ja: メンバーの公開範囲
+- en: delegation
+  ja: 処理を別の部品に任せること

@@ -1,0 +1,62 @@
+id: s5.m05.u05
+title: Generics with type hints
+stage: 5
+module: Object-Oriented Design
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m07.u01
+- s5.m05.u04
+objectives:
+- Write a generic function that links its input and result types.
+- Write a typed container that can hold different item types in different instances.
+- Explain what a static checker can see and what Python enforces at runtime.
+skills:
+- python.type-variables
+- python.generic-functions
+- python.generic-classes
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: typing
+  url: https://docs.python.org/3.13/library/typing.html
+- kind: official_doc
+  title: 'Typing specification: Generics'
+  url: https://typing.python.org/en/latest/spec/generics.html
+vocab:
+- en: generic
+  ja: 型を選んで再利用できる定義
+- en: type variable
+  ja: 入力や戻り値の型の関係を表す変数
+- en: type parameter
+  ja: 型として渡す引数
+- en: type annotation
+  ja: 変数や関数の型を示す注釈
+- en: static checker
+  ja: 実行前に型の使い方を検査するツール
+- en: runtime
+  ja: プログラムの実行時
+- en: fallback
+  ja: 値がない場合に使う代わりの値
+- en: container
+  ja: 値を入れる入れ物
+- en: Optional
+  ja: 指定した型か None を許す型
+- en: Any
+  ja: 型検査で任意の型を許す型
+- en: bound
+  ja: 型変数に指定できる型の上限
+- en: invariance
+  ja: 型引数が変わると同じ型として使えない性質
+- en: FIFO
+  ja: 先に入れたものを先に取り出す順序
+- en: type argument
+  ja: 型に渡す具体的な型

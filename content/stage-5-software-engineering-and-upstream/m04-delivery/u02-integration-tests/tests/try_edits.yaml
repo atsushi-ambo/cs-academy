@@ -1,0 +1,4 @@
+- find: '"failures"'
+  replace: '"failed"'
+- find: '"failed": "2"'
+  replace: '"failed": 2'

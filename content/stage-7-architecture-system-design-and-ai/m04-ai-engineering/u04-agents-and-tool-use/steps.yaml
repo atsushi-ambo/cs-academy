@@ -1,0 +1,381 @@
+unit: s7.m04.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A museum desk needs current facts
+  body: |
+    A visitor asks if the map room is open. A model can write a friendly reply.
+    The model needs today's room list to answer well. The museum app can read that list.
+    An **agent** is an app that uses a model to choose steps toward a goal.
+    A **tool** is a function or service the app makes available to the model.
+    Here the tool is **read-only**. It can look up a room in a small dictionary.
+    A **fake model** uses simple rules in our lesson. It lets us test each step with the same inputs.
+- id: st02
+  type: read
+  title: A request is separate from the action
+  body: |
+    A **tool call** asks for work. It names the tool and supplies an **argument**, such as a room name.
+    `{"kind": "call", "id": "r1", "name": "lookup_room", "room": "maps"}` is a toy request.
+    The app chooses whether to run it. This choice and hand-off are called **dispatch**.
+    An **allowlist** lists the tools the app permits. Here the only allowed name is `lookup_room`.
+    **Validation** means checking the request before acting. Here the room must be text with a non-space character.
+    `isinstance(value, str)` checks for text. `strip()` removes whitespace from the edges.
+    Use `rooms.get(room, default)` to return a default when the key is missing.
+    A room name is an exact key. Use `strip()` to reject blank names while keeping the key unchanged.
+- id: st03
+  type: predict
+  title: A request has no side effect on its own
+  code: |
+    rooms = {"maps": "open"}
+    call = {"kind": "call", "name": "close_room", "room": "maps"}
+    print(call["name"], rooms["maps"])
+  answer: 2
+  choices:
+  - text: close_room closed
+    why: The program makes a dictionary. It never runs an action.
+  - text: lookup_room open
+    why: The request spells the name close_room.
+  - text: close_room open
+    why: The request lists an action. The room data stays open.
+  - text: call open
+    why: The print reads the name field, rather than the kind field.
+- id: st04
+  type: try
+  title: Choose a room from the desk list
+  task: Set room to maps. Use the room list as it is and make the script print the maps status.
+  starter: |
+    rooms = {"clocks": "closed", "maps": "open"}
+    room = "clocks"
+    print(rooms.get(room, "unknown room"))
+  check:
+    stdout_line: open
+- id: st05
+  type: code
+  title: Read a room status
+  task: |
+    Write lookup_room(rooms, room). rooms maps room names to status strings.
+    room is a string. Use an exact key match. For a missing key, return "unknown room".
+    Keep the dictionary unchanged. For example, lookup_room({"maps": "open"}, "maps") returns "open".
+    Looking up "Maps" in that dictionary returns "unknown room".
+  exercise: exercises/practice.py
+  function: lookup_room
+  test_class: LookupRoom
+  hint_levels:
+  - The room name is the dictionary key.
+  - Use get with a default. A stored empty string still counts as a value.
+  - Return rooms.get(room, "unknown room").
+- id: st06
+  type: predict
+  title: A name with spaces is still an exact key
+  code: |
+    rooms = {"maps": "open"}
+    room = " maps "
+    print(bool(room.strip()), rooms.get(room, "unknown room"))
+  answer: 0
+  choices:
+  - text: True unknown room
+    why: The room passes the non-blank check. The original key includes spaces.
+  - text: True open
+    why: The code never assigns the stripped string back to room.
+  - text: False unknown room
+    why: After stripping, maps is still present.
+  - text: False open
+    why: The stripped value is not empty, and the original key does not match.
+- id: st07
+  type: fix
+  title: Reject a tool outside the allowlist
+  task: |
+    Fix allowed(name, room). Return True only for the name "lookup_room" and a non-blank string room.
+    name is text. room can be any Python value. Keep both inputs unchanged.
+    For example, allowed("lookup_room", "maps") is True. allowed("lookup_room", []) is False.
+  starter: |
+    def allowed(name, room):
+        return name == "lookup_room" or (isinstance(room, str) and bool(room.strip()))
+  solution: |
+    def allowed(name, room):
+        return name == "lookup_room" and isinstance(room, str) and bool(room.strip())
+  tests: |
+    assert allowed("lookup_room", "maps") is True
+    assert allowed("close_room", "maps") is False
+    assert allowed("LOOKUP_ROOM", "maps") is False
+    assert allowed("lookup_room", " \t") is False
+    assert allowed("lookup_room", ["maps"]) is False
+    assert allowed("lookup_room", None) is False
+  hint_levels:
+  - Both the name and the argument must pass.
+  - Check the type before calling room.strip().
+  - Join the name, type, and non-blank checks with and.
+  explanation: |-
+    The app needs every check to pass. The type check stops the expression before strip on a non-string.
+    With k characters in the room, time and temporary space are O(k) in the worst case.
+- id: st08
+  type: code
+  title: Dispatch one permitted tool
+  task: |
+    Write run_tool(rooms, name, room). Only "lookup_room" is allowed. Check name first.
+    For any other name, raise ValueError("unknown tool").
+    For that allowed name, raise ValueError("invalid room") unless room is a non-blank string.
+    On success, return lookup_room(rooms, room). The helper is provided. Pass room unchanged.
+    For example, run_tool({"north": "open"}, "lookup_room", "north") returns "open".
+    Looking up "east" returns "unknown room". A missing room is a valid tool result.
+  exercise: exercises/practice.py
+  function: run_tool
+  test_class: RunTool
+  hint_levels:
+  - Start with the name check. Check the room only after the name is allowed.
+  - Use != for the tool name, then isinstance and strip for the room.
+  - Raise the two ValueError messages before returning lookup_room(rooms, room).
+  setup: exercises/lookup.py
+- id: st09
+  type: predict
+  title: A valid lookup can miss
+  code: |
+    rooms = {"maps": "open"}
+    room = "cafe"
+    if isinstance(room, str) and room.strip():
+        print(rooms.get(room, "unknown room"))
+    else:
+        print("tool rejected")
+  answer: 2
+  choices:
+  - text: open
+    why: The lookup uses cafe. It does not choose the first room in the list.
+  - text: tool rejected
+    why: Cafe is valid text even though it is missing from the dictionary.
+  - text: unknown room
+    why: The argument passes and get returns the default for an absent key.
+  - text: cafe
+    why: The code prints a status or a default. It never prints the key itself.
+- id: st10
+  type: read
+  title: Send a result with the call ID
+  body: |
+    The result of a tool is an **observation**. Add it to the **history**, the list of messages so far.
+    Copy the **call ID** so the model can match the result to the right request.
+    Our toy format is `{"kind": "observation", "id": "r1", "text": "open"}`.
+    Put the call into history first, then put its observation right after it.
+    A real API can use other field names. In each case the app must keep the link.
+- id: st11
+  type: parsons
+  title: Link a call to its result
+  task: Create the request and room data. Look up the requested room and link its result to the request.
+  lines:
+  - 'call = {"id": "m2", "room": "maps"}'
+  - 'rooms = {"maps": "open"}'
+  - result = rooms[call["room"]]
+  - 'observation = {"id": call["id"], "text": result}'
+  - print(observation["id"], observation["text"])
+  expected_stdout: m2 open
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - The lookup needs the request and room data.
+  - The observation must copy the request ID and the lookup result.
+  - Create call and rooms first. Compute result, make observation, and print it.
+- id: st12
+  type: predict
+  title: Two requests for the same room
+  code: |
+    later_call = {"id": "r2", "room": "maps"}
+    result = {"id": "r1", "text": "closed"}
+    print(result["id"] == later_call["id"])
+  answer: 3
+  choices:
+  - text: 'True'
+    why: The first call and the later call have different IDs.
+  - text: r2
+    why: The comparison uses r2 but prints only a Boolean value.
+  - text: closed
+    why: The print reads the id field, not the text field.
+  - text: 'False'
+    why: The result belongs to r1 and cannot be paired with r2.
+- id: st13
+  type: code
+  title: Build the tool observation
+  task: |
+    Write make_observation(call_id, result). Both arguments are strings.
+    Return a new dictionary with exactly three fields: kind, id, and text.
+    kind is "observation". Copy call_id to id and result to text unchanged.
+    For example, make_observation("m4", "open") returns {"kind": "observation", "id": "m4", "text": "open"}.
+  exercise: exercises/practice.py
+  function: make_observation
+  test_class: MakeObservation
+  hint_levels:
+  - Look at the three fields in the example.
+  - Write a dictionary literal and use the supplied values for id and text.
+  - 'Return {"kind": "observation", "id": call_id, "text": result}.'
+- id: st14
+  type: read
+  title: Count rounds, even when no answer arrives
+  body: |
+    A **round** is one request to the fake model. The **round limit** bounds the number of requests.
+    The model can return a call or an answer. A final answer ends the loop right away.
+    For a call, validate and run the tool. Then append the call and its observation.
+    If the tool rejects a call with `ValueError`, stop. Our example returns the text `"tool rejected"`.
+    If every round is used up, return `"limit reached"`. With zero rounds, skip all requests.
+    In a live app, also use a **timeout**, a wait limit for a single request.
+- id: st15
+  type: predict
+  title: The last round is a tool call
+  code: |
+    replies = ["call", "call", "answer"]
+    seen = []
+    for index in range(2):
+        item = replies[index]
+        seen.append(item)
+        if item == "answer":
+            break
+    print(" ".join(seen))
+  answer: 1
+  choices:
+  - text: call call answer
+    why: The answer is at index 2. range(2) ends before that index.
+  - text: call call
+    why: The loop uses only the first two replies.
+  - text: call answer
+    why: The second reply is a call as well.
+  - text: answer
+    why: The loop starts at the beginning of the list.
+- id: st16
+  type: fix
+  title: Do not ask for a bonus round
+  task: |
+    Fix read_replies(replies, limit). Return the list of replies read before stopping.
+    replies is a list of strings and may be empty. limit is non-negative.
+    Read at most limit replies. Include "answer" if you reach it, then stop immediately.
+    Keep replies unchanged. For example, read_replies(["call", "answer"], 1) returns ["call"].
+  starter: |
+    def read_replies(replies, limit):
+        seen = []
+        for reply in replies[:limit + 1]:
+            seen.append(reply)
+            if reply == "answer":
+                break
+        return seen
+  solution: |
+    def read_replies(replies, limit):
+        seen = []
+        for reply in replies[:limit]:
+            seen.append(reply)
+            if reply == "answer":
+                break
+        return seen
+  tests: |
+    replies = ["call", "call", "answer", "extra"]
+    assert read_replies(replies, 0) == []
+    assert read_replies(replies, 2) == ["call", "call"]
+    assert read_replies(replies, 10) == ["call", "call", "answer"]
+    assert read_replies(["answer", "call"], 3) == ["answer"]
+    assert read_replies([], 4) == []
+    assert replies == ["call", "call", "answer", "extra"]
+  hint_levels:
+  - Check what happens when the limit is zero.
+  - A list slice stops before its end index.
+  - Slice replies[:limit] before walking through the possible replies.
+  explanation: |-
+    Use the end index as the maximum count. The slice can contain at most min(limit, len(replies)) items.
+    For that count k, the slice and walk together use O(k) time and O(k) space.
+- id: st17
+  type: try
+  title: Attach the original call ID
+  task: Repair the observation ID. Use the ID from call so the printed match becomes True.
+  starter: |
+    call = {"id": "room-a", "room": "maps"}
+    observation = {"id": "room-b", "text": "open"}
+    print(observation["id"] == call["id"])
+  check:
+    stdout_line: 'True'
+- id: st18
+  type: read
+  title: A fake model for tests
+  body: |
+    We pass a function named `model` to the desk app. The app calls it with the current history.
+    The function gets a list of dictionaries. Its reply is another dictionary.
+    A final reply has `kind: "answer"` and `text`. A call has `kind: "call"`, `id`, `name`, and `room`.
+    The test model can check the history and give back known replies. We can count each request.
+    One real provider sends its data as **JSON**, text with named fields and lists.
+    At home, `jq -r` can read a field and print a string without quotes.
+- id: st19
+  type: predict
+  title: Read the tool name in a terminal
+  code: |
+    import json
+
+    # This models jq -r '.tool_calls[0].function.name' on the same JSON.
+    message = json.loads('{"tool_calls":[{"function":{"name":"lookup_room"}}]}')
+    print(message["tool_calls"][0]["function"]["name"])
+  answer: 0
+  choices:
+  - text: lookup_room
+    why: The filter reads the first tool call and prints its function name as plain text.
+  - text: '"lookup_room"'
+    why: The raw output flag removes the JSON quotes around a string.
+  - text: tool_calls
+    why: This is the outer field name. The filter continues into the list.
+  - text: function
+    why: This is another field name. The filter prints the value at name.
+- id: st20
+  type: code
+  title: build the museum desk loop
+  task: |
+    Write answer_visitor(question, rooms, model, limit). Return the final answer text or a stop message.
+    question is a string. limit is a non-negative integer.
+    Start history with {"kind": "visitor", "text": question}. Use a new list. Keep rooms unchanged.
+    model(history) gives a dictionary in one of two forms. An answer has kind "answer" and text.
+    A call has kind "call", a string id, a string name, and a room value. These fields are always present.
+    Across at most limit rounds, ask the model once per round. Return answer text immediately when you get it.
+    For a call, use run_tool(rooms, name, room). On ValueError return "tool rejected".
+    On success append the call and its linked observation, in that order. Then continue.
+    If the limit is used up, return "limit reached". The provided helpers run_tool and make_observation handle each call.
+    With {"maps": "open"}, a maps call produces an observation with text "open".
+    If the model then answers "The map room is open.", the function returns that text.
+  exercise: exercises/practice.py
+  function: answer_visitor
+  test_class: AnswerVisitor
+  hint_levels:
+  - Start with the visitor message. Stop immediately when you see an answer.
+  - Loop over range(limit). Put run_tool inside try, and append both messages after a valid result.
+  - Call make_observation with reply["id"] and result. Catch ValueError from run_tool only.
+  setup: exercises/desk.py
+- id: st21
+  type: terminal
+  title: Try the real tools at home
+  guide: handson.md
+  check: Optional and ungraded. Compare your result with the guide.
+- id: st22
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In two to four English sentences, explain who runs the tool and how the next model reply gets its
+    result. Then compare with the model answer in the reference lesson.
+  rubric:
+  - Name the app as the component that validates and runs the tool.
+  - Mention the matching call ID and one rule that ends a run.
+  model_answer: The model asks for a lookup. The app checks the name and the room before it runs the tool.
+    It adds the result with the same call ID. The loop stops when the model answers or reaches its round limit.
+- id: st23
+  type: boss
+  title: answer from a read-only tool
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st19
+  - st20
+  pass_rule: Answer at least five of six predict questions correctly. Pass the graded Code task in st20.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st19
+  vocab: true

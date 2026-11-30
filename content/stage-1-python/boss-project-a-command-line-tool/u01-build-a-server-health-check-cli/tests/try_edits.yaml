@@ -1,0 +1,4 @@
+- find: code == 200
+  replace: 200 <= code < 300
+- find: file=out
+  replace: file=err

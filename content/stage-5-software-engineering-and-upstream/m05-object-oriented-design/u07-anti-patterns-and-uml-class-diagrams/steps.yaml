@@ -1,0 +1,421 @@
+unit: s5.m05.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Draw the jobs before changing the code
+  body: |
+    A monitoring tool scans logs, decides severity, and sends alerts in one giant object.
+    A **god object** holds too many **responsibilities**, or jobs. A small change can affect unrelated work.
+    An **anti-pattern** is a common design that often causes trouble.
+    **Refactor** means change the structure while keeping the behavior people rely on.
+    **UML**, the Unified Modeling Language, gives us a way to draw that structure.
+    A **class diagram** names classes, their data, their methods, and their links.
+- id: st02
+  type: predict
+  title: One object, two unrelated jobs
+  code: |
+    class Monitor:
+        def label(self, ms):
+            if ms >= 500:
+                return "slow"
+            return "ok"
+
+        def send(self, ms):
+            return "email " + self.label(ms)
+
+    print(Monitor().send(500))
+  choices:
+  - text: email ok
+    why: The threshold includes 500.
+  - text: slow
+    why: That is the label alone. The send method adds the email prefix.
+  - text: email slow
+    why: The monitor both chooses the label and builds the delivery text.
+  - text: ok
+    why: The comparison is inclusive and send adds a prefix.
+  answer: 2
+- id: st03
+  type: try
+  title: Show a threshold mismatch
+  task: Change the second literal to 500. The label and alert must agree and print slow True.
+  starter: |
+    def label(ms):
+        return "slow" if ms >= 500 else "ok"
+
+    def should_alert(ms):
+        return ms >= 600
+
+    print(label(550), should_alert(550))
+  check:
+    stdout_line: slow True
+- id: st04
+  type: read
+  title: Read a class box and name its rule
+  body: |
+    A class box has a name, then fields, then operations.
+    `-limit_ms: int` means a private field. `+label(ms: int): str` means a public method.
+    These signs show **visibility**. A Python name like `_limit_ms` is private by convention.
+    A **magic number** is a number whose purpose is unclear at its use site.
+    Two copies of 500 can drift apart. Put the threshold in one named field and read it there.
+- id: st05
+  type: predict
+  title: The field controls the inclusive threshold
+  code: |
+    class LatencyRule:
+        def __init__(self, limit_ms):
+            self._limit_ms = limit_ms
+
+        def label(self, ms):
+            if ms >= self._limit_ms:
+                return "slow"
+            return "ok"
+
+    print(LatencyRule(100).label(99), LatencyRule(99).label(99))
+  choices:
+  - text: ok slow
+    why: The first value is below its limit. The second is at its own limit.
+  - text: slow slow
+    why: 99 is below 100.
+  - text: ok ok
+    why: The comparison includes equality for the second rule.
+  - text: slow ok
+    why: Lowering the limit lets more values count as slow.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Put the threshold in a readable class
+  task: Define the class, then build and call the rule.
+  lines:
+  - 'class LatencyRule:'
+  - '    def __init__(self, limit):'
+  - '        self.limit = limit'
+  - '    def slow(self, ms):'
+  - '        return ms >= self.limit'
+  - print(LatencyRule(40).slow(40))
+  expected_stdout: 'True'
+  accepted_orders:
+  - - 0
+    - 3
+    - 4
+    - 1
+    - 2
+    - 5
+- id: st07
+  type: fix
+  title: Remove a shared mutable list
+  task: |
+    `Desk` needs one empty `events` list per instance. `add(message)` appends to it.
+    Messages are strings. Return None from add. Do not share the list.
+    After adding "db" to a Desk, a second Desk still has no events.
+  starter: |
+    class Desk:
+        events = []
+
+        def add(self, message):
+            self.events.append(message)
+  solution: |
+    class Desk:
+        def __init__(self):
+            self.events = []
+
+        def add(self, message):
+            self.events.append(message)
+  tests: |
+    left = Desk()
+    right = Desk()
+    assert left.add("db") is None
+    assert left.events == ["db"]
+    assert right.events == []
+    right.add("edge")
+    assert right.events == ["edge"] and left.events == ["db"]
+  hint_levels:
+  - The list is on the class.
+  - Set an events field during each object's construction.
+  - Move the empty list to self.events = [] inside __init__.
+  explanation: |
+    Each new desk starts empty in O(1) time and space. Each append takes amortized O(1) time.
+- id: st08
+  type: code
+  title: Implement the policy in the class box
+  task: |
+    Implement `LatencyRule(limit_ms)`. The box has field -limit_ms: int.
+    The operation is +label(ms: int): str. Type hints are optional here.
+    Inputs are nonnegative integer milliseconds. Return "slow" at or above the limit, else "ok".
+    Keep the given limit in each object. `LatencyRule(8).label(8)` returns "slow".
+  exercise: exercises/practice.py
+  function: LatencyRule
+  test_class: RuleTests
+  hint_levels:
+  - Keep the limit on the object.
+  - Compare ms to the stored limit with an inclusive test.
+  - 'Use if ms >= self._limit_ms: return "slow", then return "ok".'
+  setup: exercises/setup.py
+- id: st09
+  type: read
+  title: Read the ends of a link
+  body: |
+    An **association** links two classes. `Monitor ---- 1 Sink` gives each Monitor one Sink.
+    A **multiplicity** counts objects at one end for each object at the other end.
+    `0..*` means zero or more. A filled diamond marks the whole in **composition**.
+    Here `ProbeGroup *---- 0..* Probe` uses an asterisk for that diamond.
+    The group creates and owns its probes. Other groups create their own.
+    A hollow triangle marks **generalization**, or inheritance, and points to the base class.
+    `ConsoleSink ----|> Sink` means ConsoleSink is a kind of Sink.
+- id: st10
+  type: predict
+  title: An association can share a sink
+  code: |
+    class Sink:
+        def __init__(self):
+            self.events = []
+
+    class Monitor:
+        def __init__(self, sink):
+            self.sink = sink
+
+    log = Sink()
+    first = Monitor(log)
+    second = Monitor(log)
+    first.sink.events.append("db")
+    print(second.sink.events)
+  choices:
+  - text: '[]'
+    why: Both monitors have the same sink instance.
+  - text: '[''db'', ''db'']'
+    why: Only one append runs.
+  - text: AttributeError
+    why: Both monitors set a sink field in their constructors.
+  - text: '[''db'']'
+    why: The association points at the same object from both monitors.
+  answer: 3
+- id: st11
+  type: try
+  title: Put the new probe in its own group
+  task: Change add so it writes to the field on self. Expect 1 0.
+  starter: |
+    class Group:
+        shared = []
+
+        def __init__(self):
+            self.probes = []
+
+        def add(self, label):
+            self.shared.append(label)
+
+    first = Group()
+    second = Group()
+    first.add("edge")
+    print(len(first.probes), len(second.probes))
+  check:
+    stdout_line: 1 0
+- id: st12
+  type: predict
+  title: Composition makes fresh parts for each group
+  code: |
+    class Probe:
+        def __init__(self, label):
+            self.label = label
+
+    class Group:
+        def __init__(self, label):
+            self.probe = Probe(label)
+
+    first = Group("edge")
+    second = Group("edge")
+    print(first.probe is second.probe, first.probe.label == second.probe.label)
+  choices:
+  - text: True True
+    why: Equal labels do not make the objects identical.
+  - text: False True
+    why: Each Group makes a fresh probe. The two probes hold equal strings.
+  - text: False False
+    why: The objects differ, but both labels are edge.
+  - text: True False
+    why: The groups made different objects and used the same label.
+  answer: 1
+- id: st13
+  type: code
+  title: Give a group its own probe list
+  task: |
+    Implement `ProbeGroup(labels)` from ProbeGroup *---- 0..* Probe.
+    labels is a list of strings. Create one supplied Probe for each label, in input order.
+    Store the list in `probes`. Preserve repeats. Do not mutate or retain the labels list.
+    For ["db", "db"], the group holds two distinct Probes with label "db".
+  exercise: exercises/practice.py
+  function: ProbeGroup
+  test_class: GroupTests
+  hint_levels:
+  - The group owns freshly made parts.
+  - Make one Probe for each label, including repeats.
+  - Assign self.probes = [Probe(label) for label in labels].
+  setup: exercises/setup.py
+- id: st14
+  type: read
+  title: Keep the monitor small
+  body: |
+    Use two links from Monitor. One goes to a rule. One goes to a sink.
+    The rule decides. The sink delivers. Monitor passes data between them.
+    This is **delegation**. It means giving work to another object.
+    Here the links are associations. The rule and sink come from outside and can be shared.
+    Refactoring keeps the old alert text. A test should check both sent and skipped alerts.
+- id: st15
+  type: fix
+  title: Use the rule instead of another magic number
+  task: |
+    `should_send(rule, ms)` returns True exactly when `rule.label(ms)` returns "slow".
+    Call label once. The input ms is a nonnegative integer.
+    Do not add another threshold. A rule that labels 8 as slow must make the function return True.
+  starter: |
+    def should_send(rule, ms):
+        return ms >= 500
+  solution: |
+    def should_send(rule, ms):
+        return rule.label(ms) == "slow"
+  tests: |
+    class Rule:
+        def __init__(self, label):
+            self.result = label
+            self.seen = []
+
+        def label(self, ms):
+            self.seen.append(ms)
+            return self.result
+
+    rule = Rule("slow")
+    assert should_send(rule, 8) is True
+    assert rule.seen == [8]
+    rule = Rule("ok")
+    assert should_send(rule, 600) is False
+    assert rule.seen == [600]
+  hint_levels: &id001
+  - Let the rule decide.
+  - Compare the result of label with slow.
+  - Return rule.label(ms) == "slow".
+  explanation: |
+    This wrapper adds one call and a fixed string comparison. Its overhead is O(1) time and space.
+- id: st16
+  type: predict
+  title: The triangle points to the base
+  code: |
+    class Sink:
+        def send(self, message):
+            return "base"
+
+    class ConsoleSink(Sink):
+        def send(self, message):
+            return "console " + message
+
+    print(isinstance(ConsoleSink(), Sink), ConsoleSink().send("disk"))
+  choices:
+  - text: True console disk
+    why: ConsoleSink is a Sink. Its override handles send.
+  - text: False console disk
+    why: An instance also counts as an instance of its base class.
+  - text: True base
+    why: The subclass method overrides the base method.
+  - text: False base
+    why: Inheritance gives the relationship. The override supplies the output.
+  answer: 0
+- id: st17
+  type: predict
+  title: A refactor keeps the wire text
+  code: |
+    class Rule:
+        def label(self, ms):
+            return "slow" if ms >= 100 else "ok"
+
+    rule = Rule()
+    events = []
+    for name, ms in [("db", 99), ("web", 100)]:
+        if rule.label(ms) == "slow":
+            events.append("slow " + name)
+    print(events)
+  choices:
+  - text: '[''slow db'']'
+    why: The db reading is below the limit.
+  - text: '[''slow db'', ''slow web'']'
+    why: Only the reading at the limit qualifies.
+  - text: '[''slow web'']'
+    why: The rule accepts 100 and the message keeps the slow prefix.
+  - text: '[''web'']'
+    why: The message includes the label and a space.
+  answer: 2
+- id: st18
+  type: code
+  title: 'Project: build a monitor from its diagram'
+  task: |
+    Implement `Monitor(rule, sink)` from these links: Monitor ---- 1 Rule and Monitor ---- 1 Sink.
+    Keep both supplied objects. `record(host, ms)` calls `rule.label(ms)` once.
+    If it returns "slow", call `sink.send("slow " + host)` once and return True.
+    For any other label, send nothing and return False. Pass sink errors to the caller.
+    If the rule labels 8 as slow, recording "db" at 8 sends "slow db".
+  exercise: exercises/practice.py
+  function: Monitor
+  test_class: MonitorTests
+  hint_levels:
+  - Follow the two links out of Monitor.
+  - Ask the rule for a label before using the sink.
+  - If self._rule.label(ms) == "slow", send "slow " + host and return True. Otherwise return False.
+  setup: exercises/setup.py
+- id: st19
+  type: terminal
+  title: Draw and check a refactor
+  guide: handson.md
+  check: Compare the output before and after moving the rule into its own class.
+- id: st20
+  type: explain
+  title: Explain your design in English
+  prompt: In two to four sentences, explain why Monitor has associations and ProbeGroup uses composition.
+  rubric:
+  - State which objects are supplied and which are created by their owner.
+  - Explain how the diagram helps find one responsibility to move.
+  model_answer: Monitor gets its rule and sink from callers. ProbeGroup creates and owns its Probe
+    objects. The diagram gives the threshold rule a clear place outside Monitor.
+- id: st21
+  type: boss
+  title: Defend the monitor refactor
+  time_limit_minutes: 25
+  pass_rule: Pass the graded project at st18 and answer at least 5 of 6 predicts.
+  draws_from: &id002
+  - st02
+  - st05
+  - st10
+  - st12
+  - st16
+  - st17
+  plus:
+  - type: fix
+    title: Use the rule instead of another magic number
+    task: |
+      `should_send(rule, ms)` returns True exactly when `rule.label(ms)` returns "slow".
+      Call label once. The input ms is a nonnegative integer.
+      Do not add another threshold. A rule that labels 8 as slow must make the function return True.
+    starter: |
+      def should_send(rule, ms):
+          return ms >= 500
+    solution: |
+      def should_send(rule, ms):
+          return rule.label(ms) == "slow"
+    tests: |
+      class Rule:
+          def __init__(self, label):
+              self.result = label
+              self.seen = []
+
+          def label(self, ms):
+              self.seen.append(ms)
+              return self.result
+
+      rule = Rule("slow")
+      assert should_send(rule, 8) is True
+      assert rule.seen == [8]
+      rule = Rule("ok")
+      assert should_send(rule, 600) is False
+      assert rule.seen == [600]
+    hint_levels: *id001
+    explanation: |
+      This wrapper adds one call and a fixed string comparison. Its overhead is O(1) time and space.
+review_cards:
+  from_steps: *id002
+  vocab: true

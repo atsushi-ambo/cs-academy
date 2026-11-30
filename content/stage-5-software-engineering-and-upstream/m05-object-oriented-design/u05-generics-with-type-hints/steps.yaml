@@ -1,0 +1,401 @@
+unit: s5.m05.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Reuse one container for different jobs
+  body: |
+    A job queue stores numbers for one team and host names for another.
+    Both teams need the same code. Each team wants tools to check its own item type.
+    A **generic** works with a type chosen by its caller.
+    A **type annotation** describes a type. A **static checker** reads it before the code runs.
+    At **runtime**, when Python runs the code, ordinary annotations do not enforce types.
+    Use `__annotations__` to read a function's hints. Use `type(value).__name__` to name an actual type.
+- id: st02
+  type: predict
+  title: A hint does not convert the argument
+  code: |
+    def echo(host: str) -> str:
+        return host
+
+    print(type(echo(7)).__name__)
+  choices:
+  - text: str
+    why: The annotation does not convert the integer.
+  - text: TypeError
+    why: Python itself does not reject this call based on the annotation.
+  - text: NoneType
+    why: The function returns its argument.
+  - text: int
+    why: Passing 7 returns 7 unchanged. A static checker can flag the call.
+  answer: 3
+- id: st03
+  type: try
+  title: Change a hint and watch the same runtime value
+  task: Change just the annotation to int. Expect int str. The value stays a string.
+  starter: |
+    def identity(value: str):
+        return value
+
+    print(identity.__annotations__["value"].__name__, type(identity("edge")).__name__)
+  check:
+    stdout_line: int str
+- id: st04
+  type: read
+  title: Link input and output with a type variable
+  body: |
+    Import `TypeVar` from `typing`. Write `T = TypeVar("T")`.
+    `T` is a **type variable**, a name for the type that fits a call.
+    Use `def echo(value: T) -> T:` to show the return type follows the input type.
+    For a list, `list[T]` describes its item type. Python 3.9 supports this form.
+    `Any` allows many types but loses this link for the checker.
+    `Optional[T]` means a value of type T or None. Import it from `typing`.
+- id: st05
+  type: predict
+  title: One function serves two types
+  code: |
+    from typing import TypeVar
+
+    T = TypeVar("T")
+
+    def head(items: list[T]) -> T:
+        return items[0]
+
+    print(head([12, 7]), head(["log", "db"]))
+  choices:
+  - text: 12 log
+    why: Each call returns its first item. A checker can follow its type through T.
+  - text: 7 db
+    why: Index zero selects the first item.
+  - text: 12 12
+    why: T does not cache the value or type from a previous call.
+  - text: TypeError
+    why: The calls use the same code with two item types.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Arrange a generic function
+  task: Create the type variable, define echo, then print an echoed host.
+  lines:
+  - from typing import TypeVar
+  - T = TypeVar("T")
+  - 'def echo(value: T) -> T:'
+  - '    return value'
+  - print(echo("edge"))
+  expected_stdout: edge
+- id: st07
+  type: predict
+  title: A zero is still an item
+  code: |
+    from typing import TypeVar
+
+    T = TypeVar("T")
+
+    def first_or(items: list[T], fallback: T) -> T:
+        if items:
+            return items[0]
+        return fallback
+
+    print(first_or([0, 3], 9), first_or([], 9))
+  choices:
+  - text: 9 9
+    why: The first list is nonempty even though it starts with zero.
+  - text: 0 0
+    why: The second call gets an empty list and uses the fallback.
+  - text: 0 9
+    why: Test whether the list is empty. An item can be zero.
+  - text: 3 9
+    why: The first item is at index zero, before 3.
+  answer: 2
+- id: st08
+  type: fix
+  title: Keep a false value at the front
+  task: |
+    `first_or(items, fallback)` returns the first list item or the fallback for an empty list.
+    Keep the type hints. Do not modify items. `first_or([0], 5)` returns 0.
+    `first_or([], "edge")` returns `"edge"`.
+  starter: |
+    from typing import TypeVar
+
+    T = TypeVar("T")
+
+    def first_or(items: list[T], fallback: T) -> T:
+        return items[0] or fallback if items else fallback
+  solution: |
+    from typing import TypeVar
+
+    T = TypeVar("T")
+
+    def first_or(items: list[T], fallback: T) -> T:
+        if items:
+            return items[0]
+        return fallback
+  tests: |
+    assert first_or([0, 2], 9) == 0
+    assert first_or([""], "edge") == ""
+    assert first_or([], 4) == 4
+  hint_levels:
+  - The list can hold any value of the chosen type, even zero.
+  - Test the list itself.
+  - If items is nonempty, return items[0]. Otherwise return fallback.
+  explanation: |
+    The list test depends on its length. Reading its first item costs O(1) time and extra space.
+- id: st09
+  type: code
+  title: Link a list, a fallback, and the result
+  task: |
+    Implement `last_or(items, fallback)`. Return the last item of a nonempty list.
+    Return fallback for an empty list. Never change the list.
+    Use one type variable for the list item, fallback, and return. T is already supplied.
+    `last_or(["db", "web"], "edge")` returns `"web"`. `last_or([], 0)` returns 0.
+  exercise: exercises/practice.py
+  function: last_or
+  test_class: LastOr
+  hint_levels:
+  - Negative indices start from the end.
+  - Use list[T] for items and T in two other places.
+  - 'Write def last_or(items: list[T], fallback: T) -> T and select items[-1] only if items is nonempty.'
+  setup: exercises/setup.py
+- id: st10
+  type: read
+  title: Carry a type through a class
+  body: |
+    Import `Generic` from `typing`. Write `class Slot(Generic[T]):` to declare a **type parameter**.
+    A **type argument** is a concrete choice, such as int in `Slot[int]`.
+    Use `value: T` on input and `-> T` on methods that return the saved item.
+    Different instances can use different type arguments.
+    The brackets guide a checker. They add no runtime check to an ordinary method.
+- id: st11
+  type: predict
+  title: A generic class still runs as normal Python
+  code: |
+    from typing import Generic, TypeVar
+
+    T = TypeVar("T")
+
+    class Slot(Generic[T]):
+        def __init__(self, value: T):
+            self.value = value
+
+    slot = Slot[int]("db")
+    print(slot.value)
+  choices:
+  - text: TypeError
+    why: An ordinary generic class does not add a runtime check of the value.
+  - text: db
+    why: Python stores the string. A checker can flag this call because Slot[int] expects int.
+  - text: '0'
+    why: Specifying int does not create a default value.
+  - text: None
+    why: The constructor assigns the given string to value.
+  answer: 1
+- id: st12
+  type: try
+  title: Make a slot policy use None as an empty marker
+  task: Change the empty marker check to is None. The code should print 0.
+  starter: |
+    from typing import Optional
+
+    def label(value: Optional[int]):
+        if not value:
+            return "empty"
+        return str(value)
+
+    print(label(0))
+  check:
+    stdout_line: '0'
+- id: st13
+  type: code
+  title: Implement an independent generic slot
+  task: |
+    Write `Slot(Generic[T])`. Its constructor takes a value of type T.
+    `get() -> T` returns that value. `replace(value: T) -> None` stores a new value.
+    Keep instances independent. `Slot[int](8).get()` returns 8.
+    The provided setup imports Generic and defines T.
+  exercise: exercises/practice.py
+  function: Slot
+  test_class: SlotTests
+  hint_levels:
+  - The value belongs to each object.
+  - Give __init__ and replace the same value annotation.
+  - Save value on self in both methods, and return self._value from get.
+  setup: exercises/setup.py
+- id: st14
+  type: read
+  title: Keep a type while items move through a queue
+  body: |
+    **FIFO** means first in, first out. A queue returns items in the order they arrived.
+    `collections.deque` has `append` to add at the right and `popleft` to remove from the left.
+    `deque[T]` describes which item type it holds. Assign it to a fresh field in each constructor.
+    A queue with `Optional[T]` on removal can use None for an empty queue.
+    In this exercise None is reserved as a marker. Callers only give real items.
+    A mutable queue of integers cannot stand in for a queue of all objects.
+    A caller could then add a string. Static checkers normally treat such types as **invariant**.
+    A **bound** can limit which types may be chosen.
+    This queue's hints do not forbid None. Treat that as a rule callers must follow.
+- id: st15
+  type: predict
+  title: Which end does popleft use?
+  code: |
+    from collections import deque
+
+    pending = deque()
+    pending.append("db")
+    pending.append("web")
+    print(pending.popleft(), len(pending))
+  choices:
+  - text: db 1
+    why: The first addition is at the left. One item remains.
+  - text: web 1
+    why: Removing from the right would return web.
+  - text: db 2
+    why: popleft removes the item as it returns it.
+  - text: web 0
+    why: Only one item is removed, and it comes from the left.
+  answer: 0
+- id: st16
+  type: fix
+  title: Keep None separate from a stored zero
+  task: |
+    `pop_next(items)` receives a `deque[T]` with no None items.
+    Return and remove the first item when the deque has one.
+    Return None for an empty deque. Keep the type hints.
+    For `deque([0, 2])`, return 0 and leave just 2.
+  starter: |
+    from collections import deque
+    from typing import Optional, TypeVar
+
+    T = TypeVar("T")
+
+    def pop_next(items: deque[T]) -> Optional[T]:
+        if items:
+            return items.popleft() or None
+        return None
+  solution: |
+    from collections import deque
+    from typing import Optional, TypeVar
+
+    T = TypeVar("T")
+
+    def pop_next(items: deque[T]) -> Optional[T]:
+        if items:
+            return items.popleft()
+        return None
+  tests: |
+    pending = deque([0, 3])
+    assert pop_next(pending) == 0
+    assert list(pending) == [3]
+    assert pop_next(pending) == 3
+    assert pop_next(pending) is None
+  hint_levels: &id001
+  - None is reserved for an empty deque.
+  - Return the removed item directly when the deque is nonempty.
+  - Drop or None from the popleft line.
+  explanation: |
+    Deque removal from the left costs O(1) time and extra space. The empty check also costs O(1).
+- id: st17
+  type: predict
+  title: A marker reports an empty queue
+  code: |
+    from collections import deque
+
+    def take(pending):
+        if pending:
+            return pending.popleft()
+        return None
+
+    pending = deque([0])
+    print(take(pending) is None, take(pending) is None)
+  choices:
+  - text: True True
+    why: The first result is the integer 0, which is not None.
+  - text: True False
+    why: The deque becomes empty only after the first removal.
+  - text: False True
+    why: The first call returns 0. The second finds an empty deque.
+  - text: False False
+    why: The second call takes the None branch.
+  answer: 2
+- id: st18
+  type: code
+  title: 'Project: build a typed job queue'
+  task: |
+    Implement `WorkQueue(Generic[T])` with a fresh `deque[T]` per instance.
+    `add(item: T) -> None` adds to the tail. `take() -> Optional[T]` removes from the head.
+    Return None only when empty. Inputs never include None. Keep zero and empty strings.
+    A new `WorkQueue[str]()` returns None. After adding "db" then "web", take returns "db" first.
+  exercise: exercises/practice.py
+  function: WorkQueue
+  test_class: WorkQueueTests
+  hint_levels:
+  - The deque handles the order.
+  - Create it in __init__. Append in add. Check emptiness in take.
+  - Use popleft if the deque is nonempty. Otherwise return None.
+  setup: exercises/setup.py
+- id: st19
+  type: terminal
+  title: Compare Python and a static checker
+  guide: handson.md
+  check: Observe the runtime result and find the separate type-checking message.
+- id: st20
+  type: explain
+  title: Explain your design in English
+  prompt: In two to four sentences, explain how T links the methods of WorkQueue and who checks the
+    link.
+  rubric:
+  - Use an example type argument.
+  - Distinguish static checking from runtime behavior.
+  model_answer: With WorkQueue[int], a checker expects an integer in add. It sees an integer or None
+    from take. Python still runs the ordinary method bodies.
+- id: st21
+  type: boss
+  title: Defend a reusable queue
+  time_limit_minutes: 25
+  pass_rule: Pass the graded project at st18 and answer at least 5 of 6 predicts.
+  draws_from: &id002
+  - st02
+  - st05
+  - st07
+  - st11
+  - st15
+  - st17
+  plus:
+  - type: fix
+    title: Keep None separate from a stored zero
+    task: |
+      `pop_next(items)` receives a `deque[T]` with no None items.
+      Return and remove the first item when the deque has one.
+      Return None for an empty deque. Keep the type hints.
+      For `deque([0, 2])`, return 0 and leave just 2.
+    starter: |
+      from collections import deque
+      from typing import Optional, TypeVar
+
+      T = TypeVar("T")
+
+      def pop_next(items: deque[T]) -> Optional[T]:
+          if items:
+              return items.popleft() or None
+          return None
+    solution: |
+      from collections import deque
+      from typing import Optional, TypeVar
+
+      T = TypeVar("T")
+
+      def pop_next(items: deque[T]) -> Optional[T]:
+          if items:
+              return items.popleft()
+          return None
+    tests: |
+      pending = deque([0, 3])
+      assert pop_next(pending) == 0
+      assert list(pending) == [3]
+      assert pop_next(pending) == 3
+      assert pop_next(pending) is None
+    hint_levels: *id001
+    explanation: |
+      Deque removal from the left costs O(1) time and extra space. The empty check also costs O(1).
+review_cards:
+  from_steps: *id002
+  vocab: true

@@ -1,0 +1,4 @@
+- find: 'value: str'
+  replace: 'value: int'
+- find: 'if not value:'
+  replace: 'if value is None:'

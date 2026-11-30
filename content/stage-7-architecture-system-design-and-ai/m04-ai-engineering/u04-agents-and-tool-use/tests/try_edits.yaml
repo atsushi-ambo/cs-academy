@@ -1,0 +1,4 @@
+- find: room = "clocks"
+  replace: room = "maps"
+- find: '"id": "room-b"'
+  replace: '"id": call["id"]'

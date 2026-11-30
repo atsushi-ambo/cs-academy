@@ -1,0 +1,86 @@
+id: s1.boss.u01
+title: Build a server health-check CLI with tests and Git history
+stage: 1
+module: 'Project: a command-line tool'
+version: 1
+status: draft
+estimated_minutes: 120
+prerequisites:
+- s1.m02.u04
+- s1.m05.u01
+- s1.m05.u02
+- s1.m06.u03
+- s1.m06.u05
+objectives:
+- Parse and validate saved server checks from standard input.
+- Count healthy and unhealthy HTTP status codes while keeping inputs unchanged.
+- Build and test a CLI with separate streams and three exit codes.
+- Use local Git commits to record a working CLI and its tests.
+skills:
+- python.json-input
+- python.cli
+- testing.streams
+- git.local-history
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: json
+  url: https://docs.python.org/3.13/library/json.html
+- kind: official_doc
+  title: sys and exit codes
+  url: https://docs.python.org/3.13/library/sys.html
+- kind: official_doc
+  title: io.StringIO
+  url: https://docs.python.org/3.13/library/io.html#io.StringIO
+- kind: official_doc
+  title: 'HTTP Semantics: 2xx Successful'
+  url: https://www.rfc-editor.org/rfc/rfc9110.html#name-2xx-successful
+- kind: official_doc
+  title: git log
+  url: https://git-scm.com/docs/git-log
+vocab:
+- en: CLI
+  ja: コマンドラインで使うツール
+- en: health check
+  ja: 稼働状態の確認
+- en: probe
+  ja: 状態を確かめるための問い合わせ
+- en: status code
+  ja: 応答の結果を示す番号
+- en: 2xx
+  ja: 200〜299 のHTTPステータス
+- en: JSON Lines
+  ja: 1行に1つのJSON値を置く形式
+- en: sample
+  ja: 観測を記録した一件
+- en: validate
+  ja: 入力が取り決めを満たすか検証する
+- en: summary
+  ja: 集計結果
+- en: stdin
+  ja: 標準入力
+- en: stdout
+  ja: 標準出力
+- en: stderr
+  ja: 標準エラー出力
+- en: exit code
+  ja: 呼び出し元に返す終了状態の番号
+- en: physical line
+  ja: 空行も数えた行
+- en: snapshot
+  ja: ある時点のファイルの状態
+- en: stage changes
+  ja: 変更をコミット対象に入れる
+- en: commit
+  ja: Git履歴に記録する変更の単位
+- en: subject
+  ja: コミットメッセージの先頭行
+- en: wrap
+  ja: 既存の処理を別の入口で包む

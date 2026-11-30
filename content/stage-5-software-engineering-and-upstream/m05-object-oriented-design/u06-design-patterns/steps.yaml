@@ -1,0 +1,431 @@
+unit: s5.m05.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Three different reasons to change a sender
+  body: |
+    A server sends alerts to a desk during the day. At night it saves them in a log.
+    A **design pattern** is a reusable idea for a common design problem.
+    A **creational** pattern handles how objects are made. Here, a simple factory picks a destination.
+    A **structural** pattern joins parts. An adapter fits an old log to a new interface.
+    A **behavioral** pattern splits decisions and actions. A strategy decides which alerts to send.
+- id: st02
+  type: predict
+  title: A factory selects an object, not a result
+  code: |
+    class MemorySink:
+        def send(self, text):
+            return "saved"
+
+    class NullSink:
+        def send(self, text):
+            return "ignored"
+
+    def make_sink(kind):
+        if kind == "memory":
+            return MemorySink()
+        return NullSink()
+
+    print(make_sink("memory").send("db down"))
+  choices:
+  - text: ignored
+    why: The memory branch returns before the default branch.
+  - text: saved
+    why: The factory creates MemorySink. Its send method returns saved.
+  - text: db down
+    why: The argument is passed to send, but the method returns its own label.
+  - text: MemorySink
+    why: That is the class name. The print receives the method's result.
+  answer: 1
+- id: st03
+  type: try
+  title: Select a different destination
+  task: Change the factory call to select MemorySink. Expect ['db down'].
+  starter: |
+    class MemorySink:
+        def __init__(self):
+            self.messages = []
+
+        def send(self, text):
+            self.messages.append(text)
+
+    class NullSink(MemorySink):
+        def send(self, text):
+            return None
+
+    def make_sink(kind):
+        if kind == "memory":
+            return MemorySink()
+        return NullSink()
+
+    sink = make_sink("quiet")
+    sink.send("db down")
+    print(sink.messages)
+  check:
+    stdout_line: '[''db down'']'
+- id: st04
+  type: read
+  title: Give object creation one place
+  body: |
+    A **simple factory** is a function that creates an object for a choice such as a string.
+    A **sink** is a destination for output. A null sink discards messages on purpose.
+    A fresh memory sink keeps its own list. Do not accidentally reuse a shared one.
+    An unknown choice is different from a known null sink. Raise ValueError for unknown choices here.
+- id: st05
+  type: predict
+  title: A factory can give each caller fresh state
+  code: |
+    class MemorySink:
+        def __init__(self):
+            self.messages = []
+
+    def make_sink():
+        return MemorySink()
+
+    left = make_sink()
+    right = make_sink()
+    left.messages.append("db")
+    print(len(left.messages), len(right.messages))
+  choices:
+  - text: 1 1
+    why: Each call builds a new object with a new list.
+  - text: 0 0
+    why: The append changes the first object's list.
+  - text: 1 0
+    why: Only left receives the new message.
+  - text: 0 1
+    why: The append is called on left, not right.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Build a small factory and use it
+  task: Define both classes before the factory. Then create the chosen sink.
+  lines:
+  - 'class Desk:'
+  - '    name = ''desk'''
+  - 'class Log:'
+  - '    name = ''log'''
+  - 'def make_sink(quiet):'
+  - '    return Log() if quiet else Desk()'
+  - print(make_sink(True).name)
+  expected_stdout: log
+  accepted_orders:
+  - - 2
+    - 3
+    - 0
+    - 1
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Keep messages in the right sink
+  task: |
+    `new_inbox()` creates and returns a fresh empty list each time.
+    Callers may append to a returned list. That must not change another inbox.
+    For example, append "db" to the first inbox. A new call still returns [].
+    Do not keep inboxes in global state.
+  starter: |
+    shared = []
+
+    def new_inbox():
+        return shared
+  solution: |
+    def new_inbox():
+        return []
+  tests: |
+    first = new_inbox()
+    assert first == []
+    first.append("db")
+    second = new_inbox()
+    assert second == []
+    assert first == ["db"]
+    assert first is not second
+  hint_levels:
+  - The shared list outlives each call.
+  - Create the list inside the function.
+  - Return a new [] on every call.
+  explanation: |
+    A fresh empty list takes O(1) time and space per call.
+- id: st08
+  type: code
+  title: Build a simple factory for alerts
+  task: |
+    Implement `make_sink(kind)`. For "memory", return a new MemorySink.
+    For "quiet", return a new NullSink. Both classes are supplied in setup.
+    Raise ValueError for any other string. Never reuse a built sink.
+    `make_sink("memory").messages` is an empty list.
+  exercise: exercises/practice.py
+  function: make_sink
+  test_class: Factory
+  hint_levels:
+  - Separate the two known choices.
+  - Return an instance in each branch.
+  - Use MemorySink() for "memory" and NullSink() for "quiet", then raise ValueError.
+  setup: exercises/setup.py
+- id: st09
+  type: read
+  title: Translate an old interface
+  body: |
+    An **interface** tells a caller how to use a part. Our sinks have `send(message)`.
+    A **legacy** part is an older part you still use. Here, it expects `write(level, text)`.
+    An **adapter** holds the old object and offers the new interface.
+    It can **delegate**, or hand off the work, to `write("ALERT", message)`.
+    The caller uses send. It does not need to know how the old log works.
+- id: st10
+  type: predict
+  title: The adapter keeps using the supplied object
+  code: |
+    class LegacyLog:
+        def write(self, level, text):
+            self.last = (level, text)
+
+    class Adapter:
+        def __init__(self, log):
+            self.log = log
+
+        def send(self, text):
+            self.log.write("WARN", text)
+
+    old = LegacyLog()
+    Adapter(old).send("disk")
+    print(old.last)
+  choices:
+  - text: ('WARN', 'disk')
+    why: The adapter passes both arguments to the original object's write method.
+  - text: ('disk', 'WARN')
+    why: WARN goes first, then the original text.
+  - text: disk
+    why: The stored value is a tuple, not the text alone.
+  - text: AttributeError
+    why: The write method sets last on the object held by the adapter.
+  answer: 0
+- id: st11
+  type: try
+  title: Match the legacy log level
+  task: Change the adapter to pass ALERT as the first argument. Expect ('ALERT', 'disk').
+  starter: |
+    class LegacyLog:
+        def write(self, level, text):
+            self.last = (level, text)
+
+    def send(old, text):
+        old.write("INFO", text)
+
+    old = LegacyLog()
+    send(old, "disk")
+    print(old.last)
+  check:
+    stdout_line: ('ALERT', 'disk')
+- id: st12
+  type: fix
+  title: Delegate to the supplied log
+  task: |
+    `send_alert(log, message)` must call the supplied log object's
+    `write("ALERT", message)` exactly once and return None.
+    The log offers write. The message is any string, including "".
+    For message "disk", the call must add `("ALERT", "disk")` to a recording log.
+  starter: |
+    def send_alert(log, message):
+        log.write(message, "ALERT")
+  solution: |
+    def send_alert(log, message):
+        log.write("ALERT", message)
+  tests: |
+    class RecordingLog:
+        def __init__(self):
+            self.calls = []
+
+        def write(self, level, text):
+            self.calls.append((level, text))
+            return 5
+
+    log = RecordingLog()
+    assert send_alert(log, "disk") is None
+    assert send_alert(log, "") is None
+    assert log.calls == [("ALERT", "disk"), ("ALERT", "")]
+  hint_levels: &id001
+  - The old interface puts level before text.
+  - Use ALERT as the first argument.
+  - Call log.write("ALERT", message) without returning its result.
+  explanation: |
+    The adapter adds one call and a constant number of references. Its overhead is O(1) time and space.
+- id: st13
+  type: code
+  title: Give a legacy log a modern interface
+  task: |
+    Implement `LogAdapter(log)`. Store the supplied object in the instance.
+    `send(message)` calls its `write("ALERT", message)` exactly once and returns None.
+    Do not create a replacement log. The given log has a write method.
+    For message "db", the log receives `("ALERT", "db")`.
+  exercise: exercises/practice.py
+  function: LogAdapter
+  test_class: Adapter
+  hint_levels:
+  - Keep the provided log on self.
+  - Implement send as a translation to write.
+  - Store self._log = log, then call self._log.write("ALERT", message).
+  setup: exercises/setup.py
+- id: st14
+  type: predict
+  title: One caller can use either sink
+  code: |
+    class LegacyLog:
+        def __init__(self):
+            self.entries = []
+
+        def write(self, level, text):
+            self.entries.append(level + " " + text)
+
+    class Adapter:
+        def __init__(self, log):
+            self.log = log
+
+        def send(self, text):
+            self.log.write("ALERT", text)
+
+    def notify(sink):
+        sink.send("db")
+
+    log = LegacyLog()
+    notify(Adapter(log))
+    print(log.entries)
+  choices:
+  - text: '[''db'']'
+    why: The adapter adds the ALERT level when it writes.
+  - text: '[]'
+    why: The adapter holds the same log instance inspected by print.
+  - text: '[''ALERT db'']'
+    why: notify calls send. The adapter translates that call into the log's write.
+  - text: AttributeError
+    why: notify receives an adapter with a send method.
+  answer: 2
+- id: st15
+  type: read
+  title: Swap the decision without changing the sender
+  body: |
+    A **strategy** is a way to do one job. Here, a **policy** function accepts or rejects a message.
+    Give the function and sink to the caller from outside. This is **dependency injection**.
+    The caller asks `policy(message)` and calls `sink.send(message)` only when it gets True.
+    A function is enough for this strategy. Add a class only when it makes the work clearer.
+- id: st16
+  type: predict
+  title: Passing the decision delays the call
+  code: |
+    def urgent(text):
+        return text.startswith("ERR ")
+
+    def select(messages, policy):
+        return [message for message in messages if policy(message)]
+
+    print(select(["OK db", "ERR web", "ERR disk"], urgent))
+  choices:
+  - text: '[''OK db'']'
+    why: The policy accepts ERR at the start, not OK.
+  - text: '[''ERR disk'', ''ERR web'']'
+    why: The list filter keeps the original input order.
+  - text: TypeError
+    why: urgent without parentheses is a function that select can call.
+  - text: '[''ERR web'', ''ERR disk'']'
+    why: The same policy is called once on each message. Both errors pass.
+  answer: 3
+- id: st17
+  type: predict
+  title: A true decision still needs a send
+  code: |
+    def route(text, policy, send):
+        if policy(text):
+            send(text)
+            return 1
+        return 0
+
+    received = []
+    print(route("OK", lambda text: False, received.append), received)
+  choices:
+  - text: 1 []
+    why: The policy is False, so the function returns zero.
+  - text: 0 []
+    why: The false decision skips the send. No item is appended.
+  - text: 1 ['OK']
+    why: Only a true decision triggers the send and returns one.
+  - text: 0 ['OK']
+    why: The call to send is inside the true branch.
+  answer: 1
+- id: st18
+  type: code
+  title: 'Project: send alerts through a swappable policy'
+  task: |
+    Implement `deliver(messages, policy, sink)`. Messages is a list of strings.
+    Call `policy(message)` once per message, in order. It returns a bool.
+    For each accepted message, call `sink.send(message)` once. Preserve order and repeats.
+    Return the number sent. Do not edit messages. Let errors from policy or sink reach the caller.
+    For ["OK", "ERR db"] with a policy for the prefix "ERR ", send only "ERR db" and return 1.
+  exercise: exercises/practice.py
+  function: deliver
+  test_class: Delivery
+  hint_levels:
+  - The caller of deliver chooses the policy and sink.
+  - Loop once. If the policy accepts, send and count.
+  - Start count at zero. In the true branch call sink.send(message), then add one.
+  setup: exercises/setup.py
+- id: st19
+  type: terminal
+  title: Swap a real CLI destination
+  guide: handson.md
+  check: Run both options and see only the first print a warning.
+- id: st20
+  type: explain
+  title: Explain your design in English
+  prompt: In two to four sentences, say how the factory, adapter, and policy change the sender in
+    different ways.
+  rubric:
+  - Name what each part changes.
+  - Use the send interface or the alert policy as an example.
+  model_answer: The factory chooses a sink to create. The adapter translates send into a call to the
+    old log. A policy decides which messages reach the sink.
+- id: st21
+  type: boss
+  title: Choose the right pattern for each change
+  time_limit_minutes: 25
+  pass_rule: Pass the graded project at st18 and answer at least 5 of 6 predicts.
+  draws_from: &id002
+  - st02
+  - st05
+  - st10
+  - st14
+  - st16
+  - st17
+  plus:
+  - type: fix
+    title: Delegate to the supplied log
+    task: |
+      `send_alert(log, message)` must call the supplied log object's
+      `write("ALERT", message)` exactly once and return None.
+      The log offers write. The message is any string, including "".
+      For message "disk", the call must add `("ALERT", "disk")` to a recording log.
+    starter: |
+      def send_alert(log, message):
+          log.write(message, "ALERT")
+    solution: |
+      def send_alert(log, message):
+          log.write("ALERT", message)
+    tests: |
+      class RecordingLog:
+          def __init__(self):
+              self.calls = []
+
+          def write(self, level, text):
+              self.calls.append((level, text))
+              return 5
+
+      log = RecordingLog()
+      assert send_alert(log, "disk") is None
+      assert send_alert(log, "") is None
+      assert log.calls == [("ALERT", "disk"), ("ALERT", "")]
+    hint_levels: *id001
+    explanation: |
+      The adapter adds one call and a constant number of references. Its overhead is O(1) time and space.
+review_cards:
+  from_steps: *id002
+  vocab: true
