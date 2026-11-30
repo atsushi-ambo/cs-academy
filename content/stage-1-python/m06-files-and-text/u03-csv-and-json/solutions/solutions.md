@@ -10,7 +10,7 @@ The writer handles quoting, line breaks, and integer field text. For n output ch
 
 ## Export an inventory CSV file as JSON (`inventory_to_json`)
 
-The list keeps repeated names and row order. `ensure_ascii=False` keeps non-ASCII text readable in the JSON. For n characters across the files and bounded-size quantities, time and memory are O(n).
+An existing target can name the source file even when the paths differ. Check with `samefile` before writing. The list keeps repeated names and row order. `ensure_ascii=False` keeps non-ASCII text readable in the JSON. For n characters across the files and bounded-size quantities, time and memory are O(n).
 
 ## Next practice
 

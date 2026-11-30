@@ -16,8 +16,11 @@ steps:
     A parameter is a **local name** for one call.
     A name assigned in a function is also local by default.
     A **global name** is defined at the top level of the file.
-    A function can read a global name when it has no local name with that spelling.
-    Python checks the local scope before the global scope.
+    Python checks the local scope first. If a function is defined inside another function,
+    Python then checks the outer function. The nearest outer function with that name wins.
+    If none has it, Python checks the global scope.
+    For example, if `inner` is defined inside `outer` and `outer` sets `x = 1`,
+    then `print(x)` in `inner` prints 1, even when a global `x` exists.
 - id: st03
   type: predict
   title: Which status does the caller see?
@@ -116,7 +119,7 @@ steps:
     log_label(first, "api")
     assert first == ["api"]
   hint_levels:
-  - The caller must see the change in the same list.
+  - At the start of the call, which object do the caller's name and the parameter both point to?
   - Choose a list operation that changes the list itself.
   - Use labels.append(label) instead of assigning a new list.
   explanation: append mutates the shared list. One append takes O(1) amortized time, or O(n) when the
@@ -124,14 +127,14 @@ steps:
 - id: st08
   type: read
   title: Make a copy when you want a new result
-  body: |2
-        A **pure function** gives the same result for the same inputs.
-        It has no side effects, such as printing or changing the caller's list.
-        `labels[:]` makes a **shallow copy** of the list.
-        Its elements are shared with the original. Strings cannot change, so this is enough here.
-        The two lists have different **identity**. The operator `is` checks if two names point to the same object.
+  body: |
+    A **pure function** gives the same result for the same inputs.
+    It has no side effects, such as printing or changing the caller's list.
+    `labels[:]` makes a **shallow copy** of the list.
+    Its elements are shared with the original. Strings cannot change, so this is enough here.
+    The two lists have different **identity**. The operator `is` checks if two names point to the same object.
 
-        Time complexity tells how work grows with the input.
+    Time complexity tells how work grows with the input.
     Space complexity tells how much extra memory the code needs.
     O(1) stays steady. O(n) grows with the number n of items.
 - id: st09

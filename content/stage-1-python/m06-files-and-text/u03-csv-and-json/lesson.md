@@ -41,6 +41,7 @@ A quantity stays text until you convert it. JSON arrays load as lists, even if y
 
 A stock report can move from a spreadsheet to a dashboard.
 Use named columns so a change in column order keeps the fields correct.
+Check whether an existing target and the source point to the same file before exporting.
 
 ## Summary
 

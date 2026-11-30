@@ -18,6 +18,7 @@ def replace_report(target, text):
 
     with TemporaryDirectory(dir=target.parent) as scratch:
         draft = Path(scratch) / "report.txt"
+        draft.touch(mode=0o600)
         with draft.open("w", encoding="utf-8", newline="\n") as file:
             file.write(text)
         draft.replace(target)

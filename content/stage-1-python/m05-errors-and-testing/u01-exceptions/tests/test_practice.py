@@ -50,17 +50,27 @@ class RecordAttempt(unittest.TestCase):
 
 
 class ReadWithRetry(unittest.TestCase):
-    def test_success_stops_retries(self):
-        calls = []
+    def check_success(self, failures, value):
+        calls = 0
 
         def read():
-            calls.append("read")
-            if len(calls) < 3:
+            nonlocal calls
+            calls += 1
+            if calls <= failures:
                 raise TimeoutError("slow")
-            return None
+            return value
 
-        self.assertIsNone(practice.read_with_retry(read, 5))
-        self.assertEqual(calls, ["read", "read", "read"])
+        self.assertIs(practice.read_with_retry(read, 5), value)
+        self.assertEqual(calls, failures + 1)
+
+    def test_returns_first_result(self):
+        self.check_success(0, object())
+
+    def test_returns_result_after_retry(self):
+        self.check_success(2, object())
+
+    def test_none_is_a_successful_result(self):
+        self.check_success(2, None)
 
     def test_exact_limit_and_final_error(self):
         for limit in [1, 3]:

@@ -7,15 +7,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exercises"))
 import practice
 
 
+class StreamingInput(StringIO):
+    def read(self, size=-1):
+        if size is None or size < 0:
+            raise AssertionError("Read stdin in bounded chunks or one line at a time.")
+        return super().read(size)
+
+    def readlines(self, hint=-1):
+        if hint is None or hint <= 0:
+            raise AssertionError("Do not read all lines at once.")
+        return super().readlines(hint)
+
+    def getvalue(self):
+        raise AssertionError("Do not take the whole stdin buffer.")
+
+
 class CountLines(unittest.TestCase):
     def test_empty_and_one(self):
-        self.assertEqual(practice.count_lines(StringIO(""), ""), 0)
-        self.assertEqual(practice.count_lines(StringIO("ERR disk"), "ERR "), 1)
+        self.assertEqual(practice.count_lines(StreamingInput(""), ""), 0)
+        self.assertEqual(practice.count_lines(StreamingInput("ERR disk"), "ERR "), 1)
 
     def test_exact_prefix_duplicates_and_blank(self):
         text = "ERR disk\nERROR disk\n\nerr disk\nERR disk"
-        self.assertEqual(practice.count_lines(StringIO(text), "ERR "), 2)
-        self.assertEqual(practice.count_lines(StringIO(text), ""), 5)
+        self.assertEqual(practice.count_lines(StreamingInput(text), "ERR "), 2)
+        self.assertEqual(practice.count_lines(StreamingInput(text), ""), 5)
 
 
 class ParseLabelArgs(unittest.TestCase):
@@ -27,10 +42,15 @@ class ParseLabelArgs(unittest.TestCase):
         self.assertEqual(practice.parse_label_args(argv), ("disk", 0))
         self.assertEqual(argv, ["--repeat", "0", "disk"])
 
+    def test_option_after_label(self):
+        argv = ["disk alerts", "--repeat", "2"]
+        self.assertEqual(practice.parse_label_args(argv), ("disk alerts", 2))
+        self.assertEqual(argv, ["disk alerts", "--repeat", "2"])
+
 
 class Main(unittest.TestCase):
     def check_command(self, argv, text, code, result, message):
-        source = StringIO(text)
+        source = StreamingInput(text)
         out = StringIO()
         err = StringIO()
         original = argv.copy()

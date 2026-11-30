@@ -188,13 +188,13 @@ steps:
 - id: st10
   type: read
   title: Raise a useful error
-  body: |2
-        Use `raise ValueError("port must be 1 to 65535")` to reject a bad value.
-        The quoted text is the error **message**. It says how to fix the input.
-        Write `except ValueError as error:` to give the exception a name.
-        `str(error)` gives the message for this error.
+  body: |
+    Use `raise ValueError("port must be 1 to 65535")` to reject a bad value.
+    The quoted text is the error **message**. It says how to fix the input.
+    Write `except ValueError as error:` to give the exception a name.
+    `str(error)` gives the message for this error.
 
-        Time complexity tells how work grows with the input.
+    Time complexity tells how work grows with the input.
     Space complexity tells how much extra memory the code needs.
     O(1) stays steady. O(n) grows with the number n of items.
 - id: st11

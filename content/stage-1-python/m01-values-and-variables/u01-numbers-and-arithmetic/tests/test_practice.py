@@ -51,3 +51,8 @@ class CombinedMib(unittest.TestCase):
 
     def test_carry_over(self):
         self.assertEqual(practice.combined_mib(1048575, 1), 1.0)
+
+    def test_no_intermediate_rounding(self):
+        result = practice.combined_mib(5242, 0)
+        self.assertIs(type(result), float)
+        self.assertEqual(result, 0.0)

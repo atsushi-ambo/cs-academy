@@ -168,13 +168,13 @@ steps:
 - id: st09
   type: read
   title: Test both sides of a boundary
-  body: |2
-        A **boundary** is a point where the rule changes.
-        If a fee changes after page 5, test both 5 and 6.
-        An **edge case** is an input like zero pages, one page, or the first page at the new rate.
-        Use a separate expected value for each case.
+  body: |
+    A **boundary** is a point where the rule changes.
+    If a fee changes after page 5, test both 5 and 6.
+    An **edge case** is an input like zero pages, one page, or the first page at the new rate.
+    Use a separate expected value for each case.
 
-        Time complexity tells how work grows with the input.
+    Time complexity tells how work grows with the input.
     Space complexity tells how much extra memory the code needs.
     O(1) stays steady. O(n) grows with the number n of items.
 - id: st10
@@ -294,7 +294,8 @@ steps:
   title: Write tests for a list of host names
   task: 'Write unittest tests for a target that takes a list of strings. It returns the host names in
     input order with empty strings removed. Keep duplicates, and leave the input unchanged. Example:
-    target(["db", "", "db", "api"]) returns ["db", "db", "api"]. Check empty, single, and mixed inputs.
+    target(["db", "", "db", "api"]) returns ["db", "db", "api"]. Check an empty list, a list with one
+    non-empty name that must stay, and a mixed list.
     Use the supplied target and return the test class. Try grouping cases with subTest.'
   exercise: exercises/practice.py
   function: build_host_checks

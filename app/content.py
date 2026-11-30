@@ -18,13 +18,17 @@ class ContentError(ValueError):
     pass
 
 
-class ContentYAML(yaml.SafeLoader):
+class StrictMappings:
     def construct_mapping(self, node, deep=False):
         self.flatten_mapping(node)
         result = super().construct_mapping(node, deep)
         if len(result) != len(node.value):
             raise ContentError("Duplicate YAML key")
         return result
+
+
+class ContentYAML(StrictMappings, getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    pass
 
 
 def require(condition, context):
@@ -308,7 +312,7 @@ def load_vocab(catalog, uid, entries):
         }
 
 
-def load_catalog(root=ROOT / "content"):
+def load_catalog(root=ROOT / "content", only=None):
     catalog = Catalog()
     seen = set()
     for stage in sequence(yaml_file(root / "curriculum.yaml").get("stages")):
@@ -327,7 +331,9 @@ def load_catalog(root=ROOT / "content"):
                 catalog.units[uid] = {"module_id": mid, "title": string(unit.get("title")),
                                       "version": 1, "status": "outline"}
     for path in sorted(root.rglob("unit.yaml")):
-        load_unit(catalog, path.parent, yaml_file(path))
+        metadata = yaml_file(path)
+        if only is None or metadata.get("id") == only:
+            load_unit(catalog, path.parent, metadata)
     ready = set(catalog.units) - set(catalog.play)
     for _ in catalog.play:
         ready.update(uid for uid in catalog.play

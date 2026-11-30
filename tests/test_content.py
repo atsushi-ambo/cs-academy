@@ -5,13 +5,34 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from app.content import ROOT, ContentError, load_catalog
+import yaml
+
+from app.content import ROOT, ContentError, ContentYAML, StrictMappings, load_catalog
 
 from .support import LISTS, UNIT
 
 
+class PythonContentYAML(StrictMappings, yaml.SafeLoader):
+    pass
+
+
 class ContentTest(unittest.TestCase):
+    def test_single_unit_load_matches_full_catalog(self):
+        full = load_catalog()
+        one = load_catalog(only=LISTS)
+        self.assertEqual(set(one.play), {LISTS})
+        self.assertEqual(one.play[LISTS], full.play[LISTS])
+        self.assertEqual({key: full.problems[key] for key in one.problems}, one.problems)
+
+    def test_libyaml_and_pure_python_loaders_build_the_same_catalog(self):
+        self.assertTrue(yaml.__with_libyaml__, "CI must exercise the libyaml loader")
+        self.assertTrue(issubclass(ContentYAML, yaml.CSafeLoader))
+        with patch("app.content.ContentYAML", PythonContentYAML):
+            pure_python = load_catalog()
+        self.assertEqual(load_catalog(), pure_python)
+
     def test_algorithm_units_have_the_required_play_and_review_steps(self):
         catalog = load_catalog()
         units = ("s1.m02.u02", "s1.m02.u03", "s1.m02.u04", "s2.m05.u01",

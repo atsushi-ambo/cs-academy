@@ -91,7 +91,7 @@ class TechniqueTest(unittest.TestCase):
         }
         with TemporaryDirectory(prefix="academy-technique-") as root:
             unit = Path(root) / "unit"
-            with patch.object(sandbox, "Path", return_value=unit):
+            with patch.object(sandbox, "UNIT", unit):
                 argv, _ = sandbox.prepare(payload)
                 with (patch.object(sys, "argv", argv), patch.object(sys, "path", sys.path.copy()),
                       patch.dict(sys.modules), redirect_stderr(output)):

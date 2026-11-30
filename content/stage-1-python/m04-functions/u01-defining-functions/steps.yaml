@@ -148,12 +148,12 @@ steps:
 - id: st10
   type: read
   title: Build a result from many entries
-  body: |2
-        Start a total at zero. Add each entry in a loop.
-        Return after the loop so every entry counts.
-        With an empty list, the loop does no work and the total stays zero.
+  body: |
+    Start a total at zero. Add each entry in a loop.
+    Return after the loop so every entry counts.
+    With an empty list, the loop does no work and the total stays zero.
 
-        Time complexity tells how work grows with the input.
+    Time complexity tells how work grows with the input.
     Space complexity tells how much extra memory the code needs.
     O(1) stays steady. O(n) grows with the number n of items.
 - id: st11

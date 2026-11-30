@@ -62,6 +62,7 @@ class StatusGroup(unittest.TestCase):
 class RetryAction(unittest.TestCase):
     def test_exhausted_special(self):
         self.assertEqual(practice.retry_action(503, 0), "stop")
+        self.assertEqual(practice.retry_action(429, 0), "stop")
 
     def test_exhausted_broad(self):
         self.assertEqual(practice.retry_action(500, 0), "stop")

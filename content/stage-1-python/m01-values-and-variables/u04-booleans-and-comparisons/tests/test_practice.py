@@ -34,10 +34,12 @@ class WithinBudget(unittest.TestCase):
         self.assertEqual(practice.within_budget(-1, 100), False)
 
     def test_just_inside(self):
-        self.assertEqual(practice.within_budget(99, 100), True)
+        self.assertIs(practice.within_budget(49, 50), True)
+        self.assertIs(practice.within_budget(99, 100), True)
 
     def test_at_limit(self):
-        self.assertEqual(practice.within_budget(100, 100), False)
+        self.assertIs(practice.within_budget(50, 50), False)
+        self.assertIs(practice.within_budget(100, 100), False)
 
 
 class ShouldPage(unittest.TestCase):
