@@ -1,0 +1,4 @@
+- find: current = "main"
+  replace: current = "tune"
+- find: '[current]'
+  replace: '[current, incoming]'

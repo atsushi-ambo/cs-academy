@@ -1,4 +1,5 @@
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -9,10 +10,11 @@ START = "CS_ACADEMY_RUN_STARTED"
 TESTS_PASSED = 42
 TESTS_FAILED = 43
 TIMED_OUT = 124
+UNIT = Path(os.environ.get("CS_ACADEMY_SANDBOX_DIR", "/tmp")) / "unit"
 
 
 def grade():
-    unit = Path("/tmp/unit")
+    unit = UNIT
     if sys.argv[2:] == ["inline"]:
         variables = runpy.run_path(str(unit / "submission.py"), run_name="__academy_submission__")
         test_file = unit / "test_submission.py"
@@ -26,7 +28,7 @@ def grade():
 
 
 def prepare(payload):
-    unit = Path("/tmp/unit")
+    unit = UNIT
     unit.mkdir()
     test_body = payload.get("test_body")
     if not test_body:

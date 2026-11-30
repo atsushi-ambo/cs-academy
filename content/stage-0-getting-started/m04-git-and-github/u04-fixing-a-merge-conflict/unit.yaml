@@ -1,0 +1,85 @@
+id: s0.m04.u04
+title: Fixing a merge conflict
+stage: 0
+module: Git and GitHub
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s0.m04.u02
+- s0.m04.u03
+objectives:
+- Compare the base, current, and incoming versions of a file.
+- Detect a conflict and keep a resolution separate from unresolved files.
+- Use status, edit, test, and stage before completing a merge.
+skills:
+- git.three-way-files
+- git.conflicts
+- git.resolve-merges
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Git merge conflict handling
+  url: https://git-scm.com/docs/git-merge#_how_conflicts_are_presented
+- kind: official_doc
+  title: Git status
+  url: https://git-scm.com/docs/git-status
+- kind: official_doc
+  title: Git diff
+  url: https://git-scm.com/docs/git-diff
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: merge conflict
+  ja: 変更を自動で統合できない競合
+- en: base version
+  ja: 共通祖先にある版
+- en: current version
+  ja: マージ先のブランチにある版
+- en: incoming version
+  ja: 取り込むブランチにある版
+- en: ours
+  ja: 通常のマージで現在のブランチ側
+- en: theirs
+  ja: 通常のマージで取り込むブランチ側
+- en: conflict marker
+  ja: 競合箇所を示す印
+- en: unmerged
+  ja: マージ時の解決が済んでいない
+- en: resolve
+  ja: 競合時に正しい内容を決めて解決する
+- en: resolution
+  ja: 競合を解決した内容
+- en: abort
+  ja: 進行中の操作を中止する
+- en: delete
+  ja: 削除する
+- en: empty file
+  ja: 内容が空のファイル
+- en: file-level model
+  ja: ファイル全体を比較単位とするモデル
+- en: no-op
+  ja: 何も変更しない操作
+- en: merge in progress
+  ja: マージの途中の状態

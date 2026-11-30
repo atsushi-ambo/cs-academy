@@ -1,0 +1,78 @@
+id: s3.m03.u08
+title: 'Background jobs: sending email and cron schedules'
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m03.u02
+- s3.m03.u06
+objectives:
+- Separate accepting an email job from sending it.
+- Match a limited five-field cron schedule.
+- Keep failed jobs available for retry and explain the risk of duplicate delivery.
+skills:
+- web.background-job
+- infra.cron
+- infra.job-retry
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: FastAPI background tasks
+  url: https://fastapi.tiangolo.com/tutorial/background-tasks/
+- kind: official_doc
+  title: OpenBSD crontab format
+  url: https://man.openbsd.org/crontab.5
+- kind: official_doc
+  title: Python email.message
+  url: https://docs.python.org/3.13/library/email.message.html
+- kind: official_doc
+  title: HTTP 202 Accepted
+  url: https://www.rfc-editor.org/rfc/rfc9110.html#name-202-accepted
+vocab:
+- en: background job
+  ja: 応答などの表の仕事と分けて実行する作業
+- en: queue
+  ja: 実行を待つ作業の列
+- en: enqueue
+  ja: 待ち行列に追加する
+- en: worker
+  ja: 待ち行列から作業を取り出して実行する処理
+- en: 202 Accepted
+  ja: 処理を受け付けたことを示すHTTPステータス
+- en: job ID
+  ja: 作業を識別する番号や文字列
+- en: durable queue
+  ja: 再起動しても作業が残る待ち行列
+- en: email provider
+  ja: メール送信を扱うサービス
+- en: SMTP
+  ja: メール配送に用いる通信規約
+- en: scheduler
+  ja: 指定時刻に作業を始める仕組み
+- en: cron
+  ja: 時刻の指定に従いコマンドを実行する仕組み
+- en: crontab
+  ja: cronの予定を記す表
+- en: wildcard
+  ja: どの値にも一致する記号
+- en: cron step
+  ja: 時刻の値を一定間隔で選ぶ指定
+- en: time zone
+  ja: 地域の時刻の取り決め
+- en: environment
+  ja: コマンドに渡される実行時の設定
+- en: acknowledgment
+  ja: 処理完了の受け取り確認
+- en: email message
+  ja: 宛先と件名と本文を持つメッセージ
+- en: outbox
+  ja: 送信予定を業務データとともに保存する仕組み

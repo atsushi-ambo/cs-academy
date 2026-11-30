@@ -1,0 +1,4 @@
+- find: '"Location": "/tickets"'
+  replace: '"Location": f"/tickets/{ticket_id}"'
+- find: title += "X"
+  replace: title = "X"

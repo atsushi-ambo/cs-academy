@@ -7,16 +7,16 @@ run:
 	uv run --locked python -m app run
 
 test: test-web
-	uv run --locked python -m unittest -v
+	nice -n 10 uv run --locked python -m unittest -v
 
 test-web:
 	node --experimental-vm-modules --test tests/test_web.mjs
 
 test-unit:
-	uv run --locked python -m unittest -v tests.test_content tests.test_fsrs tests.test_learning tests.test_http tests.test_runner
+	uv run --locked python -m unittest -v tests.test_content tests.test_fsrs tests.test_learning tests.test_http tests.test_runner tests.test_units
 
 test-docker:
-	CS_ACADEMY_REQUIRE_DOCKER=1 uv run --locked python -m unittest -v tests.test_docker
+	CS_ACADEMY_REQUIRE_DOCKER=1 nice -n 10 uv run --locked python -m unittest -v tests.test_docker
 
 lint:
 	uvx --python 3.13 ruff@0.15.22 check app runner tests

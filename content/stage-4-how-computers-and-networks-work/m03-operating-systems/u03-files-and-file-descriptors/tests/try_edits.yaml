@@ -1,0 +1,4 @@
+- find: '"offset": 0'
+  replace: '"offset": 5'
+- find: '2: "terminal"'
+  replace: '2: "errors.txt"'

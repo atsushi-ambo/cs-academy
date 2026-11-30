@@ -1,0 +1,71 @@
+id: s3.m02.u09
+title: Schema migrations and seeding
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s1.m03.u01
+- s1.m05.u01
+- s3.m02.u01
+- s3.m02.u08
+objectives:
+- Compare version-based and state-based migration plans.
+- Add a column while preserving existing rows.
+- Seed missing rows without overwriting edited data.
+skills:
+- sql.migration-plan
+- sql.backfill
+- sql.seed-data
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: PostgreSQL modifying tables
+  url: https://www.postgresql.org/docs/current/ddl-alter.html
+- kind: official_doc
+  title: PostgreSQL transactions
+  url: https://www.postgresql.org/docs/current/tutorial-transactions.html
+- kind: official_doc
+  title: PostgreSQL INSERT
+  url: https://www.postgresql.org/docs/current/sql-insert.html
+vocab:
+- en: schema
+  ja: テーブルや列、制約などの構造
+- en: migration
+  ja: データベース構造を変える更新
+- en: migration-based
+  ja: 順序を持つ変更の記録から更新する方式
+- en: state-based
+  ja: 現状と目標の構造の差から更新を計画する方式
+- en: migration history
+  ja: 適用済みの変更を示す記録
+- en: prefix
+  ja: 先頭から続く部分
+- en: default
+  ja: 値が指定されなかったときに使う値
+- en: backfill
+  ja: 既存の行を埋めること
+- en: transaction
+  ja: まとめて成功または取り消す処理単位
+- en: commit
+  ja: トランザクションの変更を確定する
+- en: rollback
+  ja: トランザクションの変更を取り消す
+- en: atomic
+  ja: 全体が反映されるか全部取り消される性質
+- en: seeding
+  ja: 初期データの投入
+- en: idempotent
+  ja: 繰り返しても結果が変わらない
+- en: conflict
+  ja: キーの重複など挿入条件に反すること
+- en: ON CONFLICT DO NOTHING
+  ja: 指定された競合がある行を挿入しない指定

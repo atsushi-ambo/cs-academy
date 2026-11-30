@@ -1,0 +1,4 @@
+- find: zone = "east"
+  replace: zone = "west"
+- find: Node(4, "db", "east")
+  replace: Node(4, "db", "west")

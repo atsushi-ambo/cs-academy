@@ -177,12 +177,17 @@ def with_setup(source, setup):
 
 
 def execute(problem_id, source, stdin=None):
-    problems = load_catalog().problems
-    if not isinstance(problem_id, str) or problem_id not in problems:
+    if not isinstance(problem_id, str):
+        raise ValueError("Unknown problem")
+    problems = load_catalog(only=problem_id.partition("/")[0]).problems
+    if problem_id not in problems:
         raise ValueError("Unknown problem")
     if not isinstance(source, str) or len(source.encode("utf-8")) > SOURCE_LIMIT:
         raise ValueError("Invalid source")
-    problem = problems[problem_id]
+    return run_payload(payload_for(problems[problem_id], source, stdin))
+
+
+def payload_for(problem, source, stdin=None):
     tests = stdin is None
     if tests and not problem.test_body:
         raise ValueError("This problem has no test suite")
@@ -194,6 +199,10 @@ def execute(problem_id, source, stdin=None):
     if tests:
         payload.update(test_body=problem.test_body, test_class=problem.test_class,
                        module=problem.module)
+    return payload
+
+
+def run_payload(payload):
     try:
         endpoint = docker_endpoint()
     except ValueError as error:

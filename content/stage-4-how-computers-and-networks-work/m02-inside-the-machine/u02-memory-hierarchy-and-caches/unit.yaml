@@ -1,0 +1,69 @@
+id: s4.m02.u02
+title: Memory hierarchy and caches
+stage: 4
+module: Inside the Machine
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s2.m01.u03
+- s2.m02.u01
+- s2.m03.u09
+objectives:
+- Explain why a CPU checks small caches before main memory.
+- Map byte addresses to cache lines and trace hits, misses, and evictions.
+- Compare sequential and strided reads in the same simulated cache.
+skills:
+- computing.memory-hierarchy
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Linux kernel docs: hardware considerations (caches and memory)"
+  url: https://docs.kernel.org/core-api/real-time/hardware.html
+- kind: official_doc
+  title: "Apple sysctl(3) manual page (hw.cachelinesize)"
+  url: https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctl.3.html
+vocab:
+- en: memory hierarchy
+  ja: 記憶階層
+- en: CPU register
+  ja: CPUレジスタ
+- en: CPU cache
+  ja: CPUキャッシュ
+- en: main memory
+  ja: 主記憶
+- en: storage
+  ja: 補助記憶装置
+- en: cache line
+  ja: キャッシュライン
+- en: byte address
+  ja: バイトアドレス
+- en: latency
+  ja: アクセスの待ち時間
+- en: spatial locality
+  ja: 空間局所性
+- en: temporal locality
+  ja: 時間局所性
+- en: hit
+  ja: キャッシュに存在すること
+- en: miss
+  ja: キャッシュに存在しないこと
+- en: slot
+  ja: 格納枠
+- en: direct-mapped cache
+  ja: ダイレクトマップ方式のキャッシュ
+- en: eviction
+  ja: キャッシュからの追い出し
+- en: conflict miss
+  ja: 格納枠の競合によるミス
+- en: stride
+  ja: アドレスの増分
+- en: cold cache
+  ja: 空の状態から始めるキャッシュ

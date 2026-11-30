@@ -1,0 +1,4 @@
+- find: second = 3
+  replace: second = 4
+- find: addresses = [0, 4]
+  replace: addresses = [0, 8]

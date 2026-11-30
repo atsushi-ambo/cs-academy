@@ -1,0 +1,73 @@
+id: s4.m03.u06
+title: Unix domain sockets and RPC
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s1.m06.u03
+- s4.m03.u05
+objectives:
+- Trace a client connecting to a local server through a Unix domain socket.
+- Recover complete messages from a stream of byte chunks.
+- Dispatch a named RPC method and use IDs to match replies to requests.
+skills:
+- os.unix-sockets-and-rpc
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python socket reference
+  url: https://docs.python.org/3/library/socket.html
+- kind: official_doc
+  title: Python JSON reference
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: 'Linux man-pages: UNIX-domain sockets'
+  url: https://man7.org/linux/man-pages/man7/unix.7.html
+vocab:
+- en: interprocess communication
+  ja: プロセス間通信
+- en: Unix domain socket
+  ja: Unixドメインソケット
+- en: endpoint
+  ja: 通信の端点
+- en: client
+  ja: 接続を始める側
+- en: server
+  ja: 接続を受け付ける側
+- en: bind
+  ja: ソケットにアドレスを付ける操作
+- en: listen
+  ja: 接続を待ち受ける操作
+- en: connect
+  ja: 相手に接続する操作
+- en: accept
+  ja: 接続を受け入れる操作
+- en: full duplex
+  ja: 双方向に同時通信できること
+- en: stream socket
+  ja: バイト列を運ぶソケット
+- en: framing
+  ja: バイト列からメッセージの区切りを決めること
+- en: delimiter
+  ja: 区切り文字
+- en: RPC
+  ja: 別のプロセスの処理を呼び出す仕組み
+- en: method
+  ja: 呼び出す処理の名前
+- en: request ID
+  ja: 要求を識別するID
+- en: dispatch
+  ja: 処理名に対応する実装へ振り分ける
+- en: protocol
+  ja: やり取りの規則
+- en: pending reply
+  ja: まだ受け取っていない応答

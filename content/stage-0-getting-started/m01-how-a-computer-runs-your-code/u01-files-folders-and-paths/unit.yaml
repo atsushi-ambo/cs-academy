@@ -1,0 +1,80 @@
+id: s0.m01.u01
+title: Files, folders, and paths
+stage: 0
+module: How a Computer Runs Your Code
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites: []
+objectives:
+- Read absolute and relative paths.
+- Trace how . and .. change a path.
+- Build a path resolver and read a file from an in-memory folder model.
+skills:
+- computing.paths
+- computing.file-lookups
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python pathlib
+  url: https://docs.python.org/3.9/library/pathlib.html
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: file
+  ja: ファイル
+- en: folder
+  ja: フォルダー
+- en: directory
+  ja: ディレクトリ（フォルダー）
+- en: path
+  ja: ファイルやフォルダーまでの道筋
+- en: root
+  ja: 最上位のディレクトリ
+- en: absolute path
+  ja: ルートを起点とする絶対パス
+- en: relative path
+  ja: 作業ディレクトリを起点とする相対パス
+- en: working directory
+  ja: 作業ディレクトリ
+- en: parent directory
+  ja: 親ディレクトリ
+- en: string
+  ja: 文字列
+- en: list
+  ja: 順序のある値の集まり
+- en: dictionary
+  ja: キーと値の対応表
+- en: key
+  ja: 辞書の検索に使う名前
+- en: fallback
+  ja: 見つからない場合の代替値
+- en: normalize
+  ja: 決められた形に整える
+- en: symbolic link
+  ja: 別のパスを指すファイル
+- en: terminal
+  ja: 文字で操作する端末
+- en: storage
+  ja: データの保存領域
