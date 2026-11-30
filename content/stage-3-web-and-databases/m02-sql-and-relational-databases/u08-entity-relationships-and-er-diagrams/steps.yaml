@@ -1,0 +1,322 @@
+unit: s3.m02.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A map of the machines we run
+  body: |
+    An ops team tracks servers, sites, and checks. A server sits at one site.
+    One site can hold many servers. A server can run many checks.
+    An **entity** is a thing we track, such as a server. A **relationship** links two kinds of thing.
+    An **ER diagram** shows these links. **Cardinality** tells us how many things can link on each side.
+    We will use Python to build and check the links.
+- id: st02
+  type: read
+  title: At most one card per server
+  body: |
+    Think of a server and its optional info card. **Optional** means a server can have no card.
+    Server [1] ---- [0..1] Card means one card has one server, and one server has zero or one card.
+    That is **one-to-one**. The mark near Card gives the number of cards for one server.
+    A **primary key** names one row. A **foreign key** says which existing row a value refers to.
+    Card.server_id can be both keys. Each value then points to one server and cannot appear twice.
+    The keys are **constraints**. They are rules that the database checks.
+- id: st03
+  type: predict
+  title: A server can have no card
+  code: |
+    servers = ["web", "db"]
+    cards = {"db": "primary"}
+    print(len(servers), len(cards), cards.get("web"))
+  choices:
+  - text: 2 2 None
+    why: Only db has a card. There is one card, even when there are two servers.
+  - text: 1 1 None
+    why: The missing card does not remove the web server.
+  - text: 2 1 None
+    why: A server may have zero cards. The dict has no web key.
+  - text: 2 1 primary
+    why: The primary card is for db.
+  answer: 2
+- id: st04
+  type: try
+  title: Link a card to the right server
+  task: Change the dict key to db so looking up db prints spare.
+  starter: |
+    cards = {"web": "spare"}
+    print(cards.get("db"))
+  check:
+    stdout_line: spare
+- id: st05
+  type: read
+  title: A foreign key can repeat on the many side
+  body: |
+    Site [1] ---- [0..*] Server means each server has one site. Each site can hold any number of servers.
+    This is **one-to-many**. Put the foreign key on the server row.
+    In a table, NOT NULL requires a value. A foreign key then checks that this site exists.
+    Do not add UNIQUE to the site field on Server. It would block a second server at the same site.
+    In Python, use a **set** of ids for fast membership checks. Make it with set(ids).
+    A row can be a pair like ("web", "east"). Use for server, site in rows to name each field.
+- id: st06
+  type: predict
+  title: Two children share one parent
+  code: |
+    servers = [("web", "east"), ("db", "east"), ("build", "west")]
+    count = 0
+    for server, site in servers:
+        if site == "east":
+            count += 1
+    print(count)
+  choices:
+  - text: '2'
+    why: web and db have the same site key. Each is a separate server.
+  - text: '1'
+    why: A site id can repeat on the many side.
+  - text: '3'
+    why: build is at west, so it does not count.
+  - text: '0'
+    why: The loop compares the site id, not the server id.
+  answer: 0
+- id: st07
+  type: fix
+  title: Check the site column
+  task: |
+    Fix known_sites(sites, rows). Each row is (server_id, site_id).
+    sites is a list of known ids. Return True exactly when every row names a known site.
+    For example, known_sites(["east"], [("web", "east")]) returns True.
+    Empty rows return True. Leave both inputs unchanged.
+  starter: |
+    def known_sites(sites, rows):
+        valid = set(sites)
+        for server, site in rows:
+            if server not in valid:
+                return False
+        return True
+  solution: |
+    def known_sites(sites, rows):
+        valid = set(sites)
+        for server, site in rows:
+            if site not in valid:
+                return False
+        return True
+  tests: |
+    assert known_sites(["east"], [("web", "east"), ("db", "east")]) is True
+    assert known_sites(["east"], [("east", "west")]) is False
+    assert known_sites([], []) is True
+    assert known_sites([], [("web", "east")]) is False
+  hint_levels:
+  - Which field points to a site?
+  - Compare the second value of each pair to the known sites.
+  - Use if site not in valid inside the loop.
+  explanation: The site field is the foreign key. With a set, checking s sites and r rows takes average O(s + r)
+    time and O(s) extra space.
+- id: st08
+  type: code
+  title: Check the one-to-one rule
+  task: |
+    Write valid_cards(servers, card_ids). Both inputs are lists of server id strings.
+    Each entry in card_ids is the owner id on one card row. Return True if every card refers to a known server.
+    Also require at most one card per server. A server may have no card.
+    Example: (["web", "db"], ["db"]) returns True. (["web"], ["web", "web"]) returns False.
+    Use sets for membership checks. Do not change either input.
+  exercise: exercises/practice.py
+  function: valid_cards
+  test_class: ValidCards
+  hint_levels:
+  - There are two rules to check.
+  - Check known ids with one set and used ids with another.
+  - Reject an unknown or seen id. Add each valid id with seen.add(server).
+- id: st09
+  type: parsons
+  title: Build groups for a site map
+  task: Make the groups before you add either server. Print all groups, including empty west.
+  lines:
+  - site = "east"
+  - 'groups = {"east": [], "west": []}'
+  - groups[site].append("web")
+  - groups[site].append("db")
+  - print(groups)
+  expected_stdout: '{''east'': [''web'', ''db''], ''west'': []}'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st10
+  type: code
+  title: Group servers by site
+  task: |
+    Write servers_by_site(sites, rows). sites is a list of distinct ids. rows contains (server_id, site_id) pairs.
+    Every row refers to a known site. Return a dict mapping each site to its own list of server ids.
+    Keep row order in each list. Include sites that have no servers. Leave both inputs unchanged.
+    Example: (["east", "west"], [("db", "east")]) returns {"east": ["db"], "west": []}.
+  exercise: exercises/practice.py
+  function: servers_by_site
+  test_class: ServersBySite
+  hint_levels:
+  - Start with a place for every site.
+  - Make a new list for each site before visiting the rows.
+  - For server, site in rows, append server to groups[site].
+- id: st11
+  type: read
+  title: Two keys link servers and checks
+  body: |
+    A check can run on many servers. A server can run many checks. That is **many-to-many**.
+    Put one pair per link in a **junction table**, a table that connects both sides.
+    Each column is a foreign key. The pair is a **composite key** because two fields name one row.
+    A pair can appear once. Each id by itself may repeat.
+    A row with an unknown id is an **orphan**. Reject it before you add the link.
+    In Python, store links as tuples (server, check). Use those tuples as set entries.
+    Call links.add(pair) to store a pair. SQL can use JOIN to look up names from the ids.
+- id: st12
+  type: predict
+  title: A pair has two parts
+  code: |
+    links = {("web", "disk"), ("web", "cpu"), ("db", "disk")}
+    print(len(links), ("db", "cpu") in links)
+  choices:
+  - text: 2 False
+    why: Each whole pair is distinct. Repeated field values do not merge links.
+  - text: 3 True
+    why: Both ids occur, but no stored link pairs db with cpu.
+  - text: 2 True
+    why: There are three pairs and no db-to-cpu link.
+  - text: 3 False
+    why: A link exists only when that full pair is present.
+  answer: 3
+- id: st13
+  type: try
+  title: Add a new link
+  task: Change the second pair's check name to cpu. The set should then contain two unique pairs.
+  starter: |
+    links = {("web", "disk")}
+    links.add(("web", "disk"))
+    print(len(links))
+  check:
+    stdout_line: '2'
+- id: st14
+  type: fix
+  title: Keep different checks for the same server
+  task: |
+    Fix has_link(links, server, check). links is a set of (server, check) pairs.
+    Return True exactly when the full pair is present. Leave links unchanged.
+    For {("web", "disk")}, has_link(links, "web", "cpu") returns False.
+  starter: |
+    def has_link(links, server, check):
+        for existing_server, existing_check in links:
+            if existing_server == server:
+                return True
+        return False
+  solution: |
+    def has_link(links, server, check):
+        return (server, check) in links
+  tests: |
+    links = {("web", "disk"), ("db", "cpu")}
+    assert has_link(links, "web", "disk") is True
+    assert has_link(links, "web", "cpu") is False
+    assert has_link(links, "db", "disk") is False
+    assert has_link(set(), "web", "disk") is False
+    assert links == {("web", "disk"), ("db", "cpu")}
+  hint_levels:
+  - One matching field does not identify the link.
+  - Use the pair as the set key.
+  - Return (server, check) in links.
+  explanation: The whole pair determines identity. For fixed-size ids, membership takes average O(1) time and O(1)
+    extra space.
+- id: st15
+  type: predict
+  title: Predict psql rows for one check
+  code: |
+    # In the psql lab: SELECT server_id FROM links
+    # WHERE check_id = 'disk' ORDER BY server_id;
+    links = [("web", "disk"), ("web", "cpu"), ("db", "disk")]
+    names = []
+    for server, check in links:
+        if check == "disk":
+            names.append(server)
+    for name in sorted(names):
+        print(name)
+  choices:
+  - text: |-
+      web
+      db
+    why: ORDER BY puts db before web.
+  - text: |-
+      db
+      web
+    why: The disk check links to both servers. The output is sorted by server id.
+  - text: web
+    why: A check can link to more than one server.
+  - text: |-
+      cpu
+      disk
+    why: The query returns the server column, not the check column.
+  answer: 1
+- id: st16
+  type: code
+  title: Add one valid junction row
+  task: |
+    Write add_link(servers, checks, links, server, check). servers and checks are sets of known ids.
+    links is a set of (server, check) pairs. Add the pair and return True only if both ids exist and it is new.
+    Return False and leave links unchanged for a missing id or a duplicate pair.
+    Example: with servers {"db"}, checks {"disk"}, and empty links, adding "db", "disk" succeeds once.
+    Use membership checks. Do not change servers or checks.
+  exercise: exercises/practice.py
+  function: add_link
+  test_class: AddLink
+  hint_levels:
+  - Check both ends before adding the row.
+  - Also check if the pair already exists.
+  - Return False for an unknown server, unknown check, or existing pair. Otherwise add the pair and return True.
+- id: st17
+  type: predict
+  title: Adding one link does not fill all pairs
+  code: |
+    links = {("web", "disk"), ("db", "disk")}
+    links.add(("web", "cpu"))
+    print(("db", "cpu") in links)
+  choices:
+  - text: 'False'
+    why: The new link names web and cpu only.
+  - text: 'True'
+    why: The cpu link to web does not create a cpu link to db.
+  - text: KeyError
+    why: An in test on a set never raises an error. It gives True or False.
+  - text: ('db', 'cpu')
+    why: The print shows the result of in, which is a Boolean, not the pair.
+  answer: 0
+- id: st18
+  type: explain
+  title: Explain a link to a teammate
+  prompt: In 2–4 English sentences, explain why the links table needs two foreign keys and one key over the pair.
+  rubric:
+  - Identify both parent tables.
+  - Explain how the pair stops duplicate links.
+  - Explain why one server can still have several checks.
+  model_answer: Each link names a server and a check, so both ids need foreign keys. The pair is the key for one
+    link and may appear only once. One server can still have many links with different checks.
+- id: st19
+  type: terminal
+  title: Build the tables in psql
+  guide: handson.md
+  check: Query the disk check and observe a duplicate pair being rejected.
+- id: st20
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st12
+  - st15
+  - st17
+  - st16
+  pass_rule: Get at least 4 predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st12
+  - st15
+  - st17
+  vocab: true

@@ -1,0 +1,4 @@
+- find: labels["note"] =
+  replace: labels["status"] =
+- find: '"Started"'
+  replace: '"Loading"'

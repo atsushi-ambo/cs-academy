@@ -1,0 +1,86 @@
+id: s0.m02.u03
+title: Pipes and redirection
+stage: 0
+module: The Terminal
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s0.m01.u01
+objectives:
+- Trace stdin, stdout, and stderr through a pipeline.
+- Choose input, replace, or append redirection.
+- Build and test a model that filters a log and routes its report.
+skills:
+- shell.pipelines
+- shell.redirection
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Bash shell manual
+  url: https://www.gnu.org/software/bash/manual/bash.html#Redirections
+- kind: official_doc
+  title: POSIX Shell Command Language
+  url: https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: shell
+  ja: コマンドを解釈するシェル
+- en: command
+  ja: コマンド（実行する指示）
+- en: stream
+  ja: データの流れ（ストリーム）
+- en: standard input
+  ja: 標準入力
+- en: stdin
+  ja: 標準入力の略
+- en: standard output
+  ja: 標準出力
+- en: stdout
+  ja: 標準出力の略
+- en: standard error
+  ja: 標準エラー出力
+- en: stderr
+  ja: 標準エラー出力の略
+- en: pipe
+  ja: 左の標準出力を右の標準入力へつなぐパイプ
+- en: pipeline
+  ja: パイプでつながれたコマンド列
+- en: filter
+  ja: 条件に合うものだけを残す
+- en: redirection
+  ja: 入出力先の切り替え
+- en: append
+  ja: 末尾に追加する
+- en: line break
+  ja: 改行
+- en: log
+  ja: 動作の記録
+- en: file descriptor
+  ja: 入出力先を指す番号
+- en: truncate
+  ja: ファイルの中身を空にする
+- en: POSIX
+  ja: Unix系OSの共通仕様

@@ -1,0 +1,4 @@
+- find: fields[0]
+  replace: fields[1]
+- find: status = 200
+  replace: status = 404

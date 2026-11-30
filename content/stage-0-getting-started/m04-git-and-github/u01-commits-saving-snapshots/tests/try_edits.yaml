@@ -1,0 +1,8 @@
+- find: |-
+    index["check.txt"] = work["check.txt"]
+    work["check.txt"] = "ready"
+  replace: |-
+    work["check.txt"] = "ready"
+    index["check.txt"] = work["check.txt"]
+- find: ref = "B"
+  replace: ref = "A"

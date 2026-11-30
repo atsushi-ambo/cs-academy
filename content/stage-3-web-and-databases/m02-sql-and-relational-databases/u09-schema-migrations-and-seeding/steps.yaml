@@ -1,0 +1,379 @@
+unit: s3.m02.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Change a table that already holds data
+  body: |
+    A server list has names. The ops team wants every row to show a region.
+    The **schema** defines the table, columns, and rules. A **migration** changes that structure.
+    New code may need the region, while old rows still need their names and ids.
+    **Seeding** adds initial rows, such as demo servers or default settings.
+    We will model those jobs with lists and maps. Our model does not connect to a database.
+- id: st02
+  type: read
+  title: Use the list of changes in order
+  body: |
+    A **migration-based** plan starts with ordered change files. The **migration history** records applied ids.
+    For a list [1, 2, 3], a database at [1] still needs [2, 3].
+    [1] is a **prefix**. It begins at the start and has no gaps.
+    Our single sequence rejects [2] as applied history. Step 1 may have created a column that step 2 uses.
+    A slice such as changes[:2] takes the first two items. changes[2:] takes the rest.
+    Raise ValueError to signal a history that the model cannot use.
+- id: st03
+  type: predict
+  title: Find the pending suffix
+  code: |
+    changes = [10, 30, 50, 60]
+    history = [10, 30]
+    print(changes[len(history):])
+  choices:
+  - text: '[10, 30]'
+    why: These ids are already applied.
+  - text: '[30, 50, 60]'
+    why: The first two entries are applied, including 30.
+  - text: '[50, 60]'
+    why: Skip the two applied entries. Version ids need not be consecutive numbers.
+  - text: '[60]'
+    why: Both 50 and 60 are still pending.
+  answer: 2
+- id: st04
+  type: try
+  title: See what remains after the next run
+  task: Add 30 to done so that only [50] prints.
+  starter: |
+    changes = [10, 30, 50]
+    done = [10]
+    print(changes[len(done):])
+  check:
+    stdout_line: '[50]'
+- id: st05
+  type: code
+  title: Plan ordered migrations
+  task: |
+    Write pending_versions(ordered, applied). Both are lists of migration ids.
+    ordered has unique ids in the declared order. applied must match its first part exactly.
+    Return a new list of migrations still needed. Raise ValueError if applied is not a prefix.
+    Example: ([2, 8, 5], [2]) returns [8, 5]. ([2, 8, 5], [8]) raises ValueError.
+    Do not sort or change either list.
+  exercise: exercises/practice.py
+  function: pending_versions
+  test_class: PendingVersions
+  hint_levels:
+  - Check the history before building the plan.
+  - Compare applied to a slice from the start.
+  - If ordered[:len(applied)] differs, raise ValueError. Otherwise return ordered[len(applied):].
+- id: st06
+  type: read
+  title: Compare current and desired structure
+  body: |
+    A **state-based** plan starts with the real schema and the desired schema.
+    If the desired schema adds region, the tool can propose adding that column to the real schema.
+    The toy plan only proposes additions. A real plan may see a missing name and a new name.
+    A person must decide if they mean a rename or two separate column changes.
+    Check the plan before applying it, especially any change that would remove data.
+- id: st07
+  type: predict
+  title: A desired column may already be present
+  code: |
+    current = {"id", "name"}
+    desired = ["name", "id", "region"]
+    missing = []
+    for column in desired:
+        if column not in current:
+            missing.append(column)
+    print(missing)
+  choices:
+  - text: '[''region'']'
+    why: Only region is present in the desired list and missing from the current set.
+  - text: '[''name'', ''id'', ''region'']'
+    why: The plan adds only columns missing from the current set.
+  - text: '[]'
+    why: Reordering is not the only change. The current set lacks region.
+  - text: '[''id'', ''name'']'
+    why: These two columns already exist.
+  answer: 0
+- id: st08
+  type: fix
+  title: Find additions in the right direction
+  task: |
+    Fix columns_to_add(current, desired). current is a set, and desired is a list of distinct column names.
+    Return just the desired names that are missing now. Keep desired order.
+    Example: ({"id", "alias"}, ["id", "zone", "label"]) returns ["zone", "label"].
+    Do not change either input.
+  starter: |
+    def columns_to_add(current, desired):
+        additions = []
+        for column in desired:
+            if column in current:
+                additions.append(column)
+        return additions
+  solution: |
+    def columns_to_add(current, desired):
+        additions = []
+        for column in desired:
+            if column not in current:
+                additions.append(column)
+        return additions
+  tests: |
+    current = {"id", "alias"}
+    desired = ["id", "zone", "label"]
+    assert columns_to_add(current, desired) == ["zone", "label"]
+    assert columns_to_add({"id"}, ["id"]) == []
+    assert columns_to_add(set(), ["last", "first"]) == ["last", "first"]
+    assert columns_to_add(current, []) == []
+    assert current == {"id", "alias"} and desired == ["id", "zone", "label"]
+  hint_levels:
+  - Ask which names still need work.
+  - Keep a name only if the current set lacks it.
+  - Change the test to if column not in current.
+  explanation: Test each desired column in order. Set membership is O(1) on average. Here d is the number of desired
+    names and a is the number of additions. The function takes O(d) time and O(a) space.
+- id: st09
+  type: read
+  title: Fill old rows before requiring a value
+  body: |
+    An added column may need a **default**, a value used when a new row supplies none.
+    A **backfill** fills existing rows. You can plan it as a separate step for large tables.
+    Add the value to existing rows before you require a non-null region.
+    In the home lab, PostgreSQL adds a column with a constant DEFAULT and NOT NULL together.
+    The default also supplies a value when a later insert leaves that column out.
+    Our model uses row.copy() to make a new dict. Its row values are strings.
+- id: st10
+  type: parsons
+  title: Copy a row before adding a field
+  task: Make a copy, then add a field to the copy. Print both regions, with None for the original.
+  lines:
+  - 'row = {"id": "db"}'
+  - region = "unknown"
+  - updated = row.copy()
+  - updated["region"] = region
+  - print(row.get("region"), updated["region"])
+  expected_stdout: None unknown
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+- id: st11
+  type: code
+  title: Backfill without overwriting a region
+  task: |
+    Write backfill_rows(rows, column, default). rows is a list of dicts of strings.
+    Return a new list of new row dicts in the same order. Add column with default only when absent.
+    Keep every existing value, even empty text. Do not change rows or the original dicts.
+    Example: [{"id": "db"}], "zone", "unknown" returns [{"id": "db", "zone": "unknown"}].
+    Use row.copy() to start each new row.
+  exercise: exercises/practice.py
+  function: backfill_rows
+  test_class: BackfillRows
+  hint_levels:
+  - Work on one new row at a time.
+  - Copy each dict, then check whether the key exists.
+  - Assign updated[column] = default only if column not in updated. Append updated for every row.
+- id: st12
+  type: predict
+  title: Predict the old row after ALTER TABLE
+  code: |
+    # psql lab: the existing db row has no region before ALTER TABLE.
+    # SELECT region FROM servers WHERE id = 'db';
+    row = {"id": "db"}
+    column_default = "unknown"
+    print(row.get("region", column_default))
+  choices:
+  - text: db
+    why: The query selects region, not id.
+  - text: (no output)
+    why: The SELECT returns the old row with its new default.
+  - text: 'NULL'
+    why: The old row has the default value after this ALTER TABLE.
+  - text: unknown
+    why: PostgreSQL makes the new column's default visible on the old row.
+  answer: 3
+- id: st13
+  type: read
+  title: Record success with the change
+  body: |
+    A **transaction** puts operations in one group. A **commit** makes its changes take effect.
+    A **rollback** cancels changes in that group. The group is **atomic**, with all or none taking effect.
+    In PostgreSQL, place this lab's schema change and history write in the same transaction.
+    If a step fails, the history must not claim success.
+    Not every database can undo a schema change. MySQL commits it at once, so check your own database.
+    Our Python example changes a draft list. It replaces the live list only on success.
+- id: st14
+  type: predict
+  title: Discard a failed change
+  code: |
+    history = [1]
+    draft = history.copy()
+    draft.append(2)
+    success = False
+    if success:
+        history = draft
+    print(history)
+  choices:
+  - text: '[1, 2]'
+    why: The failed change only reached the draft.
+  - text: '[1]'
+    why: Only a successful change replaces the live history.
+  - text: '[2]'
+    why: The draft starts as a copy of [1], and the draft is discarded.
+  - text: '[]'
+    why: Rolling back keeps the history from before this attempt.
+  answer: 1
+- id: st15
+  type: read
+  title: Seed data so it can be run again
+  body: |
+    A seed adds known starting rows. A **conflict** in this lab means an id already exists.
+    Each seed row needs a stable id. Keep the existing row when that id is present.
+    The result should be **idempotent**. Running the same seed again leaves the result unchanged.
+    PostgreSQL can use ON CONFLICT (id) DO NOTHING to skip an existing key.
+    In Python, a dictionary maps each row id to its label. Check membership before assigning.
+- id: st16
+  type: try
+  title: Try the insert-if-missing rule
+  task: Change the condition to keep the existing custom label. The program should print Custom.
+  starter: |
+    rows = {"web": "Custom"}
+    if "web" in rows:
+        rows["web"] = "Demo"
+    print(rows["web"])
+  check:
+    stdout_line: Custom
+- id: st17
+  type: fix
+  title: Do not overwrite an edited seed
+  task: |
+    Fix seed_one(rows, key, label). rows maps ids to labels.
+    Add label only for a missing key. Return True on insert and False on a conflict.
+    Example: in {"web": "Custom"}, a seed for "web" with label "Demo" returns False.
+    An existing empty string still counts as present.
+  starter: |
+    def seed_one(rows, key, label):
+        if rows.get(key):
+            return False
+        rows[key] = label
+        return True
+  solution: |
+    def seed_one(rows, key, label):
+        if key in rows:
+            return False
+        rows[key] = label
+        return True
+  tests: |
+    rows = {"web": "", "db": "Custom"}
+    assert seed_one(rows, "web", "Demo") is False
+    assert seed_one(rows, "db", "Seed") is False
+    assert seed_one(rows, "api", "Probe") is True
+    assert seed_one(rows, "api", "Other") is False
+    assert rows == {"web": "", "db": "Custom", "api": "Probe"}
+  hint_levels:
+  - Test the function with a label that is an empty string.
+  - Check if the key exists, even if its label is empty.
+  - Use if key in rows to detect the conflict.
+  explanation: Membership checks the key rather than the label. An insert or lookup takes average O(1) time for
+    fixed-size ids and uses O(1) extra space.
+- id: st18
+  type: predict
+  title: Predict the seed query after two runs
+  code: |
+    # psql lab: INSERT ... ON CONFLICT (id) DO NOTHING, then SELECT label for db.
+    rows = {"db": "Custom"}
+    for key, label in [("db", "Demo"), ("db", "Demo")]:
+        if key not in rows:
+            rows[key] = label
+    print(rows["db"])
+  choices:
+  - text: Custom
+    why: Both tries find db already present and keep its edited label.
+  - text: Demo
+    why: The seed skips the id instead of updating its label.
+  - text: Custom Demo
+    why: The print shows only rows["db"], which is one label.
+  - text: KeyError
+    why: The key db exists from the start, so the lookup succeeds.
+  answer: 0
+- id: st19
+  type: code
+  title: Apply a retry-safe seed batch
+  task: |
+    Write seed_missing(rows, seeds). rows maps string ids to labels. seeds is a list of (id, label) pairs.
+    Add only missing ids to rows. When an id repeats, the first present value wins.
+    Return the number of new rows. Do not change seeds. If called again with the same seeds, return 0.
+    Example: {"a": "Old"}, [("a", "Demo"), ("b", "New")] adds b and returns 1.
+  exercise: exercises/practice.py
+  function: seed_missing
+  test_class: SeedMissing
+  hint_levels:
+  - Count only the inserts that happen.
+  - Check membership before each insert so you also skip repeated seed ids.
+  - Inside if key not in rows, assign the label and add 1 to count.
+- id: st20
+  type: predict
+  title: The second seed pass adds no rows
+  code: |
+    rows = {}
+    seeds = [("api", ""), ("api", "other"), ("db", "main")]
+    counts = []
+    for run in [1, 2]:
+        added = 0
+        for key, label in seeds:
+            if key not in rows:
+                rows[key] = label
+                added += 1
+        counts.append(added)
+    print(counts)
+  choices:
+  - text: '[3, 3]'
+    why: There are only two distinct ids, which remain after the first run.
+  - text: '[3, 0]'
+    why: The repeat for api conflicts even though its existing label is empty.
+  - text: '[2, 2]'
+    why: The second run still sees the two ids inserted on the first run.
+  - text: '[2, 0]'
+    why: Two ids are new on the first run. Every id exists by the second run.
+  answer: 3
+- id: st21
+  type: explain
+  title: Explain an update that can retry
+  prompt: In 2–4 English sentences, explain when to record a migration and what a repeat seed does.
+  rubric:
+  - Say why the schema and history changes belong in one transaction.
+  - Explain what a stable id does on a seed retry.
+  - Say what happens to an existing label.
+  model_answer: The transaction commits the schema change and its history together. If it fails, both changes are
+    rolled back. A repeat seed finds the same id and keeps the existing row.
+- id: st22
+  type: terminal
+  title: Change a practice table and rerun a seed
+  guide: handson.md
+  check: Read one old row after adding the column. Check labels and count after both seed passes.
+- id: st23
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st07
+  - st12
+  - st14
+  - st18
+  - st20
+  - st19
+  pass_rule: Get at least 5 predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st12
+  - st14
+  - st18
+  - st20
+  vocab: true

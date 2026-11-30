@@ -1,0 +1,339 @@
+unit: s3.m01.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A dashboard that remembers a choice
+  body: |
+    A server dashboard has Status and Notes views. You choose which server to watch.
+    A reload starts the page's code again. How can the app remember your choice?
+    Browser storage can keep a short text value. JSON can turn a list or map into text.
+    A **single-page app**, or **SPA**, switches views inside one document.
+    We will build small Python models for saving choices and switching views.
+- id: st02
+  type: read
+  title: Save text, then read values
+  body: |
+    To **serialize** is to turn a value into text for saving here. JSON.stringify does this in JavaScript.
+    To **parse** is to read text as a value. JSON.parse does this in JavaScript.
+    In Python, json.dumps makes JSON text and json.loads reads it. Import json first.
+    A saved string is a **snapshot**. Changing the original list does not change that string.
+    JSON uses double quotes for strings, true and false for Boolean values, and null for no value.
+- id: st03
+  type: predict
+  title: A saved copy stays the same
+  code: |
+    import json
+
+    pinned = ["web-01"]
+    saved = json.dumps(pinned)
+    pinned.append("db-01")
+    print(json.loads(saved))
+  choices:
+  - text: '[''web-01'', ''db-01'']'
+    why: The live list changes, but saved is still the old text.
+  - text: '[]'
+    why: The snapshot already includes web-01.
+  - text: web-01
+    why: Parsing a JSON array gives a Python list.
+  - text: '[''web-01'']'
+    why: The JSON text was made before db-01 was added.
+  answer: 3
+- id: st04
+  type: try
+  title: Read the saved value
+  task: Print the first item after parsing. Change print(value) to print(value[0]).
+  starter: |
+    import json
+
+    value = json.loads('["web", "db"]')
+    print(value)
+  check:
+    stdout_line: web
+- id: st05
+  type: parsons
+  title: Save and restore a list
+  task: Save the list before the append, then restore the saved text. Preserve the shown output.
+  lines:
+  - import json
+  - pinned = ["db"]
+  - saved = json.dumps(pinned)
+  - pinned.append("web")
+  - print(json.loads(saved))
+  expected_stdout: '[''db'']'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+  - - 1
+    - 0
+    - 2
+    - 4
+    - 3
+- id: st06
+  type: read
+  title: Choose memory, localStorage, or sessionStorage
+  body: |
+    A reload makes the browser read the page again. Live variables reset. **sessionStorage** usually stays through reloads in the same tab.
+    It is tied to the tab's page session. **localStorage** normally stays after the tab or browser closes.
+    Both are scoped by **origin**. An origin includes the scheme, host, and port.
+    Both store strings. setItem saves a string, and getItem reads it or gives null for a missing key.
+    In our Python model, dict.get gives None for a missing key.
+    Storage access can fail or be cleared. Keep secrets out of browser storage.
+- id: st07
+  type: predict
+  title: Read a missing key in a real browser
+  code: |
+    # Browser console for a fresh key:
+    # console.log(localStorage.getItem("lab-missing") === null);
+    storage = {"lab-pinned": '["web"]'}
+    print(str(storage.get("lab-missing") is None).lower())
+  choices:
+  - text: 'false'
+    why: The key is absent, so getItem returns null.
+  - text: 'true'
+    why: The null check succeeds. Python uses None for the same case.
+  - text: 'null'
+    why: The console logs the result of a comparison, not the saved value.
+  - text: undefined
+    why: getItem has a defined result for a missing key.
+  answer: 1
+- id: st08
+  type: code
+  title: Save a JSON list under one key
+  task: |
+    Write save_pins(storage, key, pins). storage maps strings to strings, and pins is a list of strings.
+    Save JSON text under key. Replace its old value if present. Return None.
+    Leave other keys and pins unchanged. Import json inside the function.
+    Example: save_pins({}, "pins", ["db"]) puts JSON text for ["db"] under "pins".
+  exercise: exercises/practice.py
+  function: save_pins
+  test_class: SavePins
+  hint_levels:
+  - The storage value must be text.
+  - Use json.dumps on the list once.
+  - Assign storage[key] = json.dumps(pins).
+- id: st09
+  type: read
+  title: Handle missing or old saved data
+  body: |
+    Old saved text can have the wrong form. A user may also clear the key at any time.
+    A **fallback** is a value you use when the saved one is missing or unusable.
+    json.loads can raise json.JSONDecodeError for a bad string. Use try and except for that error.
+    JSON can be valid but hold the wrong kind of value. Check the result using isinstance.
+    Use isinstance(value, list) and check each item with isinstance(item, str).
+    A default argument such as fallback=[] is built once, when def runs. Every call then shares that one list.
+- id: st10
+  type: fix
+  title: Give each caller a fresh fallback
+  task: |
+    Fix read_saved(storage, key). If the key is missing, give back a new empty list each time.
+    Each present value is valid JSON for a list. Parse it and return the list. Do not change storage.
+    Example: read_saved({"fav": '["db"]'}, "fav") returns ["db"].
+  starter: |
+    def read_saved(storage, key, fallback=[]):
+        import json
+
+        if key not in storage:
+            return fallback
+        return json.loads(storage[key])
+  solution: |
+    def read_saved(storage, key):
+        import json
+
+        if key not in storage:
+            return []
+        return json.loads(storage[key])
+  tests: |
+    first = read_saved({}, "fav")
+    assert first == []
+    first.append("bad")
+    assert read_saved({}, "fav") == []
+    storage = {"fav": '["db", "web"]'}
+    assert read_saved(storage, "fav") == ["db", "web"]
+    assert storage == {"fav": '["db", "web"]'}
+  hint_levels:
+  - Call the function twice and compare the two fallback lists.
+  - A list written in the function body is made on each call.
+  - Remove the default argument and return [] when the key is missing.
+  explanation: A default list is created once. A new [] makes each fallback independent. Reading JSON takes O(n)
+    time and space for n characters.
+- id: st11
+  type: predict
+  title: Valid JSON, wrong kind of value
+  code: |
+    import json
+
+    value = json.loads('"web"')
+    print(isinstance(value, list), len(value))
+  choices:
+  - text: False 3
+    why: The parsed value is a string of length 3.
+  - text: True 1
+    why: There are quotes but no brackets for an array.
+  - text: True 3
+    why: A string is not a list, even though it has a length.
+  - text: False 5
+    why: The JSON quotes are removed by parsing.
+  answer: 0
+- id: st12
+  type: code
+  title: Load pins and check their shape
+  task: |
+    Write load_pins(storage, key). Return the parsed list if every item is a string.
+    Return a fresh [] for a missing key, invalid JSON, or any other shape.
+    storage values are strings. Do not change storage.
+    Example: {"pins": '["db"]'} returns ["db"]. A value of '["db", 42]' returns [].
+  exercise: exercises/practice.py
+  function: load_pins
+  test_class: LoadPins
+  hint_levels:
+  - Deal with absence, bad text, and wrong shapes as separate cases.
+  - Catch json.JSONDecodeError, then check the list and each item.
+  - Use a loop to return [] for the first non-string item. Return the list after the loop.
+- id: st13
+  type: read
+  title: A route selects the view
+  body: |
+    A **route** is a path linked to a view. A **router** chooses the view and the app **renders** it.
+    history.pushState(null, "", "/notes") adds a **history entry** without loading another document.
+    The app still needs to update the display. pushState does not fire a popstate event.
+    Back can fire **popstate** and let the app render the view for the restored URL.
+    The lab uses #notes in the URL for Notes. The initial URL shows Status.
+    With a path like /notes, a reload asks the server for /notes. A server must send the same page for every route, or it answers 404.
+    The #notes form avoids this, because the browser never sends the part after # to the server.
+    Both views use the same static HTML file. Our Back model tracks past entries only.
+- id: st14
+  type: try
+  title: Open the notes view
+  task: Change the path to /notes and run the model. It should print Notes.
+  starter: |
+    routes = {"/": "Status", "/notes": "Notes"}
+    path = "/"
+    print(routes.get(path, "Not found"))
+  check:
+    stdout_line: Notes
+- id: st15
+  type: predict
+  title: The URL can change before the view
+  code: |
+    # Browser: pushState can change the URL without updating any label.
+    path = "/"
+    label = "Status"
+    path = "/notes"
+    print(path, label)
+  choices:
+  - text: /notes Notes
+    why: The app has not used the new path to update the label.
+  - text: / Status
+    why: The path did change.
+  - text: /notes Status
+    why: Changing the path alone leaves the old view on the screen.
+  - text: / Notes
+    why: The path changed and the label stayed as it was.
+  answer: 2
+- id: st16
+  type: fix
+  title: Back selects the previous entry
+  task: |
+    Fix back_path(history). The list holds at least one path, in visit order.
+    If there are two or more entries, remove the last entry. Return the current path after that.
+    When there is one entry, leave it in place and return it.
+    Example: ["/", "/notes"] becomes ["/"] and returns "/".
+  starter: |
+    def back_path(history):
+        if len(history) > 1:
+            return history.pop()
+        return history[-1]
+  solution: |
+    def back_path(history):
+        if len(history) > 1:
+            history.pop()
+        return history[-1]
+  tests: |
+    history = ["/", "/notes", "/tools"]
+    assert back_path(history) == "/notes"
+    assert history == ["/", "/notes"]
+    assert back_path(history) == "/"
+    assert back_path(history) == "/"
+    assert history == ["/"]
+  hint_levels:
+  - pop returns the path you just left.
+  - Read the last entry after removing the current one.
+  - Use history.pop() on its own inside the if. Return history[-1] outside it.
+  explanation: The final list entry is the current view in this model. End removal is amortized O(1) time. The function
+    uses O(1) extra space.
+- id: st17
+  type: predict
+  title: A separate history entry can keep the same path
+  code: |
+    history = ["/", "/notes", "/notes"]
+    history.pop()
+    print(len(history), history[-1])
+  choices:
+  - text: 2 /notes
+    why: Only the final entry is removed. The previous URL has the same path.
+  - text: 1 /
+    why: Back removes one entry, even if two entries have the same path.
+  - text: 3 /notes
+    why: pop changes the history length.
+  - text: 2 /
+    why: One /notes entry remains.
+  answer: 0
+- id: st18
+  type: code
+  title: Open a route and choose its view
+  task: |
+    Write open_view(history, routes, path). history is a list of paths. routes maps paths to view names.
+    Append the path even if it is already current or unknown. Return its view, or "Not found" if missing.
+    Example: with ["/"] and {"/notes": "Notes"}, opening "/notes" returns "Notes".
+    The history becomes ["/", "/notes"]. Leave routes unchanged.
+  exercise: exercises/practice.py
+  function: open_view
+  test_class: OpenView
+  hint_levels:
+  - Record the visit even if you cannot find a view.
+  - Append the path and look for it in the route map.
+  - Use history.append(path) and return routes.get(path, "Not found").
+- id: st19
+  type: explain
+  title: Explain a reload and a Back action
+  prompt: In 2–4 English sentences, explain what reload does to memory and how Back leads to a new view.
+  rubric:
+  - Say that the live variables reset on reload.
+  - Explain how a stored JSON string restores a value.
+  - Say how the previous URL can select a view.
+  model_answer: Reload starts the app's variables over. The app reads and parses saved JSON to restore the pins.
+    Back changes the URL, and the router uses it to choose what to show.
+- id: st20
+  type: terminal
+  title: Try browser storage and Back
+  guide: handson.md
+  check: Save a pin, visit Notes, press Back, then reload.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st07
+  - st11
+  - st15
+  - st17
+  - st18
+  pass_rule: Get at least 4 predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st11
+  - st15
+  - st17
+  vocab: true

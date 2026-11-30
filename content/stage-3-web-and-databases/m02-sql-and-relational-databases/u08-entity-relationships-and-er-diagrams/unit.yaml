@@ -1,0 +1,73 @@
+id: s3.m02.u08
+title: 'Entity relationships: one-to-one, one-to-many, many-to-many (ER diagrams)'
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m03.u01
+- s3.m02.u01
+- s3.m02.u02
+objectives:
+- Read both ends of an ER diagram.
+- Model each of the three common relationship types.
+- Use foreign keys and unique pairs to keep links valid.
+skills:
+- sql.cardinality
+- sql.foreign-key
+- sql.junction-table
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: PostgreSQL constraints
+  url: https://www.postgresql.org/docs/current/ddl-constraints.html
+- kind: official_doc
+  title: PostgreSQL psql
+  url: https://www.postgresql.org/docs/current/app-psql.html
+vocab:
+- en: entity
+  ja: データで表す対象
+- en: relationship
+  ja: 対象同士の関係
+- en: ER diagram
+  ja: エンティティと関係を示す図
+- en: cardinality
+  ja: 関係の各側に結びつけられる件数
+- en: optional
+  ja: なくてもよい
+- en: one-to-one
+  ja: 一対一
+- en: one-to-many
+  ja: 一対多
+- en: many-to-many
+  ja: 多対多
+- en: constraint
+  ja: データに適用する制約
+- en: primary key
+  ja: 行を一意に識別する主キー
+- en: foreign key
+  ja: 別の行を参照する外部キー
+- en: UNIQUE
+  ja: 重複を許さない制約
+- en: NOT NULL
+  ja: NULLを許さない制約
+- en: junction table
+  ja: 多対多を結ぶ中間テーブル
+- en: composite key
+  ja: 複数列の組を使うキー
+- en: orphan
+  ja: 参照先が存在しない行
+- en: JOIN
+  ja: 条件を満たすテーブルの行同士を結合する
+- en: psql
+  ja: PostgreSQLの対話型コマンドラインクライアント
+- en: set
+  ja: 一意な値の集合

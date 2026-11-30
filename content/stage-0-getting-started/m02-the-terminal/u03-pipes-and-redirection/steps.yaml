@@ -1,0 +1,320 @@
+unit: s0.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Send a server log to another command
+  body: |
+    A server writes one event per line in a **log**. You want to count the warning lines.
+    A **shell** starts commands and can connect their **streams**, or flows of data.
+    A command can read **standard input** (stdin). It can write **standard output** (stdout).
+    It can also write **standard error** (stderr) for messages about problems.
+
+    The **pipe** `|` sends stdout from the left command into stdin on the right.
+    The connected commands form a **pipeline**. Stderr normally keeps its own destination.
+    In `grep WARN < server.log | wc -l`, grep keeps lines with WARN.
+    The `<` symbol gives grep its stdin from server.log. The `wc -l` command counts line breaks. Real grep ends every line it prints with a line break.
+
+    Our model passes all text at once. Real commands can work on parts of the stream as data arrives.
+    In Python strings, `\n` is a **line break**. Use `text.count("\n")` to count such breaks.
+- id: st02
+  type: predict
+  title: The last line has no break
+  code: |
+    stream = "WARN late\nWARN retry"
+    print(stream.count("\n"))
+  choices:
+  - text: '2'
+    why: The text has two messages but only one line break.
+  - text: '1'
+    why: wc -l counts line breaks. Only the first message ends with one.
+  - text: '0'
+    why: There is a line break between the two messages.
+  - text: WARN retry
+    why: The count is a number. It does not print one of the messages.
+  answer: 1
+- id: st03
+  type: try
+  title: Count three lines
+  task: Add WARN retry and a line break to stdout. Count breaks again.
+  starter: |
+    stdout = "OK start\nWARN late\n"
+    print(stdout.count("\n"))
+  check:
+    stdout_line: '3'
+- id: st04
+  type: read
+  title: Choose where the output goes
+  body: |
+    **Redirection** changes where a stream reads or writes.
+    Use `< file` for stdin from a file. Use `> file` to write stdout to a file.
+    With normal settings, `>` can create a file or **truncate** its old text to zero bytes.
+    Use `>> file` to **append** new text after the old text.
+    Both forms can create a file if it is missing.
+
+    The stream numbers are **file descriptors** here. Number 0 is stdin, 1 is stdout, and 2 is stderr.
+    `2> file` writes stderr to a file. It keeps stdout going to its own destination.
+    A line starting with `#` is a note that Python skips.
+    Use `print(text, end="")` when text already has the line breaks you want.
+- id: st05
+  type: predict
+  title: Replace twice, then read
+  code: |
+    # Shell: printf '%s\n' ready > report; printf '%s\n' busy > report; cat report
+    # Each > replaces the whole file, like an assignment.
+    report = ""
+    report = "ready\n"
+    report = "busy\n"
+    print(report, end="")
+  choices:
+  - text: ready
+    why: The second command opens the same file for replacement.
+  - text: |-
+      ready
+      busy
+    why: Appending would keep both lines, but both commands use >.
+  - text: |-
+      busy
+      ready
+    why: Neither form puts new text before old text.
+  - text: busy
+    why: The second > clears the old text and writes busy.
+  answer: 3
+- id: st06
+  type: parsons
+  title: Send stdout into a counter
+  task: Set stdout and the line break to look for. Count the breaks, then print.
+  lines:
+  - left_stdout = "WARN cold\nWARN slow\n"
+  - line_break = "\n"
+  - right_stdin = left_stdout
+  - count = right_stdin.count(line_break)
+  - print(count)
+  expected_stdout: |
+    2
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: Keep older lines when appending
+  task: 'Return the new file text for >>. old and stdout are strings. Preserve spaces and breaks
+    exactly. Example: append_report(''old\n'', ''new\n'') returns ''old\nnew\n''.'
+  starter: |
+    def append_report(old, stdout):
+        return stdout
+  solution: |
+    def append_report(old, stdout):
+        return old + stdout
+  tests: |
+    assert append_report("old\n", "new\n") == "old\nnew\n"
+    assert append_report("old", "") == "old"
+    assert append_report("", "new") == "new"
+  hint_levels:
+  - Think about where the new text starts.
+  - Put the new stream after the exact old text.
+  - Return old + stdout.
+  explanation: Appending keeps old text first. In this text model, joining takes O(n) time and extra
+    space for n result characters.
+- id: st08
+  type: read
+  title: Filter whole lines
+  body: |
+    A **filter** keeps data that matches a rule. Here it keeps full lines with a word in them.
+    `text.splitlines(keepends=True)` gives a list of lines and keeps their line breaks.
+    Our model accepts plain text with LF line breaks (`\n`) only. The last line can end with no break.
+    Real grep adds a line break to a matching last line that has none. Our filter does the same.
+    `word in line` checks for those characters together, anywhere in the line.
+    Real grep reads its word as a pattern. Here a plain word is enough.
+    Uppercase and lowercase letters are different in this check.
+
+    Use `for line in lines:` to visit each line. Under the loop, use `if` to test the rule.
+    `kept.append(line)` adds a line to the end of the kept list.
+    `"".join(kept)` joins them with no extra characters. An empty list joins to empty text.
+    O(n) means the work grows in step with the length n of the log.
+- id: st09
+  type: predict
+  title: Is a warning a whole line?
+  code: |
+    kept = []
+    for line in "OK boot\nWARN west\nwarn east".splitlines(keepends=True):
+        if "WARN" in line:
+            kept.append(line)
+    print("".join(kept), end="")
+  choices:
+  - text: WARN west
+    why: Only the uppercase match remains. The filter keeps the whole line.
+  - text: |-
+      WARN west
+      warn east
+    why: The second line uses lowercase warn.
+  - text: WARN
+    why: The filter keeps a full line, not just the text that matches.
+  - text: OK boot
+    why: That line contains no WARN.
+  answer: 0
+- id: st10
+  type: code
+  title: Make a line filter
+  exercise: exercises/practice.py
+  function: keep_lines
+  test_class: KeepLines
+  hint_levels:
+  - Keep full lines so the next command can count their breaks.
+  - Split with keepends=True. Add each line that contains word. Add a line break if it has none.
+  - Return "".join(kept) after the loop.
+- id: st11
+  type: predict
+  title: Which line reaches the next command?
+  code: |
+    # Replay: { printf '%s\n' sample; printf '%s\n' alert >&2; } | cat
+    stdout = "sample\n"
+    stderr = "alert\n"
+    right_stdin = stdout
+    print(right_stdin, end="")
+  choices:
+  - text: alert
+    why: That write goes to stderr. The question asks what cat reads.
+  - text: |-
+      sample
+      alert
+    why: Both lines may appear on a terminal, but stderr bypasses cat.
+  - text: sample
+    why: Only the left stdout enters the pipe. The stderr line goes elsewhere.
+  - text: '0'
+    why: cat copies its input as text. It does not count anything.
+  answer: 2
+- id: st12
+  type: fix
+  title: Keep stderr off the data path
+  task: 'Return the number of line breaks the right command sees. stdout and stderr are strings.
+    An ordinary pipe forwards stdout only. Example: count_pipe('''', ''error\n'') returns 0.'
+  starter: |
+    def count_pipe(stdout, stderr):
+        return (stdout + stderr).count("\n")
+  solution: |
+    def count_pipe(stdout, stderr):
+        return stdout.count("\n")
+  tests: |
+    assert count_pipe("", "error\n") == 0
+    assert count_pipe("ok\n", "error\n") == 1
+    assert count_pipe("a\nb\n", "") == 2
+  hint_levels:
+  - Which stream enters a plain pipe?
+  - Count line breaks in one input.
+  - Return stdout.count('\n').
+  explanation: The plain pipe carries stdout alone. Counting takes O(n) time for n stdout characters
+    and O(1) extra space.
+- id: st13
+  type: read
+  title: Move error text before piping
+  body: |
+    `2>&1` points stderr at the current stdout destination.
+    In `job 2>&1 | count`, both streams now flow into count.
+    In `job > out 2>&1`, both go into out. The redirects apply from left to right.
+    In `job 2>&1 > out`, stderr keeps the earlier stdout destination. Only stdout goes into out.
+
+    In a **dictionary**, `files[name] = text` changes one named entry.
+    `files.get(name, "")` gives empty text when that name has no entry.
+    `files.copy()` creates a new dictionary with the same entries.
+    Use `==` to test a mode such as `mode == ">>"`.
+    Our model uses a dictionary in place of disk files.
+- id: st14
+  type: predict
+  title: Copy the current destination
+  code: |
+    stdout_target = "terminal"
+    stderr_target = stdout_target
+    stdout_target = "out"
+    print(stderr_target, stdout_target)
+  choices:
+  - text: terminal out
+    why: 2>&1 copies the current target. A later > out redirects only stdout.
+  - text: out out
+    why: Both would go into out if > out were applied before 2>&1.
+  - text: out terminal
+    why: The final change is to stdout, the second value printed here.
+  - text: terminal terminal
+    why: The last assignment moves stdout to out.
+  answer: 0
+- id: st15
+  type: code
+  title: Model a redirected write
+  exercise: exercises/practice.py
+  function: redirect_output
+  test_class: RedirectOutput
+  hint_levels:
+  - Work on a copy of the file map.
+  - Only append mode needs to read the old text.
+  - Assign files.get(name, '') + stdout for >>. Assign just stdout for >.
+- id: st16
+  type: try
+  title: Count warnings through a pipe
+  task: Change word from OK to WARN. The right command should count two line breaks.
+  starter: |
+    log = "OK boot\nWARN cloud\nWARN disk\n"
+    word = "OK"
+    kept = []
+    for line in log.splitlines(keepends=True):
+        if word in line:
+            kept.append(line)
+    left_stdout = "".join(kept)
+    print(left_stdout.count("\n"))
+  check:
+    stdout_line: '2'
+- id: st17
+  type: code
+  title: Build a warning-count pipeline
+  exercise: exercises/practice.py
+  function: warning_count
+  test_class: WarningCount
+  hint_levels:
+  - Count what the right command gets from the filter.
+  - Visit the lines. Count only the lines that contain word.
+  - For a match, add 1 to count. Return count after the loop.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. What does grep WARN < server.log | wc -l > count.txt do
+    to each stream?
+  rubric:
+  - Name the source of grep's stdin.
+  - Follow grep's stdout through the pipe.
+  - Say where the count and stderr go.
+  model_answer: The file server.log supplies stdin to grep. Grep sends matching lines through the
+    pipe, and wc counts their line breaks. The count goes into count.txt. Error messages keep their
+    usual destination.
+- id: st19
+  type: terminal
+  title: 'Hands-on: Filter a log in your shell'
+  guide: handson.md
+  check: Match the count and see stdout and stderr land in separate files.
+- id: st20
+  type: boss
+  title: 'Unit challenge: Pipes and redirection'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  - st12
+  - st17
+  pass_rule: Get four of five predicts right. Pass the fix in st12 and the Code tests in st17.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st14
+  vocab: true

@@ -1,0 +1,65 @@
+id: s3.m03.u02
+title: 'REST design: resources and methods'
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m03.u01
+objectives:
+- Name collection and item URLs for a resource.
+- Choose GET, POST, PUT, and DELETE by their intended effect.
+- Explain safe reads and idempotent updates.
+skills:
+- web.rest
+- web.http-methods
+- web.idempotency
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: HTTP methods and status codes
+  url: https://www.rfc-editor.org/rfc/rfc9110.html
+- kind: official_doc
+  title: FastAPI response status code
+  url: https://fastapi.tiangolo.com/tutorial/response-status-code/
+vocab:
+- en: REST
+  ja: リソースの表現をやり取りする設計スタイル
+- en: resource
+  ja: URLで指し示す対象
+- en: representation
+  ja: リソースを伝えるデータの形
+- en: collection
+  ja: 同種の対象のまとまり
+- en: item
+  ja: まとまりの中の一件
+- en: safe method
+  ja: 変更を要求しないメソッド
+- en: idempotent
+  ja: 同じ要求を繰り返しても意図した効果が同じ
+- en: retry
+  ja: 同じ処理をやり直すこと
+- en: GET
+  ja: 情報を取得するHTTPメソッド
+- en: POST
+  ja: 対象にデータの処理を依頼するHTTPメソッド
+- en: PUT
+  ja: 指定先の表現を置き換えるHTTPメソッド
+- en: PATCH
+  ja: 対象の一部を変更するHTTPメソッド
+- en: DELETE
+  ja: 指定先の削除を依頼するHTTPメソッド
+- en: Location
+  ja: 作成先などのURLを示すヘッダー
+- en: Allow
+  ja: 利用可能なメソッドを示すヘッダー
+- en: stateless
+  ja: 各要求を解釈する情報をその要求に含める性質

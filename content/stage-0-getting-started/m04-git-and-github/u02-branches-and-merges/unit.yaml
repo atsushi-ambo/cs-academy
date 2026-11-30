@@ -1,0 +1,87 @@
+id: s0.m04.u02
+title: Branches and merges
+stage: 0
+module: Git and GitHub
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s0.m04.u01
+objectives:
+- Trace branch names and HEAD across a commit.
+- Tell a fast-forward from a merge of two lines of work.
+- Walk parent links and model how a merge keeps both parents.
+skills:
+- git.branches
+- git.ancestry
+- git.merges
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Git branch
+  url: https://git-scm.com/docs/git-branch
+- kind: official_doc
+  title: Git switch
+  url: https://git-scm.com/docs/git-switch
+- kind: official_doc
+  title: Git merge
+  url: https://git-scm.com/docs/git-merge
+- kind: official_doc
+  title: Git merge-base
+  url: https://git-scm.com/docs/git-merge-base
+vocab:
+- en: function
+  ja: 入力を受け取り処理をまとめたもの（関数）
+- en: return
+  ja: 呼び出し元へ値を返す
+- en: variable
+  ja: 値につけた名前（変数）
+- en: input
+  ja: 入力
+- en: output
+  ja: 出力
+- en: model
+  ja: 仕組みを簡略化したもの
+- en: time complexity
+  ja: 入力の大きさに対する処理量の増え方
+- en: extra space
+  ja: 入力以外に使う追加メモリ
+- en: branch tip
+  ja: ブランチの先端コミット
+- en: switch
+  ja: 作業中のブランチを切り替える
+- en: merge
+  ja: 別の履歴の変更を取り込む
+- en: ancestor
+  ja: 親をたどって到達できる先祖コミット
+- en: common ancestor
+  ja: 両方の履歴がたどり着けるコミット
+- en: merge base
+  ja: 三者マージで使う共通祖先
+- en: fast-forward
+  ja: ブランチ名だけを先へ進めること
+- en: diverge
+  ja: 互いに別の変更へ分かれる
+- en: merge commit
+  ja: マージの結果と複数の親を持つコミット
+- en: three-way merge
+  ja: 共通祖先と両先端を比べるマージ
+- en: conflict
+  ja: 自動で一つにまとめられない変更の競合
+- en: graph
+  ja: 点とつながりからなる構造
+- en: stack
+  ja: 最後に入れた値から取り出すリスト
+- en: visited
+  ja: すでに調べたもの
+- en: reachability
+  ja: つながりをたどって到達できるかどうか
+- en: ordered pair
+  ja: 順序を持つ二つの値

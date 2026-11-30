@@ -1,0 +1,61 @@
+id: s4.m03.u03
+title: Files and file descriptors
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s1.m06.u01
+- s1.m06.u05
+- s1.m07.u01
+- s4.m03.u01
+objectives:
+- Distinguish a path, descriptor, and open file description.
+- Trace a read, duplicate, and close through a descriptor table.
+- Explain how shell redirection changes the destination of a standard stream.
+skills:
+- os.file-descriptors
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python file descriptor operations
+  url: https://docs.python.org/3/library/os.html#file-descriptor-operations
+- kind: official_doc
+  title: 'Bash Reference Manual: redirections'
+  url: https://www.gnu.org/software/bash/manual/html_node/Redirections.html
+- kind: official_doc
+  title: 'Linux man-pages: open file descriptions'
+  url: https://man7.org/linux/man-pages/man2/open.2.html
+vocab:
+- en: file path
+  ja: ファイルへのパス
+- en: file descriptor
+  ja: ファイルディスクリプタ
+- en: descriptor table
+  ja: ディスクリプタテーブル
+- en: open file description
+  ja: オープンファイル記述
+- en: file offset
+  ja: ファイル内の現在位置（バイト単位）
+- en: dup
+  ja: ディスクリプタの複製
+- en: EOF
+  ja: ファイルの終端
+- en: stdin
+  ja: 標準入力
+- en: stdout
+  ja: 標準出力
+- en: stderr
+  ja: 標準エラー出力
+- en: redirection
+  ja: 入出力のリダイレクト
+- en: close
+  ja: ディスクリプタを閉じる操作

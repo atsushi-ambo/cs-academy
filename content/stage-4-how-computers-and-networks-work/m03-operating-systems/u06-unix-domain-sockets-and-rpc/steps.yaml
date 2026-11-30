@@ -1,0 +1,364 @@
+unit: s4.m03.u06
+steps:
+- id: st01
+  type: read
+  title: Talk to a service on the same machine
+  body: |
+    A build tool may ask a local service how many jobs are ready.
+    This is **interprocess communication**: two processes send data to each other.
+    A **Unix domain socket** is a local communication **endpoint**.
+    A common kind has a file system path such as `queue.sock`.
+    The path names where to connect. Reading the path as a regular file does not give you messages.
+
+    A **server** uses **bind** to give its socket an address and **listen** to receive connection attempts.
+    A **client** uses **connect** with that address.
+    The server uses **accept** to get a new connected socket for that client.
+    The listening socket stays available for more connections.
+- id: st02
+  type: predict
+  title: Which endpoint holds the conversation?
+  code: |
+    listener = "/tmp/queue.sock"
+    connections = {"cli": 14}
+    accepted = connections["cli"]
+    print(listener, accepted)
+  choices:
+  - text: 14 /tmp/queue.sock
+    why: The path is the listener's address and is printed first.
+  - text: /tmp/queue.sock /tmp/queue.sock
+    why: In the model, accept gives a distinct connected socket numbered 14.
+  - text: /tmp/queue.sock 14
+    why: The path remains the listener's address. The accepted connection has its own endpoint.
+  - text: 14 14
+    why: Accept does not replace the listening endpoint.
+  answer: 2
+- id: st03
+  type: read
+  title: A stream carries bytes in both directions
+  body: |
+    A connected **stream socket** carries ordered bytes.
+    It is **full duplex**: the client and server can both send and receive on the same connection.
+    This differs from a single pipe, which has a read end and a write end.
+
+    A read may get part of a message or several messages at once.
+    **Framing** means agreeing on how to find the end of each message.
+    Here, each message is one line of JSON. A newline is the **delimiter** that ends it.
+    A JSON string can contain an escaped newline. It does not add a raw newline inside the frame.
+    In the model, ASCII strings stand for bytes.
+- id: st04
+  type: predict
+  title: The first chunk ends in the middle
+  code: |
+    chunks = ["p", "ing\npong\n"]
+    buffer = chunks[0] + chunks[1]
+    print(buffer.split("\n"))
+  choices:
+  - text: '[''ping'', ''pong'', '''']'
+    why: The messages span the chunk boundary. A trailing newline adds an empty final split part.
+  - text: '[''p'', ''ing'', ''pong'']'
+    why: The first read did not end a frame. Join p to ing before splitting.
+  - text: '[''ping'', ''pong'']'
+    why: With a final delimiter, split includes one empty part after pong.
+  - text: '[''pingpong'', '''']'
+    why: The newline between ping and pong separates the messages.
+  answer: 0
+- id: st05
+  type: try
+  title: Complete the first frame
+  task: Add the delimiter to the second chunk so the first frame is complete. Print ping.
+  starter: |
+    buffer = "pi"
+    chunk = "ng"
+    parts = (buffer + chunk).split("\n")
+    for frame in parts[:-1]:
+        print(frame)
+  check:
+    stdout_line: ping
+- id: st06
+  type: parsons
+  title: Split frames from the saved tail
+  task: Use all lines. The first print must show ['ping'] and the second must show po.
+  lines:
+  - tail = "pi"
+  - chunk = "ng\npo"
+  - parts = (tail + chunk).split("\n")
+  - print(parts[:-1])
+  - print(parts[-1])
+  expected_stdout: |-
+    ['ping']
+    po
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Keep the old tail and the new bytes.
+  - Join the old tail to the new chunk before splitting.
+  - Print all parts except the last, then print the last part as the new tail.
+- id: st07
+  type: fix
+  title: Keep the unfinished message
+  task: |
+    Return a pair (frames, tail). Join pending and chunk before splitting on newlines.
+    The inputs are ASCII. pending has no newline. frames is a list of complete lines without their delimiters.
+    Keep the final part as tail, even if it is empty. Empty lines count here as frames.
+    Example: consume("pi", "ng\npo") gives (['ping'], 'po').
+  starter: |
+    def consume(pending, chunk):
+        parts = (pending + chunk).split("\n")
+        return parts[:-1], ""
+  solution: |
+    def consume(pending, chunk):
+        parts = (pending + chunk).split("\n")
+        return parts[:-1], parts[-1]
+  tests: |
+    assert consume("pi", "ng\npo") == (["ping"], "po")
+    assert consume("", "ping\npong\n") == (["ping", "pong"], "")
+    assert consume("", "abc") == ([], "abc")
+    assert consume("xy", "") == ([], "xy")
+    assert consume("", "\n") == ([""], "")
+  hint_levels:
+  - Ask what happens to bytes after the last newline.
+  - Split separates all lines, plus a final part.
+  - Return parts[:-1] as complete frames and parts[-1] as the tail.
+  explanation: Splitting the joined strings touches n characters and stores their pieces. Time and space
+    are O(n + 1).
+- id: st08
+  type: code
+  title: Recover frames across a stream of chunks
+  task: |
+    Return (frames, tail) from a list of ASCII chunks. Frame boundaries are newline characters.
+    A chunk can contain zero, one, or many delimiters. Include empty frames. Leave chunks unchanged.
+    Example: collect_frames(["pi", "ng\npo", "ng\n", "next"]) gives (['ping', 'pong'], 'next').
+    An empty input returns ([], '').
+  exercise: exercises/practice.py
+  function: collect_frames
+  test_class: CollectFrames
+  hint_levels:
+  - Find every newline in the byte stream, even when messages span chunks.
+  - You can join all chunks once before splitting. The final part might have no newline.
+  - Split "".join(chunks) on "\n". Return the parts before the last and the last part.
+  explanation: |
+    Joining once avoids copying the same unfinished message after every chunk. For c chunks and n characters, time is O(c + n + 1) and space is O(n + 1). A live receiver would process complete frames as they arrive.
+- id: st09
+  type: read
+  title: Call a method in another process
+  body: |
+    **RPC** means remote procedure call. Here, remote means the work runs in another process on the same machine.
+    A request names a **method** and carries its arguments. It also carries a **request ID**.
+    To **dispatch** is to pick the operation that matches the method name.
+    The server sends a result or an error and echoes the ID.
+    That ID lets the client match the reply to its request.
+
+    A **protocol** is the set of rules both sides follow.
+    Our small protocol uses JSON lines and method names such as ping and add.
+    The Python functions here receive dictionaries that stand for decoded messages.
+    The real terminal example uses `json.dumps` for encoding and `json.loads` for decoding.
+- id: st10
+  type: predict
+  title: Why keep the request ID in an error?
+  code: |
+    request = {"id": 19, "method": "size"}
+    known = ["ping", "add"]
+    if request["method"] not in known:
+        reply = {"id": request["id"], "error": "unknown method"}
+        print(reply["id"], reply["error"])
+  choices:
+  - text: 0 unknown method
+    why: The reply keeps the original ID even though the call failed.
+  - text: 19 size
+    why: Size was the requested method. The second field printed is the error.
+  - text: size unknown method
+    why: The method is not the request ID. The ID is the number 19.
+  - text: 19 unknown method
+    why: The error and request ID travel back together so the client can match them.
+  answer: 3
+- id: st11
+  type: code
+  title: Implement a small RPC dispatcher
+  task: |
+    Handle a decoded request with keys 'id', 'method', and 'args'. id is a non-negative integer and method is a string.
+    args is a list of integers. The 'ping' method takes zero arguments and returns 'pong'.
+    The 'add' method takes two integers and returns their sum.
+    Return a fresh dictionary with the same id and one other key: 'result' on success or 'error' on failure.
+    Use 'unknown method' for an unsupported method and 'wrong arguments' for a known method with the wrong count.
+    Leave the request unchanged. Example: {"id": 7, "method": "add", "args": [2, 4]} gives {"id": 7, "result": 6}.
+  exercise: exercises/practice.py
+  function: dispatch
+  test_class: Dispatch
+  hint_levels:
+  - Choose a branch for each name and keep the ID.
+  - Check the argument count before building the result.
+  - Use no args for ping and len(args) == 2 for add. Send the matching error in every other case.
+  explanation: |
+    The dispatcher checks a fixed set of methods. For fixed-width integers and method names, time and extra space are O(1).
+- id: st12
+  type: read
+  title: Match replies even when work ends out of order
+  body: |
+    A client can send several requests without waiting after each one.
+    A **pending reply** belongs to a request that still needs a result.
+    One job may take longer than another. Replies can arrive in a different order from the requests.
+    Use the request ID to find the entry, then remove it when the first matching reply arrives.
+    The model ignores replies with an ID that has no pending entry.
+- id: st13
+  type: predict
+  title: A faster request replies first
+  code: |
+    pending = {7: "count logs", 8: "ping service"}
+    reply = {"id": 8, "result": "pong"}
+    request_id = reply["id"]
+    print(pending[request_id], reply["result"])
+    del pending[request_id]
+    print(7 in pending)
+  choices:
+  - text: |-
+      count logs pong
+      False
+    why: The reply ID is 8. It does not finish the older request 7.
+  - text: |-
+      ping service pong
+      True
+    why: ID 8 matches ping. ID 7 is still in the pending table.
+  - text: |-
+      ping service pong
+      False
+    why: Removing the completed request leaves the other request pending.
+  - text: |-
+      count logs pong
+      True
+    why: The ID points to ping service, so the first label is wrong.
+  answer: 1
+- id: st14
+  type: try
+  title: Match the other pending request
+  task: Change the reply ID so the program prints count logs.
+  starter: |
+    pending = {7: "count logs", 8: "ping service"}
+    reply = {"id": 8, "result": 4}
+    print(pending[reply["id"]])
+  check:
+    stdout_line: count logs
+- id: st15
+  type: fix
+  title: Use the ID instead of arrival order
+  task: |
+    Match one reply to pending. pending maps integer IDs to request labels.
+    reply has an integer 'id' and a 'result' or 'error'. Return the label and remove its entry.
+    If no match exists, return None and keep pending unchanged.
+    Example: match_reply({7: "count", 8: "ping"}, {"id": 8, "result": "pong"}) gives 'ping'.
+  starter: |
+    def match_reply(pending, reply):
+        request_id = min(pending)
+        if request_id not in pending:
+            return None
+        label = pending[request_id]
+        del pending[request_id]
+        return label
+  solution: |
+    def match_reply(pending, reply):
+        request_id = reply["id"]
+        if request_id not in pending:
+            return None
+        label = pending[request_id]
+        del pending[request_id]
+        return label
+  tests: |
+    pending = {7: "count", 8: "ping", 12: ""}
+    assert match_reply(pending, {"id": 8, "result": "pong"}) == "ping"
+    assert pending == {7: "count", 12: ""}
+    assert match_reply(pending, {"id": 8, "error": "duplicate"}) is None
+    assert match_reply(pending, {"id": 12, "error": "failed"}) == ""
+    assert pending == {7: "count"}
+    assert match_reply({}, {"id": 7, "result": 0}) is None
+  hint_levels:
+  - Which ID should the code use to find the pending entry?
+  - Look up the number in the reply itself.
+  - Set request_id = reply["id"], then remove that pending entry if it exists.
+  explanation: A lookup and deletion use O(1) average time and O(1) extra space.
+- id: st16
+  type: code
+  title: Deliver a batch of RPC replies
+  task: |
+    pending maps integer IDs to label strings. replies is a list of dictionaries with 'id' and one of 'result' or 'error'.
+    For each reply with a pending ID, append (label, reply) to the output and remove that ID from pending.
+    Use arrival order and ignore replies with no pending ID. Keep replies and their dictionaries unchanged.
+    Example: pending = {5: "check"} and replies = [{"id": 5, "result": "ok"}] gives
+    [('check', {'id': 5, 'result': 'ok'})] and leaves pending empty.
+    A repeated reply matches only once. Use the same rule for error replies.
+  exercise: exercises/practice.py
+  function: deliver
+  test_class: Deliver
+  hint_levels:
+  - Keep a list of completed calls.
+  - Match by id. Save the pair before removing the entry.
+  - Loop over replies. If the id is still in pending, append (pending[id], reply) and delete that id.
+  explanation: |
+    One pass over r replies takes O(r) average time with fixed-size IDs. The output uses O(m) space for m matches, and working space apart from it is O(1).
+- id: st17
+  type: read
+  title: Run the same idea on a local socket
+  body: |
+    The hands-on script gives the server a temporary path and connects a client to it.
+    The client sends one JSON request line. The server reads that line, then writes a reply line.
+    The client prints the reply ID and result field.
+    The guide also tries an unknown method to show how errors travel back.
+- id: st18
+  type: predict
+  title: 'Terminal RPC: ask rpc.py to ping'
+  code: |
+    # Terminal: python3 rpc.py ping
+    # The model below shows the request and reply from the hands-on script.
+    request = {"id": 7, "method": "ping"}
+    if request["method"] == "ping":
+        reply = {"id": request["id"], "result": "pong"}
+    else:
+        reply = {"id": request["id"], "error": "unknown method"}
+    print(reply["id"], reply.get("result", reply.get("error")))
+  choices:
+  - text: 7 ping
+    why: Ping is the request. The reply for it contains pong.
+  - text: 0 pong
+    why: The server copies the request ID 7 instead of creating a new one.
+  - text: 7 pong
+    why: The ping method returns pong and the response keeps ID 7.
+  - text: 7 unknown method
+    why: The method name ping is supported in the terminal script.
+  answer: 2
+- id: st19
+  type: terminal
+  title: 'At home: make a local RPC call'
+  guide: handson.md
+  check: Compare the terminal output with the guide and explain the changed run.
+- id: st20
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–4 English sentences. The client reads half a reply, then gets the rest and a second
+    reply. How does it split the stream and know which call each reply belongs to?
+  rubric:
+  - Say how to save bytes after the last delimiter.
+  - Describe how to find complete messages in the next chunk.
+  - Explain how the request ID selects the pending call.
+  model_answer: I keep the unfinished bytes and add the next chunk. Each newline ends a complete JSON
+    reply. I read each reply's ID and use it to find the pending call.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Unix domain sockets and RPC'
+  time_limit_minutes: 15
+  pass_rule: Get at least four of these five predicts right and pass st16 from a fresh starter.
+  draws_from:
+  - st02
+  - st04
+  - st10
+  - st13
+  - st18
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st10
+  - st13
+  - st18
+  vocab: true

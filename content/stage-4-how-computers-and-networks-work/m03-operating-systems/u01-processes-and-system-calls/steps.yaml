@@ -1,0 +1,412 @@
+unit: s4.m03.u01
+steps:
+- id: st01
+  type: read
+  title: One script, two running copies
+  body: |
+    Imagine that two people each run the same tool to count errors in a server log.
+    The **program** is the code on disk. Each run has its own **process**.
+    A process has its own current state, such as its next instruction and its memory.
+    The **operating system** (OS) manages these runs.
+    It gives each live process a **PID**, or process ID.
+    The OS may reuse a PID after a process is gone.
+- id: st02
+  type: predict
+  title: Which run changes its count?
+  code: |
+    runs = {
+        21: {"program": "count-log", "count": 0},
+        22: {"program": "count-log", "count": 0},
+    }
+    runs[21]["count"] += 1
+    print(runs[21]["count"], runs[22]["count"])
+  choices:
+  - text: 1 1
+    why: Each PID has its own count. The program name does not make the counts shared.
+  - text: 1 0
+    why: Only the run with PID 21 changes its count.
+  - text: 0 1
+    why: The update uses PID 21, not PID 22.
+  - text: 21 22
+    why: The values printed are the counts, not the identifiers used to find them.
+  answer: 1
+- id: st03
+  type: read
+  title: Cross from user code to the kernel
+  body: |
+    The **kernel** is the core of the OS. It controls resources such as devices and files.
+    Most app code runs in **user mode** with limited access to hardware.
+    A **system call** is a request to the kernel, such as reading bytes from a file.
+    The CPU enters **kernel mode** at a controlled entry point.
+    The kernel checks the request and returns a result or an error.
+    Then the app can continue in user mode.
+
+    A library function may hide this work. Adding two numbers in Python needs no system call for the addition itself.
+    Below, `file_sizes` is a table of known paths. A real file information request can also check permissions.
+- id: st04
+  type: predict
+  title: The same call from different processes
+  code: |
+    def kernel_getpid(caller):
+        return caller
+
+    first = kernel_getpid(31)
+    second = kernel_getpid(47)
+    print(first, second)
+  choices:
+  - text: 31 31
+    why: The kernel uses the caller of each request. The second caller differs.
+  - text: 47 47
+    why: The second request does not change the first returned value.
+  - text: 47 31
+    why: The program prints the first result first.
+  - text: 31 47
+    why: The model uses the caller's PID as the reply each time.
+  answer: 3
+- id: st05
+  type: try
+  title: Ask for information about another file
+  task: Change the path so the request prints 96.
+  starter: |
+    file_sizes = {"daily.log": 32, "weekly.log": 96}
+    path = "daily.log"
+    print(file_sizes.get(path, -1))
+  check:
+    stdout_line: '96'
+- id: st06
+  type: fix
+  title: Keep zero-byte files valid
+  task: |
+    Return the size for a path in file_sizes. Return -1 for an absent path.
+    Keys are non-empty path strings. Values are non-negative integer byte counts.
+    Example: size_of({"empty.log": 0}, "empty.log") gives 0. Leave the table unchanged.
+  starter: |
+    def size_of(file_sizes, path):
+        if file_sizes.get(path):
+            return file_sizes[path]
+        return -1
+  solution: |
+    def size_of(file_sizes, path):
+        if path in file_sizes:
+            return file_sizes[path]
+        return -1
+  tests: |
+    assert size_of({"empty.log": 0}, "empty.log") == 0
+    assert size_of({"full.log": 400}, "full.log") == 400
+    assert size_of({"logs/a": 1, "a": 2}, "logs/a") == 1
+    assert size_of({"a": 2}, "b") == -1
+    assert size_of({}, "a") == -1
+  hint_levels:
+  - Which sizes make the if condition false?
+  - Ask if the path is in the table first.
+  - Use if path in file_sizes before returning file_sizes[path].
+  explanation: A key check keeps absence separate from zero. The lookup uses O(1) average time and O(1)
+    extra space per fixed-size key.
+- id: st07
+  type: code
+  title: Dispatch a kernel request
+  task: |
+    Write a model with two call names, 'getpid' and 'stat_size'. Return a pair (status, value).
+    For 'getpid', return ('ok', pid) and ignore path. For 'stat_size', look up the path in file_sizes.
+    If present, return ('ok', size). If absent, return ('missing', None).
+    For any other call, return ('unknown', None). Leave file_sizes unchanged.
+    pid is positive. call is a string. path is a string or None. The table maps path strings to non-negative sizes.
+    Example: request(32, "stat_size", "empty", {"empty": 0}) gives ('ok', 0).
+  exercise: exercises/practice.py
+  function: request
+  test_class: Request
+  hint_levels:
+  - Choose a branch based on the call name.
+  - Only the size request needs to look up a path. An unknown call is a different error.
+  - Return ('ok', pid) for getpid. For stat_size use a membership check and return ('missing', None) if
+    needed.
+  explanation: |
+    The kernel model selects a call and does at most one dictionary lookup after a key check. For fixed-size keys, it takes O(1) average time and O(1) extra space.
+- id: st08
+  type: read
+  title: Ready, running, or waiting
+  body: |
+    On one CPU core, the **scheduler** chooses one process to run at a time.
+    A process is **ready** if it can run and is waiting for CPU time.
+    It is **running** when it has the CPU. It is **blocked** when it waits for an event, like disk input.
+    When the event arrives, the blocked process becomes ready again.
+
+    A **context switch** saves one run's CPU state and restores another's state.
+    We model five events with a table. Other state and event pairs leave the state unchanged.
+
+    | Old state | Event | New state |
+    |---|---|---|
+    | ready | dispatch | running |
+    | running | tick | ready |
+    | running | read | blocked |
+    | blocked | input | ready |
+    | running | exit | exited |
+
+    Here tick means the end of a turn. The modeled read needs to wait for input.
+- id: st09
+  type: predict
+  title: Can a blocked process be dispatched?
+  code: |
+    moves = {("ready", "dispatch"): "running", ("blocked", "input"): "ready"}
+    state = "blocked"
+    state = moves.get((state, "dispatch"), state)
+    print(state)
+    state = moves.get((state, "input"), state)
+    print(state)
+  choices:
+  - text: |-
+      blocked
+      ready
+    why: The dispatch leaves a blocked process alone. Input moves it to ready.
+  - text: |-
+      running
+      ready
+    why: The dispatch event needs a ready process first.
+  - text: |-
+      blocked
+      running
+    why: The input event makes the process ready. It still needs a CPU turn.
+  - text: |-
+      ready
+      ready
+    why: The first event is dispatch, so no input arrives in the first step.
+  answer: 0
+- id: st10
+  type: parsons
+  title: End a process's turn
+  task: Use all lines. Apply the tick event to the running process.
+  lines:
+  - state = "running"
+  - event = "tick"
+  - 'moves = {("running", "tick"): "ready"}'
+  - state = moves.get((state, event), state)
+  - print(state)
+  expected_stdout: ready
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  - - 1
+    - 2
+    - 0
+    - 3
+    - 4
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+  hint_levels:
+  - Define the three inputs before the lookup.
+  - Use both the state and the event in the key.
+  - Set state with moves.get((state, event), state), then print it.
+- id: st11
+  type: fix
+  title: Return to ready when data arrives
+  task: |
+    Apply an event to a process state using the table in the step "Ready, running, or waiting".
+    Input: two strings. Unlisted pairs leave the state unchanged.
+    Example: move("blocked", "input") gives 'ready'.
+  starter: |
+    def move(state, event):
+        moves = {
+            ("ready", "dispatch"): "running",
+            ("running", "tick"): "ready",
+            ("running", "read"): "blocked",
+            ("blocked", "input"): "running",
+            ("running", "exit"): "exited",
+        }
+        return moves.get((state, event), state)
+  solution: |
+    def move(state, event):
+        moves = {
+            ("ready", "dispatch"): "running",
+            ("running", "tick"): "ready",
+            ("running", "read"): "blocked",
+            ("blocked", "input"): "ready",
+            ("running", "exit"): "exited",
+        }
+        return moves.get((state, event), state)
+  tests: |
+    assert move("blocked", "input") == "ready"
+    assert move("blocked", "dispatch") == "blocked"
+    assert move("running", "read") == "blocked"
+    assert move("running", "exit") == "exited"
+    assert move("running", "tick") == "ready"
+    assert move("ready", "dispatch") == "running"
+    assert move("exited", "input") == "exited"
+  hint_levels:
+  - Trace the event for a blocked task.
+  - The task can now run, but the scheduler still has to pick it.
+  - Map ('blocked', 'input') to 'ready'.
+  explanation: Use both fields to decide the next state. The fixed table needs O(1) time and extra space.
+- id: st12
+  type: code
+  title: Replay a process timeline
+  task: |
+    Start in the given state. Return a list of states after each event, excluding the starting state.
+    Use the five transitions from the step "Ready, running, or waiting". Unknown pairs keep the old state.
+    The starting state is a string. events is a list of strings. Leave it unchanged.
+    Example: timeline("ready", ["dispatch", "read", "input"]) gives ['running', 'blocked', 'ready'].
+  exercise: exercises/practice.py
+  function: timeline
+  test_class: Timeline
+  hint_levels:
+  - Keep the current state while looping over the events.
+  - Check the state and event together. Append an entry even when the state stays the same.
+  - Inside the loop, assign state = moves.get((state, event), state), then append state.
+  explanation: |
+    Scan the events in order so each event sees the current state. Time is O(n), extra working space is O(1), and the output needs O(n) space.
+- id: st13
+  type: read
+  title: Give every ready run a turn
+  body: |
+    A **time slice** is a short turn on the CPU.
+    In **round robin**, the scheduler takes the first ready process from a queue.
+    It runs for a slice. If it needs more CPU time, it goes to the back.
+    In our model, each turn does one unit of work. A finished process leaves the queue.
+
+    A Python list models a queue here. `pop(0)` removes and returns its first element.
+    It moves the remaining entries. Other queue types can do this more cheaply.
+- id: st14
+  type: predict
+  title: The first turn of a round robin
+  code: |
+    queue = [(7, 2), (9, 1)]
+    pid, work = queue.pop(0)
+    if work > 1:
+        queue.append((pid, work - 1))
+    print(pid, queue)
+  choices:
+  - text: 7 [(9, 1)]
+    why: PID 7 still needs one more turn, so it returns to the queue.
+  - text: 9 [(7, 2)]
+    why: The first turn belongs to the first queue entry, PID 7.
+  - text: 7 [(9, 1), (7, 1)]
+    why: PID 7 spends one unit and goes behind PID 9.
+  - text: 7 [(7, 1), (9, 1)]
+    why: The unfinished run goes to the back, not to the front.
+  answer: 2
+- id: st15
+  type: try
+  title: Make the first run finish on its turn
+  task: Change the first process so this turn prints [(9, 1)].
+  starter: |
+    queue = [(7, 2), (9, 1)]
+    pid, work = queue.pop(0)
+    if work > 1:
+        queue.append((pid, work - 1))
+    print(queue)
+  check:
+    stdout_line: '[(9, 1)]'
+- id: st16
+  type: code
+  title: Run a round-robin schedule
+  task: |
+    Return a list of PIDs in CPU turn order. jobs is a list of pairs (pid, work).
+    PIDs are distinct positive integers. Work is a positive number of turns.
+    The queue starts in jobs order. Run the first job for one turn. Put unfinished work at the back.
+    Leave jobs unchanged. Example: run_turns([(7, 2), (9, 1)]) gives [7, 9, 7].
+  exercise: exercises/practice.py
+  function: run_turns
+  test_class: RunTurns
+  hint_levels:
+  - Keep a queue of jobs and a separate list of CPU turns.
+  - Copy jobs first. Remove the front job and record its PID.
+  - Put (pid, work - 1) at the back only when work is greater than one.
+  explanation: |
+    The list solution uses one pop(0) per turn. For t turns and at most p processes, time is O(p + t × p). The queue needs O(p) working space and the output needs O(t) space.
+- id: st17
+  type: read
+  title: Read the result of a command
+  body: |
+    A **shell** reads commands and can start other processes.
+    When a command finishes, the shell records its **exit status**.
+    Programs normally use 0 for success. They use other numbers for other outcomes.
+    In a shell, `$?` holds the last command's exit status. The next command can replace it.
+    The status is separate from text the program prints.
+- id: st18
+  type: predict
+  title: Shell exit status after sh -c 'exit 7'
+  code: |
+    # Terminal: sh -c 'exit 7'; printf '%s\n' "$?"
+    child_status = 7
+    shell_last_status = child_status
+    print(shell_last_status)
+  choices:
+  - text: '0'
+    why: The child shell exits with status 7. The outer shell reads it before printf runs.
+  - text: '7'
+    why: The shell expands $? to 7. The printf command then prints it.
+  - text: None
+    why: The child can finish without printing text and still return an exit status.
+  - text: exit 7
+    why: The command runs the words exit 7. The outer shell prints the resulting number.
+  answer: 1
+- id: st19
+  type: predict
+  title: Save a status before another command runs
+  code: |
+    # Terminal: sh -c 'exit 3'; saved=$?; true; printf '%s %s\n' "$saved" "$?"
+    last_status = 3
+    saved = last_status
+    last_status = 0
+    print(saved, last_status)
+  choices:
+  - text: 3 3
+    why: The true command succeeds and updates the shell's current status to 0.
+  - text: 0 0
+    why: The saved value was copied before true ran.
+  - text: 3 0
+    why: The saved result stays 3. The most recent command, true, returns 0.
+  - text: 0 3
+    why: The first value is the saved one and the second belongs to true.
+  answer: 2
+- id: st20
+  type: terminal
+  title: 'At home: see a PID and an exit status'
+  guide: handson.md
+  check: Compare the terminal output with the guide and explain the changed run.
+- id: st21
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–4 English sentences. A log tool waits for a file read. Who handles the request? When
+    can the scheduler let the tool run again?
+  rubric:
+  - Describe the call from the process to the kernel.
+  - Say what the scheduler can do while the process waits.
+  - Name the ready state before the next turn.
+  model_answer: A log tool asks the kernel to read the file. The scheduler can run another process while
+    the tool is blocked. When the data is ready, the tool can become ready for another turn.
+- id: st22
+  type: boss
+  title: 'Unit challenge: Processes and system calls'
+  time_limit_minutes: 15
+  pass_rule: Get at least four of these five predicts right and pass st16 from a fresh starter.
+  draws_from:
+  - st02
+  - st04
+  - st09
+  - st14
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st09
+  - st14
+  - st18
+  - st19
+  vocab: true
