@@ -55,6 +55,7 @@ class PromoteTaskTests(unittest.TestCase):
         result = promote(backlog, "print")
         self.assertEqual(result, ["print", "group", "search"])
         self.assertIsNot(result, backlog)
+        self.assertEqual(backlog, ["print", "group", "search"])
 
     def test_missing_still_returns_a_new_list(self):
         promote = load("promote_task")

@@ -24,7 +24,7 @@ From your client, use a practice account that already has your public key.
 Replace ~/.ssh/library_lab with the path to the matching private key on your client.
 
 ```sh
-ssh -F /dev/null -p 2222 -i ~/.ssh/library_lab \
+ssh -F /dev/null -p 2222 -o IdentityFile=~/.ssh/library_lab \
     -o IdentitiesOnly=yes -o PreferredAuthentications=publickey \
     -o StrictHostKeyChecking=ask reader@library.example whoami
 ```
