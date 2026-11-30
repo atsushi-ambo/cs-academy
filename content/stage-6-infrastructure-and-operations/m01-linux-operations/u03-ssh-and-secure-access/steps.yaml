@@ -1,0 +1,331 @@
+unit: s6.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Two checks before a remote shell
+  body: |
+    A library keeps a report on a machine in another room. A staff member needs to read it.
+    SSH opens an encrypted connection. It can run one command or start a remote shell.
+
+    First, the client checks the identity of the server. The server proves it holds its host key.
+    Then the server checks the account and the user's proof. Both checks matter.
+    We use short key labels in Python. Real SSH uses digital signatures.
+
+    A dictionary keeps one value per key. Here a name is the key. known.get(host) returns None when the name is missing.
+    In `a if condition else b`, Python picks a when the condition is true and b otherwise.
+- id: st02
+  type: predict
+  title: A saved key belongs to one host
+  code: |
+    known = {"library": "host-a", "archive": "host-b"}
+    host = "library"
+    offered = "host-b"
+    print(known.get(host) == offered)
+  choices:
+  - text: 'False'
+    why: The library row has host-a. The archive row does not apply.
+  - text: 'True'
+    why: A key saved for another host gives no match for library.
+  - text: host-a
+    why: The comparison returns a boolean, not the saved label.
+  - text: None
+    why: The host exists and the equality check always gives a boolean.
+  answer: 0
+- id: st03
+  type: try
+  title: Make the saved and offered labels match
+  task: Change only the offered key label to the saved label for library.
+  starter: |
+    known = {"library": "host-a", "archive": "host-b"}
+    offered = "host-b"
+    print(known.get("library") == offered)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: read
+  title: Stop on an unknown or changed host key
+  body: |
+    OpenSSH can store known host keys in `known_hosts`. A fingerprint is a short label made from a key.
+    Get the expected fingerprint from a trusted source, such as the VM console. Compare it before first trust.
+    A changed key can follow a planned key rotation or a VM rebuild. It can also signal a different server.
+    Stop and check the change with the owner. Keep the saved key until you have checked independently.
+
+    The model returns unknown, changed, or known. None marks a missing row.
+    `known.get(host)` reads one key and returns None if that key is missing.
+    `known.values()` gives all stored labels, across every host.
+- id: st05
+  type: predict
+  title: Stop before trusting a new machine
+  code: |
+    known = {"library": "host-a"}
+    host = "library-new"
+    offered = "host-a"
+    expected = known.get(host)
+    print("verify first" if expected is None else "compare keys")
+  choices:
+  - text: compare keys
+    why: The model only compares keys when this host already has a row.
+  - text: host-a
+    why: The code prints a decision, not the offered label.
+  - text: verify first
+    why: The requested host has no saved row.
+  - text: session
+    why: A new host still needs to be checked before the account check.
+  answer: 2
+- id: st06
+  type: fix
+  title: Look up the key for the requested host
+  task: |
+    Fix trusted(known, host, offered). The dictionary maps exact host names to key labels.
+    Return True only if that host has the offered label. All inputs other than the dictionary are nonempty strings.
+    Keep known unchanged. For {"lab": "a", "backup": "b"}, trusted(known, "lab", "b") returns False.
+  starter: |
+    def trusted(known, host, offered):
+        return offered in known.values()
+  solution: |
+    def trusted(known, host, offered):
+        return known.get(host) == offered
+  tests: |
+    known = {"lab": "a", "backup": "b"}
+    assert trusted(known, "lab", "a") is True
+    assert trusted(known, "lab", "b") is False
+    assert trusted(known, "new", "a") is False
+    assert trusted({}, "lab", "a") is False
+    assert known == {"lab": "a", "backup": "b"}
+  hint_levels:
+  - Ask which row names the requested host.
+  - Look up the expected label using the host as the dictionary key.
+  - Compare known.get(host) with offered.
+  explanation: A key match is only useful for the named host. Dictionary lookup takes O(1) average time
+    and O(1) extra space for fixed-size labels.
+- id: st07
+  type: parsons
+  title: Read the expected key before comparing
+  task: Put the labels in place before looking up the key. The final line should print 'changed'.
+  lines:
+  - 'known = {"lab": "old"}'
+  - offered = "new"
+  - expected = known["lab"]
+  - print("known" if offered == expected else "changed")
+  expected_stdout: changed
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 0
+    - 2
+    - 1
+    - 3
+- id: st08
+  type: code
+  title: Classify the server key
+  task: |
+    The dictionary known maps exact host names to key labels. All names and labels are nonempty strings.
+    Return "unknown" if host has no row, "changed" for a different key, and "known" for a match.
+    Keep the dictionary unchanged. Example: check_host({"lab": "a"}, "lab", "b") returns "changed".
+  exercise: exercises/practice.py
+  function: check_host
+  test_class: CheckHost
+  hint_levels:
+  - Keep a missing row distinct from a different key.
+  - Read the expected label with get and handle None first.
+  - Return changed only when expected != offered. Otherwise return known.
+- id: st09
+  type: read
+  title: Check the requested account
+  body: |
+    A public key can be shared. A private key stays with its owner.
+    A passphrase protects a private key file at rest. SSH proves possession without sending the private key.
+    On the server, `authorized_keys` can list the public keys for one account.
+    A match for one account gives no access to another. Choose an account with the least privilege needed.
+
+    We use a dictionary of account names to lists of key labels. A missing account has an empty allow list.
+- id: st10
+  type: predict
+  title: The account must match too
+  code: |
+    allowed = {"reporter": ["staff-key"], "builder": ["build-key"]}
+    print("staff-key" in allowed.get("builder", []))
+  choices:
+  - text: 'True'
+    why: The same key can be allowed for reporter and refused for builder.
+  - text: 'False'
+    why: Only build-key is listed for builder.
+  - text: build-key
+    why: The membership check returns a boolean.
+  - text: KeyError
+    why: The account exists. Also, get has an empty-list default.
+  answer: 1
+- id: st11
+  type: try
+  title: Offer a key for the requested account
+  task: Change the offered label so the server would accept it for builder.
+  starter: |
+    allowed = {"reporter": ["staff-key"], "builder": ["build-key"]}
+    offered = "staff-key"
+    print(offered in allowed.get("builder", []))
+  check:
+    stdout_line: 'True'
+- id: st12
+  type: fix
+  title: Refuse an account with no allow list
+  task: |
+    Fix can_login(allowed, user, key). Return a boolean for exact membership in user's list.
+    An absent account or an empty list must return False. Keep allowed unchanged.
+    Names and key labels are strings. Example: can_login({}, "reader", "staff") returns False.
+  starter: |
+    def can_login(allowed, user, key):
+        return key in allowed[user]
+  solution: |
+    def can_login(allowed, user, key):
+        return key in allowed.get(user, [])
+  tests: |
+    allowed = {"reader": ["a", "b"], "other": [], "builder": ["c"]}
+    assert can_login(allowed, "reader", "b") is True
+    assert can_login(allowed, "other", "b") is False
+    assert can_login(allowed, "reader", "c") is False
+    assert can_login(allowed, "missing", "a") is False
+    assert allowed == {"reader": ["a", "b"], "other": [], "builder": ["c"]}
+  hint_levels:
+  - Look at what happens if the user is absent.
+  - Read a missing account as an empty list.
+  - Use allowed.get(user, []) for the list in the membership check.
+  explanation: An empty default handles an absent account without raising an error. Time is O(k) for k
+    keys in that account. Extra space is O(1).
+- id: st13
+  type: code
+  title: Check the public key for one account
+  task: |
+    Each account maps to a list of public key labels. offered is the label whose proof the client supplied.
+    Return True when the selected account lists the label. Otherwise return False.
+    Do not mutate the dictionary or its lists. Use exact string matches.
+    Example: allowed_key({"logs": ["k1", "k2"]}, "logs", "k2") returns True.
+  exercise: exercises/practice.py
+  function: allowed_key
+  test_class: AllowedKey
+  hint_levels:
+  - Check only the requested account.
+  - Use an empty list if the account is absent.
+  - Return offered in accounts.get(user, []).
+- id: st14
+  type: predict
+  title: A good user key cannot repair host trust
+  code: |
+    host_state = "changed"
+    key_ok = True
+    print(host_state == "known" and key_ok)
+  choices:
+  - text: 'True'
+    why: A valid user key only passes the account check.
+  - text: changed
+    why: The output is the boolean from the comparison.
+  - text: 'False'
+    why: The first check fails, so the overall result is False.
+  - text: None
+    why: Both checks have concrete values. No missing value enters this expression.
+  answer: 2
+- id: st15
+  type: read
+  title: Inspect the client settings before connecting
+  body: |
+    A port is a number that selects a network service. SSH usually uses port 22.
+    In OpenSSH, `-p` selects a port. `-l` selects the account name.
+    `ssh -G` prints the effective configuration. It shows the settings the client will use.
+    It does not open an SSH session. An output line begins with a setting name, such as user or port.
+
+    In a real session, a command after the host runs on that host. Its output comes back to the client.
+- id: st16
+  type: predict
+  title: Read the selected port
+  code: |
+    # Which port line appears in ssh -G -p 2222 -l reader library.example? Python models
+    # the selected output line.
+    default_port = 22
+    command_port = 2222
+    port = default_port if command_port is None else command_port
+    print("port", port)
+  choices:
+  - text: port 22
+    why: 22 is the default. The command gives a port explicitly.
+  - text: user reader
+    why: That line describes the user, not the port.
+  - text: hostname library.example
+    why: That line describes the host, not the port.
+  - text: port 2222
+    why: The explicit -p option selects 2222.
+  answer: 3
+- id: st17
+  type: predict
+  title: Read output from the remote account
+  code: |
+    # The verified login ssh -p 2222 reader@library.example whoami succeeds. What does
+    # whoami print? Python shows the assumed session.
+    users = {"client": "casey", "remote": "reader"}
+    command_runs_on = "remote"
+    print(users[command_runs_on])
+  choices:
+  - text: reader
+    why: The remote whoami prints the remote account name.
+  - text: casey
+    why: casey is the local account name.
+  - text: library.example
+    why: The command reports an account, not a host.
+  - text: port 2222
+    why: Connection settings do not replace the command output.
+  answer: 0
+- id: st18
+  type: code
+  title: 'Checkpoint: report the first failed check'
+  task: |
+    host_state is "unknown", "changed", or "known". key_ok is a boolean.
+    Return "verify first" for unknown and "stop: changed key" for changed, even when key_ok is True.
+    For a known host, return "session" if key_ok is True and "access denied" otherwise.
+    Example: login_outcome("changed", True) returns "stop: changed key".
+  exercise: exercises/practice.py
+  function: login_outcome
+  test_class: LoginOutcome
+  hint_levels:
+  - Make the host decision before checking key_ok.
+  - Return early for unknown and changed.
+  - After the early returns, choose session for True and access denied for False.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–4 sentences, tell a teammate what to do when the library host key changes during a planned
+    rebuild.
+  rubric:
+  - Name a trusted place to get the expected new fingerprint.
+  - Explain what to do before opening a session.
+  - Say why a valid user key does not fix the host warning.
+  model_answer: I stop and compare the new fingerprint with the one from the VM console. I update trust
+    after confirming the rebuild and the match. My user key proves my account identity, so it cannot verify
+    the server.
+- id: st20
+  type: terminal
+  title: 'Optional terminal: inspect an SSH login'
+  guide: handson.md
+  check: Compare the port and account in the output. Stop on a host key warning.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st10
+  - st14
+  - st16
+  - st17
+  - st18
+  pass_rule: Get four of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st10
+  - st14
+  - st16
+  - st17
+  vocab: true

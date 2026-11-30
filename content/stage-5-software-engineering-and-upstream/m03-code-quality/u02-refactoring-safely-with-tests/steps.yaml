@@ -1,0 +1,303 @@
+unit: s5.m03.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Make a safer change to old code
+  body: |
+    A server can stay down for a few minutes before waking the on-call worker.
+    A **page** is a message that asks someone to act now.
+    The old rule checks the time and the flag in separate branches. You will express the decision in one place.
+    **Refactoring** changes the shape of code while keeping its observable behavior.
+    Observable behavior includes returns, printed output, and changes to inputs.
+    **Technical debt** is future work made more costly by a choice made today. Copies can make later fixes harder.
+- id: st02
+  type: predict
+  title: Record the boundary
+  code: |
+    def old_page(minutes, acknowledged):
+        if minutes < 5:
+            return False
+        if acknowledged:
+            return False
+        return True
+
+    print(old_page(4, False), old_page(5, False))
+  choices:
+  - text: False False
+    why: At five minutes, the first branch no longer returns False.
+  - text: True True
+    why: Four minutes is still below the limit.
+  - text: True False
+    why: The time check permits more pages when the outage gets longer.
+  - text: False True
+    why: Four is below the limit. Five passes both checks.
+  answer: 3
+- id: st03
+  type: read
+  title: Record what callers already rely on
+  body: |
+    A **contract** describes what a caller can expect. A test checks one part of that contract.
+    A **characterization test** records current behavior. Run it before and after a refactor.
+    Here, **acknowledged** means someone has taken charge. An event with that flag should never page again.
+    Use cases on both sides of five minutes and at five. Include a case with the flag set.
+    If you discover unwanted behavior, note it and fix it as a separate change.
+    Use assert result is True to check that the result is exactly the bool True.
+- id: st04
+  type: predict
+  title: A test can miss a branch
+  code: |
+    def changed_page(minutes, acknowledged):
+        return minutes >= 5
+
+    print(changed_page(5, False) == True)
+    print(changed_page(5, True) == False)
+  choices:
+  - text: |-
+      True
+      False
+    why: The first result matches the contract. The second check sees the missing flag rule.
+  - text: |-
+      True
+      True
+    why: The changed function returns True for the second call, which disagrees with False.
+  - text: |-
+      False
+      True
+    why: The first call returns True, so the first check passes.
+  - text: |-
+      False
+      False
+    why: The first case alone would pass and miss the bug.
+  answer: 0
+- id: st05
+  type: try
+  title: Probe an overlooked case
+  starter: |
+    def old_page(minutes, acknowledged):
+        if minutes < 5:
+            return False
+        if acknowledged:
+            return False
+        return True
+
+    minutes = 4
+    print("page", old_page(minutes, False))
+  task: Set minutes to 5. Run the model with the exact limit.
+  check:
+    stdout_line: page True
+- id: st06
+  type: parsons
+  title: Record two branches before editing
+  task: Define the function, run both checks, then print the success message.
+  lines:
+  - 'def old_page(minutes, acknowledged):'
+  - '    return minutes >= 5 and not acknowledged'
+  - assert old_page(5, False) is True
+  - assert old_page(9, True) is False
+  - print("contract holds")
+  expected_stdout: contract holds
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+- id: st07
+  type: read
+  title: Use different inputs to catch a wrong rule
+  body: |
+    A **regression** is behavior that breaks after a change.
+    A case here is a tuple: minutes, acknowledged, expected bool.
+    Call the candidate function with the first two values. Compare the result with the expected bool.
+    Use is to check for the exact bool. For example, 1 == True is true, but 1 is a number.
+    Include known wrong versions during practice. A test that passes every version tells you little.
+- id: st08
+  type: predict
+  title: Match the return type as well
+  code: |
+    actual = 1
+    expected = True
+    print(actual == expected, actual is expected)
+  choices:
+  - text: False False
+    why: Numeric equality treats True like the number 1.
+  - text: True False
+    why: The values compare equal, but the int is a different object from True.
+  - text: True True
+    why: The is check compares object identity. The bool and the int are distinct.
+  - text: False True
+    why: The two values already compare equal with ==.
+  answer: 1
+- id: st09
+  type: fix
+  title: Keep both parts of the paging contract
+  task: 'Fix should_page(minutes, acknowledged). minutes is a non-negative integer and acknowledged is a bool.
+    Page only at 5 minutes or later and only if the flag is False. Example: should_page(8, True) returns False.'
+  starter: |
+    def should_page(minutes, acknowledged):
+        return minutes >= 5 or not acknowledged
+  solution: |
+    def should_page(minutes, acknowledged):
+        return minutes >= 5 and not acknowledged
+  tests: |
+    assert should_page(4, False) is False
+    assert should_page(5, False) is True
+    assert should_page(8, True) is False
+  hint_levels:
+  - Two conditions must hold at once.
+  - Join the time limit and the flag check with and.
+  - Return minutes >= 5 and not acknowledged.
+  explanation: Both checks must pass. This uses O(1) time and O(1) space.
+- id: st10
+  type: code
+  title: Check behavior with a table of cases
+  task: 'Write contract_holds(candidate, cases). candidate takes minutes and a bool flag, returns a value,
+    and raises no errors. cases is a list of (non-negative minutes, bool flag, expected bool). Return False
+    at the first mismatch, including int results such as 1. Otherwise return True. Keep cases unchanged. Example:
+    a function returning False passes the single case (4, False, False).'
+  exercise: exercises/practice.py
+  function: contract_holds
+  test_class: ContractHoldsTests
+  hint_levels:
+  - Use each row as one call and one check.
+  - Unpack the input values and the expected bool.
+  - On candidate(minutes, acknowledged) is not expected, return False. Return True after the loop.
+- id: st11
+  type: read
+  title: Extract a step and rerun the same tests
+  body: |
+    To **extract a function** is to move part of a job into a named helper.
+    A paging report can call the existing rule and build its own list of names.
+    Keep return order and repeated names. Both are part of this report's contract.
+    Use the tests to keep this change small. A new paging limit would be a behavior change.
+    Record technical debt with a concrete cost, such as two places to edit for each limit change.
+- id: st12
+  type: predict
+  title: Keep repeated report rows
+  code: |
+    names = ["db", "cache", "db"]
+    print(len(names), len(set(names)))
+  choices:
+  - text: 2 3
+    why: The list has three items. Its set has fewer because db repeats.
+  - text: 3 3
+    why: The repeated db name takes only one slot in the set.
+  - text: 3 2
+    why: The list keeps all three positions. The set holds two distinct names.
+  - text: 2 2
+    why: Only the set combines duplicate names.
+  answer: 2
+- id: st13
+  type: fix
+  title: Keep the boundary during a rewrite
+  task: 'Fix low_priority(minutes). minutes is a non-negative integer. Return True for minutes 0 through 4.
+    Return False for minutes 5 or more. Example: low_priority(5) is False.'
+  starter: |
+    def low_priority(minutes):
+        return minutes <= 5
+  solution: |
+    def low_priority(minutes):
+        return minutes < 5
+  tests: |
+    assert low_priority(0) is True
+    assert low_priority(4) is True
+    assert low_priority(5) is False
+    assert low_priority(6) is False
+  hint_levels:
+  - Try the first minute that needs a page.
+  - Use a strict upper limit.
+  - Return minutes < 5.
+  explanation: The old behavior excludes minute five. The comparison is O(1) time and O(1) space.
+- id: st14
+  type: code
+  title: Rewrite an old rule and keep the result
+  task: 'Refactor the function body to a single returned Boolean expression. Keep the contract. minutes is
+    a non-negative integer and acknowledged is a bool. Example: page_required(5, False) returns True.'
+  exercise: exercises/practice.py
+  function: page_required
+  test_class: PageRequiredTests
+  hint_levels:
+  - Find the two reasons the original sends no page.
+  - Describe the case when neither reason holds.
+  - Return minutes >= 5 and not acknowledged.
+- id: st15
+  type: predict
+  title: Separate internal names from output
+  code: |
+    def choose_name():
+        service = "cache"
+        return service
+
+    print(choose_name())
+  choices:
+  - text: service
+    why: The function returns the value held by the variable.
+  - text: choose_name
+    why: The call runs the function rather than returning its name.
+  - text: None
+    why: The function reaches a return with a value.
+  - text: cache
+    why: The internal variable name has no effect on the string returned.
+  answer: 3
+- id: st16
+  type: try
+  title: Rename an internal value
+  starter: |
+    def page_message(name, minutes):
+        n = str(minutes)
+        return name + " down for " + n + " min"
+
+    print("draft", page_message("cache", 5))
+  task: Rename n to minutes_text in both places. Then remove the "draft" label to check the message itself.
+  check:
+    stdout_line: cache down for 5 min
+- id: st17
+  type: code
+  title: Reuse the paging rule when making a report
+  task: 'Write page_names(events). Each row is (service name, non-negative minutes, bool acknowledged). Use
+    the supplied page_required(minutes, acknowledged) rule on each row. Return a new list of page names in
+    input order, with repeats kept. Leave events unchanged. Example: [(''db'', 5, False), (''cache'', 8, True)]
+    returns [''db''].'
+  exercise: exercises/practice.py
+  function: page_names
+  test_class: PageNamesTests
+  hint_levels:
+  - Use the rule as it already exists.
+  - For each event, ask the helper whether it needs a page.
+  - Append name only when page_required(minutes, acknowledged) is True.
+  setup: exercises/page_names_setup.py
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why would you test minute five before and after a refactor?
+  rubric:
+  - Explain what behavior must stay the same.
+  - Describe a separate change you might plan later.
+  model_answer: Minute five is the first minute that may cause a page. I would test it with both flag values
+    before and after the refactor. I would change the limit later in a separate patch with new tests.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

@@ -1,0 +1,329 @@
+unit: s4.m05.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Load a large image beside a small menu
+  body: |
+    A library page needs a large image and a small menu. The menu should arrive soon.
+    HTTP methods and status codes keep their meaning across versions.
+
+    In a simple HTTP/1.1 example, the client uses one connection and requests one response at a time.
+    Even with pipelining on that connection, replies must stay in request order.
+    Clients can open several connections. HTTP/2 can instead use several streams on one connection.
+    A **stream** is one flow of data within the connection. An image and a menu can use different streams.
+    To alternate two lists, use `max(len(first), len(second))` to find the longer length.
+    Check that a list has an item at the current index before reading it.
+- id: st02
+  type: predict
+  title: What arrives first when responses run in series?
+  code: |
+    image = ["image1", "image2"]
+    menu = ["menu1"]
+    order = image + menu
+    print(order[1])
+  answer: 3
+  choices:
+  - text: menu1
+    why: This plan sends the menu after both image pieces.
+  - text: image1
+    why: That is the item at index 0.
+  - text: no output
+    why: There are three pieces, so index 1 exists.
+  - text: image2
+    why: The connection sends both image pieces before the menu starts.
+- id: st03
+  type: try
+  title: Let the menu arrive between image pieces
+  starter: |
+    order = ["image1", "image2", "menu1"]
+    print(order[1])
+  task: Move menu1 to index 1. Keep image1 before image2.
+  check:
+    stdout_line: menu1
+- id: st04
+  type: parsons
+  title: Schedule two streams on one connection
+  task: Define both streams, then alternate the first pieces before finishing the image.
+  lines:
+  - image = ["image1", "image2"]
+  - menu = ["menu1"]
+  - frames = [image[0], menu[0], image[1]]
+  - print(" ".join(frames))
+  expected_stdout: |
+    image1 menu1 image2
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st05
+  type: fix
+  title: Keep the order inside each stream
+  task: 'Return a new list with one piece of first, then one of second, until both lists are empty. Inputs
+    have 0–30 items each. Example: [''a'', ''b''], [''x''] gives [''a'', ''x'', ''b''].'
+  starter: |
+    def alternate(first, second):
+        order = []
+        for index in range(max(len(first), len(second))):
+            if index < len(second):
+                order.append(second[index])
+            if index < len(first):
+                order.append(first[index])
+        return order
+  solution: |
+    def alternate(first, second):
+        order = []
+        for index in range(max(len(first), len(second))):
+            if index < len(first):
+                order.append(first[index])
+            if index < len(second):
+                order.append(second[index])
+        return order
+  tests: |
+    assert alternate(["a", "b"], ["x"]) == ["a", "x", "b"]
+    assert alternate([], ["x", "y"]) == ["x", "y"]
+    assert alternate(["a"], ["x", "y", "z"]) == ["a", "x", "y", "z"]
+    assert alternate([], []) == []
+  hint_levels:
+  - Look for the piece that should be first in each turn.
+  - Keep the index guards, but visit first before second.
+  - Move the whole if index < len(first) block before the second-list block.
+  explanation: Alternation preserves the order within each list. Time and output space are O(a + b) for
+    lists of sizes a and b.
+- id: st06
+  type: read
+  title: Give each HTTP/2 frame a stream ID
+  body: |
+    HTTP/2 sends data in binary **frames**. Each frame for stream data has a stream ID.
+    It can send a menu frame between two frames for an image.
+    This is **multiplexing**. It means sharing one connection among several active streams.
+    HTTP/2 can also shrink repeated headers using **HPACK**.
+
+    A **frame** here is an HTTP/2 unit. It is distinct from an Ethernet frame.
+    The model uses tuples (stream, piece). It leaves the binary fields and the frame size out.
+    HTTP/2 runs over TCP. HTTP/3 runs over QUIC, a transport that uses UDP.
+- id: st07
+  type: predict
+  title: Is the first menu piece always first on the wire?
+  code: |
+    frames = [("image", 1), ("menu", 1), ("image", 2)]
+    print(frames[1][0])
+  answer: 0
+  choices:
+  - text: menu
+    why: The menu frame is second here. It belongs to its own stream.
+  - text: image
+    why: The image uses the first and third entries, not the second.
+  - text: '1'
+    why: Index 0 of the pair is a stream label, not the piece number.
+  - text: '2'
+    why: Index 1 selects the menu's pair in the outer list.
+- id: st08
+  type: code
+  title: Read the arrival log for one stream
+  exercise: exercises/practice.py
+  function: stream_pieces
+  test_class: StreamPieces
+  task: 'Frames is a list of up to 100 (stream ID, piece) tuples in arrival order. Stream IDs are short
+    strings. Return a new list of pieces for target in that order. Keep duplicates. Example: [(''i'',
+    ''A''), (''m'', ''B''), (''i'', ''C'')], ''i'' gives [''A'', ''C''].'
+  hint_levels:
+  - Read the stream ID on each tuple.
+  - Append its piece only when the ID matches target.
+  - 'Inside for stream, piece in frames, use if stream == target: pieces.append(piece).'
+- id: st09
+  type: predict
+  title: Which version did curl use?
+  code: |
+    # Sample output from curl -w '%{http_version} %{http_code}'
+    line = "2 200"
+    print(line.split()[0])
+  answer: 2
+  choices:
+  - text: '200'
+    why: The second field is the HTTP status code.
+  - text: '3'
+    why: This sample did not use HTTP/3.
+  - text: '2'
+    why: The first field reports the HTTP version curl actually used.
+  - text: HTTP/1.1
+    why: The sample reports version 2, regardless of the status.
+- id: st10
+  type: fix
+  title: Name the correct transport
+  task: 'Map version strings ''1.1'' and ''2'' to ''TCP'', and ''3'' to ''QUIC''. Return None for other
+    short strings. Example: ''3'' gives ''QUIC''.'
+  starter: |
+    def transport(version):
+        if version in ["1.1", "2", "3"]:
+            return "TCP"
+        return None
+  solution: |
+    def transport(version):
+        if version == "3":
+            return "QUIC"
+        if version in ["1.1", "2"]:
+            return "TCP"
+        return None
+  tests: |
+    assert transport("1.1") == "TCP"
+    assert transport("2") == "TCP"
+    assert transport("3") == "QUIC"
+    assert transport("4") is None
+  hint_levels:
+  - HTTP/3 has a distinct transport.
+  - Keep TCP for HTTP/1.1 and HTTP/2 only.
+  - Return 'QUIC' for version == '3', then check the two TCP versions.
+  explanation: HTTP/3 uses QUIC, which uses UDP datagrams underneath. The version table is fixed, so time
+    and space are O(1).
+- id: st11
+  type: read
+  title: Model the gap in the TCP stream
+  body: |
+    HTTP/2 can interleave streams, but they all use one ordered TCP byte stream.
+    If bytes are missing, TCP waits before passing later bytes to HTTP/2.
+    This wait is **head-of-line blocking**. A gap for the image can also hold up the menu.
+
+    Our model gives each frame one slot in the underlying stream.
+    Real frames may be spread across packets. TCP can recover missing bytes by retransmission.
+    The model describes the moment before recovery.
+    In Python, `min(missing)` finds the first missing slot when the list is non-empty.
+    `frames[:gap]` takes every slot before that gap.
+- id: st12
+  type: predict
+  title: Can TCP deliver the menu past missing image data?
+  code: |
+    frames = [("image", "A"), ("menu", "B"), ("image", "C")]
+    gap = 0
+    print(frames[:gap])
+  answer: 1
+  choices:
+  - text: '[(''menu'', ''B'')]'
+    why: TCP has to pass bytes in order. It cannot skip the missing slot.
+  - text: '[]'
+    why: The first slot is missing, so nothing after it reaches HTTP/2 yet.
+  - text: '[(''image'', ''A'')]'
+    why: The missing slot is the first image piece itself.
+  - text: '[(''image'', ''A''), (''menu'', ''B''), (''image'', ''C'')]'
+    why: This could be the result after recovery, but the current slice stops at the gap.
+- id: st13
+  type: try
+  title: Move the TCP gap past the menu
+  starter: |
+    frames = [("image", "A"), ("menu", "B"), ("image", "C")]
+    gap = 1
+    for frame in frames[:gap]:
+        print(frame[0])
+  task: Set gap to 2 so the menu lies before the missing slot.
+  check:
+    stdout_line: menu
+- id: st14
+  type: code
+  title: Deliver the contiguous TCP prefix
+  exercise: exercises/practice.py
+  function: tcp_visible
+  test_class: TcpVisible
+  task: 'Frames is an ordered list of up to 100 (stream, piece) tuples. Missing is a list of valid zero-based
+    slot indexes that are unavailable. Return a new list before the first gap, or a copy of every frame
+    if no slot is missing. Example: [(''i'', ''A''), (''m'', ''B'')], [1] gives [(''i'', ''A'')].'
+  hint_levels:
+  - Later slots cannot pass the first missing slot.
+  - The indexes in missing might not be listed in order.
+  - Find min(missing) when there is a gap, then slice up to it.
+- id: st15
+  type: read
+  title: Keep separate order in HTTP/3
+  body: |
+    HTTP/3 uses **QUIC** over UDP. QUIC supplies encryption, loss recovery, and ordered streams.
+    An image stream with a gap waits for its missing bytes. A ready menu stream can still make progress.
+    If a lost packet carries both streams, both may wait.
+    Streams also share limits, such as the capacity of the path.
+
+    HTTP/3 uses **QPACK** for header compression. Header data can still make some streams wait.
+    Our model leaves compression and shared limits out. It marks streams with gaps on a list.
+    Keep deliverable slots in the original order. A gap affects only later slots on that stream.
+- id: st16
+  type: predict
+  title: What arrives when image data is missing in QUIC?
+  code: |
+    frames = [("image", "A"), ("menu", "B"), ("image", "C")]
+    blocked = ["image"]
+    for stream, piece in frames:
+        if stream not in blocked:
+            print(piece)
+  answer: 3
+  choices:
+  - text: A
+    why: The first image piece is missing.
+  - text: C
+    why: The second image piece cannot pass a gap on its own stream.
+  - text: no output
+    why: The menu has no gap in this example.
+  - text: B
+    why: The menu is separate from the blocked image stream.
+- id: st17
+  type: predict
+  title: Did a fallback use HTTP/3 here?
+  code: |
+    # Sample output from curl --http3 -w '%{http_version}'.
+    # --http3 can fall back if the QUIC attempt cannot work.
+    version = "2"
+    print("QUIC" if version == "3" else "TCP")
+  answer: 0
+  choices:
+  - text: TCP
+    why: Version 2 uses TCP. An option to try QUIC does not prove that QUIC won.
+  - text: QUIC
+    why: The reported version would be 3 if it used QUIC for HTTP/3.
+  - text: UDP
+    why: The fallback result here is HTTP/2 over TCP.
+  - text: '2'
+    why: The program maps the reported version to a transport label.
+- id: st18
+  type: code
+  title: Deliver visible pieces by QUIC stream
+  exercise: exercises/practice.py
+  function: quic_visible
+  test_class: QuicVisible
+  task: 'Frames is a list of up to 100 (stream, piece) tuples in send order. Missing lists valid zero-based
+    slots. Return a new list in that order, skipping each missing slot and later slots of its stream.
+    Example: [(''i'', ''A''), (''m'', ''B''), (''i'', ''C'')], [0] gives [(''m'', ''B'')].'
+  hint_levels:
+  - You need to remember which streams have hit a gap so far.
+  - Visit each slot and add its stream to blocked when the slot is missing.
+  - Use elif stream not in blocked to append the current frame only when it can pass.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Explain why a menu stream may wait in HTTP/2 but keep going in HTTP/3 after image data is lost.
+  rubric:
+  - Name the shared TCP order in HTTP/2.
+  - Explain that QUIC keeps order per stream.
+  model_answer: HTTP/2 uses one TCP byte stream, so a gap can hold up both responses. QUIC keeps order
+    within each stream. The menu can keep going if its own data is ready.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

@@ -1,0 +1,339 @@
+unit: s6.m01.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Use a faster copy for repeat reads
+  body: |
+    A canteen shows today's lunch prices on a screen. Many people open the same list.
+    The database is the origin. It holds the values that staff can change.
+    A cache keeps copies for quick reads. A cache server lets several app processes share those copies.
+
+    Memcached stores values by key in memory. Redis also offers types such as lists and sets.
+    Redis can be set up to keep data after a restart. In this unit both stores are used as caches.
+    We use a Python dictionary and a clock value supplied by the caller.
+
+    A Python dictionary maps a key to a value. Use key in cache to check whether a key is listed.
+    In `a if condition else b`, Python picks a when the condition is true and b otherwise.
+- id: st02
+  type: predict
+  title: A zero price can be a hit
+  code: |
+    prices = {"tea": 0}
+    print("hit" if "tea" in prices else "miss")
+  choices:
+  - text: hit
+    why: The key is present. Zero is a valid price.
+  - text: miss
+    why: A zero value is not the same as a missing key.
+  - text: '0'
+    why: The snippet prints a label, not the price.
+  - text: 'True'
+    why: The key test is true, so the label hit prints.
+  answer: 0
+- id: st03
+  type: try
+  title: Watch a missing key
+  task: Change the asked-for key from tea to rice, which is absent from the cache.
+  starter: |
+    prices = {"tea": 0}
+    key = "tea"
+    print("hit" if key in prices else "miss")
+  check:
+    stdout_line: miss
+- id: st04
+  type: read
+  title: Give each entry a time limit
+  body: |
+    A cache hit gives a usable copy. A cache miss means there is no usable copy.
+    TTL is the time left before an entry expires. A server may also evict entries to make room.
+    Eviction means dropping a copy, even if the time limit has not passed.
+
+    Model an entry as (value, deadline). A deadline is the first whole second when it cannot be used.
+    None means this entry has no time limit. A missing key has no tuple.
+    `cache.get(key)` returns the tuple if found, or None if missing.
+    `value, deadline = cache[key]` gives each element of the tuple its own name.
+- id: st05
+  type: fix
+  title: Stop using an entry at its deadline
+  task: |
+    Fix live(deadline, now). A deadline is an integer or None, and now is an integer.
+    Return True if there is no deadline or now comes before it.
+    Example: live(30, 30) returns False and live(None, 30) returns True.
+  starter: |
+    def live(deadline, now):
+        return deadline is None or now <= deadline
+  solution: |
+    def live(deadline, now):
+        return deadline is None or now < deadline
+  tests: |
+    assert live(None, 30) is True
+    assert live(30, 29) is True
+    assert live(30, 30) is False
+    assert live(30, 31) is False
+  hint_levels:
+  - Check exactly the second when time runs out.
+  - The boundary must be expired. Keep the None check.
+  - Change now <= deadline to now < deadline.
+  explanation: The model treats the deadline as the first expired tick. It makes one fixed-size comparison.
+    Time and extra space are O(1).
+- id: st06
+  type: parsons
+  title: Compute time left on a live entry
+  task: Give the two time values before subtracting. Print the number of seconds left.
+  lines:
+  - now = 12
+  - deadline = 20
+  - left = deadline - now
+  - print(left)
+  expected_stdout: '8'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: code
+  title: Report the modeled lifetime
+  task: |
+    cache maps string keys to (price, deadline) tuples. deadline is an integer or None.
+    Return -2 for a missing or expired key, -1 for a key with no deadline, or seconds left.
+    Expiry starts when now >= deadline. Do not change the cache.
+    Example: cache_ttl({"tea": (0, 25)}, "tea", 24) returns 1.
+  exercise: exercises/practice.py
+  function: cache_ttl
+  test_class: CacheTtl
+  hint_levels:
+  - A missing row is different from a row with no time limit.
+  - Read the tuple only after checking for a missing row. Check its deadline next.
+  - Return -2 for missing or expired, -1 for None, otherwise deadline - now.
+- id: st08
+  type: predict
+  title: Read Redis TTL for a key with no expiry
+  code: |
+    # Redis SET saved:tea 4 just succeeded without EX. Nothing else writes the key. What
+    # does redis-cli --raw TTL saved:tea print?
+    ttl_replies = {"missing": -2, "no deadline": -1, "live": 12}
+    print(ttl_replies["no deadline"])
+  choices:
+  - text: '-2'
+    why: Redis uses this for a missing key.
+  - text: '-1'
+    why: The key exists and has no time limit.
+  - text: '0'
+    why: An existing key with no expiry uses a different reply.
+  - text: '12'
+    why: A positive number is time left on a timed key.
+  answer: 1
+- id: st09
+  type: read
+  title: Fill a missing entry from the origin
+  body: |
+    In cache-aside, the app checks its cache first. On a miss, the app reads the origin.
+    If the origin has a value, the app saves a copy with a new deadline.
+    An expired copy may still be in our dictionary. A read must ignore it.
+    Our model returns the value and its source as a pair. It does not renew the deadline on a hit.
+
+    The origin only stores prices in this lab. A price can be zero. Test key membership to find it.
+    To remove a key, `cache.pop(key, None)` removes it when present and returns None if absent.
+- id: st10
+  type: predict
+  title: A live hit keeps the old deadline
+  code: |
+    cache = {"tea": (0, 30)}
+    value, deadline = cache["tea"]
+    now = 29
+    if now < deadline:
+        print(value, deadline)
+  choices:
+  - text: 0 59
+    why: No part of this read changes the deadline.
+  - text: 30 0
+    why: Unpacking assigns the price to value first.
+  - text: 0 30
+    why: Time 29 is still before the deadline. A hit returns the cached zero.
+  - text: No output
+    why: A zero price does not make the time check false.
+  answer: 2
+- id: st11
+  type: try
+  title: Reach the expiry tick
+  task: Set now to the deadline so the model prints miss.
+  starter: |
+    deadline = 20
+    now = 19
+    print("hit" if now < deadline else "miss")
+  check:
+    stdout_line: miss
+- id: st12
+  type: fix
+  title: Fetch a zero price on a miss
+  task: |
+    Fix lookup_price(origin, key). origin maps string keys to nonnegative prices.
+    Return (price, "origin") for a present key, or (None, "missing") for an absent key.
+    Do not change origin. Example: lookup_price({"tea": 0}, "tea") returns (0, "origin").
+  starter: |
+    def lookup_price(origin, key):
+        price = origin.get(key)
+        if price:
+            return price, "origin"
+        return None, "missing"
+  solution: |
+    def lookup_price(origin, key):
+        price = origin.get(key)
+        if price is not None:
+            return price, "origin"
+        return None, "missing"
+  tests: |
+    assert lookup_price({"tea": 0}, "tea") == (0, "origin")
+    assert lookup_price({"rice": 4}, "rice") == (4, "origin")
+    assert lookup_price({}, "tea") == (None, "missing")
+  hint_levels:
+  - Check what an if statement does with zero.
+  - The missing result is None. Zero is data.
+  - Test price is not None.
+  explanation: An explicit None test keeps zero priced items. It takes O(1) average time and O(1) extra
+    space for fixed-size keys.
+- id: st13
+  type: code
+  title: Fill the cache on a miss
+  task: |
+    origin maps keys to nonnegative prices. cache maps keys to (price, deadline) pairs.
+    Times are whole seconds. lifetime is positive. A deadline of None never expires in this model.
+    On a live hit, return (price, "cache") without changing the entry.
+    On a miss or expired entry, read origin. If present, save (price, now + lifetime) and return (price, "origin").
+    If the origin has no key, remove any expired copy and return (None, "missing").
+    Leave the origin and unrelated cache entries unchanged.
+    Example: fetch_price({"tea": 0}, {}, "tea", 20, 5) returns (0, "origin") and saves (0, 25).
+  exercise: exercises/practice.py
+  function: fetch_price
+  test_class: FetchPrice
+  hint_levels:
+  - Check whether the cache entry exists and remains live.
+  - On a miss, branch on whether origin contains the key. Handle a missing origin before indexing.
+  - Remove unusable copies of absent keys. For a found price, write (price, now + lifetime) before returning.
+- id: st14
+  type: read
+  title: Remove a cached value after an origin write
+  body: |
+    A cached price becomes stale when the origin changes. Stale means too old to reflect the new value.
+    Invalidation makes a cached value unusable. For this lab, write the origin, then drop that cache entry.
+    The next miss loads the new price. Our model handles one operation at a time.
+    Real systems also need a plan for reads and writes that overlap.
+
+    Memcached's basic text protocol accepts get followed by a key. A hit includes a VALUE line and the bytes.
+    END finishes the reply. A miss returns END alone.
+- id: st15
+  type: predict
+  title: An origin write alone leaves a stale copy
+  code: |
+    origin = {"tea": 4}
+    cache = {"tea": (4, 30)}
+    origin["tea"] = 7
+    price, deadline = cache["tea"]
+    now = 29
+    print(price if now < deadline else origin["tea"])
+  choices:
+  - text: '7'
+    why: The new price lives in the origin. The live cache entry still wins.
+  - text: '30'
+    why: The deadline is used for the time check.
+  - text: '4'
+    why: The cached price is still live and was never removed.
+  - text: None
+    why: Both stores have a price for tea.
+  answer: 2
+- id: st16
+  type: predict
+  title: Read a memcached reply for a missing key
+  code: |
+    # The memcached lab contains tea but no rice. What line does the basic text command
+    # get rice return?
+    data = {"tea": "4"}
+    key = "rice"
+    if key in data:
+        print("VALUE", key, 0, len(data[key]))
+        print(data[key])
+    print("END")
+  choices:
+  - text: NOT_FOUND
+    why: This is not the miss reply for a basic get.
+  - text: (nil)
+    why: This is a Redis CLI display for a nil reply, not memcached's text protocol.
+  - text: STORED
+    why: That reports a successful write. get is a read.
+  - text: END
+    why: There is no VALUE block, so only the end marker prints.
+  answer: 3
+- id: st17
+  type: predict
+  title: Update and invalidate just one key
+  code: |
+    origin = {"tea": 4, "rice": 7}
+    cache = {"tea": (4, 40), "rice": (7, 40)}
+    origin["tea"] = 5
+    cache.pop("tea", None)
+    print(origin["tea"], "tea" in cache, "rice" in cache)
+  choices:
+  - text: 5 False True
+    why: Tea now costs 5. Only tea's cache entry is removed.
+  - text: 5 True True
+    why: pop removes tea from the cache.
+  - text: 4 False True
+    why: The origin write changes tea before the cache removal.
+  - text: 5 False False
+    why: Rice's cache entry remains.
+  answer: 0
+- id: st18
+  type: code
+  title: 'Checkpoint: update a price and invalidate its copy'
+  task: |
+    origin maps keys to prices. cache maps keys to (price, deadline) pairs.
+    Store new_price (a nonnegative integer) in origin, then remove key from cache when it exists.
+    Add the origin key if it was absent. Keep other items in both dictionaries.
+    Return None. Example: changing tea from 4 to 5 removes only tea from cache.
+  exercise: exercises/practice.py
+  function: change_price
+  test_class: ChangePrice
+  hint_levels:
+  - The origin holds the correct value.
+  - Write to origin first. Remove only that key from the cache.
+  - Assign origin[key] = new_price. Then call cache.pop(key, None).
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–4 sentences, explain what a read does after lunch staff change a price and remove its old
+    cache entry.
+  rubric:
+  - Describe the origin write and cache removal.
+  - Describe the miss on the next read.
+  - Say where the new value comes from and when it expires.
+  model_answer: The app saves the new price in the origin and removes the old copy. On the next read,
+    the cache misses. The app loads the new price from the origin and gives its cached copy a new deadline.
+- id: st20
+  type: terminal
+  title: 'Optional terminal: compare Redis and memcached replies'
+  guide: handson.md
+  check: Read a live value, a missing key, and a reply about expiry on private lab servers.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st08
+  - st10
+  - st15
+  - st16
+  - st17
+  - st18
+  pass_rule: Get four of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st08
+  - st10
+  - st15
+  - st16
+  - st17
+  vocab: true

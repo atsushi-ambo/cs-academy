@@ -1,0 +1,4 @@
+- find: budget = 6
+  replace: budget = 7
+- find: urgent = "print"
+  replace: urgent = "search"

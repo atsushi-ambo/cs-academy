@@ -1,0 +1,310 @@
+unit: s5.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Start with the job people cannot finish
+  body: |
+    A library asks for a new app. At closing time, readers wait at a desk to renew books.
+    "Build an app" is a **proposed solution**. "Readers cannot renew after closing" describes a task that fails.
+    An **observation** records what happened. A **hypothesis** is an idea that still needs a check.
+    Write the **problem statement** with the user, the task, and the condition that makes it hard.
+    Ask what would change the decision. If the desk is closed, would longer hours help? Could online renewals help?
+    First check when renewals fail and who is affected.
+    Each note below uses a **tuple**, an ordered group written with parentheses.
+    The loop names the fields in order. This is called **unpacking**.
+- id: st02
+  type: predict
+  title: Requests and failed tasks
+  code: |
+    notes = [
+        ("new app", False),
+        ("new app", False),
+        ("renew after closing", True),
+    ]
+    count = 0
+    for request, failed in notes:
+        if failed:
+            count += 1
+    print(count)
+  choices:
+  - text: '1'
+    why: Only the last note records a failed task.
+  - text: '2'
+    why: Two notes ask for an app. Both have failed set to False.
+  - text: '3'
+    why: The if clause keeps only notes with a failed task.
+  - text: '0'
+    why: A failed renewal appears in the last note.
+  answer: 0
+- id: st03
+  type: read
+  title: Decide what one row represents
+  body: |
+    An **incident ID** names one event. The same incident can appear in several notes.
+    Here a note is a tuple: (incident ID, task, failed).
+    Count distinct incident IDs for the chosen task. A **set** stores each ID at most once.
+    Start with set(). Use ids.add(incident) to add an ID. Use len(ids) to count the distinct IDs.
+    Define the count before you compare tasks. A count from one busy day may differ from a count across a week.
+    Record the **sample** too. A sample is the set of cases you looked at.
+- id: st04
+  type: predict
+  title: Two reports of one incident
+  code: |
+    notes = [("a", "renew", True), ("a", "renew", True), ("b", "return", True)]
+    ids = set()
+    for incident, task, failed in notes:
+        if task == "renew" and failed:
+            ids.add(incident)
+    print(len(ids))
+  choices:
+  - text: '2'
+    why: Both renewal rows carry the same ID, so the set stores it once.
+  - text: '1'
+    why: The renewal notes refer to one incident. The return note is outside the filter.
+  - text: '3'
+    why: Only failed renewals count. A failed return is a different task.
+  - text: '0'
+    why: The first renewal note adds a to the set.
+  answer: 1
+- id: st05
+  type: try
+  title: Ask about a different user task
+  starter: |
+    notes = [("a", "renew", True), ("b", "return", True), ("c", "return", True)]
+    task_to_check = "renew"
+    ids = set()
+    for incident, task, failed in notes:
+        if task == task_to_check and failed:
+            ids.add(incident)
+    print(task_to_check, len(ids))
+  task: Set task_to_check to "return". Run the model and read the count for returns.
+  check:
+    stdout_line: return 2
+- id: st06
+  type: parsons
+  title: Check a change from the baseline
+  task: Print how many fewer renewals failed after the trial.
+  lines:
+  - before_failures = 9
+  - after_failures = 4
+  - improvement = before_failures - after_failures
+  - print(improvement)
+  expected_stdout: '5'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: read
+  title: Choose evidence before a trial
+  body: |
+    A **baseline** is a measurement before a change. A **trial** is a small test of a proposed change.
+    An **acceptance criterion** states what result would count as success.
+    For a trial with ten renewal attempts, set a goal such as "At least eight attempts succeed."
+    For this model, a trial also needs a minimum number of attempts. A strong result from one attempt gives little evidence.
+    A fair comparison uses similar users and conditions. A count alone cannot tell you what caused a change.
+- id: st08
+  type: predict
+  title: Exactly at the threshold
+  code: |
+    successes = 8
+    attempts = 10
+    print(attempts >= 10 and successes >= 8)
+  choices:
+  - text: 'False'
+    why: Both >= checks include equality.
+  - text: '8'
+    why: Each comparison returns a Boolean. and joins them.
+  - text: 'True'
+    why: Ten meets the sample rule, and eight meets the success rule.
+  - text: '10'
+    why: The attempt count is compared with ten. The print shows the result of that check.
+  answer: 2
+- id: st09
+  type: fix
+  title: Separate the problem from the requested feature
+  task: 'Fix problem_ready(user, task, failed_ids). Return True when the user and task are non-empty strings
+    and failed_ids contains an ID. Keep inputs unchanged. Example: problem_ready("reader", "renew", ["a"])
+    is True.'
+  starter: |
+    def problem_ready(user, task, failed_ids):
+        return user != "" or task != "" or len(failed_ids) > 0
+  solution: |
+    def problem_ready(user, task, failed_ids):
+        return user != "" and task != "" and len(failed_ids) > 0
+  tests: |
+    assert problem_ready("reader", "renew", ["a"]) is True
+    assert problem_ready("", "renew", ["a"]) is False
+    assert problem_ready("reader", "", ["a"]) is False
+    assert problem_ready("reader", "renew", []) is False
+    assert problem_ready("", "", []) is False
+  hint_levels:
+  - A useful statement needs three pieces.
+  - Check the user, task, and evidence separately. Require all three.
+  - Join the three comparisons with and.
+  explanation: Each piece is required. The three checks take O(1) time and O(1) space.
+- id: st10
+  type: code
+  title: Count evidence for one task
+  task: 'Write count_incidents(notes, target). Each row is (string ID, string task, bool failed). Return the
+    number of distinct IDs for failed rows with the target task. Keep the list unchanged. Example: [("q",
+    "renew", True), ("q", "renew", True)] with target "renew" returns 1.'
+  exercise: exercises/practice.py
+  function: count_incidents
+  test_class: CountIncidentsTests
+  hint_levels:
+  - Collect IDs only after both filters pass.
+  - Use a set to combine repeated IDs. Loop over each note once.
+  - Inside the loop, if task == target and failed, add incident to a set. Return its length.
+- id: st11
+  type: read
+  title: Give a small sample its own result
+  body: |
+    In a list of bool values, sum counts each True as one and each False as zero.
+    Use three trial labels: "too little data", "met", and "missed".
+    Check the sample size first. Then compare the number of successes with the goal.
+    These labels keep weak evidence visible. A mixed result may tell you to study another group of users.
+    A **status** is a short label for the current state.
+- id: st12
+  type: predict
+  title: A perfect result with too few cases
+  code: |
+    attempts = 1
+    successes = 1
+    if attempts < 10:
+        print("too little data")
+    elif successes >= 8:
+        print("met")
+    else:
+        print("missed")
+  choices:
+  - text: met
+    why: One success is below eight. The sample check also comes first.
+  - text: missed
+    why: The first branch runs, so the final else does not run.
+  - text: '1'
+    why: The print calls use words rather than the attempt count.
+  - text: too little data
+    why: One attempt falls below the minimum. The other branches are skipped.
+  answer: 3
+- id: st13
+  type: fix
+  title: Accept the minimum sample size
+  task: 'Fix enough_attempts(attempts, minimum). Both inputs are non-negative integers. Return a bool. The
+    exact minimum counts. Example: enough_attempts(10, 10) is True.'
+  starter: |
+    def enough_attempts(attempts, minimum):
+        return attempts > minimum
+  solution: |
+    def enough_attempts(attempts, minimum):
+        return attempts >= minimum
+  tests: |
+    assert enough_attempts(10, 10) is True
+    assert enough_attempts(9, 10) is False
+    assert enough_attempts(11, 10) is True
+    assert enough_attempts(0, 0) is True
+  hint_levels:
+  - Check the case where the two values match.
+  - The minimum itself should count.
+  - Compare attempts >= minimum.
+  explanation: The boundary is inclusive. One comparison takes O(1) time and O(1) space in this count model.
+- id: st14
+  type: code
+  title: Label one trial
+  task: 'Write trial_status(outcomes, min_attempts, min_successes). outcomes is a list of bool values. The
+    thresholds are non-negative integers. Return "too little data" below min_attempts. Otherwise return "met"
+    if the number of True values is at least min_successes, or "missed". Keep outcomes unchanged. Example:
+    ([True, False], 2, 1) returns "met".'
+  exercise: exercises/practice.py
+  function: trial_status
+  test_class: TrialStatusTests
+  hint_levels:
+  - Check the sample size before judging success.
+  - Return early when the list is too short. Then count True values.
+  - sum(outcomes) counts True values. Compare it with min_successes using >=.
+- id: st15
+  type: predict
+  title: Same goal, two trials
+  code: |
+    trials = [[True, False, False], [True, False, True]]
+    for outcomes in trials:
+        print(sum(outcomes) >= 2)
+  choices:
+  - text: |-
+      False
+      True
+    why: The first trial has one success. The second has two.
+  - text: |-
+      True
+      True
+    why: Each trial has three attempts, but the check uses the count of successes.
+  - text: |-
+      False
+      False
+    why: The second trial meets the target exactly.
+  - text: |-
+      True
+      False
+    why: The successes appear in the opposite order.
+  answer: 0
+- id: st16
+  type: try
+  title: Change the trial result, keep the criterion
+  starter: |
+    outcomes = [True, False, False]
+    min_successes = 2
+    print("goal met", sum(outcomes) >= min_successes)
+  task: Change the last outcome to True. Keep the same threshold and check the result.
+  check:
+    stdout_line: goal met True
+- id: st17
+  type: code
+  title: List task groups that need more evidence
+  task: 'Write needs_more_evidence(groups, minimum). groups is a list of (task name, list of bool outcomes),
+    with unique task names. minimum is a non-negative integer. Return task names with fewer than minimum attempts,
+    in input order. Keep both levels of input unchanged. Example: ([("renew", [True]), ("return", [])], 1)
+    returns ["return"].'
+  exercise: exercises/practice.py
+  function: needs_more_evidence
+  test_class: NeedsMoreEvidenceTests
+  hint_levels:
+  - Look at the sample size for each task.
+  - Loop over (task, outcomes) and compare len(outcomes) with minimum.
+  - Append task when len(outcomes) < minimum. Return the list after the loop.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. A teammate says, "We need a new renewals app." What would you find
+    out before deciding?
+  rubric:
+  - Describe the user, task, and failure condition.
+  - Name evidence and a measurable trial criterion.
+  model_answer: I would ask which readers fail to renew and when it happens. I would count distinct failed
+    renewals after closing. In a ten-attempt trial, I would look for at least eight successful renewals.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

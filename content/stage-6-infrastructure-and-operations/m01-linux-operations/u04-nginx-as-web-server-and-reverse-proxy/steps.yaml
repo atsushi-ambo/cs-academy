@@ -1,0 +1,318 @@
+unit: s6.m01.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: One front door for files and an app
+  body: |
+    A town's website shows opening hours and live seat counts. The hours are saved in a file.
+    An app makes the live counts. Both requests arrive at NGINX, a web server.
+
+    NGINX can serve a static file. It can also work as a reverse proxy.
+    A reverse proxy sends a request to another server, called the upstream, and returns its reply.
+    Our Python model uses strings and dictionaries. It opens no files or network connections.
+
+    path.startswith("/api/") tests the start of a path. The final slash is part of the test.
+    In `a if condition else b`, Python picks a when the condition is true and b otherwise.
+- id: st02
+  type: predict
+  title: Only the API path goes upstream
+  code: |
+    path = "/apiary.html"
+    print("proxy" if path.startswith("/api/") else "static")
+  choices:
+  - text: static
+    why: The slash in /api/ is part of the prefix.
+  - text: proxy
+    why: The prefix is /api/, including the final slash.
+  - text: redirect
+    why: The path is not the exact /api redirect path.
+  - text: '404'
+    why: This snippet selects a route; it does not check files.
+  answer: 0
+- id: st03
+  type: try
+  title: Send a request to the app route
+  task: Change path to /api/seats so the model prints proxy.
+  starter: |
+    path = "/hours.html"
+    print("proxy" if path.startswith("/api/") else "static")
+  check:
+    stdout_line: proxy
+- id: st04
+  type: read
+  title: Select a location before serving a file
+  body: |
+    A location applies settings to paths. A prefix is the start of a path.
+    For this lab, an exact /api match sends a 308 redirect to /api/.
+    Among the remaining two prefix locations, /api/ wins over / because it is longer.
+
+    For the / location, root sets the file directory. try_files checks whether the requested file exists.
+    With root set to /srv/kiosk, /hours.html maps to /srv/kiosk/hours.html.
+    We use clean paths. A query string is the part after ? in a URL.
+    Here a dictionary maps paths to file contents. Use `path in files` to test for a path key.
+    `path.startswith("/api/")` tests the full prefix, including its final slash.
+- id: st05
+  type: predict
+  title: An empty file still exists
+  code: |
+    files = {"/hours.html": ""}
+    path = "/hours.html"
+    print(200 if path in files else 404)
+  choices:
+  - text: '404'
+    why: An empty body does not remove the key.
+  - text: '204'
+    why: This simple file route returns 200 even for a zero-byte file.
+  - text: '200'
+    why: The path key exists even though the file body is empty.
+  - text: '308'
+    why: The path does not match the exact redirect route.
+  answer: 2
+- id: st06
+  type: fix
+  title: Keep similar names out of the API route
+  task: |
+    Fix is_api(path) so it returns True for clean paths starting with /api/, including /api/ itself.
+    All arguments are strings. Example: is_api("/apiary.html") returns False.
+  starter: |
+    def is_api(path):
+        return path.startswith("/api")
+  solution: |
+    def is_api(path):
+        return path.startswith("/api/")
+  tests: |
+    assert is_api("/api/seats") is True
+    assert is_api("/api/") is True
+    assert is_api("/apiary.html") is False
+    assert is_api("/api") is False
+    assert is_api("/") is False
+  hint_levels:
+  - Find the character that marks the end of the first path part.
+  - Match the slash after api as part of the prefix.
+  - Call path.startswith('/api/').
+  explanation: The slash makes the path boundary explicit. The prefix length is fixed, so time and extra
+    space are O(1).
+- id: st07
+  type: parsons
+  title: Pick the most specific prefix in this lab
+  task: Define path and prefix before the match. Print 'proxy' for the seat count path.
+  lines:
+  - path = "/api/seats"
+  - prefix = "/api/"
+  - matches = path.startswith(prefix)
+  - print("proxy" if matches else "static")
+  expected_stdout: proxy
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st08
+  type: code
+  title: Choose a route for a request
+  task: |
+    Return "redirect" for exact /api, then "proxy" for paths starting with /api/.
+    For all other paths, return "static" if files has the path as a key, or "missing" if it does not.
+    Paths are clean strings beginning with /. files maps paths to file contents and may contain empty strings.
+    Do not mutate files. Example: route_request("/api/a", {"/api/a": "text"}) returns "proxy".
+  exercise: exercises/practice.py
+  function: route_request
+  test_class: RouteRequest
+  hint_levels:
+  - Apply the exact route before testing the prefixes.
+  - Return early for /api and /api/. Then look for the exact path key.
+  - Use path in files for the last choice. An empty file still exists.
+- id: st09
+  type: read
+  title: Trace the path at the upstream
+  body: |
+    In this prefix location, proxy_pass may include a path after the upstream address.
+    With `proxy_pass http://127.0.0.1:8081/;`, NGINX replaces the matched /api/ part with /.
+    So the upstream sees /seats for a request to /api/seats.
+    Without the slash after 8081, proxy_pass has no URI part. This lab then sends /api/seats as it came in.
+
+    127.0.0.1 is a loopback address. It reaches another process on the same machine.
+    In Python, `path[len("/api/"):]` takes the text after that prefix.
+- id: st10
+  type: predict
+  title: The slash changes what the app receives
+  code: |
+    path = "/api/seats"
+    print("/" + path[len("/api/"):])
+  choices:
+  - text: /api/seats
+    why: This would be sent with no URI in proxy_pass in this lab.
+  - text: /seats
+    why: The prefix /api/ is replaced by a single slash.
+  - text: seats
+    why: The added slash gives the upstream an absolute path.
+  - text: //seats
+    why: The slice already skips the slash at the end of the prefix.
+  answer: 1
+- id: st11
+  type: try
+  title: Keep the full path for an app that expects /api/
+  task: Set strip_prefix to False to send /api/seats to the app.
+  starter: |
+    path = "/api/seats"
+    strip_prefix = True
+    print("/" + path[len("/api/"):] if strip_prefix else path)
+  check:
+    stdout_line: /api/seats
+- id: st12
+  type: fix
+  title: Keep the leading slash in the upstream path
+  task: |
+    Fix to_app(path). All supplied paths start with /api/. Replace that prefix with /.
+    Example: to_app("/api/v2/seats") returns "/v2/seats". The path "/api/" becomes "/".
+  starter: |
+    def to_app(path):
+        return path[len("/api/"):]
+  solution: |
+    def to_app(path):
+        return "/" + path[len("/api/"):]
+  tests: |
+    assert to_app("/api/") == "/"
+    assert to_app("/api/v2/seats") == "/v2/seats"
+    assert to_app("/api/a/api/b") == "/a/api/b"
+  hint_levels:
+  - Look at the first character of the result.
+  - Slice just after /api/, then add a slash in front.
+  - Return '/' + path[len('/api/'):].
+  explanation: The prefix is replaced once, so a later api segment remains. Slicing and concatenation
+    take O(p) time and space for a path of length p.
+- id: st13
+  type: code
+  title: Choose whether to replace the API prefix
+  task: |
+    path is a clean string starting with /api/. strip_prefix is a boolean.
+    When True, replace just the initial /api/ with /. Otherwise return the full path unchanged.
+    Example: upstream_path("/api/api/now", True) returns "/api/now".
+  exercise: exercises/practice.py
+  function: upstream_path
+  test_class: UpstreamPath
+  hint_levels:
+  - The flag tells you which proxy_pass form the model uses.
+  - Return the original path when it is False.
+  - For True, return '/' + path[len('/api/'):].
+- id: st14
+  type: predict
+  title: A proxy route can reply with 404
+  code: |
+    app_routes = {"/seats": 200}
+    forwarded_path = "/api/seats"
+    print(app_routes.get(forwarded_path, 404))
+  choices:
+  - text: '200'
+    why: The app has no handler for the full forwarded path.
+  - text: '502'
+    why: The upstream received the request and returned a valid response.
+  - text: '404'
+    why: The app has /seats, but the forwarded path is /api/seats.
+  - text: '504'
+    why: Nothing here models a wait or timeout.
+  answer: 2
+- id: st15
+  type: read
+  title: Read the status before changing the config
+  body: |
+    200 means OK. 308 points the client to a new URL. 404 means the requested item was not found.
+    A proxy with one upstream can report 502 when the app refuses its connection.
+    If the upstream takes too long, it can report 504. This is a timeout.
+
+    Compare the access log with the error log. Check whether the app is listening.
+    `nginx -t` checks the config and tries to open files it refers to. It does not test an app response.
+    In curl, `-sS -o /dev/null -w '%{http_code}\n'` hides the body and prints the status number.
+    Add `-L` only when you want curl to follow redirects.
+- id: st16
+  type: predict
+  title: Read curl output for the exact redirect
+  code: |
+    # curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/api runs without
+    # -L. Which status does it show? Python models the two replies.
+    statuses = {"/api": 308, "/api/": 200}
+    print(statuses["/api"])
+  choices:
+  - text: '200'
+    why: curl would need to follow the redirect to see the later 200.
+  - text: '404'
+    why: The exact rule is selected before any file check.
+  - text: '301'
+    why: This lab has an explicit 308 rule.
+  - text: '308'
+    why: The exact /api rule replies immediately with 308.
+  answer: 3
+- id: st17
+  type: predict
+  title: Read curl output when the upstream refuses
+  code: |
+    # curl prints the status for /api/seats. The client reaches NGINX, but its only
+    # upstream refuses the connection. No fallback is set. Which status prints?
+    connected = False
+    app_status = None
+    print(app_status if connected else 502)
+  choices:
+  - text: '502'
+    why: The proxy cannot connect to its only upstream.
+  - text: '504'
+    why: That is the timeout case. The connection here fails immediately.
+  - text: '404'
+    why: The upstream did not send a file or route response.
+  - text: '200'
+    why: The client reached NGINX, but NGINX could not reach the app.
+  answer: 0
+- id: st18
+  type: code
+  title: 'Checkpoint: return the client status'
+  task: |
+    route is "redirect", "static", "missing", or "proxy".
+    Return 308, 200, or 404 for the first three routes regardless of the upstream.
+    For proxy, upstream_state is "refused", "timeout", or "reply". Return 502, 504, or reply respectively.
+    reply is an HTTP status integer when there is a reply, or None otherwise.
+    Example: client_status("proxy", "reply", 404) returns 404.
+  exercise: exercises/practice.py
+  function: client_status
+  test_class: ClientStatus
+  hint_levels:
+  - Start by checking whether the route needs the app.
+  - Handle all three local results before looking at upstream_state.
+  - For a proxy reply return reply as is. Use 502 for refused and 504 for timeout.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–4 sentences, explain why /api/seats might return 404 with a healthy upstream, and why an
+    app that is down can return 502.
+  rubric:
+  - Describe which path the app expects.
+  - Describe what the proxy may have forwarded.
+  - Explain the failed connection behind 502.
+  model_answer: If the app expects /seats, forwarding /api/seats can make the app reply with 404. I check
+    the location and proxy_pass path. If the only upstream refuses the connection, NGINX can return 502.
+- id: st20
+  type: terminal
+  title: 'Optional terminal: compare static and proxy replies'
+  guide: handson.md
+  check: Read a static 200, an exact 308, and a proxy 502 after stopping your test app.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st10
+  - st14
+  - st16
+  - st17
+  - st18
+  pass_rule: Get four of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st10
+  - st14
+  - st16
+  - st17
+  vocab: true

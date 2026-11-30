@@ -1,0 +1,292 @@
+unit: s5.m03.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Review a change that can affect users
+  body: |
+    A patch changes when a full disk alert appears. A **patch** is a proposed change to code.
+    In **code review**, someone other than the author checks the change before it goes in.
+    Ask what the patch should do. Then read the changed lines and try a case that could fail.
+    A **blocker** is a confirmed problem that must be fixed before approval. A **suggestion** can wait.
+    For example, a missed disk alert can be a blocker. A clearer variable name can be a suggestion.
+    Describe the effect on the user. This gives the author a reason they can check.
+- id: st02
+  type: predict
+  title: Test the claimed limit
+  code: |
+    def alert(used):
+        return used > 90
+
+    print(alert(90), alert(91))
+  choices:
+  - text: False True
+    why: The patch skips 90 and alerts for 91. A rule that includes 90 needs a fix.
+  - text: True True
+    why: The comparison excludes equality at 90.
+  - text: True False
+    why: Only values greater than 90 pass the comparison.
+  - text: False False
+    why: Ninety-one is greater than the limit.
+  answer: 0
+- id: st03
+  type: read
+  title: Give the author enough detail to act
+  body: |
+    A **location** names the file and line. **Evidence** is what you saw when you checked the code.
+    A **request** says what change or check you want.
+    Example: "At disk.py line 4, 90% use gives no alert. Our rule includes 90%. Add a test and fix the check."
+    A question helps when the intent is unclear. Ask about it before you call it a blocker.
+    In this model a note has text fields for location, evidence, and request.
+    A **dictionary** pairs a key with a value. For example, note = {"location": "disk.py:4"}.
+    Read its location with note["location"]. Add or change a field with note["request"] = "Check the cutoff.".
+    Use note.get("evidence", "") for a field that may be missing. text.strip() trims blanks at both ends.
+    **Severity** is how serious a finding is. Our model uses "blocker" and "suggestion".
+- id: st04
+  type: predict
+  title: A note without evidence
+  code: |
+    location = "disk.py:4"
+    evidence = ""
+    request = "Check the cutoff."
+    print(location != "" and evidence != "" and request != "")
+  choices:
+  - text: 'True'
+    why: The three conditions must all hold. Evidence is empty.
+  - text: 'False'
+    why: The note has a location and request, but its evidence check fails.
+  - text: None
+    why: The expression produces a Boolean.
+  - text: disk.py:4
+    why: The expression compares location with an empty string. It does not print the file name.
+  answer: 1
+- id: st05
+  type: try
+  title: Add evidence to a review note
+  starter: |
+    location = "disk.py:4"
+    evidence = ""
+    request = "Make 90 percent trigger an alert."
+    print("ready", location != "" and evidence != "" and request != "")
+  task: Set evidence to "90 gives False". Run the check again.
+  check:
+    stdout_line: ready True
+- id: st06
+  type: parsons
+  title: Compare expected behavior with a patch
+  task: Set the two values, then report whether they agree.
+  lines:
+  - expected = True
+  - actual = 90 > 90
+  - matches = actual == expected
+  - print(matches)
+  expected_stdout: 'False'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: read
+  title: Treat an AI claim as a lead
+  body: |
+    An AI tool can draft comments. It can also assume the wrong rule or miss a case.
+    A **claim** is a statement you can check, such as "an alert appears at 90%."
+    Compare the claim with the agreed rule. Run a small test with known input and expected output.
+    In this model, mark a claim "confirmed", "rejected", or "unchecked" after your own check.
+    **Unchecked** means the check is still missing. Keep it visible so a person can follow up.
+    Use a made-up example when you test an AI claim. Keep real logs and keys private.
+- id: st08
+  type: predict
+  title: An unchecked comment needs a decision
+  code: |
+    claims = ["confirmed", "rejected", "unchecked"]
+    print("unchecked" in claims)
+  choices:
+  - text: 'False'
+    why: The list includes unchecked as its third item.
+  - text: unchecked
+    why: The in operation tests whether that string is present. It returns a bool.
+  - text: 'True'
+    why: An unchecked claim remains, even after another claim was confirmed.
+  - text: '3'
+    why: The code tests membership. It does not count the labels.
+  answer: 2
+- id: st09
+  type: fix
+  title: Require an exact blocker label
+  task: 'Fix is_blocker(severity). severity is either ''blocker'' or ''suggestion''. Return a bool. Example:
+    is_blocker(''suggestion'') returns False.'
+  starter: |
+    def is_blocker(severity):
+        return bool(severity)
+  solution: |
+    def is_blocker(severity):
+        return severity == "blocker"
+  tests: |
+    assert is_blocker("blocker") is True
+    assert is_blocker("suggestion") is False
+  hint_levels:
+  - Both input strings are non-empty.
+  - Compare the whole severity label.
+  - Return severity == "blocker".
+  explanation: One label matches the blocker category. The fixed labels take O(1) time and O(1) extra space.
+- id: st10
+  type: code
+  title: Check the shape of a review note
+  task: 'Write actionable_note(note). note is a dict of string keys and values. Return True if location, evidence,
+    and request each contain text after str.strip(). A missing field counts as empty. Extra fields are allowed.
+    Keep note unchanged. Example: {''location'': ''disk.py:4'', ''evidence'': ''90 fails'', ''request'': ''Include
+    90''} returns True.'
+  exercise: exercises/practice.py
+  function: actionable_note
+  test_class: ActionableNoteTests
+  hint_levels:
+  - Check the three required keys.
+  - Use get with an empty string for a missing field. Strip each value.
+  - Return False if note.get(field, "").strip() == "". Return True after all three checks.
+- id: st11
+  type: read
+  title: Respond, then check the update
+  body: |
+    A **finding** is an issue a reviewer records. A **finding ID** lets you track it after line numbers change.
+    An **open** finding still needs a response or a check. A **resolved** finding has been handled.
+    As the author, reply with what you changed and the test you ran. Ask if a request needs more detail.
+    In our model, a confirmed blocker stays open until it is resolved. An unchecked claim still needs a decision.
+    Read the result of the new test before marking the finding resolved.
+- id: st12
+  type: predict
+  title: A reply leaves the status unchanged
+  code: |
+    finding = {"status": "open", "reply": ""}
+    finding["reply"] = "Changed >= and added a test."
+    print(finding["status"])
+  choices:
+  - text: resolved
+    why: Adding a reply changes only the reply field.
+  - text: Changed >= and added a test.
+    why: That is the reply. The print reads status.
+  - text: unchecked
+    why: Unchecked is a verification label. The code reads the separate status field.
+  - text: open
+    why: The status stays open until someone records that the finding is handled.
+  answer: 3
+- id: st13
+  type: fix
+  title: Keep unchecked findings visible
+  task: 'Fix needs_verification(state). state is ''confirmed'', ''rejected'', or ''unchecked''. Return True
+    only for unchecked. Example: needs_verification(''rejected'') returns False.'
+  starter: |
+    def needs_verification(state):
+        return state != "confirmed"
+  solution: |
+    def needs_verification(state):
+        return state == "unchecked"
+  tests: |
+    assert needs_verification("unchecked") is True
+    assert needs_verification("rejected") is False
+    assert needs_verification("confirmed") is False
+  hint_levels:
+  - One state still needs evidence.
+  - A rejected claim has already been checked.
+  - Return state == "unchecked".
+  explanation: Only the pending state needs a check. The fixed set of short labels takes O(1) time and O(1)
+    extra space.
+- id: st14
+  type: code
+  title: Collect blockers still open
+  task: 'Write open_blockers(findings). Each row is (string ID, severity, verification, status). Severity
+    is ''blocker'' or ''suggestion''. Verification is ''confirmed'', ''rejected'', or ''unchecked''. Status
+    is ''open'' or ''resolved''. Return IDs of open confirmed blockers in order. Keep findings unchanged.
+    Example: [(''r1'', ''blocker'', ''confirmed'', ''open'')] returns [''r1''].'
+  exercise: exercises/practice.py
+  function: open_blockers
+  test_class: OpenBlockersTests
+  hint_levels:
+  - Require three conditions for each row.
+  - Look for a blocker that is confirmed and open.
+  - Append finding_id only if all three checks pass.
+- id: st15
+  type: predict
+  title: An open suggestion is different from a pending claim
+  code: |
+    blockers = []
+    unchecked = ["r2"]
+    if blockers:
+        print("changes requested")
+    elif unchecked:
+        print("verify claims")
+    else:
+        print("ready for approval")
+  choices:
+  - text: verify claims
+    why: There are no confirmed blockers. A claim still needs human verification.
+  - text: changes requested
+    why: The blocker list is empty, so the first branch is skipped.
+  - text: ready for approval
+    why: The unchecked list is non-empty and takes priority over approval.
+  - text: r2
+    why: The print shows a review decision rather than a claim ID.
+  answer: 0
+- id: st16
+  type: try
+  title: Record what the verification showed
+  starter: |
+    verification = "unchecked"
+    if verification == "unchecked":
+        print("next verify")
+    else:
+        print("next record decision")
+  task: Set verification to "rejected". This claim has now been checked and found wrong.
+  check:
+    stdout_line: next record decision
+- id: st17
+  type: code
+  title: Report a review decision for a human
+  task: 'Write review_status(findings) with the same rows as open_blockers. Return ''changes requested'' if
+    any open confirmed blocker exists. Otherwise return ''verify claims'' if any open finding is unchecked,
+    at either severity. Ignore resolved findings. Otherwise return ''ready for approval''. Keep findings unchanged.
+    Example: [(''r2'', ''suggestion'', ''unchecked'', ''open'')] returns ''verify claims''.'
+  exercise: exercises/practice.py
+  function: review_status
+  test_class: ReviewStatusTests
+  hint_levels:
+  - A confirmed open blocker has the highest priority.
+  - Skip resolved rows. Remember unchecked rows while looking for a blocker.
+  - Return "changes requested" inside the loop for a confirmed blocker. Choose the other two labels after
+    the loop.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. An AI tool claims the disk alert misses 90%. Write a helpful review
+    note or an author reply.
+  rubric:
+  - Name a specific location and evidence you checked.
+  - Ask for a change or report a test result.
+  model_answer: At disk.py line 4, the alert returns False at 90%. I checked our rule and it includes 90%.
+    Please add a test at 90% and update the comparison.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

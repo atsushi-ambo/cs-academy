@@ -1,0 +1,58 @@
+id: s5.m03.u01
+title: 'Clean code: names and functions'
+stage: 5
+module: Code Quality
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s1.m04.u02
+- s1.m04.u04
+- s1.m05.u02
+objectives:
+- Name values by their role and unit.
+- Separate retry decisions, labels, and reporting.
+- Share one rule and avoid code for unused features.
+skills:
+- design.readable-names
+- design.separation-of-concerns
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'PEP 8: Style Guide for Python Code'
+  url: https://peps.python.org/pep-0008/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: retry
+  ja: 失敗後の再試行
+- en: naming convention
+  ja: 命名規則
+- en: rule
+  ja: 判断規則
+- en: DRY
+  ja: 同じ知識を重複して持たない
+- en: KISS
+  ja: 単純な設計を選ぶ
+- en: YAGNI
+  ja: 必要になるまで作らない
+- en: concern
+  ja: 一種類の関心事
+- en: separation of concerns
+  ja: 関心の分離
+- en: pure function
+  ja: 入力から結果を返し外の状態を変えない関数
+- en: policy
+  ja: 運用上のルール
+- en: report row
+  ja: 報告の1行
+- en: side effect
+  ja: 副作用

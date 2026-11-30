@@ -1,0 +1,313 @@
+unit: s4.m05.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Follow a library status request
+  body: |
+    The library app asks for opening hours. HTTP defines what the request and reply mean.
+    An Ethernet frame can carry part of that same conversation to the next device.
+
+    A **layer** groups jobs. A **protocol** gives rules for that layer.
+    HTTP is at the application layer. TCP can carry its bytes at the transport layer.
+    IP can move packets across networks. Ethernet can move frames across a local link.
+
+    This unit uses HTTP/1.1 over TCP and IP. Other links, such as Wi-Fi, can also carry IP.
+    Each layer can carry data from the layer above it. This data is its payload.
+    To add a label in Python, use `layers.append(label)`. This adds one item at the end.
+    The Python models use labels and lists. They leave out real addresses and wire bytes.
+- id: st02
+  type: predict
+  title: Which label sits on the outside?
+  code: |
+    layers = ["HTTP"]
+    layers.append("TCP")
+    layers.append("IP")
+    layers.append("Ethernet")
+    print(layers[-1])
+  answer: 1
+  choices:
+  - text: TCP
+    why: TCP wraps the application data, then IP wraps TCP.
+  - text: Ethernet
+    why: The last wrapper is the frame sent across this link.
+  - text: IP
+    why: IP is inside the Ethernet frame on this link.
+  - text: HTTP
+    why: HTTP starts inside the model and stays there.
+- id: st03
+  type: try
+  title: Take off the link wrapper
+  starter: |
+    layers = ["HTTP", "TCP", "IP", "Ethernet"]
+    print(layers[-1])
+  task: Change the index to -2 to see the layer just inside Ethernet.
+  check:
+    stdout_line: IP
+- id: st04
+  type: parsons
+  title: Build a layer trace
+  task: Put HTTP inside TCP, then add IP and Ethernet.
+  lines:
+  - trace = ["HTTP"]
+  - trace.append("TCP")
+  - trace.append("IP")
+  - trace.append("Ethernet")
+  - print(" / ".join(trace))
+  expected_stdout: |
+    HTTP / TCP / IP / Ethernet
+  accepted_orders: []
+- id: st05
+  type: fix
+  title: Unwrap the correct end
+  task: 'Take a list of 1–20 layer names, inside first. Return the outer name and a new list of inner
+    names. Example: [''IP'', ''Ethernet''] gives (''Ethernet'', [''IP'']).'
+  starter: |
+    def unwrap(layers):
+        return layers[0], layers[1:]
+  solution: |
+    def unwrap(layers):
+        return layers[-1], layers[:-1]
+  tests: |
+    layers = ["HTTP", "TCP", "IP", "Ethernet"]
+    assert unwrap(layers) == ("Ethernet", ["HTTP", "TCP", "IP"])
+    assert layers == ["HTTP", "TCP", "IP", "Ethernet"]
+    assert unwrap(["HTTP"]) == ("HTTP", [])
+  hint_levels:
+  - Check the end where we added Ethernet.
+  - Keep the last item and slice away that same item.
+  - Return layers[-1], layers[:-1].
+  explanation: Unwrapping reads the most recent label. The slice copies n − 1 items in O(n) time and space.
+- id: st06
+  type: read
+  title: Read the delivery labels
+  body: |
+    **Encapsulation** adds control data to the payload carried by a layer.
+    A TCP segment has a header with ports. A port helps the host find a connection or service.
+    An IP packet has source and destination IP addresses. An Ethernet frame has link addresses.
+
+    A router removes the incoming link wrapper. It forwards the IP packet through a new link.
+    The new frame has a new destination MAC address for its **next hop**.
+    In ordinary forwarding without NAT, the destination IP stays the same.
+    Some IP header fields change. For example, each forwarding router reduces the packet's remaining hop budget.
+
+    Python can return two values as a tuple, such as `("router-mac", "server-ip")`.
+    You can unpack it with `link, end = labels`. You can also read it by index.
+    A list slice such as `items[:-1]` copies everything before the last item.
+- id: st07
+  type: predict
+  title: What changes at the router?
+  code: |
+    before = ("gateway-mac", "library-ip")
+    link, end = before
+    after = ("library-mac", end)
+    print(after[0], after[1])
+  answer: 3
+  choices:
+  - text: gateway-mac gateway-ip
+    why: The old link ends here, and the IP destination remains the library.
+  - text: library-mac gateway-ip
+    why: A new MAC address does not require a new destination IP.
+  - text: gateway-mac library-ip
+    why: The next link uses the new MAC address.
+  - text: library-mac library-ip
+    why: The frame changes for the new link. The destination IP still names the library.
+- id: st08
+  type: code
+  title: Model encapsulation
+  exercise: exercises/practice.py
+  function: wrap_layers
+  test_class: WrapLayers
+  task: 'Payload is a string. Headers are 0–8 names in inside-to-outside order. Return nested tuples (header,
+    contents). Example: ''GET'' and [''TCP'', ''IP''] give (''IP'', (''TCP'', ''GET'')).'
+  hint_levels:
+  - Start with the data alone.
+  - Wrap the current result once for each header.
+  - Set wrapped = (header, wrapped) inside the loop, then return wrapped.
+- id: st09
+  type: predict
+  title: Which layer gave this result?
+  code: |
+    # One response line from curl --http1.1 -I
+    line = "HTTP/1.1 404 Not Found"
+    print(line.split()[1])
+  answer: 0
+  choices:
+  - text: '404'
+    why: This is an HTTP status code. An HTTP server or intermediary sent a reply.
+  - text: HTTP/1.1
+    why: This is the protocol version at index 0.
+  - text: Not
+    why: The reason phrase starts after the status code.
+  - text: TCP
+    why: The line belongs to the HTTP response, not the TCP header.
+- id: st10
+  type: fix
+  title: Keep the packet's end destination
+  task: 'Replace the link destination of (link, IP, payload). All fields are short strings. Example: (''old'',
+    ''server'', ''GET'') with ''next'' gives (''next'', ''server'', ''GET'').'
+  starter: |
+    def forward(frame, next_mac):
+        link, ip, payload = frame
+        return next_mac, next_mac, payload
+  solution: |
+    def forward(frame, next_mac):
+        link, ip, payload = frame
+        return next_mac, ip, payload
+  tests: |
+    assert forward(("old", "library-ip", "GET"), "new") == ("new", "library-ip", "GET")
+    assert forward(("a", "b", ""), "a") == ("a", "b", "")
+  hint_levels:
+  - The IP destination has a different job from the link address.
+  - Build the three fields again. Only field one changes.
+  - Return next_mac, ip, payload.
+  explanation: Each hop uses a new frame. The modeled IP destination and payload stay the same. O(1) time
+    and space.
+- id: st11
+  type: read
+  title: Use a reply to narrow the search
+  body: |
+    A status line such as `HTTP/1.1 404 Not Found` comes from the application layer.
+    The request reached something that can speak HTTP. It could be the server or a **proxy**.
+    A proxy is a program that handles requests between the client and the destination.
+
+    A failed TCP connection has no HTTP response on that connection.
+    Check the transport endpoint first. A TCP failure alone cannot tell you which device caused it.
+    A failed link check tells you to inspect the local link before reading any HTTP status.
+- id: st12
+  type: predict
+  title: Does success at TCP prove the page exists?
+  code: |
+    tcp = "connected"
+    http = 404
+    if tcp == "connected" and http == 200:
+        print("page found")
+    elif tcp == "connected":
+        print("HTTP reply")
+    else:
+        print("no connection")
+  answer: 2
+  choices:
+  - text: page found
+    why: The model reserves this label for status 200.
+  - text: no connection
+    why: The TCP connection succeeded.
+  - text: HTTP reply
+    why: The connection worked, and the application replied with an error.
+  - text: no output
+    why: The second branch prints a line.
+- id: st13
+  type: try
+  title: Separate transport from application
+  starter: |
+    status = 503
+    if status == 200:
+        print("OK")
+    else:
+        print("HTTP error")
+  task: Change status from 503 to 200 to model a successful HTTP response.
+  check:
+    stdout_line: OK
+- id: st14
+  type: code
+  title: Read an HTTP/1.1 status line
+  exercise: exercises/practice.py
+  function: read_status
+  test_class: ReadStatus
+  task: 'Input is a string of at most 120 characters, with fields split by spaces. Return the status token
+    as text if field 1 is HTTP/1.1 and field 2 exists. Return None otherwise. Example: ''HTTP/1.1 204
+    No Content'' gives ''204''.'
+  hint_levels:
+  - First split the line into fields.
+  - Guard against too few fields before using an index.
+  - Check len(fields) >= 2 and fields[0] == 'HTTP/1.1', then return fields[1].
+- id: st15
+  type: read
+  title: Trace the first failed check
+  body: |
+    A simple triage checklist may test link, IP, TCP, and then HTTP.
+    A live outage can have several causes. This checklist picks where to look first.
+    The Python model receives four Boolean results in that order.
+    A false result marks the first layer to investigate. If all pass, report OK.
+- id: st16
+  type: predict
+  title: Where should the team start?
+  code: |
+    checks = [("link", True), ("IP", False), ("TCP", False), ("HTTP", False)]
+    for layer, passed in checks:
+        if not passed:
+            print(layer)
+            break
+  answer: 1
+  choices:
+  - text: link
+    why: The link check passed.
+  - text: IP
+    why: IP is the first false check in the list.
+  - text: TCP
+    why: The loop stops before it reaches TCP.
+  - text: HTTP
+    why: HTTP comes later. The first failed check is earlier.
+- id: st17
+  type: predict
+  title: Does curl show the link address here?
+  code: |
+    # A line from curl --http1.1 -I; status can vary by server.
+    line = "HTTP/1.1 200 OK"
+    print(line.split()[0])
+  answer: 0
+  choices:
+  - text: HTTP/1.1
+    why: The first field is the HTTP version. A MAC address is at the link layer.
+  - text: '200'
+    why: That field is the HTTP status code at index 1.
+  - text: OK
+    why: The reason phrase comes after the status code.
+  - text: library-mac
+    why: Curl's response line does not include the Ethernet header.
+- id: st18
+  type: code
+  title: Pick the first failed layer
+  exercise: exercises/practice.py
+  function: first_failed
+  test_class: FirstFailed
+  task: 'Checks is a list of four Booleans for link, IP, TCP, HTTP in order. Return the first failing
+    name in that spelling, or ''OK''. Example: [True, True, False, False] gives ''TCP''.'
+  hint_levels:
+  - Read from the link up to HTTP.
+  - Pair index i in checks with index i in the layer names.
+  - When checks[index] is false, return layers[index]. Return 'OK' after the loop.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–3 English sentences, explain what changes at a router and what a 404 tells you.
+  rubric:
+  - Name the next-hop MAC address and the end IP address.
+  - Say what an HTTP 404 proves about a reply.
+  model_answer: A router writes a new destination MAC address for the next link. The IP destination stays
+    the same in ordinary forwarding. A 404 shows that an HTTP service replied, but it could be a proxy.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

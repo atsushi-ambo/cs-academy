@@ -1,0 +1,4 @@
+- find: action = "put"
+  replace: action = "get"
+- find: copied = b"21"
+  replace: copied = b"12"

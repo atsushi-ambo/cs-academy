@@ -1,0 +1,4 @@
+- find: offered = "host-b"
+  replace: offered = "host-a"
+- find: offered = "staff-key"
+  replace: offered = "build-key"

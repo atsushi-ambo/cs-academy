@@ -1,0 +1,326 @@
+unit: s4.m05.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Find the address behind a library name
+  body: |
+    The library moves to a new server. Readers can keep using the same name.
+    **DNS** answers questions about names. A name can have an address, an alias, or other records.
+
+    Parts between dots are **labels**. In `desk.lib.example.`, the last dot marks the root.
+    The subdomain `desk.lib.example.` sits below `lib.example.`.
+    A Python dictionary lets us model a small part of DNS without sending queries.
+    Use `in` to check a key and brackets to read its value.
+    A DNS name can use upper case or lower case ASCII letters. `name.lower()` makes a lower case copy.
+    `name.endswith(".")` checks for a final dot.
+- id: st02
+  type: predict
+  title: Which label is nearest the root?
+  code: |
+    name = "desk.lib.example."
+    labels = name[:-1].split(".")
+    print(labels[-1])
+  answer: 2
+  choices:
+  - text: desk
+    why: This is the label furthest from the root in this name.
+  - text: lib
+    why: This sits below the top-level label in the name.
+  - text: example
+    why: After removing the final dot, the last label is closest to the root.
+  - text: .
+    why: The slice removes the final dot before splitting.
+- id: st03
+  type: try
+  title: Ask for a different address type
+  starter: |
+    records = {"A": "192.0.2.40", "AAAA": "2001:db8::40"}
+    record_type = "A"
+    print(records[record_type])
+  task: Change record_type to AAAA to get the IPv6 address.
+  check:
+    stdout_line: 2001:db8::40
+- id: st04
+  type: parsons
+  title: Ask for a record by name and type
+  task: Add the name and record type together as a tuple key, then print the stored address.
+  lines:
+  - name = "desk.lib.example."
+  - kind = "A"
+  - 'answers = {(name, kind): "192.0.2.40"}'
+  - print(answers[(name, kind)])
+  expected_stdout: |
+    192.0.2.40
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st05
+  type: fix
+  title: Keep the final dot when it is already present
+  task: 'Input is an ASCII DNS name of 1–253 characters, with or without a final dot. Return lower case
+    text with one final dot. Example: ''Desk.Lib.Example.'' gives ''desk.lib.example.''.'
+  starter: |
+    def normalize(name):
+        return name.lower() + "."
+  solution: |
+    def normalize(name):
+        lowered = name.lower()
+        if lowered.endswith("."):
+            return lowered
+        return lowered + "."
+  tests: |
+    assert normalize("Desk.Lib.Example.") == "desk.lib.example."
+    assert normalize("desk.lib.example") == "desk.lib.example."
+    assert normalize(".") == "."
+  hint_levels:
+  - ASCII DNS names compare without regard to letter case.
+  - Check whether the lower case result already ends with a dot.
+  - Use lowered.endswith('.') before adding a dot.
+  explanation: The dot says the name reaches the root. Real lookup tools can use search rules for relative
+    names. The toy rule takes O(n) time and space.
+- id: st06
+  type: read
+  title: Ask the servers that know the zone
+  body: |
+    A client asks a **recursive resolver** for a result.
+    If the answer is absent from its cache, the resolver can start at a root server.
+    The root points it to the top-level domain (TLD). That server can point to the next zone.
+    A **zone** is a managed part of the name tree. An **authoritative server** serves its data.
+    **Delegation** uses NS records to tell a resolver which name servers handle a zone.
+
+    IPv4 and IPv6 are versions of IP. IPv4 uses shorter addresses than IPv6.
+    A records hold IPv4 addresses. AAAA records hold IPv6 addresses.
+    CNAME records point from an alias to another name. MX records name mail servers.
+    TXT records hold text. A certificate service can ask for a TXT record as proof of domain control.
+- id: st07
+  type: predict
+  title: What did the A query return?
+  code: |
+    # Sample answer row from dig +noall +answer
+    row = "desk.example. 300 IN A 192.0.2.40"
+    print(row.split()[3])
+  answer: 1
+  choices:
+  - text: '300'
+    why: This is the time-to-live field in seconds.
+  - text: A
+    why: The fourth field says this record carries an IPv4 address.
+  - text: 192.0.2.40
+    why: The last field is the record's value, an address.
+  - text: IN
+    why: This field names the Internet class, not the record type.
+- id: st08
+  type: code
+  title: Classify a typed lookup
+  exercise: exercises/practice.py
+  function: lookup_record
+  test_class: LookupRecord
+  task: 'Zone maps exact names to dictionaries of record types and single string values. Return (''NXDOMAIN'',
+    None) for a missing name; (''NODATA'', None) for a present name without kind; otherwise (''ANSWER'',
+    value). Example: {''x.'': {''A'': ''192.0.2.1''}}, ''x.'', ''AAAA'' gives (''NODATA'', None).'
+  hint_levels:
+  - Check for the name before you check its record type.
+  - A missing name and a missing type have different labels.
+  - Read records = zone[name] after checking membership, then check kind in records.
+- id: st09
+  type: predict
+  title: Does the queried name exist?
+  code: |
+    # Sample status line from dig for a missing name
+    line = ";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 41"
+    print(line.split("status: ")[1].split(",")[0])
+  answer: 3
+  choices:
+  - text: SERVFAIL
+    why: This status would indicate a server could not finish the query.
+  - text: NOERROR
+    why: This is the status for a successful query, even one with no record of the requested type.
+  - text: '41'
+    why: 41 is a query identifier, not a status.
+  - text: NXDOMAIN
+    why: The reply says the queried name does not exist.
+- id: st10
+  type: fix
+  title: Use a cached result only before expiry
+  task: 'Entry is (value string, expires integer seconds). Now is a non-negative integer in the same units.
+    Return value only when now is strictly before expires, else None. Example: (''old'', 10), 10 gives
+    None.'
+  starter: |
+    def cached(entry, now):
+        value, expires = entry
+        if now <= expires:
+            return value
+        return None
+  solution: |
+    def cached(entry, now):
+        value, expires = entry
+        if now < expires:
+            return value
+        return None
+  tests: |
+    assert cached(("192.0.2.40", 13), 12) == "192.0.2.40"
+    assert cached(("192.0.2.40", 13), 13) is None
+    assert cached(("192.0.2.40", 13), 14) is None
+  hint_levels:
+  - At the expiry time there is no time left.
+  - Make the comparison strict.
+  - Replace <= with <.
+  explanation: The cache is usable while its remaining time is positive. One integer check takes O(1)
+    time and space.
+- id: st11
+  type: read
+  title: Do not keep answers forever
+  body: |
+    The **TTL** says how long a DNS answer can stay in a cache. It is in seconds.
+    Our model saves an expiry as `now + ttl`. It reads a cached value only while `now < expiry`.
+    A cached answer can differ from a new answer after a server move.
+
+    A DNS resolver may also cache some negative answers. That can delay seeing a newly added name.
+    The cache exercise models positive answers only. A zero TTL gives no reusable lifetime.
+    A new lookup must use both the name and type. An A answer cannot satisfy an AAAA query.
+- id: st12
+  type: predict
+  title: At which second must the resolver ask again?
+  code: |
+    stored_at = 100
+    ttl = 20
+    now = 120
+    print("reuse" if now < stored_at + ttl else "ask")
+  answer: 0
+  choices:
+  - text: ask
+    why: At second 120, the entry has reached its expiry.
+  - text: reuse
+    why: Reuse ends before second 120.
+  - text: '20'
+    why: The check uses the TTL but prints a decision.
+  - text: '100'
+    why: 100 is the storage time. The program prints a decision at 120.
+- id: st13
+  type: try
+  title: Give a cached answer one second more
+  starter: |
+    now = 20
+    cache = {("desk.example.", "A"): ("192.0.2.40", 20)}
+    value, expiry = cache[("desk.example.", "A")]
+    if now < expiry:
+        print(value)
+    else:
+        print("miss")
+  task: Change the saved expiry from 20 to 21. Keep now at 20.
+  check:
+    stdout_line: 192.0.2.40
+- id: st14
+  type: code
+  title: Look up an unexpired answer
+  exercise: exercises/practice.py
+  function: cache_answer
+  test_class: CacheAnswer
+  task: 'Cache maps (name, type) tuple keys to (non-empty address string, expiry in integer seconds).
+    Return the address if the key exists and now < expiry, otherwise None. Keep cache unchanged. Example:
+    {(''x.'', ''A''): (''v4'', 10)}, ''x.'', ''A'', 9 gives ''v4''.'
+  hint_levels:
+  - Build the key from both query fields.
+  - Check for the key, then unpack the address and expiry.
+  - Return value only inside the condition now < expiry.
+- id: st15
+  type: read
+  title: Follow an alias with a limit
+  body: |
+    A CNAME answer can lead to another name. The next name can lead to a third.
+    In the model, an alias has no address of its own. The target may have an address.
+    If a target is missing, return no answer.
+
+    A loop such as a pointing to b and b pointing to a cannot reach an address.
+    Our model gives you a maximum number of alias jumps. It stops even if the names form a loop.
+    A limit of zero lets you check the original name only.
+- id: st16
+  type: predict
+  title: What data does a CNAME record hold?
+  code: |
+    # Sample row from dig +noall +answer for a CNAME query
+    row = "desk.example. 60 IN CNAME host.example."
+    print(row.split()[-1])
+  answer: 2
+  choices:
+  - text: '60'
+    why: This is the TTL, not the target.
+  - text: 192.0.2.40
+    why: A CNAME holds a target name. An A record can hold this address.
+  - text: host.example.
+    why: The record points the alias to this target name.
+  - text: desk.example.
+    why: This is the alias that owns the record.
+- id: st17
+  type: predict
+  title: Does the last allowed jump still reach the address?
+  code: |
+    aliases = {"desk.": "host."}
+    addresses = {"host.": "192.0.2.40"}
+    name = "desk."
+    for jump in range(1):
+        if name in aliases:
+            name = aliases[name]
+    print(name in addresses)
+  answer: 1
+  choices:
+  - text: 'False'
+    why: The loop has enough time for one jump.
+  - text: 'True'
+    why: After one jump, name is host., which has an address.
+  - text: host.
+    why: The code prints a membership result.
+  - text: desk.
+    why: The alias was replaced by its target.
+- id: st18
+  type: code
+  title: Resolve an address through aliases
+  exercise: exercises/practice.py
+  function: resolve_alias
+  test_class: ResolveAlias
+  task: 'Aliases maps exact names to target names. Addresses maps separate names to IPv4 strings. Names
+    are bounded strings and 0 <= max_jumps <= 10. Return an address if reachable within that many jumps;
+    return None for a dead end or exhausted limit. Example: {''a.'': ''b.''}, {''b.'': ''192.0.2.1''},
+    ''a.'', 1 gives ''192.0.2.1''.'
+  hint_levels:
+  - Check the current name for an address before spending a jump.
+  - Inspect at most max_jumps + 1 names, including the start.
+  - When the limit is reached or name is absent from aliases, return None. Otherwise set name = aliases[name].
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Explain how an old address can appear after a move. Describe the role of the resolver and the
+    TTL.
+  rubric:
+  - Mention both the authority and the resolver cache.
+  - Explain what happens at expiry.
+  model_answer: The authoritative server can already have the new address. A resolver may still have the
+    old answer until its TTL runs out. After expiry, it needs a fresh answer.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

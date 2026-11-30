@@ -1,0 +1,321 @@
+unit: s4.m05.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Send one request to a help desk
+  body: |
+    A **client** asks for help. A **server** waits for a request and answers.
+    A Python **socket** is the object a program uses to communicate.
+
+    TCP gives the server a stream of bytes in order. One read can get part of a message.
+    One read can also get several messages at once. The app must decide where each message ends.
+    UDP sends separate **datagrams**. A receive reads from one datagram at a time.
+
+    In the model, strings stand for short messages. In real Python sockets, `b"hi"` is bytes.
+    `"hi"` is text. For ASCII letters, each character takes one byte.
+    Use `\n` for a newline in Python. The model uses it to mark the end of a message.
+    `text.count("\n")` counts the newline marks.
+- id: st02
+  type: predict
+  title: Can one TCP read contain two requests?
+  code: |
+    chunk = "hi\nstatus\n"
+    print(chunk.count("\n"))
+  answer: 1
+  choices:
+  - text: '1'
+    why: One read can carry more than one message delimiter.
+  - text: '2'
+    why: Each newline ends a request. This one read contains two.
+  - text: '0'
+    why: The string has a newline after each word.
+  - text: '10'
+    why: The code counts newlines, not all characters.
+- id: st03
+  type: try
+  title: Add a message delimiter
+  starter: |
+    chunk = "hi"
+    if "\n" in chunk:
+        print("request ready")
+    else:
+        print("waiting")
+  task: Add a newline escape after hi in the string so the request ends.
+  check:
+    stdout_line: request ready
+- id: st04
+  type: parsons
+  title: Join two parts of one TCP request
+  task: Fill the buffer from both reads before splitting the request.
+  lines:
+  - chunk1 = "st"
+  - chunk2 = "atus\n"
+  - buffer = chunk1 + chunk2
+  - print(buffer.split("\n")[0])
+  expected_stdout: |
+    status
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st05
+  type: fix
+  title: Keep the last unfinished line
+  task: 'Split one chunk of 0–80 ASCII characters on newline. Return (complete lines without newlines,
+    tail). Empty lines count. Example: ''hi\nsta'' gives ([''hi''], ''sta'').'
+  starter: |
+    def extract(buffer):
+        parts = buffer.split("\n")
+        return parts, ""
+  solution: |
+    def extract(buffer):
+        parts = buffer.split("\n")
+        return parts[:-1], parts[-1]
+  tests: |
+    assert extract("hi\nsta") == (["hi"], "sta")
+    assert extract("\nnext\n") == (["", "next"], "")
+    assert extract("") == ([], "")
+    assert extract("hi") == ([], "hi")
+  hint_levels:
+  - Find the part after the final newline.
+  - All earlier parts ended at a delimiter.
+  - After split, return parts[:-1], parts[-1].
+  explanation: Keeping a tail lets later data finish a request. Splitting and slicing take O(n) time and
+    space.
+- id: st06
+  type: read
+  title: Give each transport its own rule
+  body: |
+    A **delimiter** is a mark between messages. Our TCP model ends each request with `\n`.
+    A **buffer** holds bytes while the app waits for a full message.
+    `"hi\nsta".split("\n")` gives `["hi", "sta"]`. Only the first part ended at a newline.
+    With an empty separator-free string, `"".split("\n")` gives `[""]`.
+
+    TCP can recover from loss by sending bytes again. A broken connection can still fail.
+    UDP itself gives no delivery, order, or duplicate guarantees.
+    A real UDP socket can cut a datagram short if the receive buffer is too small.
+    A datagram that arrives in full keeps its own message boundary.
+- id: st07
+  type: predict
+  title: What do two UDP receives return?
+  code: |
+    packets = ["st", "atus"]
+    print(packets[0])
+    print(packets[1])
+  answer: 3
+  choices:
+  - text: status
+    why: UDP preserves the boundary between separate datagrams.
+  - text: |
+      atus
+      st
+    why: UDP can arrive out of order, but this list gives the order already received.
+  - text: st atus
+    why: The two print calls write separate lines.
+  - text: |
+      st
+      atus
+    why: The model reads each datagram as a separate item.
+- id: st08
+  type: code
+  title: Frame a stream of chunks
+  exercise: exercises/practice.py
+  function: stream_lines
+  test_class: StreamLines
+  task: 'Input is a list of up to 20 ASCII strings, at most 80 characters each. Join them in order. Return
+    (complete lines without newline, unfinished tail). Use newline as the delimiter and keep empty lines.
+    Example: [''pi'', ''ng\nlo''] gives ([''ping''], ''lo'').'
+  hint_levels:
+  - Read the stream in order across chunk boundaries.
+  - Join with no separator. Then split on newline once.
+  - Return parts[:-1], parts[-1] after splitting ''.join(chunks).
+- id: st09
+  type: predict
+  title: Did the server receive an empty line or EOF?
+  code: |
+    # Bytes shown by printing repr of the result of conn.recv(8).
+    received = b""
+    if received == b"":
+        print("end of stream")
+    else:
+        print("data")
+  answer: 0
+  choices:
+  - text: end of stream
+    why: An empty TCP read means the peer ended its sending direction.
+  - text: data
+    why: A real blank line contains a newline byte.
+  - text: b'\n'
+    why: No bytes arrived. A newline would be one byte.
+  - text: timeout
+    why: A socket timeout raises an exception instead.
+- id: st10
+  type: fix
+  title: Address the UDP reply to its sender
+  task: 'Input is one (sender, message) pair. Sender is an (IP string, port integer) tuple. Return (sender,
+    ''ack:'' plus message), even for empty text. Example: ((''peer'', 7), ''hi'') gives ((''peer'', 7),
+    ''ack:hi'').'
+  starter: |
+    def udp_ack(datagram):
+        sender, message = datagram
+        return ("server", 9000), "ack:" + message
+  solution: |
+    def udp_ack(datagram):
+        sender, message = datagram
+        return sender, "ack:" + message
+  tests: |
+    assert udp_ack((("a", 7), "hi")) == (("a", 7), "ack:hi")
+    assert udp_ack((("b", 8), "")) == (("b", 8), "ack:")
+  hint_levels:
+  - The server did not send the request.
+  - Keep the sender address from the datagram.
+  - Return sender, 'ack:' + message.
+  explanation: A UDP reply uses the sender endpoint supplied by the receive operation. Copying n text
+    characters takes O(n + 1) time and space.
+- id: st11
+  type: read
+  title: Map the model to socket calls
+  body: |
+    A TCP server calls `bind` to pick a local address. Then `listen` lets clients connect.
+    `accept` gives a new socket for one client and tells you that client's address.
+    Call `recv` on that new socket. With a positive read size, empty bytes mean end-of-stream.
+    `sendall` tries to send every byte. It can still fail.
+
+    A UDP server binds a socket and calls `recvfrom`.
+    That call gives bytes and a sender address. `sendto` takes the reply and its destination.
+    TCP and UDP both use ports. A TCP port and a UDP port with the same number are separate.
+- id: st12
+  type: predict
+  title: What did the client read from the TCP server?
+  code: |
+    # Sample stdout from python3 socket_lab.py
+    report = "TCP OK\nUDP ack:\n"
+    print(report.split("\n")[0])
+  answer: 2
+  choices:
+  - text: TCP ERR
+    why: That label appears when the local server receives an unfinished request.
+  - text: 'UDP ack:'
+    why: This is the later result from the UDP client.
+  - text: TCP OK
+    why: The TCP client received the reply to its complete status request.
+  - text: OK
+    why: The program prints a transport label before the reply text.
+- id: st13
+  type: try
+  title: Represent a second sender
+  starter: |
+    packets = [(("laptop", 7), "hi"), (("laptop", 8), "hi")]
+    second_sender, second_message = packets[1]
+    print(second_sender[0])
+  task: Change the second sender's name from laptop to tablet.
+  check:
+    stdout_line: tablet
+- id: st14
+  type: code
+  title: Build replies for a batch of UDP datagrams
+  exercise: exercises/practice.py
+  function: udp_replies
+  test_class: UdpReplies
+  task: 'Input has up to 20 (sender, short text) pairs in arrival order. A sender is an (IP string, port
+    integer) tuple. Return one (sender, ''ack:'' plus text) pair for every input, in order. Keep duplicates
+    and empty messages. Example: [((''a'', 8), '''')] gives [((''a'', 8), ''ack:'')].'
+  hint_levels:
+  - Treat each input as one separate datagram.
+  - Copy the sender into each reply pair and add the prefix to its text.
+  - For sender, message in packets, append (sender, 'ack:' + message).
+- id: st15
+  type: read
+  title: Keep framing and handling separate
+  body: |
+    After framing TCP requests with a newline, a handler can choose a reply for each line.
+    In our example, the request `status` gets `OK`. Other lines get `ERR`.
+    A newline ends each reply too. This lets the client frame the reply in the same way.
+
+    A tail at end-of-stream did not have a delimiter. In this model, it is an unfinished request.
+    The home lab works on **loopback**, the link back to your own computer.
+- id: st16
+  type: predict
+  title: Can an unfinished command get a reply?
+  code: |
+    # The TCP lab uses one newline to end a complete request.
+    request = "status"
+    print("OK" if request.endswith("\n") else "waiting")
+  answer: 1
+  choices:
+  - text: OK
+    why: The request still needs a newline before the handler runs.
+  - text: waiting
+    why: The stream has bytes, but no complete request yet.
+  - text: ERR
+    why: This model sends an error only for a complete unknown request.
+  - text: peer closed
+    why: A partial read does not establish that the peer closed.
+- id: st17
+  type: predict
+  title: Can a UDP datagram be empty?
+  code: |
+    # Model a successful recvfrom with a sender and a zero-byte datagram.
+    message = b""
+    sender = ("127.0.0.1", 42000)
+    print(len(message), sender[1])
+  answer: 0
+  choices:
+  - text: 0 42000
+    why: UDP can deliver an empty datagram with a sender address.
+  - text: peer closed
+    why: The empty-bytes EOF rule is for a TCP stream.
+  - text: 42000 0
+    why: The print order is length first, then port.
+  - text: 0 None
+    why: The receive still has a sender address.
+- id: st18
+  type: code
+  title: Write the TCP request handler
+  exercise: exercises/practice.py
+  function: tcp_response
+  test_class: TcpResponse
+  task: 'Input is a list of up to 20 complete request strings without newlines. Reply ''OK'' to exact
+    text ''status'' and ''ERR'' to everything else. Append a newline to each reply and return the joined
+    string. Example: [''status'', ''''] gives ''OK\nERR\n''.'
+  hint_levels:
+  - Choose one label per complete line.
+  - Keep the newline in each reply string.
+  - Append 'OK\n' for status or 'ERR\n' otherwise, then join with ''.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Write 2–3 sentences about why a TCP server keeps a buffer and how a UDP server knows where to
+    reply.
+  rubric:
+  - Say how TCP message boundaries are found.
+  - Identify the UDP sender as the reply destination.
+  model_answer: TCP can give me only part of a line, so I keep it in a buffer until I see a newline. UDP
+    receives one datagram at a time. I reply to the address returned with that datagram.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

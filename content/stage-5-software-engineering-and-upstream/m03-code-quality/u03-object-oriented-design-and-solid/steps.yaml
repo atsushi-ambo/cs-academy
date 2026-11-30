@@ -1,0 +1,357 @@
+unit: s5.m03.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Give the alert system small pieces
+  body: |
+    A monitor sends a message when a server is down. A worker needs to read it on a shared screen.
+    An **object** can keep data and offer methods. A **class** describes how to make such objects.
+    **Object-oriented design** uses objects to give work and state clear homes.
+    **SOLID** names five design principles. Start with **SRP**, the Single Responsibility Principle.
+    Give a piece of code one main reason to change. Message format and message delivery have different reasons to change.
+    A **formatter** turns a message into display text. A **sink** accepts that text and stores or sends it.
+- id: st02
+  type: predict
+  title: Separate formatting from delivery
+  code: |
+    class Formatter:
+        def format(self, message):
+            return "[" + message + "]"
+
+    outbox = []
+    text = Formatter().format("db down")
+    print(text, len(outbox))
+  choices:
+  - text: '[db down] 0'
+    why: Formatting returns text. There was no call to write to outbox.
+  - text: '[db down] 1'
+    why: The returned text is assigned to text. It is never added to the list.
+  - text: db down 0
+    why: The format method adds brackets before it returns.
+  - text: db down 1
+    why: The method returns bracketed text, and the list stays empty.
+  answer: 0
+- id: st03
+  type: read
+  title: Swap pieces that keep a promise
+  body: |
+    An **interface** is what a caller needs from another object. It includes names and promised behavior.
+    Here format(message) takes any string and returns a string. An empty string is a valid input.
+    **OCP**, the Open-Closed Principle, asks us to allow new behavior through a stable part of the design.
+    Add a new formatter and pass it in. The sender can keep the same code.
+    **LSP**, the Liskov Substitution Principle, asks that each replacement keep the caller's contract.
+    Matching method names is only one part. A replacement must also handle the promised inputs and return type.
+    Python raises TypeError if you try to join a string and an integer with +.
+- id: st04
+  type: predict
+  title: A method with the right name can break a caller
+  code: |
+    class BadFormatter:
+        def format(self, message):
+            return len(message)
+
+    try:
+        print("log " + BadFormatter().format("db"))
+    except TypeError:
+        print("contract broken")
+  choices:
+  - text: log 2
+    why: Adding a string and an int raises TypeError.
+  - text: contract broken
+    why: len returns an int. The caller needs a str, so its addition fails.
+  - text: log db
+    why: The formatter returns the length, so it never gives db back.
+  - text: TypeError
+    why: The except block catches the error and prints its own message.
+  answer: 1
+- id: st05
+  type: try
+  title: Swap a formatter at the call site
+  starter: |
+    class PlainFormatter:
+        def format(self, message):
+            return message
+
+    class UpperFormatter:
+        def format(self, message):
+            return message.upper()
+
+    formatter = PlainFormatter()
+    print(formatter.format("cache down"))
+  task: Use UpperFormatter() in the assignment. Keep the call to format unchanged.
+  check:
+    stdout_line: CACHE DOWN
+- id: st06
+  type: parsons
+  title: Connect two pieces at the call site
+  task: Make the text, deliver it, then print the outbox.
+  lines:
+  - message = "db down"
+  - outbox = []
+  - text = "[" + message + "]"
+  - outbox.append(text)
+  - print(outbox)
+  expected_stdout: '[''[db down]'']'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+- id: st07
+  type: read
+  title: Use small interfaces and pass them in
+  body: |
+    **ISP**, the Interface Segregation Principle, keeps a caller from needing methods it never uses.
+    A sender needs write(text). A separate tool can have read methods for viewing past messages.
+    **DIP**, the Dependency Inversion Principle, makes policy and low-level details rely on the same abstract contract.
+    Let the sender accept a sink in __init__. It calls write without knowing where the text goes.
+    Passing a needed object in is **dependency injection**. A test can pass a small recording object.
+    A method with the right behavior can work here without a shared parent class. Python calls this **duck typing**.
+- id: st08
+  type: predict
+  title: A sink needs only write
+  code: |
+    class Capture:
+        def __init__(self):
+            self.items = []
+
+        def write(self, text):
+            self.items.append(text)
+
+    def send(sink):
+        sink.write("page")
+
+    store = Capture()
+    send(store)
+    print(store.items)
+  choices:
+  - text: '[]'
+    why: send calls the store's write method, which appends text.
+  - text: '[''page'', ''page'']'
+    why: There is one write call.
+  - text: '[''page'']'
+    why: The small sink has the one method send uses.
+  - text: AttributeError
+    why: Capture supplies write. The caller does not use read.
+  answer: 2
+- id: st09
+  type: fix
+  title: Keep the formatter contract for empty messages
+  task: 'Fix PlainFormatter.format(message). message is any str. Return it unchanged, including the empty
+    string. Example: PlainFormatter().format('''') returns ''''.'
+  starter: |
+    class PlainFormatter:
+        def format(self, message):
+            if message == "":
+                return None
+            return message
+  solution: |
+    class PlainFormatter:
+        def format(self, message):
+            return message
+  tests: |
+    assert PlainFormatter().format("") == ""
+    assert PlainFormatter().format("db down") == "db down"
+    assert PlainFormatter().format("  ") == "  "
+  hint_levels:
+  - Check what the formatter promises for every input.
+  - An empty string already meets the return contract.
+  - Return message for all inputs.
+  explanation: Returning the same string fulfills the contract in O(1) time and O(1) space.
+- id: st10
+  type: code
+  title: Add a formatter without changing a caller
+  task: 'Write PrefixFormatter(prefix) with format(message). Both inputs are strings. Return prefix followed
+    by message, with no extra separator. Keep the prefix for repeated calls. Example: PrefixFormatter(''ops:
+    '').format(''db'') returns ''ops: db''.'
+  exercise: exercises/practice.py
+  function: PrefixFormatter
+  test_class: PrefixformatterTests
+  hint_levels:
+  - Each object stores a prefix.
+  - Store the input on self in __init__ and reuse it in format.
+  - Return self.prefix + message.
+- id: st11
+  type: read
+  title: Put objects together
+  body: |
+    A **dependency** is something your code needs in order to work. Here the service needs a formatter and a sink.
+    **Composition** builds one object from others. Keep the formatter and sink as attributes of the service.
+    The service coordinates the call order. It first asks the formatter for text, then gives that text to the sink.
+    The service can use a test sink that records text in memory. Its list makes the result easy to check.
+    List append takes constant time on average across many calls. This is called amortized time.
+    Use SOLID when parts need to change on their own. A small script often needs only a function.
+- id: st12
+  type: predict
+  title: Inject a different sink for a test
+  code: |
+    class Capture:
+        def __init__(self):
+            self.items = []
+
+        def write(self, text):
+            self.items.append(text)
+
+    first = Capture()
+    second = Capture()
+    second.write("page")
+    print(len(first.items), len(second.items))
+  choices:
+  - text: 1 1
+    why: Each call to __init__ makes a fresh list.
+  - text: 1 0
+    why: The call to write uses second, so first stays empty.
+  - text: 0 0
+    why: Writing to second appends to its list.
+  - text: 0 1
+    why: Only the second sink receives the message.
+  answer: 3
+- id: st13
+  type: fix
+  title: Use the object that the caller passed
+  task: 'Fix deliver(sink, text). sink has a write(text) method. text is a string. Call that method exactly
+    once with text, return its result, and print nothing. Example: if write(''go'') returns 2, deliver(sink,
+    ''go'') returns 2.'
+  starter: |
+    def deliver(sink, text):
+        print(text)
+  solution: |
+    def deliver(sink, text):
+        return sink.write(text)
+  tests: |
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    class Capture:
+        def __init__(self):
+            self.items = []
+
+        def write(self, text):
+            self.items.append(text)
+            return len(text)
+
+    sink = Capture()
+    output = StringIO()
+    with redirect_stdout(output):
+        result = deliver(sink, "")
+        other = deliver(sink, "go")
+    assert sink.items == ["", "go"]
+    assert result == 0 and other == 2
+    assert output.getvalue() == ""
+  hint_levels:
+  - Use the sink's small interface for delivery.
+  - Call its write method and pass the result to the caller.
+  - Return sink.write(text).
+  explanation: Delivery is one call with O(1) overhead in time and space, plus whatever write takes.
+- id: st14
+  type: code
+  title: Build a sink with a small interface
+  task: 'Write MemorySink() with a fresh public items list on each object. write(text) appends the str as
+    given and returns None. Keep order, empty strings, and repeats. Example: after write(''db'') twice, items
+    is [''db'', ''db''].'
+  exercise: exercises/practice.py
+  function: MemorySink
+  test_class: MemorysinkTests
+  hint_levels:
+  - Keep the list on the object.
+  - Create it in __init__, then add each text in write.
+  - Set self.items = [] in __init__. Use self.items.append(text) in write.
+- id: st15
+  type: predict
+  title: An empty message still reaches the sink
+  code: |
+    class Plain:
+        def format(self, message):
+            return message
+
+    def deliver(formatter, output):
+        output.append(formatter.format(""))
+
+    items = []
+    deliver(Plain(), items)
+    print(items)
+  choices:
+  - text: '['''']'
+    why: The formatter returns an empty string, which append stores as one item.
+  - text: '[]'
+    why: There is no check that skips empty strings.
+  - text: '[None]'
+    why: Plain returns the input string, including an empty one.
+  - text: '['' '']'
+    why: The input has zero characters. It does not contain a space.
+  answer: 0
+- id: st16
+  type: try
+  title: Use the injected formatter
+  starter: |
+    class PlainFormatter:
+        def format(self, message):
+            return message
+
+    class PrefixFormatter:
+        def format(self, message):
+            return "ops: " + message
+
+    def preview(formatter, message):
+        return formatter.format(message)
+
+    print(preview(PlainFormatter(), "db down"))
+  task: Pass PrefixFormatter() to preview. Keep the preview function as it is.
+  check:
+    stdout_line: 'ops: db down'
+- id: st17
+  type: code
+  title: Join the formatter and sink
+  task: 'Write AlertService(formatter, sink). send(message) calls formatter.format(message) once, then passes
+    that string to sink.write once. send returns None. Do this for every str, including empty strings. Use
+    the objects supplied, with no type check. Example: format(''down'') gives ''[down]'', so the sink gets
+    ''[down]''.'
+  exercise: exercises/practice.py
+  function: AlertService
+  test_class: AlertserviceTests
+  hint_levels:
+  - Save both collaborators on the service.
+  - Call the formatter first. Send its return value to the sink.
+  - Use text = self.formatter.format(message), then self.sink.write(text).
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Which SOLID ideas help you add a new alert format without changing
+    the sender?
+  rubric:
+  - Link the extension to OCP.
+  - Explain why a replacement has to keep the string contract.
+  model_answer: OCP lets me add a formatter and keep the sender code. The sender calls the same method on
+    either object. LSP requires both objects to return a string for every allowed message.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

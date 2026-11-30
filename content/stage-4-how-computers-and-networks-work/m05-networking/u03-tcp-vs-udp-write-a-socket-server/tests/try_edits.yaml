@@ -1,0 +1,4 @@
+- find: '"hi"'
+  replace: '"hi\n"'
+- find: ("laptop", 8)
+  replace: ("tablet", 8)
