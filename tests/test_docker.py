@@ -1,13 +1,20 @@
 import os
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 from unittest import SkipTest
 
 from app.execution import run_problem
 from runner.host import IMAGE, OUTPUT_LIMIT, docker_endpoint, run_container
 
-from .http_support import play_path, tcp_api, try_source
+from .content_runs import (
+    check_outputs,
+    journey_runs,
+    local_journey,
+    output_jobs,
+    parallel,
+    running_in_ci,
+)
+from .http_support import play_path, tcp_api
 from .support import FOR, LISTS, PLACEMENT_SOURCE, RECURSION, SOLUTIONS, AcademyCase
 
 PLACEMENT_SOLUTIONS = {
@@ -22,35 +29,28 @@ PLACEMENT_SOLUTIONS = {
 }
 
 
-WORKERS = min(4, os.cpu_count() or 2)
+def docker_units(catalog):
+    if running_in_ci() or os.environ.get("CS_ACADEMY_DOCKER_ALL"):
+        return list(catalog.play)
+    return [uid for uid in (LISTS, FOR, RECURSION) if uid in catalog.play]
 
 
-def parallel(function, jobs):
-    with ThreadPoolExecutor(WORKERS) as pool:
-        return list(pool.map(lambda job: function(*job), jobs))
-
-
-def journey_runs(catalog):
-    for uid, sequence in catalog.play.items():
-        attempt = 0
-        for key in sequence:
-            kind = catalog.steps[key]["type"]
-            problem = catalog.problems.get(key)
-            if kind == "try" and uid != LISTS:
-                yield (key, *try_source(uid, {"starter": problem.starter}, attempt))
-                attempt += 1
-            elif kind in ("fix", "code"):
-                yield key, problem.starter, None
-                yield key, problem.solution, None
-
-
-def prefetched_runner(catalog):
-    jobs = list(dict.fromkeys(journey_runs(catalog)))
-    results = dict(zip(jobs, parallel(run_problem, jobs), strict=True))
+def docker_runner(catalog, units):
+    in_docker = list(dict.fromkeys((key, source, stdin)
+                                   for key, source, stdin, _ in journey_runs(catalog, units)))
+    others = [uid for uid in catalog.play if uid not in units]
+    on_host = list(dict.fromkeys((key, source, stdin)
+                                 for key, source, stdin, _ in journey_runs(catalog, others)))
+    results = dict(zip(in_docker, parallel(run_problem, in_docker), strict=True))
+    results.update(zip(on_host, local_journey(catalog, [(*run, None) for run in on_host]), strict=True))
 
     def runner(key, source, stdin=None):
         found = results.get((key, source, stdin))
-        return found if found is not None else run_problem(key, source, stdin)
+        if found is not None:
+            return found
+        if key.partition("/")[0] in units:
+            return run_problem(key, source, stdin)
+        raise AssertionError(f"Unexpected run outside Docker: {key}")
 
     return runner
 
@@ -93,27 +93,10 @@ class DockerIntegrationTest(AcademyCase):
         with TemporaryDirectory(prefix="academy-test-docker-") as config:
             env = {"PATH": os.environ.get("PATH", os.defpath), "DOCKER_HOST": endpoint,
                    "DOCKER_CONFIG": config}
-            jobs = []
-            for sequence in catalog.play.values():
-                for key in sequence:
-                    step = catalog.steps[key]
-                    if step["type"] == "predict":
-                        jobs.append((key, step["code"], step["choices"][step["answer"]]["text"].rstrip()))
-                    elif step["type"] == "parsons":
-                        jobs.append((key, "\n".join(step["lines"]), step["expected_stdout"].rstrip()))
-            results = parallel(lambda key, source, _: run_container({"source": source, "stdin": ""}, env),
+            jobs = list(output_jobs(catalog, docker_units(catalog)))
+            results = parallel(lambda _, source, __: run_container({"source": source, "stdin": ""}, env),
                                jobs)
-            for (key, _, expected), result in zip(jobs, results, strict=True):
-                with self.subTest(step=key):
-                    if key == f"{LISTS}/st05":
-                        self.assertEqual(result["status"], "failed", result)
-                        self.assertEqual(result["stderr"].splitlines()[-1], expected)
-                        continue
-                    if key == f"{LISTS}/st12":
-                        self.assertEqual(expected, "0 1 2 (on three lines)")
-                        expected = "0\n1\n2"
-                    self.assertEqual(result["status"], "passed", result)
-                    self.assertEqual(result["stdout"].rstrip(), expected)
+            check_outputs(self, jobs, results)
 
     def test_limits(self):
         key = f"{LISTS}/st02"
@@ -136,7 +119,7 @@ else:
         self.assertEqual(len(large["stdout"]), OUTPUT_LIMIT)
 
     def test_path_journey_over_tcp_and_docker(self):
-        self.learning.runner = prefetched_runner(self.store.catalog)
+        self.learning.runner = docker_runner(self.store.catalog, docker_units(self.store.catalog))
         with tcp_api(self) as api:
             for uid, spec in self.store.catalog.placements.items():
                 with self.subTest(placement=uid):
