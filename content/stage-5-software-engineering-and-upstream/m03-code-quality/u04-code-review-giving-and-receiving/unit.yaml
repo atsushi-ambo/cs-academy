@@ -1,0 +1,71 @@
+id: s5.m03.u04
+title: 'Code review: giving and receiving'
+stage: 5
+module: Code Quality
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m01.u02
+- s5.m03.u02
+objectives:
+- Write a review note with a location, evidence, and a request.
+- Use a small model to separate blockers from suggestions.
+- Check an AI review claim and record a human decision.
+skills:
+- review.actionable-feedback
+- review.verify-ai-claims
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Google Engineering Practices: Code Review'
+  url: https://google.github.io/eng-practices/review/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: patch
+  ja: 提案されたコード変更
+- en: code review
+  ja: 他の人が変更内容を確認する工程
+- en: blocker
+  ja: 承認前に解決が必要な指摘
+- en: potential blocker
+  ja: 確認されれば承認前に解決が必要な指摘
+- en: suggestion
+  ja: 任意の改善提案
+- en: location
+  ja: 指摘対象の場所
+- en: evidence
+  ja: 確認した根拠
+- en: request
+  ja: 依頼内容
+- en: severity
+  ja: 重大度
+- en: dictionary
+  ja: キーと値の対応を保持する辞書
+- en: claim
+  ja: 確認できる主張
+- en: unchecked
+  ja: 未確認
+- en: confirmed
+  ja: 確認済み
+- en: rejected
+  ja: 誤りと確認済み
+- en: finding
+  ja: レビュー指摘
+- en: finding ID
+  ja: 指摘を追跡するID
+- en: open
+  ja: 対応が残っている状態
+- en: resolved
+  ja: 対応済み
+- en: approval
+  ja: 承認

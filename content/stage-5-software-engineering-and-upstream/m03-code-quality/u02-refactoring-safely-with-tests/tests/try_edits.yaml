@@ -1,0 +1,12 @@
+- find: minutes = 4
+  replace: minutes = 5
+- find: |2-
+        n = str(minutes)
+        return name + " down for " + n + " min"
+
+    print("draft", page_message("cache", 5))
+  replace: |2-
+        minutes_text = str(minutes)
+        return name + " down for " + minutes_text + " min"
+
+    print(page_message("cache", 5))

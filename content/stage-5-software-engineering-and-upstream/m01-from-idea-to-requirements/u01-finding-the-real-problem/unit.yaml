@@ -1,0 +1,67 @@
+id: s5.m01.u01
+title: Finding the real problem
+stage: 5
+module: From Idea to Requirements
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s1.m01.u04
+- s1.m02.u04
+- s1.m03.u01
+- s1.m04.u01
+objectives:
+- Separate a proposed solution from an observed problem.
+- Count distinct failed tasks from support notes.
+- Check a measurable requirement against a trial.
+skills:
+- design.problem-framing
+- design.acceptance-criteria
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'NASA Systems Engineering Handbook: How to Write a Good Requirement'
+  url: https://www.nasa.gov/reference/appendix-c-how-to-write-a-good-requirement/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: proposed solution
+  ja: 解決策の案
+- en: observation
+  ja: 観察した事実
+- en: hypothesis
+  ja: 仮説
+- en: problem statement
+  ja: 課題の記述
+- en: incident ID
+  ja: 事象を識別するID
+- en: distinct
+  ja: 重複しない
+- en: sample
+  ja: 調べた対象の集合
+- en: baseline
+  ja: 変更前の基準値
+- en: trial
+  ja: 試行
+- en: acceptance criterion
+  ja: 受け入れ条件
+- en: threshold
+  ja: しきい値
+- en: status
+  ja: 状態を示すラベル
+- en: evidence
+  ja: 根拠
+- en: tuple
+  ja: 順番のある値のまとまり
+- en: unpacking
+  ja: 各要素を個別の変数に代入すること
+- en: set
+  ja: 重複を持たない集合

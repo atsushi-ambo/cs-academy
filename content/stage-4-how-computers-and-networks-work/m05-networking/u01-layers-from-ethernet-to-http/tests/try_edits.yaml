@@ -1,0 +1,4 @@
+- find: layers[-1]
+  replace: layers[-2]
+- find: status = 503
+  replace: status = 200

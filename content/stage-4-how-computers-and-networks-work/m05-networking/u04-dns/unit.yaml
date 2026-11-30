@@ -1,0 +1,111 @@
+id: s4.m05.u04
+title: DNS
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u01
+- s4.m05.u06
+objectives:
+- Trace a name query from a client to an authoritative server.
+- Read common DNS record types and distinguish two kinds of missing answer.
+- Resolve a short chain of aliases and reuse a cached result until it expires.
+skills:
+- network.dns-records
+- network.dns-caching
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: DNS concepts
+  url: https://www.rfc-editor.org/rfc/rfc1034
+- kind: official_doc
+  title: DNS records and messages
+  url: https://www.rfc-editor.org/rfc/rfc1035
+- kind: official_doc
+  title: IPv6 and AAAA records
+  url: https://www.rfc-editor.org/rfc/rfc3596
+- kind: official_doc
+  title: Negative DNS caching
+  url: https://www.rfc-editor.org/rfc/rfc2308
+- kind: official_doc
+  title: ACME
+  url: https://www.rfc-editor.org/rfc/rfc8555
+- kind: official_doc
+  title: BIND command manual
+  url: https://bind9.readthedocs.io/en/stable/manpages.html
+vocab:
+- en: DNS
+  ja: 名前から各種データを調べる分散システム
+- en: domain
+  ja: 階層で表される名前の範囲
+- en: subdomain
+  ja: 上位ドメインの下のドメイン
+- en: label
+  ja: ドットで区切る名前の一部分
+- en: fully qualified domain name
+  ja: ルートまで含めた完全修飾ドメイン名
+- en: root
+  ja: DNSの名前階層の最上位
+- en: TLD
+  ja: トップレベルドメイン
+- en: zone
+  ja: 一つの管理単位になっているDNSの範囲
+- en: delegation
+  ja: 配下の名前の管理を別の権威サーバーに任せること
+- en: resolver
+  ja: クライアントに代わって名前を調べるソフトウェア
+- en: recursive resolver
+  ja: 必要な問い合わせをたどり結果を返すリゾルバ
+- en: authoritative server
+  ja: ゾーンの正式なデータを返すサーバー
+- en: record
+  ja: DNSで管理するデータの一件
+- en: A
+  ja: IPv4アドレスのレコード
+- en: AAAA
+  ja: IPv6アドレスのレコード
+- en: NS
+  ja: ゾーンを扱うネームサーバーのレコード
+- en: CNAME
+  ja: 別名から正式名を指すレコード
+- en: MX
+  ja: メールを受けるサーバーのレコード
+- en: TXT
+  ja: テキスト情報のレコード
+- en: cache
+  ja: 再利用のために結果を一時保存する場所
+- en: TTL
+  ja: キャッシュで使える残り時間
+- en: NXDOMAIN
+  ja: 問い合わせた名前が存在しないという応答
+- en: NODATA
+  ja: 名前は存在するが指定タイプの答えがない状態
+- en: NOERROR
+  ja: DNSの応答コードで処理エラーなし
+- en: negative caching
+  ja: 名前やレコードがないという応答の一時保存
+- en: alias
+  ja: 別名
+- en: dig
+  ja: DNS応答を表示するコマンド
+- en: ACME
+  ja: 証明書の発行や更新を自動化する取り決め
+- en: IPv4
+  ja: 32ビットのIPアドレスを使う方式
+- en: IPv6
+  ja: 128ビットのIPアドレスを使う方式
+- en: SERVFAIL
+  ja: サーバーが問い合わせを処理できなかったという応答
+- en: Internet class
+  ja: 一般的なインターネット向けのDNSクラス（IN）
+- en: query identifier
+  ja: DNSの問い合わせと応答を対応付ける番号

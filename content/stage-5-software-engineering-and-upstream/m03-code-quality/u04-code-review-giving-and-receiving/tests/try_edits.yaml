@@ -1,0 +1,4 @@
+- find: evidence = ""
+  replace: evidence = "90 gives False"
+- find: verification = "unchecked"
+  replace: verification = "rejected"

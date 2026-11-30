@@ -1,0 +1,99 @@
+id: s6.m01.u05
+title: 'Deploy to a VM: domain, DNS records, subdomains, HTTPS with Let''s Encrypt'
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s1.m04.u01
+- s6.m01.u04
+objectives:
+- Check the DNS answers for one subdomain.
+- Check a certificate's name and expiry in a model.
+- Use DNS, TLS, and HTTP checks to diagnose a deployment.
+skills:
+- ops.vm-deployment
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: BIND dig reference
+  url: https://bind9.readthedocs.io/en/stable/manpages.html#dig-dns-lookup-utility
+- kind: official_doc
+  title: Let's Encrypt challenge types
+  url: https://letsencrypt.org/docs/challenge-types/
+- kind: official_doc
+  title: Certbot user guide
+  url: https://eff-certbot.readthedocs.io/en/stable/using.html
+- kind: official_doc
+  title: Service identity in TLS
+  url: https://www.rfc-editor.org/rfc/rfc9525
+- kind: official_doc
+  title: X.509 certificate validity
+  url: https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.5
+- kind: official_doc
+  title: curl command options
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: deploy
+  ja: サービスを利用できるように環境へ配置する
+- en: VM
+  ja: 仮想マシン
+- en: domain
+  ja: インターネット上で管理できる名前
+- en: subdomain
+  ja: 上位ドメインの下にある名前
+- en: DNS
+  ja: 名前から各種情報を調べる仕組み
+- en: DNS record
+  ja: DNSに登録する情報の単位
+- en: resolver
+  ja: DNSの質問に答える検索サービス
+- en: A record
+  ja: IPv4アドレスのレコード
+- en: AAAA record
+  ja: IPv6アドレスのレコード
+- en: CNAME
+  ja: 別のDNS名を示す別名レコード
+- en: DNS TTL
+  ja: DNSの結果を再利用できる時間
+- en: TLS
+  ja: 通信の暗号化と相手の確認を行う仕組み
+- en: HTTPS
+  ja: TLSで守られたHTTP
+- en: certificate
+  ja: サイトの名前と公開鍵を結び付ける証明書
+- en: certificate authority
+  ja: 証明書を発行する認証局
+- en: expiry
+  ja: 有効期限
+- en: notAfter
+  ja: 証明書が有効な最後の時刻
+- en: ACME
+  ja: 証明書の発行と更新を自動化する通信規約
+- en: HTTP-01
+  ja: HTTPでドメインの管理権を確認する課題
+- en: DNS-01
+  ja: DNSのTXTレコードで管理権を確認する課題
+- en: TXT record
+  ja: テキストを公開するDNSレコード
+- en: renewal
+  ja: 期限前に証明書を更新すること
+- en: dry run
+  ja: 本番反映を伴わない試行
+- en: health endpoint
+  ja: アプリの状態を返すURL
+- en: IPv4
+  ja: 32ビットのIPアドレスを使う方式
+- en: IPv6
+  ja: 128ビットのIPアドレスを使う方式
+- en: trust chain
+  ja: サイト証明書から信頼された認証局へ至る証明書のつながり
+- en: staging service
+  ja: 証明書発行などを練習するための試験用サービス

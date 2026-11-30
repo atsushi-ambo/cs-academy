@@ -1,0 +1,52 @@
+id: s5.m03.u02
+title: Refactoring safely with tests
+stage: 5
+module: Code Quality
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m05.u02
+- s5.m03.u01
+objectives:
+- Record observable behavior before changing code.
+- Refactor a paging rule and preserve its edge cases.
+- Explain one cost of technical debt and how to lower it.
+skills:
+- design.safe-refactoring
+- testing.characterization
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: page
+  ja: 当番への緊急通知
+- en: refactoring
+  ja: 振る舞いを保った内部構造の改善
+- en: observable behavior
+  ja: 外から確認できる振る舞い
+- en: technical debt
+  ja: 将来の変更コストを増やす技術的負債
+- en: contract
+  ja: 呼び出し元から見た約束
+- en: characterization test
+  ja: 現在の振る舞いを記録するテスト
+- en: acknowledged
+  ja: 担当者が対応を引き受けた状態
+- en: regression
+  ja: 変更で生じた既存機能の不具合
+- en: candidate
+  ja: 検証対象の候補
+- en: object identity
+  ja: 同一のオブジェクトであること
+- en: extract a function
+  ja: 処理を名前付き関数に切り出す

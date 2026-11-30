@@ -1,0 +1,68 @@
+id: s6.m01.u03
+title: SSH and secure access
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s1.m04.u01
+- s3.m04.u01
+objectives:
+- Tell server identity and user identity apart.
+- Decide when to stop an SSH login.
+- Read the effective user and port in OpenSSH output.
+skills:
+- ops.ssh-trust
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OpenSSH client
+  url: https://man.openbsd.org/ssh
+- kind: official_doc
+  title: OpenSSH client settings
+  url: https://man.openbsd.org/ssh_config
+- kind: official_doc
+  title: OpenSSH key fingerprints
+  url: https://man.openbsd.org/ssh-keygen
+vocab:
+- en: SSH
+  ja: 安全な遠隔操作の通信方式
+- en: remote shell
+  ja: 遠隔サーバーでコマンドを実行する環境
+- en: host key
+  ja: サーバーの身元を示す鍵
+- en: known_hosts
+  ja: 確認済みのサーバー鍵の記録
+- en: fingerprint
+  ja: 鍵を読み合わせるための短い識別情報
+- en: public key
+  ja: 公開鍵
+- en: private key
+  ja: 秘密鍵
+- en: authorized_keys
+  ja: アカウントへのログインを許す公開鍵の一覧
+- en: passphrase
+  ja: 秘密鍵を保護するための合言葉
+- en: port
+  ja: 通信サービスを選ぶ番号
+- en: effective configuration
+  ja: 実際に適用される設定
+- en: key rotation
+  ja: 鍵を入れ替えること
+- en: least privilege
+  ja: 操作に必要な最小限の権限
+- en: client
+  ja: SSH接続を開始する側
+- en: SSH server
+  ja: SSHによる接続を受ける側
+- en: digital signature
+  ja: 秘密鍵を持つことなどを検証するための署名
+- en: VM console
+  ja: 仮想マシンを別の経路から操作・確認する画面

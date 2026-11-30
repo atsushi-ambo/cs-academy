@@ -1,0 +1,4 @@
+- find: task_to_check = "renew"
+  replace: task_to_check = "return"
+- find: '[True, False, False]'
+  replace: '[True, False, True]'

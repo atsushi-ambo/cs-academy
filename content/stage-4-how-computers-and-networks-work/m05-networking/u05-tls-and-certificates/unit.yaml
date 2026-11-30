@@ -1,0 +1,93 @@
+id: s4.m05.u05
+title: TLS and certificates
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u03
+- s4.m05.u04
+objectives:
+- Explain why HTTPS needs both encryption and server identity.
+- Check the name, time, and trust of a certificate in a Python model.
+- Use verification output to distinguish a trusted reply from a name failure.
+skills:
+- network.tls
+- network.certificate-validation
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: TLS 1.3
+  url: https://www.rfc-editor.org/rfc/rfc8446
+- kind: official_doc
+  title: Certificate path validation
+  url: https://www.rfc-editor.org/rfc/rfc5280
+- kind: official_doc
+  title: TLS service identity
+  url: https://www.rfc-editor.org/rfc/rfc9525
+- kind: official_doc
+  title: OpenSSL s_client manual
+  url: https://docs.openssl.org/3.5/man1/openssl-s_client/
+vocab:
+- en: TLS
+  ja: 通信の暗号化や相手の認証のための取り決め
+- en: HTTPS
+  ja: TLSで保護されたHTTP
+- en: handshake
+  ja: 通信条件や鍵を決めるやり取り
+- en: encryption
+  ja: 第三者に読めない形式への変換
+- en: integrity
+  ja: 内容が意図せず変わっていないこと
+- en: authentication
+  ja: 相手の身元を確認すること
+- en: certificate
+  ja: 公開鍵と身元を結びつける署名付きデータ
+- en: public key
+  ja: 相手に公開される鍵
+- en: private key
+  ja: 所有者だけが管理する鍵
+- en: session key
+  ja: 接続中のデータを保護する鍵
+- en: signature
+  ja: 鍵を使って作る改変検知と発行者確認の情報
+- en: CA
+  ja: 認証局（証明書を発行する主体）
+- en: issuer
+  ja: 発行者
+- en: leaf certificate
+  ja: 接続先のサーバーの証明書
+- en: intermediate certificate
+  ja: サーバー証明書とルートの間の証明書
+- en: root certificate
+  ja: 信頼の起点に使われる証明書
+- en: trust store
+  ja: 信頼する認証局情報の保管場所
+- en: trust anchor
+  ja: 証明書の検証で信頼する起点
+- en: certificate chain
+  ja: 発行者を順にたどる証明書の連鎖
+- en: SAN
+  ja: 証明書が対象とする名前を記す欄
+- en: SNI
+  ja: TLS接続時にサーバーへ対象名を知らせる仕組み
+- en: validity window
+  ja: 証明書が有効な時間範囲
+- en: revocation
+  ja: 期限より前に証明書の有効性を取り消すこと
+- en: OpenSSL
+  ja: TLSと暗号のライブラリやコマンドを提供するソフトウェア
+- en: issuer link
+  ja: 子の証明書と発行者の対応
+- en: hostname mismatch
+  ja: 接続先名と証明書の対象名が合わないこと
+- en: wildcard
+  ja: 名前の一部を任意のラベルに置ける表記

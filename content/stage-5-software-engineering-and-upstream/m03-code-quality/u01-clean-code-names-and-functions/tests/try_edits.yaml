@@ -1,0 +1,4 @@
+- find: elapsed_seconds = 45
+  replace: elapsed_seconds = 60
+- find: cap = 5
+  replace: cap = 3

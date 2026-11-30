@@ -1,0 +1,4 @@
+- find: '"catalog.example"'
+  replace: '"desk.example"'
+- find: '[("leaf", "mid")]'
+  replace: '[("leaf", "mid"), ("mid", "root")]'

@@ -1,0 +1,4 @@
+- find: key = "tea"
+  replace: key = "rice"
+- find: now = 19
+  replace: now = 20

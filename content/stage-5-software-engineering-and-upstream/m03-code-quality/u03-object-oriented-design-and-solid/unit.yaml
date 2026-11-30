@@ -1,0 +1,67 @@
+id: s5.m03.u03
+title: Object-oriented design and SOLID
+stage: 5
+module: Code Quality
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s1.m07.u01
+- s5.m03.u02
+objectives:
+- Apply the five SOLID principles to a small alert system.
+- Keep a fixed caller while swapping formatters and outputs.
+- Test behavior using objects with small interfaces.
+skills:
+- design.solid
+- design.object-contracts
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Python tutorial: Classes'
+  url: https://docs.python.org/3/tutorial/classes.html
+- kind: official_doc
+  title: 'Robert C. Martin: SOLID Relevance'
+  url: https://blog.cleancoder.com/uncle-bob/2020/10/18/Solid-Relevance.html
+vocab:
+- en: object
+  ja: 状態と操作を持つオブジェクト
+- en: class
+  ja: オブジェクトを作る設計図となるクラス
+- en: object-oriented design
+  ja: オブジェクト指向設計
+- en: SOLID
+  ja: 変更しやすい設計の5原則
+- en: SRP
+  ja: 単一責任の原則
+- en: OCP
+  ja: 開放閉鎖の原則
+- en: LSP
+  ja: リスコフの置換原則
+- en: ISP
+  ja: インターフェース分離の原則
+- en: DIP
+  ja: 依存性逆転の原則
+- en: formatter
+  ja: 表示用の文字列を作るもの
+- en: sink
+  ja: 出力を受け取るもの
+- en: interface
+  ja: 呼び出し方と振る舞いの約束
+- en: replacement
+  ja: 置き換える実装
+- en: dependency
+  ja: 依存先
+- en: dependency injection
+  ja: 依存先を外から渡すこと
+- en: duck typing
+  ja: 必要な操作を満たすオブジェクトを使うこと
+- en: amortized time
+  ja: 操作の列でならした時間

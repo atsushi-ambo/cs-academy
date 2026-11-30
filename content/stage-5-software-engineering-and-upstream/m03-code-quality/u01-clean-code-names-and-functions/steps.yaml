@@ -1,0 +1,304 @@
+unit: s5.m03.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Name the value the next reader needs
+  body: |
+    A worker tries to send a job. A server log shows that it failed.
+    The worker waits before its next **retry**, or new attempt.
+    Does wait = 30 mean seconds or minutes? The name wait_seconds carries the unit.
+    A **naming convention** is a shared style for names. Python often uses lower_case_with_underscores for functions.
+    Choose a verb for a function that acts. A name like needs_retry reads like a yes-or-no question.
+- id: st02
+  type: predict
+  title: A unit hidden in a name
+  code: |
+    delay_minutes = 2
+    spent_seconds = 90
+    print(spent_seconds >= delay_minutes * 60)
+  choices:
+  - text: 'True'
+    why: Convert two minutes to 120 seconds before comparing.
+  - text: '90'
+    why: The comparison gives a bool, which print displays.
+  - text: 'False'
+    why: Ninety seconds is less than 120 seconds.
+  - text: '120'
+    why: The code computes 120 and uses it in a comparison.
+  answer: 2
+- id: st03
+  type: read
+  title: Keep a rule in one place
+  body: |
+    A **rule** is a decision, such as retry only if a job failed and attempts remain.
+    **DRY** means Don't Repeat Yourself. Share the same rule so a rule change has one home.
+    Two lines may look alike but answer different questions. Keep those rules separate if they can change on their own.
+    **KISS** means keep the design simple. Start with a direct check before adding more parts.
+    **YAGNI** means you are not going to need it. Wait for a real need before adding extra retry modes.
+    An expression like "retry" if can_retry else "stop" chooses text from a condition.
+- id: st04
+  type: predict
+  title: Two copies drift apart
+  code: |
+    attempts = 3
+    cap = 3
+    queue_retries = attempts < cap
+    display_retries = attempts <= cap
+    print(queue_retries, display_retries)
+  choices:
+  - text: True True
+    why: Three is at the cap. The queue rule uses <.
+  - text: False False
+    why: The label rule uses <= and includes the cap.
+  - text: True False
+    why: The more strict comparison is the queue check.
+  - text: False True
+    why: Only the label accepts an attempt count equal to the cap.
+  answer: 3
+- id: st05
+  type: try
+  title: Name and check a time limit
+  starter: |
+    elapsed_seconds = 45
+    limit_seconds = 60
+    print("late", elapsed_seconds >= limit_seconds)
+  task: Set elapsed_seconds to 60. Run the code and check the result at the boundary.
+  check:
+    stdout_line: late True
+- id: st06
+  type: parsons
+  title: Separate a decision from its label
+  task: Print the retry label based on the number of attempts.
+  lines:
+  - attempts = 1
+  - cap = 2
+  - can_retry = attempts < cap
+  - label = "retry" if can_retry else "stop"
+  - print(label)
+  expected_stdout: retry
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: read
+  title: Let each part do one job
+  body: |
+    A **concern** is one kind of work. A decision, a text label, and output are three concerns.
+    **Separation of concerns** gives each kind of work a clear place.
+    A **pure function** returns a result from its inputs and leaves outside state unchanged.
+    Put the retry rule in a pure function. Then tests can check it without a real queue.
+- id: st08
+  type: predict
+  title: Printing leaves the caller with None
+  code: |
+    def show_retry(can_retry):
+        print("retry" if can_retry else "stop")
+
+    result = show_retry(True)
+    print(result)
+  choices:
+  - text: |-
+      retry
+      None
+    why: The first call prints retry. With no return, it gives the caller None.
+  - text: retry
+    why: The second print displays the return value as well.
+  - text: |-
+      None
+      retry
+    why: The first print runs inside show_retry, before the second print.
+  - text: |-
+      retry
+      retry
+    why: Printing text does not make that text the return value.
+  answer: 0
+- id: st09
+  type: fix
+  title: Return a label for the caller
+  task: 'Fix outcome_label(failed). failed is a bool. Return ''failed'' or ''sent'' and write nothing to stdout.
+    Example: outcome_label(False) returns ''sent''.'
+  starter: |
+    def outcome_label(failed):
+        print("failed" if failed else "sent")
+  solution: |
+    def outcome_label(failed):
+        return "failed" if failed else "sent"
+  tests: |
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    output = StringIO()
+    with redirect_stdout(output):
+        failed_label = outcome_label(True)
+        sent_label = outcome_label(False)
+    assert failed_label == "failed"
+    assert sent_label == "sent"
+    assert output.getvalue() == ""
+  hint_levels:
+  - The caller needs a value.
+  - Keep the two labels and change how the function hands them back.
+  - Use return "failed" if failed else "sent".
+  explanation: The label can be used in a report or a test. Selecting one constant label takes O(1) time and
+    O(1) space.
+- id: st10
+  type: code
+  title: Name the decision
+  task: 'Write needs_retry(failed, attempts, cap). failed is a bool. The counts are non-negative integers.
+    Return a bool. A job may retry only if it failed and attempts is below cap. Print nothing. Example: needs_retry(True,
+    1, 2) is True.'
+  exercise: exercises/practice.py
+  function: needs_retry
+  test_class: NeedsRetryTests
+  hint_levels:
+  - Find the two facts that must hold.
+  - Check for a failure and compare attempts with cap.
+  - Return failed and attempts < cap.
+- id: st11
+  type: read
+  title: Pass a result from one concern to the next
+  body: |
+    A **policy** is a rule the team chooses. The retry policy may change next month.
+    A label can use the bool from that policy. It needs no attempt counts.
+    A **report row** here is a tuple with a job name and a label.
+    Return rows as data. The caller can print them or send them to a different display.
+    A **side effect** is a change beyond the return value. Printing and editing an input list are side effects.
+- id: st12
+  type: predict
+  title: Copying a name does not copy a list
+  code: |
+    jobs = ["backup"]
+    report = jobs
+    report.append("sync")
+    print(jobs)
+  choices:
+  - text: '[''backup'']'
+    why: Both names point to one list. Appending through report changes it.
+  - text: '[''backup'', ''sync'']'
+    why: The print sees the list modified through report.
+  - text: '[''sync'']'
+    why: append adds an item after the existing one.
+  - text: None
+    why: append returns None. The code prints jobs rather than that return value.
+  answer: 1
+- id: st13
+  type: fix
+  title: Make a report row without editing the jobs
+  task: 'Fix add_row(rows, row). rows is a list of tuples. Return a new list with row last. Keep rows unchanged.
+    Example: ([], (''x'', ''stop'')) returns [(''x'', ''stop'')].'
+  starter: |
+    def add_row(rows, row):
+        rows.append(row)
+        return rows
+  solution: |
+    def add_row(rows, row):
+        return rows + [row]
+  tests: |
+    rows = [("a", "retry")]
+    new = add_row(rows, ("b", "stop"))
+    assert new == [("a", "retry"), ("b", "stop")]
+    assert rows == [("a", "retry")]
+    assert new is not rows
+    assert add_row([], ("x", "stop")) == [("x", "stop")]
+  hint_levels:
+  - Make a new list for the output.
+  - Add to a copy, or join two lists.
+  - Return rows + [row].
+  explanation: List addition builds a new list. Copying n existing references takes O(n) time and O(n) output
+    space.
+- id: st14
+  type: code
+  title: Make a label from one decision
+  task: 'Write retry_label(can_retry). The input is a bool. Return ''retry'' for True and ''stop'' for False.
+    Print nothing. Example: retry_label(False) returns ''stop''.'
+  exercise: exercises/practice.py
+  function: retry_label
+  test_class: RetryLabelTests
+  hint_levels:
+  - Use the decision as your only input.
+  - Choose one string and return it.
+  - Return "retry" if can_retry else "stop".
+- id: st15
+  type: predict
+  title: A new policy reaches both callers
+  code: |
+    def decision(attempts):
+        return attempts < 4
+
+    attempts = 3
+    queue_will_retry = decision(attempts)
+    report = "retry" if decision(attempts) else "stop"
+    print(queue_will_retry, report)
+  choices:
+  - text: False stop
+    why: At three attempts, the shared four-attempt policy returns True.
+  - text: True stop
+    why: Both calls use one rule with the same input.
+  - text: True retry
+    why: Three is less than four. The queue and label agree.
+  - text: False retry
+    why: The queue stores the same True value used to choose the label.
+  answer: 2
+- id: st16
+  type: try
+  title: Try a lower cap without changing the output logic
+  starter: |
+    def needs_retry(failed, attempts, cap):
+        return failed and attempts < cap
+
+    cap = 5
+    print("next", "retry" if needs_retry(True, 3, cap) else "stop")
+  task: Set cap to 3. Keep the print and policy lines unchanged.
+  check:
+    stdout_line: next stop
+- id: st17
+  type: code
+  title: Build a report from the policy and label
+  task: Write retry_report(jobs, cap, decide, label). Each job is (name, failed bool, non-negative attempts).
+    cap is non-negative. Call decide(failed, attempts, cap) once per job. Pass its bool to label once. Return
+    (name, chosen label) rows in order. Keep jobs unchanged. For a job ('sync', True, 1) and cap 2, the rules
+    above give [('sync', 'retry')].
+  exercise: exercises/practice.py
+  function: retry_report
+  test_class: RetryReportTests
+  hint_levels:
+  - Keep orchestration separate from the two rules.
+  - Unpack one job and call decide before calling label.
+  - For each job, append (name, label(decide(failed, attempts, cap))) to a fresh list.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. Why should a worker and its report share the retry decision?
+  rubric:
+  - Describe the risk of two copies.
+  - Explain what the label function needs as input.
+  model_answer: If the queue and report use two rules, a change to the limit can make them disagree. I would
+    pass the same decision to both uses. The label only needs the bool.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

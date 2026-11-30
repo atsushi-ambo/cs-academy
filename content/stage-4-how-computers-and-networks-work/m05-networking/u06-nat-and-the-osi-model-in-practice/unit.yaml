@@ -1,0 +1,86 @@
+id: s4.m05.u06
+title: NAT and the OSI model in practice
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u01
+objectives:
+- Use the OSI layers to describe which fields change.
+- Build and reverse a source address and port translation.
+- Distinguish missing mapping state from a failed application.
+skills:
+- network.nat
+- network.osi
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Traditional NAT and NAPT
+  url: https://www.rfc-editor.org/rfc/rfc3022
+- kind: official_doc
+  title: Private address space
+  url: https://www.rfc-editor.org/rfc/rfc1918
+- kind: official_doc
+  title: ITU-T X.200 OSI reference model
+  url: https://www.itu.int/rec/T-REC-X.200-199407-I/en
+- kind: official_doc
+  title: curl command-line manual
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: OSI model
+  ja: 通信の役割を整理する7層の参照モデル
+- en: physical
+  ja: 物理層（信号を伝える）
+- en: data link
+  ja: データリンク層（同一リンクの転送）
+- en: network layer
+  ja: ネットワーク層（経路をまたぐ転送）
+- en: transport layer
+  ja: トランスポート層（通信端点間の転送）
+- en: session layer
+  ja: セッション層（通信の対話管理）
+- en: presentation layer
+  ja: プレゼンテーション層（データ表現）
+- en: application layer
+  ja: アプリケーション層（アプリの通信）
+- en: NAT
+  ja: ネットワークアドレス変換
+- en: NAPT
+  ja: アドレスとポートを使う変換
+- en: private address
+  ja: 公開インターネットで経路制御されない内部用アドレス
+- en: public address
+  ja: 外部へ公開できるアドレス
+- en: endpoint
+  ja: 通信の端点（この教材ではIPとポート）
+- en: outbound
+  ja: 内部から外向き
+- en: inbound
+  ja: 外部から内向き
+- en: mapping
+  ja: 変換の対応関係
+- en: state
+  ja: 通信の途中で保持する情報
+- en: gateway
+  ja: 別のネットワークへの出入口
+- en: collision
+  ja: 同一の識別値が重なること
+- en: port forwarding
+  ja: 外部ポートから内部宛先への固定転送設定
+- en: checksum
+  ja: データの破損を確かめる検査値
+- en: source IP
+  ja: 送信元IPアドレス
+- en: default route
+  ja: 他の経路が当てはまらない場合の経路
+- en: CGNAT
+  ja: 通信事業者側で複数利用者をまとめるNAT

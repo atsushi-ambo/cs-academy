@@ -1,0 +1,60 @@
+id: s5.m01.u05
+title: 'Development processes: waterfall and agile'
+stage: 5
+module: From Idea to Requirements
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s5.m01.u01
+objectives:
+- Trace the stages from understanding a need to maintaining a release.
+- Compare a phase gate with a short feedback cycle.
+- Plan a small build and use feedback to update the next plan.
+skills:
+- design.development-lifecycle
+- design.feedback-cycle
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Principles behind the Agile Manifesto
+  url: https://agilemanifesto.org/principles.html
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: development life cycle
+  ja: 開発から保守までの流れ
+- en: maintenance
+  ja: 保守
+- en: waterfall
+  ja: 段階を順に進める開発モデル
+- en: phase gate
+  ja: 次の段階へ進む前の確認
+- en: agile
+  ja: 短い周期で学んで改善する開発の考え方
+- en: iteration
+  ja: 反復サイクル
+- en: slice
+  ja: 利用者が試せる小さな変更
+- en: backlog
+  ja: 今後の作業候補の順序付き一覧
+- en: feedback
+  ja: 反応から得た情報
+- en: budget
+  ja: 使える上限
+- en: effort estimate
+  ja: 作業量の見積もり
+- en: prefix
+  ja: 先頭から連続する部分
+- en: priority
+  ja: 優先順位
+- en: release
+  ja: 利用者への提供

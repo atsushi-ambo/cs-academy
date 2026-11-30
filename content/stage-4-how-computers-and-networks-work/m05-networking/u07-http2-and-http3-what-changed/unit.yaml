@@ -1,0 +1,81 @@
+id: s4.m05.u07
+title: 'HTTP/2 and HTTP/3: what changed'
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u03
+- s4.m05.u05
+objectives:
+- Compare a serial HTTP/1.1 example with multiplexed streams.
+- Model how dropping data affects HTTP/2 and HTTP/3 differently.
+- Read the HTTP version a real client used.
+skills:
+- network.http-versions
+- network.multiplexing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: HTTP semantics
+  url: https://www.rfc-editor.org/rfc/rfc9110
+- kind: official_doc
+  title: HTTP/2
+  url: https://www.rfc-editor.org/rfc/rfc9113
+- kind: official_doc
+  title: HTTP/3
+  url: https://www.rfc-editor.org/rfc/rfc9114
+- kind: official_doc
+  title: QUIC transport
+  url: https://www.rfc-editor.org/rfc/rfc9000
+- kind: official_doc
+  title: QPACK
+  url: https://www.rfc-editor.org/rfc/rfc9204
+- kind: official_doc
+  title: curl command-line manual
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: HTTP/1.1
+  ja: HTTPのテキスト形式の版
+- en: HTTP/2
+  ja: バイナリフレームと多重化を使うHTTPの版
+- en: HTTP/3
+  ja: QUICを使うHTTPの版
+- en: HTTP semantics
+  ja: HTTPメソッドやステータスなどの意味
+- en: stream
+  ja: 接続内で分けて扱うデータの流れ
+- en: multiplexing
+  ja: 一つの接続で複数の流れを交互に送ること
+- en: frame
+  ja: ここではHTTP/2などが使うプロトコル上のデータ単位
+- en: binary framing
+  ja: バイナリ形式で転送単位を区切る方式
+- en: Head-of-line blocking
+  ja: 先頭の遅れが後ろのデータを待たせること
+- en: HPACK
+  ja: HTTP/2のヘッダー圧縮方式
+- en: QPACK
+  ja: HTTP/3のヘッダー圧縮方式
+- en: QUIC
+  ja: UDP上に作る暗号化と複数ストリームのための通信方式
+- en: loss recovery
+  ja: 失われたデータを再送などで補う仕組み
+- en: reliable ordered delivery
+  ja: 届いたデータを順序どおりに渡すこと
+- en: congestion control
+  ja: 回線の混雑に応じて送信量を調整する仕組み
+- en: ALPN
+  ja: クライアントとサーバーがアプリの通信方式を選ぶ仕組み
+- en: fallback
+  ja: 希望の方式が使えないときに別の方式を使うこと
+- en: Alt-Svc
+  ja: HTTPサービスに接続する別の方法を知らせるヘッダー
