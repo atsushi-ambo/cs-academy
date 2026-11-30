@@ -1,0 +1,4 @@
+- find: formatter = PlainFormatter()
+  replace: formatter = UpperFormatter()
+- find: preview(PlainFormatter(), "db down")
+  replace: preview(PrefixFormatter(), "db down")

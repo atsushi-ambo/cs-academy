@@ -1,0 +1,89 @@
+id: s4.m05.u01
+title: 'Layers: from Ethernet to HTTP'
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m01.u02
+- s1.m04.u01
+objectives:
+- Trace HTTP data through Ethernet, IP, and TCP.
+- Distinguish a next-hop address from an end destination.
+- Use layer-specific logs to locate a failure.
+skills:
+- network.layers
+- network.encapsulation
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Internet host communication layers
+  url: https://www.rfc-editor.org/rfc/rfc1122
+- kind: official_doc
+  title: TCP
+  url: https://www.rfc-editor.org/rfc/rfc9293
+- kind: official_doc
+  title: HTTP/1.1
+  url: https://www.rfc-editor.org/rfc/rfc9112
+- kind: official_doc
+  title: curl command-line manual
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: layer
+  ja: 役割ごとに分けた通信の層
+- en: protocol
+  ja: 通信の取り決め
+- en: application
+  ja: アプリケーション層
+- en: transport
+  ja: トランスポート層
+- en: network layer
+  ja: ネットワーク層
+- en: link layer
+  ja: リンク層
+- en: Ethernet
+  ja: ローカルリンクでフレームを運ぶ方式
+- en: HTTP
+  ja: Webのリクエストとレスポンスの取り決め
+- en: IP
+  ja: ネットワーク間でパケットを運ぶ取り決め
+- en: TCP
+  ja: 順序付きのバイト列を運ぶ取り決め
+- en: UDP
+  ja: データグラムを運ぶ取り決め
+- en: encapsulation
+  ja: データを各層の情報で包むこと
+- en: header
+  ja: 先頭などに付く制御情報
+- en: payload
+  ja: その層が運ぶ中身
+- en: frame
+  ja: リンク層の転送単位
+- en: packet
+  ja: IP層の転送単位
+- en: segment
+  ja: TCPの転送単位
+- en: MAC address
+  ja: リンク上で使う機器のアドレス
+- en: port
+  ja: 通信の受け口を示す番号
+- en: router
+  ja: 別ネットワークへパケットを転送する機器
+- en: next hop
+  ja: 次に受け渡す相手
+- en: status line
+  ja: HTTP/1.xの応答の先頭行
+- en: status code
+  ja: HTTP応答結果の番号
+- en: loopback
+  ja: 同じ端末に戻る通信経路
+- en: proxy
+  ja: 通信を仲介する機器やプログラム

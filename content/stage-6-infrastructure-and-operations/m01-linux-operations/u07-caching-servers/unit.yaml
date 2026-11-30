@@ -1,0 +1,79 @@
+id: s6.m01.u07
+title: 'Caching servers: memcached and Redis'
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m03.u01
+- s1.m04.u01
+objectives:
+- Tell a hit, a miss, and an expired entry apart.
+- Fill a cache on a miss and remove stale entries after writes.
+- Read basic Redis and memcached replies.
+skills:
+- ops.cache-aside
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Redis TTL
+  url: https://redis.io/docs/latest/commands/ttl/
+- kind: official_doc
+  title: Redis cache-aside
+  url: https://redis.io/docs/latest/develop/use-cases/cache-aside/
+- kind: official_doc
+  title: Memcached text protocol
+  url: https://docs.memcached.org/protocols/basic/
+- kind: official_doc
+  title: Memcached wire replies
+  url: https://github.com/memcached/memcached/blob/master/doc/protocol.txt
+vocab:
+- en: cache
+  ja: 再利用のために一時的に保存したデータ
+- en: cache server
+  ja: 複数のアプリが使える一時保存用サーバー
+- en: origin
+  ja: 正しいデータを管理する元の保存先
+- en: key-value store
+  ja: キーで値を取得する保存先
+- en: cache hit
+  ja: キャッシュから値を返せること
+- en: cache miss
+  ja: キャッシュから値を返せないこと
+- en: TTL
+  ja: キャッシュの残り有効時間
+- en: PTTL
+  ja: Redisで残り有効時間をミリ秒で調べるコマンド
+- en: expiry
+  ja: 時間が来て使えなくなること
+- en: eviction
+  ja: 容量などの理由で期限前に項目を取り除くこと
+- en: stale
+  ja: 元データの更新が反映されず古い状態
+- en: cache-aside
+  ja: アプリがキャッシュと元データを使い分ける方式
+- en: invalidation
+  ja: 古くなった項目を使えないようにすること
+- en: persistence
+  ja: 再起動をまたいでデータを保持する仕組み
+- en: memcached
+  ja: キーで値を保存するメモリ上のキャッシュサーバー
+- en: Redis
+  ja: 文字列やリストなどを扱えるインメモリのデータストア
+- en: text protocol
+  ja: 文字列のコマンドと応答で通信する規約
+- en: deadline
+  ja: モデルで項目が初めて無効になる時刻
+- en: redis-cli
+  ja: Redisと対話するコマンド
+- en: flags
+  ja: memcachedの値に添えて保存する数値
+- en: CRLF
+  ja: 復帰と改行を組み合わせた行末

@@ -1,0 +1,4 @@
+- find: '"image2", "menu1"'
+  replace: '"menu1", "image2"'
+- find: gap = 1
+  replace: gap = 2

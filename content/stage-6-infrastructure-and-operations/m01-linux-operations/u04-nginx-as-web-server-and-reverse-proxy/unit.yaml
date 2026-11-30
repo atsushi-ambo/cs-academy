@@ -1,0 +1,78 @@
+id: s6.m01.u04
+title: NGINX as web server and reverse proxy
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m03.u01
+- s1.m04.u01
+objectives:
+- Choose between a static file and an upstream app.
+- Trace how proxy_pass changes a path.
+- Use a status code to choose the first place to check.
+skills:
+- ops.nginx-routing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: NGINX beginner's guide
+  url: https://nginx.org/en/docs/beginners_guide.html
+- kind: official_doc
+  title: NGINX HTTP core module
+  url: https://nginx.org/en/docs/http/ngx_http_core_module.html
+- kind: official_doc
+  title: NGINX proxy module
+  url: https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+- kind: official_doc
+  title: NGINX command-line options
+  url: https://nginx.org/en/docs/switches.html
+- kind: official_doc
+  title: curl command options
+  url: https://curl.se/docs/manpage.html
+vocab:
+- en: web server
+  ja: HTTPリクエストに応答するサーバー
+- en: static file
+  ja: 保存済みの内容を返すファイル
+- en: reverse proxy
+  ja: 入ってきたリクエストを背後のサービスへ中継するサーバー
+- en: upstream
+  ja: プロキシの転送先
+- en: location
+  ja: リクエストのパスに対応するNGINX設定
+- en: prefix
+  ja: 文字列の先頭部分
+- en: proxy_pass
+  ja: 転送先や転送パスを決めるNGINX指示
+- en: root
+  ja: 静的ファイルを探す基準ディレクトリ
+- en: try_files
+  ja: 順にファイルの存在を確認するNGINX指示
+- en: redirect
+  ja: 別のURLへ移動するよう求める応答
+- en: timeout
+  ja: 応答を待つ期限を超えること
+- en: access log
+  ja: リクエストと応答の記録
+- en: error log
+  ja: 処理中のエラーの記録
+- en: loopback
+  ja: 同じマシン内に戻る通信先
+- en: reload
+  ja: 稼働中の設定を読み直すこと
+- en: HTTP status
+  ja: HTTP応答の結果を表す番号
+- en: query string
+  ja: URLのパスに続く質問符以降の条件
+- en: URI part
+  ja: proxy_passの転送先アドレスに続くパスなどの部分
+- en: connection refused
+  ja: 接続先が接続を受け付けなかった状態

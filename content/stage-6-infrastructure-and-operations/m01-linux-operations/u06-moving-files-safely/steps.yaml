@@ -1,0 +1,349 @@
+unit: s6.m01.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Move a file without exposing an unfinished copy
+  body: |
+    A clinic sends a daily count to a reporting server. A short transfer can break halfway.
+    You need to know which way the bytes move, and when the destination can use them.
+
+    scp copies files using SSH. SFTP is an SSH file transfer protocol and an interactive tool.
+    Current OpenSSH scp uses the SFTP protocol by default. Both tools depend on SSH trust checks.
+    In this unit, we plan paths and compare sample bytes in Python. No server or disk write is needed.
+
+    In Python, ":" in destination checks for a colon. In the sample scp paths, a colon after the host marks the remote side.
+    In `a if condition else b`, Python picks a when the condition is true and b otherwise.
+- id: st02
+  type: predict
+  title: The source comes first in scp
+  code: |
+    # An scp command uses count.txt as its source and
+    # reader@lab.example:/home/reader/out/count.part as its destination. Which way do
+    # the bytes go?
+    source = "count.txt"
+    destination = "reader@lab.example:/home/reader/out/count.part"
+    print("upload" if ":" in destination else "download")
+  choices:
+  - text: upload
+    why: The second operand is a remote location in this example.
+  - text: download
+    why: In this example, the source is local and the destination is remote.
+  - text: rename
+    why: The command copies bytes to a destination path.
+  - text: local copy
+    why: The user and host before the colon identify a remote location.
+  answer: 0
+- id: st03
+  type: try
+  title: Select a download instead
+  task: Set action to get. The model should print the remote path as the source.
+  starter: |
+    local = "/home/sam/count.txt"
+    remote = "/home/reader/out/count.txt"
+    action = "put"
+    print(local if action == "put" else remote)
+  check:
+    stdout_line: /home/reader/out/count.txt
+- id: st04
+  type: read
+  title: Keep the local and remote paths apart
+  body: |
+    In scp, the source comes first. A remote operand can look like user@host:/path.
+    Use capital `-P` for the port with scp or sftp. Lowercase `-p` preserves times and permissions.
+    In interactive SFTP, put uploads and get downloads.
+    pwd reports the remote working directory. lpwd reports the local working directory.
+    Use cd for the remote side and lcd for the local side.
+
+    Start with separate local and remote directory names. Pair the source with the destination.
+    For our clean path strings, `directory.rstrip("/")` removes trailing slashes. Then add "/" and the file name.
+- id: st05
+  type: predict
+  title: Choose the destination for a download
+  code: |
+    remote = "/home/reader/out/count.txt"
+    local = "/home/sam/check.txt"
+    action = "get"
+    print(remote if action == "put" else local)
+  choices:
+  - text: /home/reader/out/count.txt
+    why: The remote file is the source of a get.
+  - text: get
+    why: The string selects a path and is not printed.
+  - text: /home/sam/check.txt
+    why: get writes the downloaded bytes to the local path.
+  - text: count.txt.part
+    why: This download uses the paths in the snippet.
+  answer: 2
+- id: st06
+  type: fix
+  title: Put reads the local file first
+  task: |
+    Fix endpoints(action, local, remote). action is "put" or "get".
+    local and remote are nonempty paths. Return a (source, destination) pair.
+    Example: endpoints("put", "/local/a", "/remote/a") returns ("/local/a", "/remote/a").
+  starter: |
+    def endpoints(action, local, remote):
+        if action == "put":
+            return remote, local
+        return local, remote
+  solution: |
+    def endpoints(action, local, remote):
+        if action == "put":
+            return local, remote
+        return remote, local
+  tests: |
+    assert endpoints("put", "/local/a", "/remote/a") == ("/local/a", "/remote/a")
+    assert endpoints("get", "/local/a", "/remote/a") == ("/remote/a", "/local/a")
+  hint_levels:
+  - Name the side that has the source file.
+  - Start with local for put and remote for get.
+  - Swap the two return pairs.
+  explanation: Each branch names the source before the destination. It returns existing paths in a two-item
+    tuple. Time and extra space are O(1).
+- id: st07
+  type: parsons
+  title: Order an upload's paths
+  task: Set each base directory, then form each file path. Print the upload's source and destination.
+  lines:
+  - local = "/local"
+  - remote = "/remote"
+  - source = local + "/count.txt"
+  - target = remote + "/count.txt"
+  - print(source, target)
+  expected_stdout: /local/count.txt /remote/count.txt
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 1
+    - 0
+    - 3
+    - 2
+    - 4
+  - - 1
+    - 3
+    - 0
+    - 2
+    - 4
+- id: st08
+  type: code
+  title: Build paths for get and put
+  task: |
+    action is "get" or "put". Both directory strings are absolute paths, possibly ending in a slash.
+    name is a single file name with no slashes. Join each directory to name with one separator.
+    Return the source path first and the destination path second. put reads local and get reads remote.
+    Example: transfer_paths("get", "/", "/out/", "a.txt") returns ("/out/a.txt", "/a.txt").
+  exercise: exercises/practice.py
+  function: transfer_paths
+  test_class: TransferPaths
+  hint_levels:
+  - Build both paths before deciding their order.
+  - Remove trailing slashes from each directory, then add / and the file name.
+  - Use return local_path, remote_path for put. Reverse that pair for get.
+- id: st09
+  type: predict
+  title: Ask SFTP for the local directory
+  code: |
+    # You set lcd /home/sam/check and cd /home/reader/out in OpenSSH sftp. What line
+    # does lpwd print? Python models the two working directories.
+    directories = {"pwd": "/home/reader/out", "lpwd": "/home/sam/check"}
+    print("Local working directory:", directories["lpwd"])
+  choices:
+  - text: 'Remote working directory: /home/reader/out'
+    why: pwd would show the remote directory.
+  - text: 'Local working directory: /home/sam/check'
+    why: lpwd reports the client's current directory.
+  - text: 'Local working directory: /home/reader/out'
+    why: The /home/reader/out path belongs to the server in this lab.
+  - text: 'Remote working directory: /home/sam/check'
+    why: Neither the label nor directory matches lpwd.
+  answer: 1
+- id: st10
+  type: read
+  title: Compare file contents before using the result
+  body: |
+    A byte is a unit of file data. In Python, `b"12"` makes a bytes value from two text characters.
+    File size counts bytes. Two files can have the same size and different bytes.
+    A digest is a short value made from all the bytes. SHA-256 is one way to compute it.
+    `from hashlib import sha256` imports it from Python's standard library.
+    `sha256(data).hexdigest()` gives 64 lower-case hex characters. Hex uses digits 0 to 9 and letters a to f.
+
+    Keep an expected digest from a trusted source. Compare it with the copied file's digest.
+    A digest received with an untrusted file cannot prove who sent that file.
+- id: st11
+  type: predict
+  title: Equal sizes do not show equal contents
+  code: |
+    local = b"12"
+    received = b"21"
+    print(len(local) == len(received), local == received)
+  choices:
+  - text: True True
+    why: Same size does not imply the bytes match.
+  - text: False True
+    why: Both strings have length two, and their byte order differs.
+  - text: True False
+    why: Both have two bytes, but the bytes differ.
+  - text: False False
+    why: The content comparison fails. The size comparison passes.
+  answer: 2
+- id: st12
+  type: try
+  title: Make the two byte strings equal
+  task: Change copied to match the original bytes exactly.
+  starter: |
+    original = b"12"
+    copied = b"21"
+    print(original == copied)
+  check:
+    stdout_line: 'True'
+- id: st13
+  type: fix
+  title: Compare bytes instead of counts
+  task: |
+    Fix same_file(original, copied) to return True only when both byte strings are equal.
+    Inputs may be empty. Example: same_file(b"ab", b"ba") returns False.
+  starter: |
+    def same_file(original, copied):
+        return len(original) == len(copied)
+  solution: |
+    def same_file(original, copied):
+        return original == copied
+  tests: |
+    assert same_file(b"", b"") is True
+    assert same_file(b"ab", b"ab") is True
+    assert same_file(b"ab", b"ba") is False
+    assert same_file(b"ab", b"a") is False
+  hint_levels:
+  - Find a counterexample with the same number of bytes.
+  - Compare the bytes values directly.
+  - Return original == copied.
+  explanation: Comparing byte values checks the data in order. It takes O(n) worst-case time for n bytes
+    and O(1) extra space.
+- id: st14
+  type: code
+  title: Compare a trusted SHA-256 digest
+  task: |
+    data is bytes. expected is a trusted SHA-256 digest string in lower-case hex.
+    Return a boolean that says whether this data matches the digest. Use hashlib from the standard library.
+    Example: matches_digest(b"", a digest from b"abc") returns False.
+  exercise: exercises/practice.py
+  function: matches_digest
+  test_class: MatchesDigest
+  hint_levels:
+  - Compute the digest from data before comparing.
+  - Import sha256 from hashlib inside the function. Compute the lower-case hex form.
+  - Return sha256(data).hexdigest() == expected.
+- id: st15
+  type: read
+  title: Publish only a complete file
+  body: |
+    Upload to a temporary name in the destination directory, such as count.txt.part.
+    Check the copy before you rename it. This keeps a partial file away from readers.
+    A rename within one filesystem can publish the whole file in one operation.
+    Our policy refuses to overwrite a final file. A separate existence check can race with another writer.
+    In practice use a new name in a directory you control, or use a tool with a safe no-replace operation.
+
+    On macOS, `shasum -a 256 FILE` prints a SHA-256 digest and the file name.
+    Two different names can have the same bytes. Compare the first output field.
+- id: st16
+  type: predict
+  title: Read the hash before the file name
+  code: |
+    # shasum -a 256 prints two output lines for the same content under two names.
+    # Predict the result of comparing only the first fields in these shortened examples.
+    rows = ["a" * 64 + "  original.txt", "a" * 64 + "  copy.part"]
+    print(rows[0].split()[0] == rows[1].split()[0])
+  choices:
+  - text: 'False'
+    why: The names differ, but this expression compares only the digest fields.
+  - text: copy.part
+    why: split()[0] gets the digest, and equality returns a boolean.
+  - text: IndexError
+    why: Each sample output has two fields.
+  - text: 'True'
+    why: The first fields match. The second fields are file names.
+  answer: 3
+- id: st17
+  type: predict
+  title: A successful transfer to .part leaves the final name free
+  code: |
+    files = {"/out/count.txt.part": b"12"}
+    print("/out/count.txt" in files)
+  choices:
+  - text: 'False'
+    why: Only the temporary path has been written.
+  - text: 'True'
+    why: scp writes the named destination. It does not drop the temporary suffix.
+  - text: '12'
+    why: The code checks for a path. It does not print the file contents.
+  - text: KeyError
+    why: The in check handles absent keys without an exception.
+  answer: 0
+- id: st18
+  type: code
+  title: 'Checkpoint: decide whether to publish'
+  task: |
+    Inputs are booleans from a single snapshot of the practice directory.
+    Return "missing copy" if the temporary file is absent. Then check the digest.
+    Return "bad digest" on mismatch. Return "name taken" if the final path exists.
+    Otherwise return "ready". Do not perform a real rename.
+    Example: publish_status(True, True, True) returns "name taken".
+  exercise: exercises/practice.py
+  function: publish_status
+  test_class: PublishStatus
+  hint_levels:
+  - Ask whether there is a temporary file to check.
+  - Return the first error in the given order.
+  - After the missing copy and bad digest checks, reject final_exists. Otherwise return ready.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–4 sentences, explain to a teammate how you would upload the daily count without exposing
+    an incomplete report.
+  rubric:
+  - Give the upload direction.
+  - Explain the temporary name and digest comparison.
+  - Say when to publish and what to do if the final name exists.
+  model_answer: I upload from my machine to a temporary name on the server. I compare the copied file's
+    digest with the trusted original. I publish only after it matches and the final name is available.
+- id: st20
+  type: terminal
+  title: 'Optional terminal: transfer and verify a sample'
+  guide: handson.md
+  check: Use an empty practice directory, compare digests, and publish the verified copy.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st16
+  - st17
+  - st18
+  pass_rule: Get four of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st16
+  - st17
+  vocab: true

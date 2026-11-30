@@ -1,0 +1,4 @@
+- find: ("museum.example", "A")
+  replace: ("tickets.museum.example", "A")
+- find: not_after = 99
+  replace: not_after = 100

@@ -1,0 +1,357 @@
+unit: s6.m01.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Give a deployed app a name and a secure path
+  body: |
+    A museum's ticket app runs on a virtual machine, or VM. Visitors need a stable address.
+    A domain is a managed name. tickets.museum.example is a subdomain of museum.example.
+    DNS helps a client find the address. NGINX receives the request and sends it to the app.
+
+    HTTPS uses TLS to protect HTTP. A certificate helps the browser check the site's identity.
+    We model DNS, certificate checks, and a health reply without opening a network connection.
+
+    In Python, a dictionary maps a key to a value. A pair such as (name, "A") can be a key.
+    Use get(key, default) to supply a result when the key is missing.
+    In `a if condition else b`, Python picks a when the condition is true and b otherwise.
+- id: st02
+  type: predict
+  title: A parent record does not apply to a child name
+  code: |
+    records = {("museum.example", "A"): "192.0.2.10"}
+    print(records.get(("tickets.museum.example", "A"), "no record"))
+  choices:
+  - text: no record
+    why: The table has no exact entry for tickets.museum.example.
+  - text: 192.0.2.10
+    why: The parent has this address. A child name needs its own mapping in this model.
+  - text: tickets.museum.example
+    why: The name is a lookup key, not an address.
+  - text: KeyError
+    why: get uses the default when the pair is absent.
+  answer: 0
+- id: st03
+  type: try
+  title: Point a subdomain at the VM in the table
+  task: Change the record's name so the lookup of tickets.museum.example prints the VM's address.
+  starter: |
+    records = {("museum.example", "A"): "192.0.2.10"}
+    print(records.get(("tickets.museum.example", "A"), "no record"))
+  check:
+    stdout_line: 192.0.2.10
+- id: st04
+  type: read
+  title: Ask for a name and a record type
+  body: |
+    A DNS record is a piece of data about a name. An A record holds an IPv4 address.
+    An AAAA record holds an IPv6 address. A CNAME points to another DNS name.
+    An old AAAA record can still direct some visitors to an old VM, even after A changes.
+    A resolver can keep an answer for its TTL, the time it may reuse that answer.
+
+    In Python, use a pair of strings as the key, such as `(name, "A")`.
+    Our table stores exact names and lists of addresses.
+    Use `addresses[:]` to copy a whole list before returning it.
+    The table skips wildcard rules, aliases, and DNS caching.
+    `dig +short NAME A` shows short answers for A. Ask for AAAA in a separate command.
+- id: st05
+  type: predict
+  title: A resolver can keep an old answer
+  code: |
+    cached = "192.0.2.10"
+    updated = "192.0.2.20"
+    seconds_left = 12
+    print(cached if seconds_left > 0 else updated)
+  choices:
+  - text: 192.0.2.20
+    why: The new answer is available after the model's cached copy expires.
+  - text: '12'
+    why: The number decides which address to print.
+  - text: 192.0.2.10
+    why: The resolver still has time to reuse the cached answer.
+  - text: No answer
+    why: A cached answer is still available.
+  answer: 2
+- id: st06
+  type: fix
+  title: Use the requested address family
+  task: |
+    Fix get_addresses(records, name, kind). kind is "A" or "AAAA".
+    Look up the exact name and type. Return a list of strings, or [] when the key is absent.
+    Do not change the records. Example: an AAAA query for a name with only A records returns [].
+  starter: |
+    def get_addresses(records, name, kind):
+        return records.get((name, "A"), [])
+  solution: |
+    def get_addresses(records, name, kind):
+        return records.get((name, kind), [])
+  tests: |
+    records = {("tickets", "A"): ["192.0.2.7"], ("tickets", "AAAA"): ["2001:db8::7"]}
+    assert get_addresses(records, "tickets", "A") == ["192.0.2.7"]
+    assert get_addresses(records, "tickets", "AAAA") == ["2001:db8::7"]
+    assert get_addresses(records, "museum", "A") == []
+    assert get_addresses({}, "tickets", "AAAA") == []
+    assert len(records) == 2
+  hint_levels:
+  - Read both parts of the lookup key.
+  - Replace the fixed type with the kind argument.
+  - Use records.get((name, kind), []).
+  explanation: An A and an AAAA answer have separate keys. Returning a stored list takes O(1) average
+    time and O(1) extra space for fixed-size names.
+- id: st07
+  type: parsons
+  title: Build the question before looking it up
+  task: Set the name and type before forming the lookup key. Print the sample AAAA address.
+  lines:
+  - name = "tickets.museum.example"
+  - kind = "AAAA"
+  - 'records = {("tickets.museum.example", "AAAA"): "2001:db8::9"}'
+  - key = (name, kind)
+  - print(records[key])
+  expected_stdout: 2001:db8::9
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 1
+    - 2
+    - 0
+    - 3
+    - 4
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+  - - 1
+    - 0
+    - 3
+    - 2
+    - 4
+- id: st08
+  type: code
+  title: Read an address list safely
+  task: |
+    records maps (name, kind) pairs to lists of strings. Names are lower-case and exact.
+    kind is "A" or "AAAA". Return a fresh list of the matching addresses, in order.
+    Return a fresh empty list for a missing record. Do not mutate the records.
+    Example: lookup_addresses({("tickets", "A"): ["192.0.2.7"]}, "tickets", "AAAA") returns [].
+  exercise: exercises/practice.py
+  function: lookup_addresses
+  test_class: LookupAddresses
+  hint_levels:
+  - Find the list with a (name, kind) key.
+  - Use an empty default and copy the result with a full slice.
+  - Return records.get((name, kind), [])[:].
+- id: st09
+  type: predict
+  title: Read the IPv6 answer after changing IPv4
+  code: |
+    # With the DNS answers below, what does dig +short tickets.museum.example AAAA print?
+    answers = {"A": "192.0.2.20", "AAAA": "2001:db8::10"}
+    print(answers["AAAA"])
+  choices:
+  - text: 192.0.2.20
+    why: That is the new IPv4 answer for A.
+  - text: 2001:db8::10
+    why: The AAAA question still returns the old IPv6 address.
+  - text: 2001:db8::20
+    why: Changing A does not update AAAA.
+  - text: No answer
+    why: The question has a stored AAAA record.
+  answer: 1
+- id: st10
+  type: read
+  title: Check the certificate's name and dates
+  body: |
+    A certificate authority signs a site certificate. The signed data includes names and dates.
+    Let's Encrypt is a certificate authority. An ACME client such as Certbot can request a certificate.
+    HTTP-01 proves control by serving a challenge on port 80. DNS-01 uses a TXT record.
+    A browser checks trust, the requested name, and the certificate's dates.
+
+    Our model assumes the trust and start date checks passed. Compare exact names and whole seconds.
+    The certificate's notAfter field is the last valid time. We call it not_after in Python.
+    At that exact time the certificate still passes the date check. A later time fails.
+    For a real site, use your TLS client to verify the certificate. Keep the certificate's private key private.
+- id: st11
+  type: predict
+  title: An address match cannot fix a certificate name
+  code: |
+    names = ["museum.example"]
+    requested = "tickets.museum.example"
+    print(requested in names)
+  choices:
+  - text: 'True'
+    why: The names must match in this exact-name model.
+  - text: '200'
+    why: The certificate check happens before an HTTP health reply.
+  - text: 'False'
+    why: The certificate lists the parent name only.
+  - text: 192.0.2.20
+    why: The DNS address does not change the certificate name.
+  answer: 2
+- id: st12
+  type: try
+  title: Make the last valid second match now
+  task: Set not_after to 100 so this exact name is valid at time 100.
+  starter: |
+    names = ["tickets.museum.example"]
+    host = "tickets.museum.example"
+    now = 100
+    not_after = 99
+    print("valid" if host in names and now <= not_after else "blocked")
+  check:
+    stdout_line: valid
+- id: st13
+  type: fix
+  title: Include the last valid second
+  task: |
+    Fix within_dates(now, not_after). Inputs are whole seconds. The start date already passed.
+    Return True when now is at or before not_after. Example: within_dates(70, 70) returns True.
+  starter: |
+    def within_dates(now, not_after):
+        return now < not_after
+  solution: |
+    def within_dates(now, not_after):
+        return now <= not_after
+  tests: |
+    assert within_dates(69, 70) is True
+    assert within_dates(70, 70) is True
+    assert within_dates(71, 70) is False
+  hint_levels:
+  - Test the exact boundary.
+  - Equality must return True.
+  - Use now <= not_after.
+  explanation: An inclusive comparison keeps the last valid second. It takes O(1) time and space for fixed-size times.
+- id: st14
+  type: code
+  title: Check name and expiry together
+  task: |
+    names is a list of exact lower-case names. All times are whole seconds. not_after is the last valid second.
+    Assume trust and the start date have already passed. Return "name mismatch" if host is absent.
+    Otherwise return "expired" when now > not_after, or "valid" when now <= not_after.
+    Keep names unchanged. Example: certificate_status("tickets", ["tickets"], 20, 20) returns "valid".
+  exercise: exercises/practice.py
+  function: certificate_status
+  test_class: CertificateStatus
+  hint_levels:
+  - Check the requested name before checking time.
+  - Return early when the name is absent or the last valid second has passed.
+  - Test host not in names first. Then test now > not_after.
+- id: st15
+  type: read
+  title: Work through the checks from the outside
+  body: |
+    After a deploy, check DNS, then TLS, then the app's health endpoint. It returns the app's status.
+    Start with all public addresses you intend to serve. A stale extra address is a failure too.
+    `set(items)` keeps each distinct item once. Comparing sets ignores order and repeated answers.
+    A TLS failure can prevent any HTTP reply. A TLS success says nothing about the app's health.
+
+    In curl, `-w '%{http_code}\n'` prints the HTTP status. 503 means the service is unavailable.
+    Check a renewal dry run before expiry. After renewal, confirm the live site uses the new certificate.
+- id: st16
+  type: predict
+  title: Extra DNS answers can keep a deploy broken
+  code: |
+    expected = ["192.0.2.20", "2001:db8::20"]
+    actual = ["2001:db8::10", "192.0.2.20", "2001:db8::20"]
+    print(set(actual) == set(expected))
+  choices:
+  - text: 'True'
+    why: Both new addresses exist, but the old one still differs from the plan.
+  - text: None
+    why: Comparing the sets returns a boolean.
+  - text: '503'
+    why: No HTTP request took place. This code checks DNS answers.
+  - text: 'False'
+    why: The actual answers include an extra old address.
+  answer: 3
+- id: st17
+  type: predict
+  title: A verified connection can still return 503
+  code: |
+    # curl -sS -o /dev/null -w '%{http_code}\n' completes TLS and receives Service
+    # Unavailable from /health. Which status prints?
+    observed = {"tls_ok": True, "health": 503}
+    print(observed["health"])
+  choices:
+  - text: '503'
+    why: The connection passed TLS. The app still says it is unavailable.
+  - text: '200'
+    why: A good certificate does not make the app healthy.
+  - text: '000'
+    why: curl received an HTTP response in this case.
+  - text: '308'
+    why: The stated reply is a service failure, not a redirect.
+  answer: 0
+- id: st18
+  type: code
+  title: 'Checkpoint: name the first failed layer'
+  task: |
+    answers and expected are lists of IPv4 and IPv6 strings. An empty answer or different address set means "dns".
+    Ignore order and repetitions. Then return "tls" when tls_ok is False.
+    With good DNS and TLS, return "app" if health is not 200, or "ready" if it is 200.
+    tls_ok is boolean. health is a status number or None. Keep both lists unchanged.
+    Example: release_status([], [], True, 200) returns "dns".
+  exercise: exercises/practice.py
+  function: release_status
+  test_class: ReleaseStatus
+  hint_levels:
+  - Work in the same order as the network checks.
+  - Reject an empty answer, then compare sets before checking TLS.
+  - Return dns, then tls, then app for the first matching failure. Otherwise return ready.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: In 2–4 sentences, explain why some visitors reach the old VM even though its A record was updated.
+  rubric:
+  - Mention the AAAA record or a resolver's saved result.
+  - Say how you would check both address families.
+  - Name the TLS and health checks that follow DNS.
+  model_answer: An old AAAA answer can still send an IPv6 client to the old VM. I query both A and AAAA
+    and allow time for old answers to expire. Then I check the certificate for the requested name and
+    request the health page.
+- id: st20
+  type: terminal
+  title: 'Optional terminal: verify a practice deploy'
+  guide: handson.md
+  check: Verify TLS and the health reply at every published address. Check the renewal dry-run result.
+- id: st21
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st16
+  - st17
+  - st18
+  pass_rule: Get four of six predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st16
+  - st17
+  vocab: true

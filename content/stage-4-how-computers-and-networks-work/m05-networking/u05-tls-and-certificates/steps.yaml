@@ -1,0 +1,328 @@
+unit: s4.m05.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Protect a reader's library account
+  body: |
+    A reader signs in to the library. An open network must not expose the password.
+    **TLS** encrypts traffic so others cannot read it. It also protects traffic from undetected changes.
+    **HTTPS** is HTTP protected by TLS.
+
+    The **handshake** sets up keys for the connection. The server also proves its identity.
+    A **certificate** links a server name to a public key through a signature.
+    During setup, the server proves it has the matching private key.
+    Our Python model uses labels and Booleans. It performs no real cryptography.
+    Check both time limits with `starts <= now <= ends`. This means both comparisons must hold.
+- id: st02
+  type: predict
+  title: Does a protected channel identify a server by itself?
+  code: |
+    encrypted = True
+    identity_checked = False
+    print(encrypted and identity_checked)
+  answer: 0
+  choices:
+  - text: 'False'
+    why: We need both channel protection and a checked identity in this model.
+  - text: 'True'
+    why: Encryption alone cannot tell you who holds the key on the other end.
+  - text: encrypted
+    why: That is the input name, not the result.
+  - text: None
+    why: Both inputs are Booleans, and the expression has a Boolean result.
+- id: st03
+  type: try
+  title: Match the exact host name
+  starter: |
+    requested = "desk.example"
+    names = ["mail.example", "catalog.example"]
+    print(requested in names)
+  task: Replace catalog.example in the allowed names with desk.example.
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: parsons
+  title: Combine separate verification checks
+  task: Set name and time checks before combining them with chain_ok.
+  lines:
+  - name_ok = "desk.example" in ["desk.example", "mail.example"]
+  - time_ok = 10 <= 20 <= 30
+  - chain_ok = True
+  - print(name_ok and time_ok and chain_ok)
+  expected_stdout: |
+    True
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 1
+    - 2
+    - 0
+    - 3
+  - - 2
+    - 0
+    - 1
+    - 3
+  - - 2
+    - 1
+    - 0
+    - 3
+- id: st05
+  type: fix
+  title: Reject an expired certificate
+  task: 'Check a validity window in integer time units. Starts, ends, and now are non-negative integers,
+    with starts <= ends. Both endpoints count as valid. Example: 10, 20, 21 gives False.'
+  starter: |
+    def valid_time(starts, ends, now):
+        return starts <= now
+  solution: |
+    def valid_time(starts, ends, now):
+        return starts <= now <= ends
+  tests: |
+    assert valid_time(10, 20, 21) is False
+    assert valid_time(10, 20, 9) is False
+    assert valid_time(10, 20, 10) is True
+    assert valid_time(10, 20, 20) is True
+  hint_levels:
+  - Check both edges of the window.
+  - Require a time on or after the start and on or before the end.
+  - Return starts <= now <= ends.
+  explanation: A valid time falls inside the inclusive window. The comparison takes O(1) time and space.
+- id: st06
+  type: read
+  title: Check the name the client requested
+  body: |
+    The client checks the server certificate's subject alternative name (**SAN**) field for names it covers.
+    A valid certificate for mail.example cannot prove the identity of desk.example.
+    Our model uses lower case ASCII names only. It compares names exactly and omits wildcard rules.
+
+    **SNI** can tell the server which host the client wants during the handshake.
+    The server can then choose the right certificate. SNI itself does not validate that certificate.
+    A certificate also has a validity window. A wrong system clock can make a good certificate look invalid.
+- id: st07
+  type: predict
+  title: What did OpenSSL say about this certificate?
+  code: |
+    # Sample line from openssl s_client -brief with -verify_hostname.
+    line = "Verification: OK"
+    print(line.split()[1])
+  answer: 2
+  choices:
+  - text: 'False'
+    why: This line reports a successful check.
+  - text: 'Verification:'
+    why: That is the label at index 0.
+  - text: OK
+    why: With name checking enabled for this run, the verification passed.
+  - text: HTTP 200
+    why: This is a TLS report, not an HTTP response.
+- id: st08
+  type: code
+  title: Check validity and the name together
+  exercise: exercises/practice.py
+  function: leaf_ok
+  test_class: LeafOk
+  task: 'Names is a 0–20 item list of lower case ASCII host names. Match host exactly, and require starts
+    <= now <= ends using integer times. This model has no wildcard matching. Example: [''desk.example''],
+    ''desk.example'', 10, 20, 20 gives True.'
+  hint_levels:
+  - A certificate must pass two independent checks.
+  - Use exact list membership and an inclusive range check.
+  - Return host in names and starts <= now <= ends.
+- id: st09
+  type: predict
+  title: Does failure here prove the network is down?
+  code: |
+    # Sample diagnostic from openssl s_client -verify_return_error -verify_hostname.
+    line = "verify error:num=62:hostname mismatch"
+    print(line.split(":")[-1])
+  answer: 1
+  choices:
+  - text: network down
+    why: This message concerns the certificate name.
+  - text: hostname mismatch
+    why: The server's certificate did not cover the requested name.
+  - text: num=62
+    why: The numeric error appears before the last colon.
+  - text: certificate expired
+    why: A time error would have a different reason.
+- id: st10
+  type: fix
+  title: Require a trusted anchor
+  task: 'Chain is an ordered leaf-to-root list of 0–20 short certificate IDs. Trusted is a list of trusted
+    root IDs. Return True only if the list is non-empty and its last ID is trusted. Example: [''leaf'',
+    ''root''], [''root''] gives True.'
+  starter: |
+    def trusted_end(chain, trusted):
+        return len(chain) > 0
+  solution: |
+    def trusted_end(chain, trusted):
+        return len(chain) > 0 and chain[-1] in trusted
+  tests: |
+    assert trusted_end(["leaf", "root"], ["root"]) is True
+    assert trusted_end(["leaf", "root"], ["leaf"]) is False
+    assert trusted_end(["leaf", "rogue"], ["root"]) is False
+    assert trusted_end([], ["root"]) is False
+  hint_levels:
+  - A presented chain can end at an unknown certificate.
+  - Check the last ID against the trusted IDs.
+  - Return len(chain) > 0 and chain[-1] in trusted.
+  explanation: This checks an already selected path's end. The scan is O(t) time for t trusted IDs, and
+    O(1) extra space.
+- id: st11
+  type: read
+  title: Build a path to a trusted key
+  body: |
+    A **CA**, or certificate authority, signs certificates.
+    A leaf certificate represents the server. An intermediate CA can sign that leaf.
+    The intermediate can lead to a root that the client already trusts.
+    The server often sends the leaf and intermediates. The client has anchors in a **trust store**.
+
+    In the model, a certificate is a short ID. A pair (child, issuer) says its signature check has passed.
+    Check every adjacent pair in a given path, then check the last ID against the trusted roots.
+    Real clients also check dates for the path certificates and rules for CAs. Our path model leaves these out.
+- id: st12
+  type: predict
+  title: Does a trusted last entry fix a missing link?
+  code: |
+    path = ["leaf", "mid", "root"]
+    verified = [("leaf", "mid")]
+    print((path[1], path[2]) in verified)
+  answer: 3
+  choices:
+  - text: 'True'
+    why: Trusting a root does not add a successful signature check to this list.
+  - text: root
+    why: The expression compares a pair with the verified pairs.
+  - text: mid
+    why: The check asks if mid was verified against root.
+  - text: 'False'
+    why: The link from mid to root has no verified pair.
+- id: st13
+  type: try
+  title: Add a verified issuer link
+  starter: |
+    path = ["leaf", "mid", "root"]
+    verified = [("leaf", "mid")]
+    print((path[1], path[2]) in verified)
+  task: Add the verified pair ('mid', 'root') to the list.
+  check:
+    stdout_line: 'True'
+- id: st14
+  type: code
+  title: Check an already selected certificate path
+  exercise: exercises/practice.py
+  function: path_ok
+  test_class: PathOk
+  task: Chain is a leaf-to-root list of 0–20 short IDs, and trusted is a list of root IDs. Verified is
+    a list of (child, issuer) tuples that passed signature checks. Return True only for a non-empty chain
+    with a trusted last ID and all adjacent pairs in verified. Example of a passing path.
+    Chain is ["leaf", "root"], verified is [("leaf", "root")], and trusted is ["root"].
+  hint_levels:
+  - Check both the path's anchor and the links along the way.
+  - Read each ID beside the ID after it.
+  - Loop over range(len(chain) - 1) and reject a missing pair (chain[index], chain[index + 1]).
+- id: st15
+  type: read
+  title: Keep failure reasons separate
+  body: |
+    Name, time, and trust are different checks. An expired certificate can still contain the right name.
+    A correct name can appear in a chain signed by an unknown CA.
+    A client needs a valid path and a matching identity before it trusts the server.
+
+    A diagnostic tool may report more than one failure. Our model reports the earliest in a fixed order.
+    For the exercise, use trust first, then time, then name.
+- id: st16
+  type: predict
+  title: Which problem comes first in this report?
+  code: |
+    trusted = False
+    time_ok = False
+    name_ok = True
+    if not trusted:
+        print("trust")
+    elif not time_ok:
+        print("time")
+    elif not name_ok:
+        print("name")
+    else:
+        print("OK")
+  answer: 1
+  choices:
+  - text: time
+    why: The time failed too, but the model checks trust first.
+  - text: trust
+    why: The first branch reports a failed trust check.
+  - text: name
+    why: The name matches in this example.
+  - text: OK
+    why: Two checks failed. A correct name is not enough.
+- id: st17
+  type: predict
+  title: What does a successful handshake tell us about a URL path?
+  code: |
+    tls = "verified"
+    http_status = 404
+    print(tls, http_status)
+  answer: 2
+  choices:
+  - text: verified 200
+    why: The application still decides what response to send.
+  - text: failed 404
+    why: HTTP 404 does not undo TLS verification.
+  - text: verified 404
+    why: TLS can work even when the app returns a missing-page status.
+  - text: failed 200
+    why: The given TLS result and the HTTP status both differ from this choice.
+- id: st18
+  type: code
+  title: Report the first failed certificate check
+  exercise: exercises/practice.py
+  function: certificate_result
+  test_class: CertificateResult
+  task: 'All inputs are Booleans from separate checks. Return ''trust'', ''time'', or ''name'' for the
+    first failed check in that order. Return ''OK'' if all pass. Example: True, False, False gives ''time''.'
+  hint_levels:
+  - One passing check cannot erase another failure.
+  - Check in the stated order, and return as soon as a check fails.
+  - Use three if blocks with not. Return 'OK' after all three.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Explain why a certificate with the correct name can still fail. Give one example.
+  rubric:
+  - Describe the role of the name check.
+  - Give a valid example involving time or trust.
+  model_answer: The name check makes sure the certificate covers the host I asked for. The name can match
+    even if the certificate has expired. The client must also trust the path to the issuer.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

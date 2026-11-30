@@ -1,0 +1,4 @@
+- find: '41000'
+  replace: '41001'
+- find: '41999'
+  replace: '41000'

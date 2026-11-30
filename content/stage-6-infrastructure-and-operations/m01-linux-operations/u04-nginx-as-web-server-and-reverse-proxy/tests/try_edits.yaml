@@ -1,0 +1,4 @@
+- find: path = "/hours.html"
+  replace: path = "/api/seats"
+- find: strip_prefix = True
+  replace: strip_prefix = False

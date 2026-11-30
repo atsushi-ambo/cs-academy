@@ -1,0 +1,305 @@
+unit: s5.m01.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A release is part of a longer job
+  body: |
+    A help desk needs a way to group repeated calls. First the team learns which calls repeat.
+    Next they design a change, build it, test it, and release it. After release, they support it.
+    This work is the **development life cycle**. **Maintenance** is the work of keeping a released system useful.
+    In a simple **waterfall** model, work moves through phases in order.
+    A **phase gate** is a check before the next phase starts. A failed check sends work back for changes.
+    The model here requires each phase through release to be done.
+- id: st02
+  type: predict
+  title: A build is ready, but a test failed
+  code: |
+    phases = ["define", "design", "build", "test", "release"]
+    done = ["define", "design", "build"]
+    for phase in phases:
+        if phase not in done:
+            print(phase)
+            break
+  choices:
+  - text: build
+    why: Build is already in done.
+  - text: test
+    why: Test is the first phase missing from done.
+  - text: release
+    why: Release is also missing, but the loop stops at test.
+  - text: define
+    why: Define is first in the list, but it is already done.
+  answer: 1
+- id: st03
+  type: read
+  title: Build a slice and learn from it
+  body: |
+    **Agile** teams use short cycles to deliver working changes and learn from users.
+    An **iteration** is one such cycle. It can include design, code, and tests.
+    A **slice** is a small change a user can try. Start with one useful task, such as grouping repeat calls.
+    The **backlog** is an ordered list of work to consider. **Feedback** is what you learn from a user or a check.
+    This demo uses a **budget**, or a limit, in whole points. Points are rough effort estimates for this team.
+    Take the longest prefix that fits. A **prefix** starts at the first item and has no gaps.
+    When choosing a task name, feedback or current gives the current name if feedback is empty.
+- id: st04
+  type: predict
+  title: A small task behind a large one
+  code: |
+    backlog = [("search", 3), ("group", 4), ("print", 1)]
+    left = 4
+    picked = []
+    for task, points in backlog:
+        if points > left:
+            break
+        picked.append(task)
+        left -= points
+    print(picked)
+  choices:
+  - text: '[''group'']'
+    why: The first task is search. The model takes tasks in order.
+  - text: '[''search'', ''print'']'
+    why: The model stops at group. It does not skip to print.
+  - text: '[''search'']'
+    why: Search leaves one point. Group needs four, so the model stops.
+  - text: '[]'
+    why: Search costs three and fits in the four-point budget.
+  answer: 2
+- id: st05
+  type: try
+  title: Give the plan one more point
+  starter: |
+    backlog = [("search", 3), ("group", 4)]
+    budget = 6
+    total = backlog[0][1] + backlog[1][1]
+    print("both fit", total <= budget)
+  task: Set budget to 7. See what happens when the total matches the limit.
+  check:
+    stdout_line: both fit True
+- id: st06
+  type: parsons
+  title: Use feedback to set the next focus
+  task: Print the chosen task. Set both inputs first so the same order works when feedback is empty.
+  lines:
+  - current = "print"
+  - feedback = "group"
+  - next_focus = feedback or current
+  - print(next_focus)
+  expected_stdout: group
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: read
+  title: A plan needs a rule for gaps
+  body: |
+    Approval at one gate gives a clear shared record. It helps when teams must hand work to each other.
+    Early trials help when the user task is still unclear. A late trial may show a costly mistake.
+    Teams can combine both ideas. For example, test a draft each week and require review before release.
+    In the phase list, report the first gap even when a later phase is marked done.
+    Write a set of phase names as {"define", "build"}. Use set() for an empty set.
+    In the budget model, take work up to the limit. This is one planning rule for practice.
+- id: st08
+  type: predict
+  title: A later check cannot fill a gap
+  code: |
+    phases = ["define", "design", "build"]
+    done = {"define", "build"}
+    for phase in phases:
+        if phase not in done:
+            print(phase)
+            break
+  choices:
+  - text: define
+    why: The done set already contains define.
+  - text: build
+    why: Build is marked done, but design is still missing.
+  - text: ready
+    why: The loop finds a missing phase and prints its name.
+  - text: design
+    why: Design is the first missing phase in the required order.
+  answer: 3
+- id: st09
+  type: fix
+  title: Allow an exact fit
+  task: 'Fix fits(points, remaining). Both inputs are non-negative integers. Return True if the task costs
+    at most the remaining points. Example: fits(3, 3) returns True.'
+  starter: |
+    def fits(points, remaining):
+        return points < remaining
+  solution: |
+    def fits(points, remaining):
+        return points <= remaining
+  tests: |
+    assert fits(3, 3) is True
+    assert fits(4, 3) is False
+    assert fits(1, 3) is True
+    assert fits(0, 0) is True
+  hint_levels:
+  - Check the case where cost equals the budget.
+  - Allow equality as well as smaller costs.
+  - Use points <= remaining.
+  explanation: An exact fit is allowed. This costs O(1) time and O(1) space.
+- id: st10
+  type: code
+  title: Find the next phase
+  task: 'Write next_phase(phases, done). phases is an ordered list of unique names. done is a set of names.
+    Return the first missing phase or None if all are done. Keep both inputs unchanged. Example: ([''build'',
+    ''test'', ''release''], {''release''}) returns ''build''.'
+  exercise: exercises/practice.py
+  function: next_phase
+  test_class: NextPhaseTests
+  hint_levels:
+  - Use the given phase order.
+  - Test each name for membership in done.
+  - Return the first missing name inside the loop. Return None after the loop.
+- id: st11
+  type: read
+  title: Make the next plan from what you learned
+  body: |
+    After a demo, users say that grouping is now more urgent than printing.
+    **Priority** is the order in which the team wants to tackle work.
+    Move an open task to the front when feedback raises its priority. Keep the order of the other tasks.
+    If the task is already closed, bring that question to the team. This model only moves open tasks.
+    A short cycle helps only if the team reviews the result and can act on it.
+- id: st12
+  type: predict
+  title: Update the backlog without changing the old copy
+  code: |
+    backlog = ["print", "group", "search"]
+    next_backlog = ["group"]
+    for task in backlog:
+        if task != "group":
+            next_backlog.append(task)
+    print(next_backlog)
+  choices:
+  - text: '[''group'', ''print'', ''search'']'
+    why: Group moves first. Print and search keep their order.
+  - text: '[''group'', ''print'', ''group'', ''search'']'
+    why: The loop skips the old position of group.
+  - text: '[''print'', ''group'', ''search'']'
+    why: That is backlog. The code prints next_backlog.
+  - text: '[''group'', ''search'', ''print'']'
+    why: The loop reads print before search.
+  answer: 0
+- id: st13
+  type: fix
+  title: Keep a closed task out of the plan
+  task: 'Fix can_promote(open_tasks, task). open_tasks is a list of unique task names. Return True only if
+    task is open. Keep the list unchanged. Example: ([''search''], ''group'') returns False.'
+  starter: |
+    def can_promote(open_tasks, task):
+        return task not in open_tasks
+  solution: |
+    def can_promote(open_tasks, task):
+        return task in open_tasks
+  tests: |
+    assert can_promote(["group", "search"], "search") is True
+    assert can_promote(["search"], "print") is False
+    assert can_promote([], "search") is False
+  hint_levels:
+  - Focus on open work.
+  - Check for membership in the list.
+  - Return task in open_tasks.
+  explanation: Membership finds an open task if it appears. Searching n names takes O(n) time and O(1) extra
+    space.
+- id: st14
+  type: code
+  title: Plan one short cycle
+  task: 'Write plan_iteration(backlog, budget). backlog is an ordered list of (task name, non-negative integer
+    points). budget is non-negative. Return the names in the longest prefix that fits. Stop at the first task
+    that cannot fit. Allow exact fits and zero-point tasks. Keep the list unchanged. Example: ([(''a'', 2),
+    (''b'', 3), (''c'', 1)], 3) returns [''a''].'
+  exercise: exercises/practice.py
+  function: plan_iteration
+  test_class: PlanIterationTests
+  hint_levels:
+  - Track what is left after each pick.
+  - Stop at the first item whose cost exceeds the points left.
+  - After the budget check, append task and subtract points. Return the collected names.
+- id: st15
+  type: predict
+  title: A zero-point task still fits
+  code: |
+    left = 0
+    for task, points in [("label", 0), ("search", 1)]:
+        if points > left:
+            break
+        print(task)
+        left -= points
+  choices:
+  - text: search
+    why: Search costs one point and cannot fit.
+  - text: label
+    why: A zero-point task fits the empty budget. The next task stops the loop.
+  - text: |-
+      label
+      search
+    why: The condition stops the loop before search is printed.
+  - text: '0'
+    why: The code prints the task name rather than the remaining points.
+  answer: 1
+- id: st16
+  type: try
+  title: Replay the plan after feedback
+  starter: |
+    tasks = ["print", "group", "search"]
+    urgent = "print"
+    next_tasks = [urgent]
+    for task in tasks:
+        if task != urgent:
+            next_tasks.append(task)
+    print("next", next_tasks[0])
+  task: Set urgent to "search". Keep the old list and check the new first item.
+  check:
+    stdout_line: next search
+- id: st17
+  type: code
+  title: Promote an open task
+  task: 'Write promote_task(backlog, task). backlog is a list of unique task names. Return a new list. If
+    task is present, move it to the front and keep the other names in order. If it is absent, copy the original
+    list. Example: ([''a'', ''b'', ''c''], ''c'') returns [''c'', ''a'', ''b'']. Do not change backlog.'
+  exercise: exercises/practice.py
+  function: promote_task
+  test_class: PromoteTaskTests
+  hint_levels:
+  - Check that the requested task is open.
+  - For an open task, start the new list with its name.
+  - Append every other name in order. Use backlog[:] when the task is missing.
+- id: st18
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 English sentences. When would the help desk use an early demo and a formal release check?
+  rubric:
+  - Name the risk that early feedback reduces.
+  - Name a check worth making before release.
+  model_answer: I would show call grouping early because users may group calls in ways we missed. I would
+    use their feedback to plan the next change. I would check that repeated calls keep their original notes
+    before release.
+- id: st19
+  type: terminal
+  title: Hands-on in a local terminal
+  guide: handson.md
+  check: Compare the output and run the optional experiment in the guide.
+- id: st20
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st17
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

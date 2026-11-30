@@ -1,0 +1,323 @@
+unit: s4.m05.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Two laptops share one outside address
+  body: |
+    Two laptops open the library page from the same house.
+    The home gateway can give both requests the same outside source IP.
+    It can use different outside ports so each reply reaches the right laptop.
+
+    This is **NAPT**, the address-and-port form of **NAT**.
+    The gateway saves each translation as a **mapping**. A reply uses that mapping in reverse.
+    If outside port 5000 is free, the gateway can map 10.0.0.7:5000 to 203.0.113.8:5000.
+    If that outside port is taken, the gateway can map 10.0.0.8:5000 to 203.0.113.8:41001.
+    A dictionary can store a port and its endpoint, as in `{41000: ("10.0.0.7", 5000)}`.
+    The port is the key. Read its value with `returns[41000]`.
+    Our example uses private addresses inside. It uses a documentation address in place of a real public IP.
+- id: st02
+  type: predict
+  title: How can the gateway tell two replies apart?
+  code: |
+    outside_ip = "203.0.113.8"
+    laptop = (outside_ip, 41000)
+    tablet = (outside_ip, 41001)
+    print(laptop[1] == tablet[1])
+  answer: 2
+  choices:
+  - text: 'True'
+    why: The IP strings match, but the question compares ports.
+  - text: 203.0.113.8
+    why: Index 1 reads the port in each pair.
+  - text: 'False'
+    why: The two outside port numbers differ.
+  - text: '41000'
+    why: The equality test prints a Boolean.
+- id: st03
+  type: try
+  title: Watch an outside port change
+  starter: |
+    inside = ("10.0.0.7", 5000)
+    outside = ("203.0.113.8", 41000)
+    print(outside[1])
+  task: Change outside port 41000 to 41001. Leave the inside endpoint alone.
+  check:
+    stdout_line: '41001'
+- id: st04
+  type: parsons
+  title: Trace the return mapping
+  task: Record the inside endpoint under the outside port. Then print its IP.
+  lines:
+  - inside = ("10.0.0.7", 5000)
+  - public_port = 41000
+  - 'returns = {public_port: inside}'
+  - print(returns[public_port][0])
+  expected_stdout: |
+    10.0.0.7
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st05
+  type: fix
+  title: Preserve the remote destination
+  task: 'Rewrite only the source of a packet. Packet is (source, destination); each endpoint is (IP string,
+    port integer). Example: ((''inside'', 7), (''library'', 443)) with (''outside'', 9) gives ((''outside'',
+    9), (''library'', 443)).'
+  starter: |
+    def outbound(packet, outside):
+        source, destination = packet
+        return source, outside
+  solution: |
+    def outbound(packet, outside):
+        source, destination = packet
+        return outside, destination
+  tests: |
+    assert outbound((("10.0.0.7", 7), ("192.0.2.3", 443)), ("203.0.113.8", 9)) == (("203.0.113.8", 9), ("192.0.2.3", 443))
+    assert outbound((("a", 10), ("b", 10)), ("c", 10)) == (("c", 10), ("b", 10))
+  hint_levels:
+  - The laptop is the source of the outgoing packet.
+  - Keep the remote library as destination.
+  - Return outside, destination.
+  explanation: Source translation changes the sender fields. The tuple has a fixed size, so time and space
+    are O(1).
+- id: st06
+  type: read
+  title: Name the layers that supply the fields
+  body: |
+    The **OSI model** is a map of seven jobs. Protocols can span jobs in practice.
+
+    1. Physical sends signals.
+    2. Data link moves frames over a link.
+    3. Network routes packets across links.
+    4. Transport carries data between endpoints.
+    5. Session manages conversations.
+    6. Presentation handles data formats.
+    7. Application defines what the messages do.
+
+    IP addresses are layer 3 data. TCP and UDP ports are layer 4 data.
+    NAPT maps an IP address and port together. The port number can stay the same.
+    Real devices update **checksums**, which help detect damage to data.
+    Write `returns[key] = endpoint` to store a value.
+    Use `if key in returns` to check if the key exists.
+    Use `del returns[key]` to remove an existing key when its mapping expires.
+- id: st07
+  type: predict
+  title: Does changing a port mean changing HTTP?
+  code: |
+    before = ("10.0.0.7", 5000, "GET /hours")
+    after = ("203.0.113.8", 41000, before[2])
+    print(before[2] == after[2])
+  answer: 0
+  choices:
+  - text: 'True'
+    why: The network and transport fields changed. The model copied the application payload.
+  - text: 'False'
+    why: Changing a port does not change this HTTP request.
+  - text: '41000'
+    why: The comparison uses only the field at index 2.
+  - text: GET /hours
+    why: That is the shared payload. The comparison prints True.
+- id: st08
+  type: code
+  title: Allocate the lowest free outside port
+  exercise: exercises/practice.py
+  function: choose_port
+  test_class: ChoosePort
+  task: 'Returns maps occupied integer ports to endpoints. Search the inclusive interval 1 <= low <= high
+    <= 65535. Return the lowest free port or None. Keep returns unchanged. Example: {7: (''inside'', 9)},
+    7, 8 gives 8.'
+  hint_levels:
+  - Treat each key as a port already in use.
+  - Visit candidates in increasing order. Include the high end.
+  - Loop over range(low, high + 1); return port if port not in returns.
+- id: st09
+  type: predict
+  title: Which address does curl report for this client?
+  code: |
+    # Sample result from curl -w '%{local_ip} %{remote_ip}' on the laptop.
+    report = "10.0.0.7 192.0.2.40"
+    print(report.split()[0])
+  answer: 3
+  choices:
+  - text: 192.0.2.40
+    why: This is the peer address reported by curl.
+  - text: 203.0.113.8
+    why: The local socket runs before any upstream source translation.
+  - text: '41000'
+    why: The chosen format prints IP addresses only.
+  - text: 10.0.0.7
+    why: The local socket reports the laptop's own address.
+- id: st10
+  type: fix
+  title: Look up the destination port of a reply
+  task: 'Returns maps 0–100 outside ports to inside endpoints. Look up the reply''s destination port,
+    or return None for a miss. Example: {9: (''inside'', 7)}, 9 gives (''inside'', 7).'
+  starter: |
+    def reverse_lookup(returns, destination_port):
+        if destination_port in returns:
+            return destination_port
+        return None
+  solution: |
+    def reverse_lookup(returns, destination_port):
+        if destination_port in returns:
+            return returns[destination_port]
+        return None
+  tests: |
+    assert reverse_lookup({9: ("inside", 7)}, 9) == ("inside", 7)
+    assert reverse_lookup({9: ("inside", 7)}, 7) is None
+    assert reverse_lookup({}, 9) is None
+  hint_levels:
+  - The outside port is an index into the map.
+  - The destination to restore is the stored tuple.
+  - Return returns[destination_port] when the port exists.
+  explanation: One key gives the stored endpoint. The expected time and extra space are O(1).
+- id: st11
+  type: read
+  title: Track a mapping while it is active
+  body: |
+    A reply goes to the translated address and port.
+    The gateway looks up that port. It changes the destination back to the saved endpoint.
+    In this model, an unknown destination port gives no translation.
+
+    Real mappings may expire. They may also depend on the protocol and the remote endpoint.
+    An explicit port forwarding rule can serve a new inbound request.
+    A NAT mapping alone does not describe a firewall's security rules.
+- id: st12
+  type: predict
+  title: Can a reply use a removed mapping?
+  code: |
+    returns = {41000: ("10.0.0.7", 5000)}
+    del returns[41000]
+    print(41000 in returns)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: The example removes the only key before the check.
+  - text: 'False'
+    why: After del, the gateway model has no entry for this port.
+  - text: '41000'
+    why: The test reports whether the key exists.
+  - text: '5000'
+    why: There is no saved inside port left at that key.
+- id: st13
+  type: try
+  title: Send a reply to the active port
+  starter: |
+    returns = {41000: ("10.0.0.7", 5000)}
+    destination_port = 41999
+    if destination_port in returns:
+        print(returns[destination_port][0])
+    else:
+        print("no mapping")
+  task: Change destination_port to 41000 to find the saved inside IP.
+  check:
+    stdout_line: 10.0.0.7
+- id: st14
+  type: code
+  title: Translate a reply to its inside destination
+  exercise: exercises/practice.py
+  function: deliver_reply
+  test_class: DeliverReply
+  task: 'Packet is (source, destination), with endpoints (IP string, integer port). Accept only destination
+    IP outside_ip and ports in returns. Return (source, saved inside endpoint), or None. Example: ((''origin'',
+    443), (''outside'', 8)), ''outside'', {8: (''home'', 7)} gives ((''origin'', 443), (''home'', 7)).'
+  hint_levels:
+  - Check both parts of the outside destination.
+  - Then use the destination port to find the inside endpoint.
+  - If ip != outside_ip or port not in returns, return None. Otherwise return source, returns[port].
+- id: st15
+  type: read
+  title: Reuse a translation for the same endpoint
+  body: |
+    Our model has one outside IP and one protocol.
+    The same inside endpoint can reuse its outside port while the mapping is active.
+    Two endpoints with the same inside port still need distinct outside ports in this model.
+    A tuple is equal only if its items match in order.
+
+    At home, curl can report its local IP and its peer IP.
+    These fields describe the socket on your device. They cannot show a later router's mapping.
+- id: st16
+  type: predict
+  title: Can the remote port identify a local mapping?
+  code: |
+    # Sample curl -w '%{local_ip} %{local_port} %{remote_ip} %{remote_port}'
+    fields = "10.0.0.7 51007 192.0.2.40 443".split()
+    print(fields[1], fields[-1])
+  answer: 2
+  choices:
+  - text: 443 51007
+    why: That would print the peer port before the socket's local port.
+  - text: 51007 41000
+    why: Curl reports the peer port in the last field. No translated source port is printed.
+  - text: 51007 443
+    why: These are the client's local port and the server's port. Neither shows the outside mapping.
+  - text: 10.0.0.7 443
+    why: Index 1 is the local port. The source address is at index 0.
+- id: st17
+  type: predict
+  title: Are two inside endpoints equal if their ports match?
+  code: |
+    first = ("10.0.0.7", 5000)
+    second = ("10.0.0.8", 5000)
+    print(first == second)
+  answer: 0
+  choices:
+  - text: 'False'
+    why: The IP fields differ, so the pairs are different endpoints.
+  - text: 'True'
+    why: Both IP and port must match.
+  - text: '5000'
+    why: The code compares pairs instead of printing a port.
+  - text: 10.0.0.7
+    why: No code here takes only the first IP.
+- id: st18
+  type: code
+  title: Find a reusable mapping
+  exercise: exercises/practice.py
+  function: reuse_port
+  test_class: ReusePort
+  task: 'Returns maps up to 100 outside ports to distinct (IP, port) pairs. Return the outside port for
+    an exact inside match or None. Keep returns unchanged. Example: {8: (''a'', 7), 9: (''b'', 7)}, (''b'',
+    7) gives 9.'
+  hint_levels:
+  - Compare full endpoints instead of only the inside port.
+  - Loop over the outside ports and compare each saved value.
+  - If returns[port] == inside, return port. Return None after the loop.
+- id: st19
+  type: explain
+  title: Explain the result to a teammate
+  prompt: Explain in English how a reply reaches the right laptop. Name the layers for IP addresses and
+    ports.
+  rubric:
+  - Describe the outgoing mapping and the return lookup.
+  - Name OSI layers 3 and 4.
+  model_answer: The gateway saves the laptop's endpoint under an outside port. A reply to that port can
+    be sent to the saved endpoint. IP addresses are at layer 3, and TCP or UDP ports are at layer 4.
+- id: st20
+  type: terminal
+  title: Hands-on at home
+  guide: handson.md
+  check: Compare each result with the guide.
+- id: st21
+  type: boss
+  title: Unit checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st05
+  - st08
+  - st10
+  - st14
+  - st18
+  - st19
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st09
+  - st12
+  - st16
+  - st17
+  vocab: true

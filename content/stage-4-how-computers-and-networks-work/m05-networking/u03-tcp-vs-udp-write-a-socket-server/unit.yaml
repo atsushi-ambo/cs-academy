@@ -1,0 +1,90 @@
+id: s4.m05.u03
+title: 'TCP vs UDP: write a socket server'
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u01
+objectives:
+- Distinguish a byte stream from a sequence of datagrams.
+- Frame TCP requests and give each UDP sender the right reply.
+- Connect model operations to Python socket calls.
+skills:
+- network.tcp-streams
+- network.udp-datagrams
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: TCP
+  url: https://www.rfc-editor.org/rfc/rfc9293
+- kind: official_doc
+  title: UDP
+  url: https://www.rfc-editor.org/rfc/rfc768
+- kind: official_doc
+  title: Python socket module
+  url: https://docs.python.org/3.13/library/socket.html
+- kind: official_doc
+  title: Python socket programming HOWTO
+  url: https://docs.python.org/3.13/howto/sockets.html
+vocab:
+- en: client
+  ja: サービスを使う側
+- en: server
+  ja: 要求を受けて答える側
+- en: socket
+  ja: プログラムが通信に使う端点
+- en: byte
+  ja: データの8ビット単位
+- en: byte stream
+  ja: 順に読めるバイトの列
+- en: datagram
+  ja: 境界のあるデータ転送単位
+- en: chunk
+  ja: 一度に受け取ったデータの一部分
+- en: buffer
+  ja: 後で処理するデータを一時保持する場所
+- en: delimiter
+  ja: メッセージの区切り
+- en: framing
+  ja: ストリームからメッセージの境界を決めること
+- en: retransmission
+  ja: 失われたデータの再送
+- en: EOF
+  ja: ストリームの終わり
+- en: loopback
+  ja: 端末内に戻る通信経路
+- en: bind
+  ja: ソケットにローカルアドレスを割り当てる
+- en: listen
+  ja: TCPの接続要求を受ける準備をする
+- en: accept
+  ja: TCPの接続要求を受理して別ソケットを得る
+- en: recv
+  ja: 接続済みソケットから読む
+- en: sendall
+  ja: すべてのバイト送信を試み、失敗時は例外を上げる
+- en: recvfrom
+  ja: データと送信元端点を得る
+- en: sendto
+  ja: 指定した相手にデータを送る
+- en: timeout
+  ja: 応答を待つ時間の上限
+- en: ASCII
+  ja: 英数字や改行を1バイトで表せる文字コード
+- en: newline
+  ja: 改行文字
+- en: sender
+  ja: 送信元
+- en: peer
+  ja: 通信相手
+- en: half-close
+  ja: TCPで送信側だけを閉じること

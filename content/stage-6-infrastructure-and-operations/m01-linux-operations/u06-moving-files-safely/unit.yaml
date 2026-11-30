@@ -1,0 +1,76 @@
+id: s6.m01.u06
+title: 'Moving files safely: scp and SFTP'
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s1.m01.u02
+- s1.m04.u01
+- s6.m01.u03
+objectives:
+- Choose upload or download from a command.
+- Check file contents after transfer.
+- Use a temporary name until the copy is verified.
+skills:
+- ops.safe-file-transfer
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OpenSSH scp
+  url: https://man.openbsd.org/scp
+- kind: official_doc
+  title: OpenSSH sftp
+  url: https://man.openbsd.org/sftp
+- kind: official_doc
+  title: OpenSSH 9.0 release notes
+  url: https://www.openssh.com/txt/release-9.0
+- kind: official_doc
+  title: Python hashlib
+  url: https://docs.python.org/3.9/library/hashlib.html
+vocab:
+- en: scp
+  ja: SSHを使ってファイルをコピーするコマンド
+- en: SFTP
+  ja: SSH上でファイルを扱う通信方式
+- en: upload
+  ja: ローカルから遠隔側への転送
+- en: download
+  ja: 遠隔側からローカルへの転送
+- en: source
+  ja: コピー元
+- en: destination
+  ja: コピー先
+- en: working directory
+  ja: 相対パスの基準となる現在のディレクトリ
+- en: byte
+  ja: ファイルを構成するデータの単位
+- en: digest
+  ja: ファイル内容から算出した短い値
+- en: SHA-256
+  ja: 内容から256ビットの値を計算するハッシュ方式
+- en: hex
+  ja: 0から9とaからfで表す16進数
+- en: partial file
+  ja: 転送途中の不完全なファイル
+- en: temporary name
+  ja: 検証が済むまで使う仮のファイル名
+- en: overwrite
+  ja: 既存の内容を上書きする
+- en: rename
+  ja: ファイル名を変える
+- en: publish
+  ja: 検証済みファイルを利用先に出す
+- en: file mode
+  ja: ファイルの権限などを表す設定
+- en: filesystem
+  ja: ファイルを保存・管理する仕組み
+- en: race
+  ja: 複数の処理の実行順で結果が変わる状態
