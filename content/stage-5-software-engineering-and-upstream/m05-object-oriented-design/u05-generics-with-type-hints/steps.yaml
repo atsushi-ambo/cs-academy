@@ -320,7 +320,8 @@ steps:
   type: code
   title: 'Project: build a typed job queue'
   task: |
-    Implement `WorkQueue(Generic[T])` with a fresh `deque[T]` per instance.
+    Implement `WorkQueue(Generic[T])` that stores items in its own `collections.deque`,
+    created in `__init__`.
     `add(item: T) -> None` adds to the tail. `take() -> Optional[T]` removes from the head.
     Return None only when empty. Inputs never include None. Keep zero and empty strings.
     A new `WorkQueue[str]()` returns None. After adding "db" then "web", take returns "db" first.

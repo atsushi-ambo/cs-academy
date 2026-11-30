@@ -150,7 +150,8 @@ steps:
   title: Choose the next toy token
   task: |
     Write choose_next(scores). The dictionary maps token strings to non-negative integer scores.
-    Return the highest-scoring token. For a tie, return the one added first.
+    Return the highest-scoring token. A token may be the empty string; return it if it wins.
+    For a tie, return the one added first.
     Return None for an empty dictionary. Keep scores unchanged.
     For example, choose_next({"quiet": 2, "warm": 4, "cold": 4}) returns "warm".
   exercise: exercises/practice.py

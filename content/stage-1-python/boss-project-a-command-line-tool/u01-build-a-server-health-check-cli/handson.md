@@ -81,7 +81,13 @@ test -n "${scratch_dir:-}" && cd "$scratch_dir" &&
   python3 -m http.server 8765 --bind 127.0.0.1 --directory site
 ```
 
-From a second terminal in the same scratch folder, run these commands.
+Open a second terminal and move into the folder printed by the setup block.
+
+```sh
+cd "/path/printed/by/setup" && test -f health.py && echo ready
+```
+
+Continue only if it prints `ready`. Then run these commands.
 
 ```sh
 ok=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/)

@@ -346,7 +346,7 @@ steps:
   type: code
   title: 'Project: build a monitor from its diagram'
   task: |
-    Implement `Monitor(rule, sink)` from these links: Monitor ---- 1 Rule and Monitor ---- 1 Sink.
+    Implement `Monitor(rule, sink)` from these links: Monitor ---- 1 Rule and Monitor 0..* ---- 1 Sink.
     Keep both supplied objects. `record(host, ms)` calls `rule.label(ms)` once.
     If it returns "slow", call `sink.send("slow " + host)` once and return True.
     For any other label, send nothing and return False. Pass sink errors to the caller.
