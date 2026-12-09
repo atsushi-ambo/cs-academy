@@ -1,0 +1,43 @@
+id: s1.m03.u02
+title: "Tuples and unpacking"
+stage: 1
+module: "Collections"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m03.u01
+objectives:
+  - Explain how tuples differ from lists and when immutability is useful.
+  - Create single-element tuples using the trailing comma syntax.
+  - Unpack tuples into variables, swap values cleanly, and use star unpacking.
+  - Return multiple values from a function as a tuple and unpack them at the call site.
+  - Use tuples as dictionary keys for composite lookups such as coordinates or (host, port) pairs.
+skills:
+  - python.tuples.basic
+  - python.tuples.unpacking
+  - python.tuples.hashable-keys
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 5.3 Tuples and Sequences"
+    url: https://docs.python.org/3/tutorial/datastructures.html#tuples-and-sequences
+  - kind: official_doc
+    title: "Python Standard Library: Tuples"
+    url: https://docs.python.org/3/library/stdtypes.html#tuple
+vocab:
+  - {en: tuple, ja: タプル（変更できない順序付きデータ）}
+  - {en: immutable, ja: 変更できない（イミュータブルな）}
+  - {en: unpack, ja: アンパックする（要素を複数の変数に展開する）}
+  - {en: pack, ja: パックする（複数の値を1つのタプルにまとめる）}
+  - {en: swap, ja: 入れ替える}
+  - {en: star expression, ja: スター式（残りの要素をリストとして受け取る * 記法）}
+  - {en: hashable, ja: ハッシュ可能な（辞書のキーなどに使える）}
+  - {en: coordinate, ja: 座標}
+  - {en: fixed record, ja: 固定レコード（項目数が決まったデータ）}
+  - {en: trailing comma, ja: 末尾のカンマ}

@@ -1,0 +1,336 @@
+unit: s7.m04.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Conversations are arrays of role-tagged messages
+  body: |
+    Modern LLM chat APIs are stateless. Every request sends the full conversation as a list of
+    dictionaries, each tagged with a **message role**.
+    A `system` message (the **system prompt**) sets rules and persona. `user` holds what the person
+    asked, `assistant` holds prior model replies, and `tool` carries results returned by your code.
+    Keeping roles distinct lets the model separate developer rules from untrusted user input and
+    structured tool outputs.
+- id: st02
+  type: predict
+  title: Trace roles across a tool-assisted turn
+  code: |
+    messages = [
+        {"role": "system", "content": "Be concise."},
+        {"role": "user", "content": "Weather in Tokyo?"},
+        {"role": "assistant", "content": "call:get_weather"},
+        {"role": "tool", "content": "22C sunny"},
+    ]
+    print(" ".join(m["role"] for m in messages))
+  answer: 0
+  choices:
+  - text: system user assistant tool
+    why: The comprehension reads the role field of each message in list order.
+  - text: user assistant tool system
+    why: The system message is at index 0, not at the end.
+  - text: Be concise. Weather in Tokyo?
+    why: The code reads m["role"], not m["content"].
+  - text: system user tool assistant
+    why: The assistant requests the tool before the tool result appears.
+- id: st03
+  type: try
+  title: Append a tool result message
+  task: Change the final message role from "user" to "tool" so the script prints tool.
+  starter: |
+    messages = [
+        {"role": "system", "content": "Use tools for prices."},
+        {"role": "user", "content": "Price of tea?"},
+        {"role": "user", "content": "450 JPY"},
+    ]
+    print(messages[-1]["role"])
+  check:
+    stdout_line: tool
+- id: st04
+  type: read
+  title: Trim history to fit a token budget
+  body: |
+    Every model has a finite **context window**. Sending too many tokens fails the API call or
+    wastes money, so apps enforce a **token budget** with **truncation**.
+    A common pattern keeps the leading `system` prompt, then walks backward from the newest message
+    to retain the most recent contiguous turns that still fit within `max_tokens`.
+    Stop as soon as an older message would overflow the budget so you do not create confusing gaps.
+- id: st05
+  type: predict
+  title: Keeping the newest messages within budget
+  code: |
+    msgs = [
+        {"id": 1, "tokens": 40},
+        {"id": 2, "tokens": 30},
+        {"id": 3, "tokens": 25},
+    ]
+    kept = []
+    used = 0
+    for msg in reversed(msgs):
+        if used + msg["tokens"] > 60:
+            break
+        kept.append(msg["id"])
+        used += msg["tokens"]
+    kept.reverse()
+    print(kept)
+  answer: 2
+  choices:
+  - text: '[1, 2, 3]'
+    why: Total tokens are 95, which exceeds the 60-token budget.
+  - text: '[3, 2]'
+    why: kept.reverse() restores chronological order before printing.
+  - text: '[2, 3]'
+    why: Messages 3 (25) and 2 (30) sum to 55 <= 60; message 1 (40) would push it to 95.
+  - text: '[1, 2]'
+    why: Walking reversed(msgs) prioritizes the newest turns, not the oldest.
+- id: st06
+  type: fix
+  title: Allow an exact token budget match
+  task: |
+    Fix fits_budget(messages, max_tokens). Return True when the sum of msg["tokens"] across messages
+    is less than or equal to max_tokens, and False otherwise.
+  starter: |
+    def fits_budget(messages, max_tokens):
+        total = sum(m["tokens"] for m in messages)
+        return total < max_tokens
+  solution: |
+    def fits_budget(messages, max_tokens):
+        total = sum(m["tokens"] for m in messages)
+        return total <= max_tokens
+  tests: |
+    assert fits_budget([{"tokens": 10}, {"tokens": 20}], 30) is True
+    assert fits_budget([{"tokens": 10}, {"tokens": 21}], 30) is False
+    assert fits_budget([], 0) is True
+    assert fits_budget([{"tokens": 5}], 10) is True
+  hint_levels:
+  - Check what happens when total equals max_tokens.
+  - A message list using the full budget still fits.
+  - Replace < with <= in the return expression.
+  explanation: |-
+    Exact budget matches are valid and must return True. Using <= avoids rejecting a conversation
+    that uses every allowed token. Time is O(n) for n messages and extra space is O(1).
+- id: st07
+  type: code
+  title: Trim a conversation to a token budget
+  task: |
+    Write trim_messages(messages, max_tokens). messages is a list of dicts with "role", "content",
+    and "tokens" (non-negative int). max_tokens is a non-negative int.
+    If messages is non-empty and messages[0]["role"] == "system", keep messages[0] first as long as
+    its tokens <= max_tokens; if even that system message exceeds max_tokens, return [].
+    From the remaining messages, walk backward from the newest message and keep messages while the
+    running total stays <= max_tokens, stopping at the first message that does not fit.
+    Return the kept messages in their original chronological order without mutating messages.
+  exercise: exercises/practice.py
+  function: trim_messages
+  test_class: TrimMessages
+  hint_levels:
+  - Handle an empty messages list and an optional leading system message first.
+  - Iterate reversed(rest) and break as soon as used + msg["tokens"] > max_tokens.
+  - Reverse the collected tail and prepend the system message if one was kept.
+- id: st08
+  type: read
+  title: Describe callable functions with a tool schema
+  body: |
+    To let a model call your code reliably, you send a **tool schema** alongside `messages`.
+    Each schema declares a function `name`, a `description`, and a JSON Schema `parameters` object
+    with `properties` and a `required` list.
+    Validating schemas before calling the API catches typos early—such as listing a field in
+    `required` that was never declared in `properties`.
+- id: st09
+  type: predict
+  title: Catch a missing required property
+  code: |
+    props = {"city": {"type": "string"}}
+    required = ["city", "unit"]
+    missing = [name for name in required if name not in props]
+    print(missing)
+  answer: 1
+  choices:
+  - text: '[]'
+    why: unit is listed in required but absent from props.
+  - text: "['unit']"
+    why: city exists in props, while unit does not.
+  - text: "['city']"
+    why: city is present in props, so it is not missing.
+  - text: "['city', 'unit']"
+    why: Only names absent from props are collected.
+- id: st10
+  type: code
+  title: Build a validated tool schema
+  task: |
+    Write build_tool_schema(name, description, properties, required).
+    properties is a dict of parameter definitions and required is a list of parameter names.
+    If any item in required is not a key in properties, raise ValueError("unknown required property").
+    Otherwise return:
+    {"type": "function", "function": {"name": name, "description": description,
+    "parameters": {"type": "object", "properties": dict(properties), "required": list(required)}}}.
+    Do not mutate properties or required.
+  exercise: exercises/practice.py
+  function: build_tool_schema
+  test_class: BuildToolSchema
+  hint_levels:
+  - Check every name in required against properties before building the dict.
+  - Raise ValueError("unknown required property") if any required name is missing.
+  - Copy properties with dict(properties) and required with list(required).
+- id: st11
+  type: read
+  title: Stream partial replies with Server-Sent Events
+  body: |
+    Waiting for a full paragraph can feel slow. With **streaming**, the server sends incremental
+    chunks over HTTP using **SSE** (Server-Sent Events).
+    Each payload line begins with `data: ` followed by JSON containing a small text **delta**, or
+    the **sentinel** `[DONE]` to mark the end of the stream.
+    Blank lines and comment lines starting with `:` are normal keep-alives and should be ignored.
+- id: st12
+  type: predict
+  title: Stop reading at the [DONE] sentinel
+  code: |
+    import json
+
+    lines = [
+        'data: {"delta": "Hi"}',
+        'data: {"delta": "!"}',
+        'data: [DONE]',
+        'data: {"delta": "ignored"}',
+    ]
+    out = []
+    for line in lines:
+        payload = line[6:]
+        if payload == "[DONE]":
+            break
+        out.append(json.loads(payload)["delta"])
+    print("".join(out))
+  answer: 3
+  choices:
+  - text: Hi!ignored
+    why: The loop breaks immediately upon seeing [DONE].
+  - text: Hi
+    why: The second line adds "!" before [DONE] arrives.
+  - text: Hi![DONE]
+    why: The sentinel stops the loop and is never appended to out.
+  - text: Hi!
+    why: Both deltas before [DONE] are joined into "Hi!".
+- id: st13
+  type: parsons
+  title: Assemble two SSE delta chunks
+  task: Strip the data prefix, parse each JSON delta, and print the combined text.
+  lines:
+  - import json
+  - 'lines = [''data: {"delta": "AI "}'', ''data: {"delta": "API"}'']'
+  - parts = []
+  - 'for line in lines:'
+  - '    parts.append(json.loads(line[6:])["delta"])'
+  - print("".join(parts))
+  expected_stdout: AI API
+  hint_levels:
+  - Import json and define lines and parts before the loop.
+  - 'Slice off the 6-character "data: " prefix inside the loop.'
+  - Join parts and print the final string after the loop finishes.
+- id: st14
+  type: fix
+  title: Skip non-data SSE lines safely
+  task: |
+    Fix parse_sse_line(line). If line does not start with "data: ", return None.
+    Otherwise strip "data: " and whitespace. If the payload is "[DONE]", return "[DONE]".
+    Otherwise parse the JSON and return chunk.get("delta", "").
+  starter: |
+    import json
+
+    def parse_sse_line(line):
+        payload = line.strip()
+        if payload == "[DONE]":
+            return "[DONE]"
+        return json.loads(payload).get("delta", "")
+  solution: |
+    import json
+
+    def parse_sse_line(line):
+        if not line.startswith("data: "):
+            return None
+        payload = line[6:].strip()
+        if payload == "[DONE]":
+            return "[DONE]"
+        return json.loads(payload).get("delta", "")
+  tests: |
+    assert parse_sse_line("") is None
+    assert parse_sse_line(": keep-alive") is None
+    assert parse_sse_line("event: message") is None
+    assert parse_sse_line("data: [DONE]") == "[DONE]"
+    assert parse_sse_line('data: {"delta": "ok"}') == "ok"
+    assert parse_sse_line('data: {}') == ""
+  hint_levels:
+  - Non-data lines include blank lines, comments starting with ":", and event headers.
+  - 'Check line.startswith("data: ") before slicing or calling json.loads.'
+  - Return None when the prefix is missing, then slice line[6:].strip().
+  explanation: |-
+    SSE streams mix blank lines, comments, and event metadata with data lines. Guarding with
+    startswith("data: ") prevents JSONDecodeError on non-payload lines. Time is O(k) for line length k.
+- id: st15
+  type: predict
+  title: Ignore comments and blank lines in an SSE stream
+  code: |
+    lines = ["", ": ping", 'data: {"delta": "A"}', "event: chunk", 'data: {"delta": "B"}']
+    data_lines = [line for line in lines if line.startswith("data: ")]
+    print(len(data_lines))
+  answer: 1
+  choices:
+  - text: '5'
+    why: 'Blank, comment, and event lines do not start with "data: ".'
+  - text: '2'
+    why: 'Only the two lines beginning with "data: " match the filter.'
+  - text: '3'
+    why: 'event: chunk is metadata, not a data line.'
+  - text: '0'
+    why: 'Two entries begin with "data: ".'
+- id: st16
+  type: code
+  title: Assemble a full SSE stream
+  task: |
+    Write assemble_sse_stream(lines). lines is a list of raw SSE strings.
+    Ignore any line that does not start with "data: ".
+    Strip the "data: " prefix and surrounding whitespace.
+    If the payload equals "[DONE]", stop reading immediately.
+    Otherwise parse the JSON object and append chunk.get("delta", "") if it is a string.
+    Return the concatenated string.
+  exercise: exercises/practice.py
+  function: assemble_sse_stream
+  test_class: AssembleSseStream
+  hint_levels:
+  - 'Skip lines where not line.startswith("data: ").'
+  - Check payload == "[DONE]" and break before calling json.loads.
+  - Append chunk.get("delta", "") when isinstance(delta, str) and join at the end.
+- id: st17
+  type: terminal
+  title: Inspect SSE lines and schemas in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain trimming and streaming choices
+  prompt: In two to four English sentences, explain why apps keep the system message during context
+    trimming and why an SSE client stops when it receives [DONE].
+  rubric:
+  - Explain that keeping the system message preserves core instructions when older turns are dropped.
+  - Explain that [DONE] is the stream sentinel signaling no more delta chunks should be parsed.
+  model_answer: Keeping the system message ensures the model still follows its core rules even when
+    older user and assistant turns are trimmed to fit the token budget. In SSE streaming, [DONE] is
+    the end-of-stream sentinel that tells the client to stop parsing further data chunks.
+- id: st19
+  type: boss
+  title: Build a reliable LLM API client layer
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass assemble_sse_stream in st16.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st15
+  vocab: true

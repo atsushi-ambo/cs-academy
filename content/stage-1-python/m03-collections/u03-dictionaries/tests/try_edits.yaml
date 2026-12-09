@@ -1,0 +1,2 @@
+- find: '"ssh": 22}'
+  replace: '"ssh": 22, "https": 443}'

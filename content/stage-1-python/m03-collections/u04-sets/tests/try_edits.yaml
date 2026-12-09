@@ -1,0 +1,2 @@
+- find: '"web"]'
+  replace: '"web", "cache"]'

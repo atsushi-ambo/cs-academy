@@ -1,0 +1,326 @@
+unit: s7.m04.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Split documents into overlapping chunks
+  body: |
+    **RAG** (Retrieval-Augmented Generation) lets a model answer questions about private or recent
+    documents by fetching only the most relevant excerpts before calling the LLM.
+    Long documents are split into fixed-size **chunk** pieces. Adding **overlap** between neighboring
+    chunks keeps facts that straddle a boundary from being cut in half.
+    Always enforce `0 <= overlap < chunk_size` so the sliding window moves forward every step.
+- id: st02
+  type: predict
+  title: Overlap preserves text across a chunk boundary
+  code: |
+    text = "abcdef"
+    chunk_size = 4
+    overlap = 2
+    step = chunk_size - overlap
+    chunks = [text[i:i + chunk_size] for i in range(0, len(text) - overlap, step)]
+    print(chunks)
+  answer: 1
+  choices:
+  - text: "['abcd', 'ef']"
+    why: With overlap 2, the second chunk starts at index 2 rather than index 4.
+  - text: "['abcd', 'cdef']"
+    why: Step is 4 - 2 = 2, so chunks start at indices 0 and 2 and share "cd".
+  - text: "['abc', 'def']"
+    why: chunk_size is 4, so each chunk has up to 4 characters.
+  - text: "['abcd', 'bcde', 'cdef']"
+    why: Step is 2, not 1, so index 1 is skipped.
+- id: st03
+  type: try
+  title: Keep a two-character overlap between chunks
+  task: Change overlap so that the two chunks share "bc" and the script prints ['abc', 'bcd'].
+  starter: |
+    text = "abcd"
+    chunk_size = 3
+    overlap = 0
+    step = chunk_size - overlap
+    chunks = [text[0:chunk_size], text[step:step + chunk_size]]
+    print(chunks)
+  check:
+    stdout_line: "['abc', 'bcd']"
+- id: st04
+  type: fix
+  title: Prevent an infinite loop in chunk stepping
+  task: |
+    Fix step_size(chunk_size, overlap). Raise ValueError("invalid chunk settings") if chunk_size <= 0,
+    overlap < 0, or overlap >= chunk_size. Otherwise return chunk_size - overlap.
+  starter: |
+    def step_size(chunk_size, overlap):
+        if chunk_size <= 0 or overlap < 0 or overlap > chunk_size:
+            raise ValueError("invalid chunk settings")
+        return chunk_size - overlap
+  solution: |
+    def step_size(chunk_size, overlap):
+        if chunk_size <= 0 or overlap < 0 or overlap >= chunk_size:
+            raise ValueError("invalid chunk settings")
+        return chunk_size - overlap
+  tests: |
+    assert step_size(100, 20) == 80
+    assert step_size(50, 0) == 50
+    for bad in ((0, 0), (-5, 0), (10, -1), (10, 10), (10, 12)):
+        try:
+            step_size(*bad)
+        except ValueError as exc:
+            assert str(exc) == "invalid chunk settings"
+        else:
+            raise AssertionError(f"Expected ValueError for {bad}")
+  hint_levels:
+  - What happens when overlap equals chunk_size?
+  - A step of 0 makes a sliding-window loop run forever.
+  - Change overlap > chunk_size to overlap >= chunk_size.
+  explanation: |-
+    When overlap == chunk_size, chunk_size - overlap is 0 and the window never advances.
+    Rejecting overlap >= chunk_size guarantees strict forward progress in O(1) time.
+- id: st05
+  type: code
+  title: Chunk text with overlap
+  task: |
+    Write chunk_text(text, chunk_size, overlap).
+    Raise ValueError("invalid chunk settings") if chunk_size <= 0, overlap < 0, or overlap >= chunk_size.
+    If text is empty, return [].
+    Otherwise slide a window of width chunk_size with step = chunk_size - overlap starting at index 0.
+    Append text[start:start + chunk_size] and stop once start + chunk_size >= len(text).
+    For example, chunk_text("abcdef", 4, 1) returns ["abcd", "def"].
+  exercise: exercises/practice.py
+  function: chunk_text
+  test_class: ChunkText
+  hint_levels:
+  - Validate chunk_size and overlap first, then handle text == "".
+  - Use a while loop with start = 0 and step = chunk_size - overlap.
+  - Break right after appending when start + chunk_size >= len(text).
+- id: st06
+  type: read
+  title: Measure meaning closeness with cosine similarity
+  body: |
+    An **embedding** maps a chunk of text to a list of numbers (a vector).
+    To compare a query vector with a document vector, compute their **dot product** divided by the
+    product of their Euclidean lengths (`math.sqrt(sum(x * x for x in vec))`).
+    This **cosine similarity** ranges from `-1.0` to `1.0`: `1.0` means identical direction, `0.0`
+    means orthogonal (unrelated), and length scaling does not distort the score.
+- id: st07
+  type: predict
+  title: Scaling a vector keeps cosine similarity at 1.0
+  code: |
+    import math
+
+    a = [1.0, 2.0]
+    b = [3.0, 6.0]
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    print(round(dot / (norm_a * norm_b), 2))
+  answer: 0
+  choices:
+  - text: '1.0'
+    why: b is 3 * a, so both vectors point in the exact same direction.
+  - text: '3.0'
+    why: Dividing by the product of norms cancels out the factor of 3.
+  - text: '15.0'
+    why: 15.0 is the raw dot product before dividing by the norms.
+  - text: '0.5'
+    why: Parallel vectors have cosine similarity 1.0, not 0.5.
+- id: st08
+  type: predict
+  title: Orthogonal vectors score zero
+  code: |
+    import math
+
+    a = [1.0, 0.0]
+    b = [0.0, 5.0]
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    print(dot / (norm_a * norm_b))
+  answer: 2
+  choices:
+  - text: '1.0'
+    why: The vectors point along different axes and share no overlap.
+  - text: '5.0'
+    why: Each coordinate product is zero (1*0 + 0*5 = 0).
+  - text: '0.0'
+    why: The dot product is 0.0 and both norms are positive, giving 0.0.
+  - text: '-1.0'
+    why: -1.0 occurs for opposite directions, not perpendicular ones.
+- id: st09
+  type: parsons
+  title: Compute cosine similarity in pure Python
+  task: Calculate the dot product and vector norms with math.sqrt, then print the rounded similarity.
+  lines:
+  - import math
+  - a, b = [3.0, 4.0], [3.0, 4.0]
+  - dot = sum(x * y for x, y in zip(a, b))
+  - norm_a = math.sqrt(sum(x * x for x in a))
+  - norm_b = math.sqrt(sum(y * y for y in b))
+  - print(round(dot / (norm_a * norm_b), 2))
+  expected_stdout: '1.0'
+  hint_levels:
+  - Import math and define the two vectors before computing the dot product.
+  - Compute dot, norm_a, and norm_b before dividing.
+  - Divide dot by (norm_a * norm_b) and print the rounded result.
+- id: st10
+  type: code
+  title: Implement cosine similarity
+  task: |
+    Write cosine_similarity(vec_a, vec_b) using only the Python standard library (math.sqrt).
+    If len(vec_a) != len(vec_b) or len(vec_a) == 0, raise ValueError("incompatible vectors").
+    If either vector has zero norm, return 0.0.
+    Otherwise return dot(vec_a, vec_b) / (norm(vec_a) * norm(vec_b)).
+  exercise: exercises/practice.py
+  function: cosine_similarity
+  test_class: CosineSimilarity
+  hint_levels:
+  - Check vector lengths before computing sums.
+  - Guard against division by zero when norm_a == 0.0 or norm_b == 0.0.
+  - Compute dot with zip and norms with math.sqrt(sum(x * x for x in vec)).
+- id: st11
+  type: read
+  title: Rank top-k chunks and abstain below a threshold
+  body: |
+    Once every chunk has a similarity score, retrieval keeps only candidates with
+    `score >= min_score`, sorts by highest score first (breaking ties deterministically by ID),
+    and returns the **top-k** results.
+    Next, **grounding** injects those chunks into the prompt with a **citation** tag like `[doc-1]`.
+    If no chunk clears `min_score`, the app should trigger **abstention** instead of letting the
+    model guess from memory.
+- id: st12
+  type: predict
+  title: Filter by min_score before slicing top-k
+  code: |
+    scored = [("d1", 0.92), ("d2", 0.41), ("d3", 0.78)]
+    kept = [doc_id for doc_id, score in sorted(scored, key=lambda x: (-x[1], x[0])) if score >= 0.7]
+    print(kept[:2])
+  answer: 3
+  choices:
+  - text: "['d1', 'd2']"
+    why: d2 has score 0.41, which is below the 0.7 threshold.
+  - text: "['d3', 'd1']"
+    why: Sorting by -score puts 0.92 (d1) ahead of 0.78 (d3).
+  - text: "['d1', 'd3', 'd2']"
+    why: d2 is filtered out and the slice caps the result at 2 items.
+  - text: "['d1', 'd3']"
+    why: d1 (0.92) and d3 (0.78) both pass >= 0.7 and appear in descending score order.
+- id: st13
+  type: fix
+  title: Sort retrieved chunks from highest to lowest score
+  task: |
+    Fix sort_matches(matches). matches is a list of dicts with "id" and "score".
+    Return a new list sorted by highest score first, breaking ties by "id" ascending.
+    Do not mutate matches.
+  starter: |
+    def sort_matches(matches):
+        return sorted(matches, key=lambda m: (m["score"], m["id"]))
+  solution: |
+    def sort_matches(matches):
+        return sorted(matches, key=lambda m: (-m["score"], m["id"]))
+  tests: |
+    items = [{"id": "b", "score": 0.5}, {"id": "a", "score": 0.9}, {"id": "c", "score": 0.9}]
+    snapshot = list(items)
+    ordered = sort_matches(items)
+    assert [m["id"] for m in ordered] == ["a", "c", "b"]
+    assert items == snapshot
+  hint_levels:
+  - Python sorted() orders tuples ascending by default.
+  - Negating a numeric score reverses only the score order while keeping id ascending.
+  - 'Use key=lambda m: (-m["score"], m["id"]).'
+  explanation: |-
+    Negating the score sorts highest similarity first while keeping alphabetical tie-breaking on id.
+    Sorting n items takes O(n log n) time and O(n) space.
+- id: st14
+  type: code
+  title: Retrieve top-k matching chunks
+  task: |
+    Write retrieve_top_k(query_vec, docs, k, min_score=0.0).
+    docs is a list of dicts with "id", "text", and "vector".
+    Compute cosine similarity between query_vec and each doc["vector"] (using pure Python math.sqrt;
+    treat zero-norm vectors as score 0.0 and raise ValueError("incompatible vectors") on length mismatch
+    or empty vector).
+    Keep only docs with score >= min_score, sort by (-score, id), and return up to k dicts of the form
+    {"id": ..., "text": ..., "score": ...}. If k <= 0, return []. Do not mutate docs.
+  exercise: exercises/practice.py
+  function: retrieve_top_k
+  test_class: RetrieveTopK
+  hint_levels:
+  - Return [] immediately if k <= 0.
+  - Score each doc, filter with score >= min_score, and build new result dicts.
+  - Sort by (-item["score"], item["id"]) and slice [:k].
+- id: st15
+  type: predict
+  title: Abstain when no chunk meets the threshold
+  code: |
+    matches = []
+    if not matches:
+        prompt = "I do not have enough context to answer."
+    else:
+        prompt = f"Context: {matches[0]['text']}"
+    print(prompt)
+  answer: 1
+  choices:
+  - text: 'Context: '
+    why: The if not matches branch runs when matches is empty.
+  - text: I do not have enough context to answer.
+    why: An empty matches list triggers abstention instead of building a context block.
+  - text: '[]'
+    why: The code prints the prompt string, not the matches list.
+  - text: 'Context: None'
+    why: matches[0] is never accessed because the if branch executes first.
+- id: st16
+  type: code
+  title: Assemble a grounded prompt with citations
+  task: |
+    Write build_grounded_prompt(question, matches).
+    matches is a list of dicts with "id" and "text".
+    If matches is empty, return "I do not have enough context to answer.".
+    Otherwise return a newline-joined string with:
+    1) "Context:"
+    2) One line per match formatted as "[<id>] <text>"
+    3) "Question: <question>"
+    4) "Answer using only the context above and cite IDs in brackets."
+  exercise: exercises/practice.py
+  function: build_grounded_prompt
+  test_class: BuildGroundedPrompt
+  hint_levels:
+  - Check if not matches first and return the exact abstention message.
+  - Build a list of lines starting with "Context:" and append f"[{m['id']}] {m['text']}".
+  - Append the Question line and the citation instruction line, then return "\n".join(lines).
+- id: st17
+  type: terminal
+  title: Run a pure-Python RAG search in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain chunk overlap and abstention
+  prompt: In two to four English sentences, explain why RAG pipelines overlap adjacent chunks and
+    why they abstain when no chunk clears the similarity threshold.
+  rubric:
+  - Explain that overlap prevents facts at chunk boundaries from being split apart.
+  - Explain that abstaining below the threshold reduces hallucination when no relevant context exists.
+  model_answer: Overlapping chunks ensures that sentences or facts near a boundary remain intact in
+    at least one chunk during retrieval. Abstaining when all scores fall below the similarity
+    threshold stops the model from inventing an unsupported answer when the knowledge base lacks
+    relevant evidence.
+- id: st19
+  type: boss
+  title: Build a pure-Python RAG retriever
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st07
+  - st08
+  - st12
+  - st15
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass retrieve_top_k in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st08
+  - st12
+  - st15
+  vocab: true

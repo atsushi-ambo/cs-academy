@@ -1,0 +1,61 @@
+id: s7.m04.u05
+title: 'Evals: measuring quality'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m04.u01
+- s7.m04.u02
+objectives:
+- Grade model outputs deterministically with exact, substring, and JSON-key checks.
+- Compute precision, recall, and pass rate from labeled evaluation runs.
+- Detect per-case regressions and improvements across prompt versions.
+- Parse and validate structured LLM-as-a-judge rubric verdicts safely.
+skills:
+- ai.deterministic-graders
+- ai.eval-metrics
+- ai.regression-tracking
+- ai.llm-judge-parsing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: Python unittest framework
+  url: https://docs.python.org/3/library/unittest.html
+- kind: official_doc
+  title: Python statistics module
+  url: https://docs.python.org/3/library/statistics.html
+vocab:
+- en: eval
+  ja: 評価テスト（モデルの出力品質を自動で測る仕組み）
+- en: golden dataset
+  ja: ゴールデンデータセット（正解付きの基準評価データ）
+- en: deterministic grader
+  ja: 決定的採点器（ルールやスキーマで再現性高く採点する関数）
+- en: pass rate
+  ja: 合格率（全件に対する合格ケースの割合）
+- en: precision
+  ja: 適合率（陽性と予測したうち本当に正解だった割合）
+- en: recall
+  ja: 再現率（本当の正解のうち陽性と予測できた割合）
+- en: regression
+  ja: リグレッション（変更前に通っていたケースが落ちること）
+- en: LLM-as-a-judge
+  ja: LLM審査員（別モデルにルーブリックで出力を採点させる手法）
+- en: rubric
+  ja: ルーブリック（採点基準とスコア定義を明文化した表）
+- en: false positive
+  ja: 偽陽性（誤って合格・陽性と判定してしまうこと）

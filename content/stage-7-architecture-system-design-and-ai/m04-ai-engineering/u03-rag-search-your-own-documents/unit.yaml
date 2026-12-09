@@ -1,0 +1,61 @@
+id: s7.m04.u03
+title: 'RAG: search your own documents'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m04.u01
+- s7.m04.u02
+objectives:
+- Split long documents into fixed-size chunks with overlap.
+- Compute vector dot product and cosine similarity in pure Python.
+- Rank top-k document chunks while filtering out weak matches.
+- Assemble a grounded prompt with citations and abstain when context is insufficient.
+skills:
+- ai.rag-chunking
+- ai.cosine-similarity
+- ai.top-k-retrieval
+- ai.grounded-prompting
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python built-in zip function
+  url: https://docs.python.org/3/library/functions.html#zip
+- kind: official_doc
+  title: Python Sorting HOW TO
+  url: https://docs.python.org/3/howto/sorting.html
+vocab:
+- en: RAG
+  ja: 検索拡張生成（外部文書を検索してプロンプトに補う手法）
+- en: chunk
+  ja: チャンク（検索しやすい長さに分割した文書片）
+- en: overlap
+  ja: オーバーラップ（隣接チャンク間で重複させる範囲）
+- en: embedding
+  ja: 埋め込みベクトル（テキストの意味を数値列で表したもの）
+- en: dot product
+  ja: 内積（対応する要素の積を足し合わせた値）
+- en: cosine similarity
+  ja: コサイン類似度（2つのベクトルの向きの近さ）
+- en: top-k
+  ja: 上位k件（類似度の高い順に選ぶ件数）
+- en: grounding
+  ja: グラウンディング（取得した根拠文書に基づいて回答させること）
+- en: citation
+  ja: 引用（回答の根拠となった文書IDや出典の表示）
+- en: abstention
+  ja: 棄権・回答保留（十分な根拠がないときに答えない判断）

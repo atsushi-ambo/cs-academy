@@ -1,0 +1,346 @@
+# Play sequence for Sets.
+unit: s1.m03.u04
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Why sets?"
+    body: |
+      A **set** is an **unordered** collection of **unique** hashable items.
+      Duplicates are automatically ignored:
+
+      ```python
+      tags = {"web", "db", "web"}
+      print(len(tags))     # 2
+      print("db" in tags)  # True
+      ```
+
+      Checking `x in my_set` takes **O(1)** average time—almost instant even
+      with a million items—whereas `x in my_list` scans the list from start to
+      finish.
+
+  - id: st02
+    type: try
+    title: "Count unique tags"
+    starter: |
+      tags = ["web", "db", "web"]
+      unique_tags = set(tags)
+      print(len(unique_tags))
+    task: "Run the code. Then add \"cache\" to the tags list and run it again so it prints 3."
+    check: {stdout_line: "3"}
+
+  - id: st03
+    type: read
+    title: "Empty set: set() vs {}"
+    body: |
+      Empty curly braces `{}` create an empty **dictionary**, **not** a set.
+      Always write `set()` to create an empty set:
+
+      ```python
+      empty_dict = {}
+      empty_set = set()
+      empty_set.add("web01")
+      empty_set.discard("missing")   # safe: does nothing if absent
+      # empty_set.remove("missing")  # raises KeyError if absent
+      ```
+
+  - id: st04
+    type: predict
+    title: "Braces or set()?"
+    code: |
+      a = {}
+      b = set()
+      print(type(a).__name__, type(b).__name__)
+    choices:
+      - text: "set set"
+        why: "Empty braces {} always create a dict, not a set."
+      - text: "dict set"
+        why: "Correct. {} is an empty dict, while set() creates an empty set."
+      - text: "dict dict"
+        why: "set() explicitly creates a set."
+      - text: "set dict"
+        why: "It is the opposite: {} is dict and set() is set."
+    answer: 1
+    hint_levels:
+      - "What type does empty {} create in Python?"
+      - "{} is reserved for an empty dictionary."
+      - "a is a dict and b is a set."
+
+  - id: st05
+    type: read
+    title: "Union, intersection, and difference"
+    body: |
+      Sets shine when comparing two collections:
+
+      ```python
+      expected = {"web01", "web02", "db01"}
+      running  = {"web01", "db01", "cache01"}
+
+      expected | running   # union: all items in either set
+      expected & running   # intersection: items in both sets
+      expected - running   # difference: in expected, not in running ("web02")
+      running - expected   # difference: in running, not in expected ("cache01")
+      ```
+
+      Notice that `a - b` is **not** the same as `b - a`.
+
+  - id: st06
+    type: predict
+    title: "Difference and intersection"
+    code: |
+      expected = {"web01", "web02", "db01"}
+      running = {"web01", "db01", "cache01"}
+      print(sorted(expected - running), sorted(expected & running))
+    choices:
+      - text: "['cache01'] ['db01', 'web01']"
+        why: "expected - running keeps items in expected that are missing from running ('web02'), not 'cache01'."
+      - text: "['web02'] ['db01', 'web01']"
+        why: "Correct. 'web02' is in expected but not running; 'db01' and 'web01' are in both."
+      - text: "['cache01', 'web02'] ['db01', 'web01']"
+        why: "That first list is symmetric difference (^), not expected - running."
+      - text: "['web02'] ['cache01', 'db01', 'web01', 'web02']"
+        why: "& is intersection (items in both), not union (|)."
+    answer: 1
+    hint_levels:
+      - "Which item is in expected but NOT in running?"
+      - "Which items appear in BOTH expected and running?"
+      - "sorted(expected - running) is ['web02'] and sorted(expected & running) is ['db01', 'web01']."
+
+  - id: st07
+    type: parsons
+    title: "Find missing servers"
+    task: "Arrange the lines to compute the sorted list of servers that are expected but not running."
+    lines:
+      - 'expected = {"web01", "web02", "db01"}'
+      - 'running = {"web01", "db01"}'
+      - "missing = sorted(expected - running)"
+      - "print(missing)"
+    expected_stdout: "['web02']"
+    hint_levels:
+      - "Define expected and running before taking their difference."
+      - "Subtract running from expected and sort the result."
+      - "Print missing on the last line."
+
+  - id: st08
+    type: read
+    title: "Deduplicating while preserving order"
+    body: |
+      Converting a list directly with `list(set(items))` removes duplicates,
+      but it **loses the original order**.
+
+      To keep the first occurrence in original order **and** stay fast (`O(n)`
+      instead of `O(n²)`), track what you have seen in a `set`:
+
+      ```python
+      seen = set()
+      result = []
+      for item in items:
+          if item not in seen:
+              seen.add(item)
+              result.append(item)
+      ```
+
+  - id: st09
+    type: predict
+    title: "Union removes duplicates"
+    code: |
+      a = {"web", "db"}
+      b = {"db", "cache"}
+      print(len(a | b), sorted(a | b))
+    choices:
+      - text: "4 ['cache', 'db', 'db', 'web']"
+        why: "Sets never store duplicate items, so 'db' appears only once."
+      - text: "3 ['cache', 'db', 'web']"
+        why: "Correct. The union contains 'cache', 'db', and 'web'—3 unique items."
+      - text: "1 ['db']"
+        why: "That would be the intersection (a & b), not the union (a | b)."
+      - text: "2 ['cache', 'web']"
+        why: "Union keeps 'db' as well because it is in both sets."
+    answer: 1
+    hint_levels:
+      - "What does the | operator compute?"
+      - "Union combines all unique items from both sets."
+      - "There are 3 unique items: ['cache', 'db', 'web']."
+
+  - id: st10
+    type: fix
+    title: "Fix empty set initialization"
+    task: "Fix collect_hosts(records) so it returns a set of all unique host names."
+    starter: |
+      def collect_hosts(records):
+          hosts = {}
+          for host in records:
+              hosts.add(host)
+          return hosts
+    tests: |
+      assert collect_hosts(["web01", "db01", "web01"]) == {"web01", "db01"}
+      assert collect_hosts([]) == set()
+    solution: |
+      def collect_hosts(records):
+          hosts = set()
+          for host in records:
+              hosts.add(host)
+          return hosts
+    explanation: "{} creates an empty dictionary, which has no .add() method. Use set() to create an empty set."
+    hint_levels:
+      - "What type is hosts = {}?"
+      - "Dictionaries do not have an .add() method."
+      - "Change hosts = {} to hosts = set()."
+
+  - id: st11
+    type: read
+    title: "Subsets and safe removal"
+    body: |
+      You can check whether every item of set `a` is inside set `b` with `<=`:
+
+      ```python
+      required = {"http", "https"}
+      enabled = {"http", "https", "ssh"}
+      required <= enabled   # True (required is a subset of enabled)
+      ```
+
+      When modifying a set, `s.discard(x)` removes `x` if present and does
+      nothing if absent, while `s.remove(x)` raises `KeyError` if `x` is
+      absent.
+
+  - id: st12
+    type: predict
+    title: "add() and discard()"
+    code: |
+      s = {"a", "b"}
+      s.add("a")
+      s.discard("z")
+      print(len(s), "b" in s)
+    choices:
+      - text: "3 True"
+        why: "'a' is already in s, so s.add('a') does not increase the length."
+      - text: "2 True"
+        why: "Correct. Adding duplicate 'a' is a no-op, discarding missing 'z' is safe, and 'b' is still in s."
+      - text: "KeyError"
+        why: "discard() silently ignores missing items (unlike remove())."
+      - text: "2 False"
+        why: "'b' was never removed from s."
+    answer: 1
+    hint_levels:
+      - "Does s.add('a') change the length when 'a' is already in s?"
+      - "Does s.discard('z') raise an error if 'z' is not in s?"
+      - "s still has {'a', 'b'}, so it prints 2 True."
+
+  - id: st13
+    type: predict
+    title: "Subset comparison"
+    code: |
+      required = {"http", "https"}
+      enabled = {"http", "https", "ssh"}
+      print(required <= enabled, enabled <= required)
+    choices:
+      - text: "True True"
+        why: "enabled contains 'ssh', which is not in required, so enabled <= required is False."
+      - text: "False True"
+        why: "Every item in required is in enabled, so required <= enabled is True."
+      - text: "True False"
+        why: "Correct. required is a subset of enabled, but enabled is not a subset of required."
+      - text: "False False"
+        why: "Both 'http' and 'https' are in enabled."
+    answer: 2
+    hint_levels:
+      - "a <= b means every element of a is also in b."
+      - "Are all elements of required inside enabled? Yes."
+      - "Are all elements of enabled inside required? No ('ssh' is missing)."
+
+  - id: st14
+    type: fix
+    title: "Fix the difference direction"
+    task: "missing_servers(expected, running) should return a sorted list of servers in expected that are NOT in running."
+    starter: |
+      def missing_servers(expected, running):
+          return sorted(set(running) - set(expected))
+    tests: |
+      assert missing_servers(["web01", "web02", "db01"], ["web01", "cache01"]) == ["db01", "web02"]
+      assert missing_servers(["web01"], ["web01"]) == []
+      assert missing_servers([], ["web01"]) == []
+    solution: |
+      def missing_servers(expected, running):
+          return sorted(set(expected) - set(running))
+    explanation: "Set difference is directional: expected - running gives items missing from running, while running - expected gives extra items."
+    hint_levels:
+      - "What does set(running) - set(expected) compute?"
+      - "running - expected finds extra servers, not missing ones."
+      - "Swap the operands to set(expected) - set(running)."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: unique count"
+    exercise: exercises/practice.py
+    function: unique_count
+    test_class: UniqueCount
+    hint_levels:
+      - "Convert items into a set to drop duplicates."
+      - "Use len(set(items))."
+      - "Return len(set(items)) without modifying items."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: inventory diff"
+    exercise: exercises/practice.py
+    function: inventory_diff
+    test_class: InventoryDiff
+    hint_levels:
+      - "Convert both expected and actual into sets."
+      - "missing is sorted(expected_set - actual_set); extra is sorted(actual_set - expected_set)."
+      - "Return {'missing': ..., 'extra': ...}."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: deduplicate keeping order"
+    exercise: exercises/practice.py
+    function: deduplicate_keep_order
+    test_class: DeduplicateKeepOrder
+    hint_levels:
+      - "Use a seen = set() alongside result = []."
+      - "For each item, if item not in seen, add it to seen and append it to result."
+      - "Return result without mutating items."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: server inventory diff"
+    guide: handson.md
+    check: "The commit exists and diff_hosts.py prints the expected output."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why {} creates a dictionary instead of an empty set, and why `x in seen_set` is faster than `x in seen_list` for large data."
+    rubric: ["explains {} vs set()", "explains hash/O(1) lookup vs linear scan", "gives a concrete example"]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Set Sentinel"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st14, st16]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st13]
+  minimum_correct: 3
+  title: "Placement: common tags"
+  starter: |
+    def common_tags(first, second):
+        """Return a sorted list of unique tags present in both `first` and `second`.
+
+        Do not mutate either input.
+
+        >>> common_tags(["web", "db", "web"], ["db", "cache", "web"])
+        ['db', 'web']
+        """
+        raise NotImplementedError
+  tests: |
+    a = ["web", "db", "web"]
+    b = ["db", "cache", "web"]
+    assert common_tags(a, b) == ["db", "web"], "Return sorted intersection"
+    assert a == ["web", "db", "web"] and b == ["db", "cache", "web"], "Leave inputs unchanged"
+    assert common_tags(["a"], ["b"]) == [], "Handle disjoint inputs"
+    assert common_tags([], ["a"]) == [], "Handle empty input"

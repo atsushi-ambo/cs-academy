@@ -1,0 +1,346 @@
+# Play sequence for List comprehensions.
+unit: s1.m03.u05
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Transforming lists in one expression"
+    body: |
+      In Unit 1 you built new lists with the four-step collect pattern:
+
+      ```python
+      nums = [1, 2, 3, 4]
+      doubled = []
+      for n in nums:
+          doubled.append(n * 2)
+      ```
+
+      A **list comprehension** writes the same transformation concisely in one
+      expression:
+
+      ```python
+      doubled = [n * 2 for n in nums]   # [2, 4, 6, 8]
+      ```
+
+      It always creates a **new** list and leaves `nums` untouched.
+
+  - id: st02
+    type: try
+    title: "Scale a list with a comprehension"
+    starter: |
+      nums = [1, 2, 3, 4]
+      scaled = [n * 2 for n in nums]
+      print(scaled)
+    task: "Run the code. Then change n * 2 to n * 10 so it prints [10, 20, 30, 40]."
+    check: {stdout_line: "[10, 20, 30, 40]"}
+
+  - id: st03
+    type: read
+    title: "Filtering with a trailing if"
+    body: |
+      Add an `if` clause at the end to **filter** which items are kept:
+
+      ```python
+      nums = [1, 2, 3, 4, 5]
+      even_tens = [n * 10 for n in nums if n % 2 == 0]
+      # [20, 40]
+      ```
+
+      Read it from left to right:
+      **"Collect `n * 10` for each `n` in `nums` if `n` is even."**
+
+  - id: st04
+    type: predict
+    title: "Filter and transform"
+    code: |
+      nums = [1, 2, 3, 4, 5]
+      result = [n * 10 for n in nums if n % 2 == 0]
+      print(result)
+    choices:
+      - text: "[10, 20, 30, 40, 50]"
+        why: "The if n % 2 == 0 clause filters out odd numbers (1, 3, 5)."
+      - text: "[2, 4]"
+        why: "Each kept number is also multiplied by 10."
+      - text: "[20, 40]"
+        why: "Correct. Only even numbers (2 and 4) pass the filter, and each is multiplied by 10."
+      - text: "[10, 30, 50]"
+        why: "n % 2 == 0 selects even numbers, not odd numbers."
+    answer: 2
+    hint_levels:
+      - "Which numbers in [1, 2, 3, 4, 5] satisfy n % 2 == 0?"
+      - "2 and 4 pass the filter."
+      - "Multiplying 2 and 4 by 10 produces [20, 40]."
+
+  - id: st05
+    type: read
+    title: "Conditional expressions: if/else before for"
+    body: |
+      A trailing `if` **skips** items. When you want to keep **every** item and
+      choose between two output values, put `a if cond else b` **before** `for`:
+
+      ```python
+      times = [120, 800, 300]
+      labels = ["slow" if t > 500 else "ok" for t in times]
+      # ["ok", "slow", "ok"]
+      ```
+
+      Rule of thumb:
+      - **Filter** (fewer items): `[expr for x in xs if cond]`
+      - **Choose** (same number of items): `[a if cond else b for x in xs]`
+
+  - id: st06
+    type: predict
+    title: "Labeling every response time"
+    code: |
+      times = [120, 800, 300]
+      labels = ["slow" if t > 500 else "ok" for t in times]
+      print(labels)
+    choices:
+      - text: "['slow']"
+        why: "A conditional expression (if/else before for) produces one label per item; it does not drop items."
+      - text: "['ok', 'slow', 'ok']"
+        why: "Correct. 120 -> 'ok', 800 -> 'slow', 300 -> 'ok'."
+      - text: "['slow', 'ok', 'slow']"
+        why: "Only 800 is greater than 500, so 800 is 'slow' and the others are 'ok'."
+      - text: "['ok', 'ok', 'ok']"
+        why: "800 > 500 is True, so the second label is 'slow'."
+    answer: 1
+    hint_levels:
+      - "How many items will labels have?"
+      - "Check t > 500 for 120, 800, and 300 in order."
+      - "120 is 'ok', 800 is 'slow', 300 is 'ok'."
+
+  - id: st07
+    type: parsons
+    title: "Filter and uppercase web servers"
+    task: "Arrange the lines to keep only hostnames starting with 'web', uppercase them, and print the list."
+    lines:
+      - 'servers = ["web01", "db01", "web02"]'
+      - 'web_only = [s.upper() for s in servers if s.startswith("web")]'
+      - "print(web_only)"
+    expected_stdout: "['WEB01', 'WEB02']"
+    hint_levels:
+      - "Define servers before running the comprehension."
+      - "Build web_only with the filtered comprehension next."
+      - "Print web_only last."
+
+  - id: st08
+    type: read
+    title: "Flattening nested lists"
+    body: |
+      You can write two `for` clauses in a comprehension to **flatten** a list
+      of lists. They run in the **same outer-to-inner order** as nested `for`
+      loops:
+
+      ```python
+      grid = [[1, 2], [3], [4, 5]]
+      flat = [n for row in grid for n in row]
+      # [1, 2, 3, 4, 5]
+      ```
+
+      Equivalent plain loops:
+
+      ```python
+      flat = []
+      for row in grid:
+          for n in row:
+              flat.append(n)
+      ```
+
+  - id: st09
+    type: predict
+    title: "Flattening a 2D grid"
+    code: |
+      grid = [[1, 2], [3], [4, 5]]
+      flat = [n for row in grid for n in row]
+      print(flat)
+    choices:
+      - text: "[[1, 2], [3], [4, 5]]"
+        why: "The inner loop unpacks each row into individual numbers."
+      - text: "[1, 2, 3, 4, 5]"
+        why: "Correct. The outer loop visits each row and the inner loop yields each n in order."
+      - text: "[1, 3, 4]"
+        why: "The inner loop visits every number in every row, not just the first."
+      - text: "[5, 4, 3, 2, 1]"
+        why: "Flattening preserves the original left-to-right order."
+    answer: 1
+    hint_levels:
+      - "Which loop is outer: `for row in grid` or `for n in row`?"
+      - "They run left-to-right: outer `for row in grid`, then inner `for n in row`."
+      - "All numbers are collected in order: [1, 2, 3, 4, 5]."
+
+  - id: st10
+    type: fix
+    title: "Fix the filter boundary"
+    task: "positive_squares(nums) should return squares of strictly positive numbers (> 0) only."
+    starter: |
+      def positive_squares(nums):
+          return [n * n for n in nums if n >= 0]
+    tests: |
+      assert positive_squares([-3, 0, 2, 4]) == [4, 16]
+      assert positive_squares([0, -1]) == []
+      assert positive_squares([]) == []
+    solution: |
+      def positive_squares(nums):
+          return [n * n for n in nums if n > 0]
+    explanation: "0 is not strictly positive. Changing >= 0 to > 0 excludes 0 and negative numbers."
+    hint_levels:
+      - "Is 0 strictly positive?"
+      - "n >= 0 keeps 0 in the output."
+      - "Change if n >= 0 to if n > 0."
+
+  - id: st11
+    type: read
+    title: "When a plain loop is clearer"
+    body: |
+      Comprehensions are great for short, pure transformations and filters.
+      Prefer a plain `for` loop when:
+
+      - You want **side effects** (like calling `print()` or writing files)
+        rather than building a list.
+      - The logic needs multiple `if`/`elif`/`else` branches or intermediate
+        variables.
+      - You have more than two nested loops or complex conditions that hurt
+        **readability**.
+
+      Clear code always beats clever one-liners.
+
+  - id: st12
+    type: predict
+    title: "Clean and drop blank strings"
+    code: |
+      raw = [" web01 ", "  ", "db01"]
+      clean = [s.strip() for s in raw if s.strip()]
+      print(clean)
+    choices:
+      - text: "['web01', '', 'db01']"
+        why: "An empty string '' is falsy, so if s.strip() drops the blank entry."
+      - text: "[' web01 ', 'db01']"
+        why: "The output expression s.strip() removes leading and trailing spaces."
+      - text: "['web01', 'db01']"
+        why: "Correct. Blank '  ' becomes '' (falsy) and is filtered out; the remaining strings are stripped."
+      - text: "['web01', '  ', 'db01']"
+        why: "Both filtering and stripping happen in this comprehension."
+    answer: 2
+    hint_levels:
+      - "What does '  '.strip() return?"
+      - "An empty string '' counts as False in an if condition."
+      - "Only 'web01' and 'db01' remain, both stripped."
+
+  - id: st13
+    type: predict
+    title: "Original list stays unchanged"
+    code: |
+      orig = [1, 2, 3]
+      plus_one = [x + 1 for x in orig]
+      print(orig, plus_one)
+    choices:
+      - text: "[2, 3, 4] [2, 3, 4]"
+        why: "A comprehension always builds a new list; it never mutates orig."
+      - text: "[1, 2, 3] [2, 3, 4]"
+        why: "Correct. orig remains [1, 2, 3] while plus_one is a new list [2, 3, 4]."
+      - text: "[1, 2, 3] [1, 2, 3]"
+        why: "plus_one adds 1 to each element."
+      - text: "[2, 3, 4] [1, 2, 3]"
+        why: "orig is printed first and plus_one second."
+    answer: 1
+    hint_levels:
+      - "Does a list comprehension modify the original list?"
+      - "No—it always allocates a brand-new list."
+      - "orig is [1, 2, 3] and plus_one is [2, 3, 4]."
+
+  - id: st14
+    type: fix
+    title: "Fix filter vs conditional expression"
+    task: "label_scores(scores) should return 'pass' for scores >= 60 and 'fail' otherwise, keeping one label per score."
+    starter: |
+      def label_scores(scores):
+          return ["pass" for s in scores if s >= 60]
+    tests: |
+      assert label_scores([80, 45, 60]) == ["pass", "fail", "pass"]
+      assert label_scores([10]) == ["fail"]
+      assert label_scores([]) == []
+    solution: |
+      def label_scores(scores):
+          return ["pass" if s >= 60 else "fail" for s in scores]
+    explanation: "A trailing `if` drops failing scores instead of labeling them. Use a conditional expression before `for` to produce a label for every score."
+    hint_levels:
+      - "Why does the starter return only ['pass', 'pass'] for [80, 45, 60]?"
+      - "Use an if/else expression before `for` so every score gets either 'pass' or 'fail'."
+      - "return ['pass' if s >= 60 else 'fail' for s in scores]"
+
+  - id: st15
+    type: code
+    title: "Exercise 1: clean hostnames"
+    exercise: exercises/practice.py
+    function: clean_hostnames
+    test_class: CleanHostnames
+    hint_levels:
+      - "Strip whitespace and convert to lowercase with name.strip().lower()."
+      - "Filter out empty or whitespace-only strings using `if name.strip()`."
+      - "return [name.strip().lower() for name in names if name.strip()]"
+
+  - id: st16
+    type: code
+    title: "Exercise 2: label latencies"
+    exercise: exercises/practice.py
+    function: label_latencies
+    test_class: LabelLatencies
+    hint_levels:
+      - "Every input latency needs an output label ('slow' or 'ok')."
+      - "Use `>` (not `>=`): exactly limit_ms is 'ok'."
+      - "return ['slow' if ms > limit_ms else 'ok' for ms in times_ms]"
+
+  - id: st17
+    type: code
+    title: "Exercise 3: flatten even numbers"
+    exercise: exercises/practice.py
+    function: flatten_even
+    test_class: FlattenEven
+    hint_levels:
+      - "Write two for clauses: `for row in matrix for n in row`."
+      - "Add a trailing filter `if n % 2 == 0`."
+      - "return [n for row in matrix for n in row if n % 2 == 0]"
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: latency metrics script"
+    guide: handson.md
+    check: "The commit exists and metrics.py prints the expected output."
+
+  - id: st19
+    type: explain
+    prompt: "Explain the difference between `[x for x in xs if cond]` and `[a if cond else b for x in xs]`, and give one situation where a plain for loop is better than a comprehension."
+    rubric: [explains filter vs conditional transform, explains when plain loop is clearer, gives a concrete example]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Comprehension Crafter"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st14, st17]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st12]
+  minimum_correct: 3
+  title: "Placement: squared evens"
+  starter: |
+    def squared_evens(nums):
+        """Return a new list containing n * n for every even integer n in `nums`.
+
+        Preserve order and do not mutate `nums`.
+
+        >>> squared_evens([1, 2, 3, 4, -2])
+        [4, 16, 4]
+        """
+        raise NotImplementedError
+  tests: |
+    data = [1, 2, 3, 4, -2]
+    assert squared_evens(data) == [4, 16, 4], "Square only even integers in order"
+    assert data == [1, 2, 3, 4, -2], "Leave input unchanged"
+    assert squared_evens([1, 3, 5]) == [], "Handle no even numbers"
+    assert squared_evens([]) == [], "Handle empty input"

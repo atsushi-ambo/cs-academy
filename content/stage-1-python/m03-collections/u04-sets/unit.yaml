@@ -1,0 +1,42 @@
+id: s1.m03.u04
+title: "Sets"
+stage: 1
+module: "Collections"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m03.u03
+objectives:
+  - Create sets with set() and set literals, and distinguish set() from {}.
+  - Use O(1) membership checks (`in`) and deduplicate collections efficiently.
+  - Combine and compare sets with union (|), intersection (&), difference (-), and subset (<=).
+  - Compute missing and extra items between two inventories using set operations.
+skills:
+  - python.sets.basic
+  - python.sets.operations
+  - python.sets.deduplicate
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 5.4 Sets"
+    url: https://docs.python.org/3/tutorial/datastructures.html#sets
+  - kind: official_doc
+    title: "Python Standard Library: Set Types — set, frozenset"
+    url: https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset
+vocab:
+  - {en: set, ja: 集合（重複のない要素の集まり）}
+  - {en: unique, ja: 一意の（重複のない）}
+  - {en: membership, ja: 所属・含まれていること}
+  - {en: union, ja: 和集合（どちらか一方にでも含まれる要素）}
+  - {en: intersection, ja: 積集合（両方に含まれる要素）}
+  - {en: difference, ja: 差集合（片方だけに含まれる要素）}
+  - {en: deduplicate, ja: 重複を取り除く}
+  - {en: unordered, ja: 順序を持たない}
+  - {en: subset, ja: 部分集合}
+  - {en: disjoint, ja: 互いに素（共通の要素がない）}

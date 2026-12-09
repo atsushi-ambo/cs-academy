@@ -1,0 +1,42 @@
+id: s1.m03.u03
+title: "Dictionaries"
+stage: 1
+module: "Collections"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s1.m03.u02
+objectives:
+  - Look up values by key and use .get() safely with default values.
+  - Add, overwrite, and remove dictionary entries with assignment, pop(), and del.
+  - Iterate over keys, values, and key-value pairs using .keys(), .values(), and .items().
+  - Count item frequencies and group records into lists by key without mutating inputs.
+skills:
+  - python.dicts.basic
+  - python.dicts.counting
+  - python.dicts.grouping
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 5.5 Dictionaries"
+    url: https://docs.python.org/3/tutorial/datastructures.html#dictionaries
+  - kind: official_doc
+    title: "Python Standard Library: Mapping Types — dict"
+    url: https://docs.python.org/3/library/stdtypes.html#mapping-types-dict
+vocab:
+  - {en: dictionary, ja: 辞書（キーと値のペアを管理するデータ構造）}
+  - {en: key, ja: キー（値を検索するための見出し）}
+  - {en: value, ja: 値（キーに紐づくデータ）}
+  - {en: lookup, ja: 検索・参照}
+  - {en: default value, ja: デフォルト値（キーがないときに使う値）}
+  - {en: key-value pair, ja: キーと値のペア}
+  - {en: frequency, ja: 出現回数・頻度}
+  - {en: group, ja: グループ化する}
+  - {en: overwrite, ja: 上書きする}
+  - {en: KeyError, ja: 存在しないキーを参照したときのエラー}

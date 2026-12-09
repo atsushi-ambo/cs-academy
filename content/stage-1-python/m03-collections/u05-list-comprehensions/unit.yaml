@@ -1,0 +1,42 @@
+id: s1.m03.u05
+title: "List comprehensions"
+stage: 1
+module: "Collections"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m03.u04
+objectives:
+  - Transform every item in an iterable using [expr for x in xs].
+  - Filter items with a trailing if clause inside a list comprehension.
+  - Choose between values for every item using a conditional expression (a if cond else b).
+  - Flatten nested lists with a two-clause comprehension and judge when a plain for loop is clearer.
+skills:
+  - python.comprehensions.transform
+  - python.comprehensions.filter
+  - python.comprehensions.flatten
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 5.1.3 List Comprehensions"
+    url: https://docs.python.org/3/tutorial/datastructures.html#list-comprehensions
+  - kind: official_doc
+    title: "The Python Tutorial, 5.1.4 Nested List Comprehensions"
+    url: https://docs.python.org/3/tutorial/datastructures.html#nested-list-comprehensions
+vocab:
+  - {en: comprehension, ja: 内包表記（1行で新しいリスト等を作る記法）}
+  - {en: transform, ja: 変換する}
+  - {en: filter, ja: 絞り込む（条件に合う要素だけ残す）}
+  - {en: conditional expression, ja: 条件式（a if cond else b）}
+  - {en: flatten, ja: 平坦化する（入れ子のリストを1次元にする）}
+  - {en: nested list, ja: 入れ子のリスト（リストの中のリスト）}
+  - {en: expression, ja: 式（値を返すコード）}
+  - {en: readability, ja: 可読性（コードの読みやすさ）}
+  - {en: side effect, ja: 副作用（リスト変更や画面出力など値を返す以外の作用）}
+  - {en: concise, ja: 簡潔な}

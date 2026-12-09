@@ -1,0 +1,352 @@
+# Play sequence for Tuples and unpacking.
+unit: s1.m03.u02
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Why tuples?"
+    body: |
+      A **tuple** is an ordered collection just like a list, except it is
+      **immutable**: once you create it, you cannot add, remove, or replace its
+      items.
+
+      ```python
+      endpoint = ("web01", 8080)
+      print(endpoint[0])   # "web01"
+      print(endpoint[-1])  # 8080
+      ```
+
+      Use a **list** for a collection of similar items that grows or changes
+      (like a list of servers). Use a **tuple** for a **fixed record** where
+      each position has a specific meaning (like `(host, port)` or `(x, y)`).
+
+  - id: st02
+    type: try
+    title: "Create and unpack an endpoint"
+    starter: |
+      endpoint = ("web01", 8080)
+      host, port = endpoint
+      print(f"{host}:{port}")
+    task: "Run the code. Then change the port from 8080 to 443 and run it again so it prints web01:443."
+    check: {stdout_line: "web01:443"}
+
+  - id: st03
+    type: read
+    title: "Single-element tuples need a trailing comma"
+    body: |
+      Parentheses are also used for grouping expressions like `(2 + 3) * 4`.
+      Because of that, `("web01")` is just a plain string, **not** a tuple.
+
+      To create a 1-item tuple, add a **trailing comma**:
+
+      ```python
+      not_a_tuple = ("web01")    # str
+      one_item = ("web01",)      # tuple with 1 item
+      empty = ()                 # tuple with 0 items
+      ```
+
+      It is the **comma**, not the parentheses, that makes a tuple.
+
+  - id: st04
+    type: predict
+    title: "String or tuple?"
+    code: |
+      a = ("web01")
+      b = ("web01",)
+      print(type(a).__name__, type(b).__name__)
+    choices:
+      - text: "tuple tuple"
+        why: "Parentheses alone just group an expression; a is a plain str."
+      - text: "str tuple"
+        why: "Correct. Without a trailing comma, ('web01') is a str. With the comma, ('web01',) is a 1-element tuple."
+      - text: "str str"
+        why: "The trailing comma in b creates a tuple containing one string."
+      - text: "tuple str"
+        why: "It is the other way around: the comma makes the tuple."
+    answer: 1
+    hint_levels:
+      - "What makes a 1-element tuple in Python: parentheses or a comma?"
+      - "Parentheses without a comma only group the expression inside."
+      - "a is a str and b is a tuple."
+
+  - id: st05
+    type: read
+    title: "Unpacking and swapping"
+    body: |
+      **Unpacking** assigns each item of a tuple to its own variable in one line:
+
+      ```python
+      host, port = ("db01", 5432)
+      ```
+
+      Python evaluates the right-hand side first, so you can **swap** two
+      variables without a temporary variable:
+
+      ```python
+      a, b = 1, 2
+      a, b = b, a   # now a is 2, b is 1
+      ```
+
+      The number of variables on the left must match the number of items on the
+      right, or Python raises a `ValueError`.
+
+  - id: st06
+    type: predict
+    title: "Swap two servers"
+    code: |
+      primary, backup = "db01", "db02"
+      primary, backup = backup, primary
+      print(primary, backup)
+    choices:
+      - text: "db01 db02"
+        why: "The second line swaps both names simultaneously."
+      - text: "db02 db02"
+        why: "Python evaluates the entire right side (backup, primary) before assigning, so primary's old value is not lost."
+      - text: "db02 db01"
+        why: "Correct. Python packs ('db02', 'db01') on the right, then unpacks it into primary and backup."
+      - text: "db01 db01"
+        why: "backup is assigned to primary first, and primary's original value goes to backup."
+    answer: 2
+    hint_levels:
+      - "Which side of = does Python evaluate first?"
+      - "Python evaluates (backup, primary) into ('db02', 'db01') before changing either variable."
+      - "primary becomes 'db02' and backup becomes 'db01'."
+
+  - id: st07
+    type: parsons
+    title: "Put the swap in order"
+    task: "Arrange the lines to assign two ports, swap them, and print them separated by a dash."
+    lines:
+      - "http_port, https_port = 443, 80"
+      - "http_port, https_port = https_port, http_port"
+      - 'print(f"{http_port}-{https_port}")'
+    expected_stdout: "80-443"
+    hint_levels:
+      - "First define the variables before swapping them."
+      - "Swap the two variables on the second line."
+      - "Print the formatted string last."
+
+  - id: st08
+    type: read
+    title: "Star unpacking"
+    body: |
+      Sometimes you only care about the first item, the last item, or both, and
+      want the rest grouped together. Put `*` before one target variable:
+
+      ```python
+      first, *middle, last = (10, 20, 30, 40)
+      # first  -> 10
+      # middle -> [20, 30]   (always a list, even if empty)
+      # last   -> 40
+      ```
+
+      You can use at most **one** starred variable per unpacking assignment.
+
+  - id: st09
+    type: predict
+    title: "Starred middle"
+    code: |
+      head, *middle, tail = [10, 20, 30, 40]
+      print(head, middle, tail)
+    choices:
+      - text: "10 (20, 30) 40"
+        why: "A starred target always collects into a list, not a tuple."
+      - text: "10 [20, 30] 40"
+        why: "Correct. head gets 10, tail gets 40, and *middle collects the remaining items into a list [20, 30]."
+      - text: "10 [20] 30"
+        why: "tail takes the last item (40), so middle gets both 20 and 30."
+      - text: "[10] [20, 30] [40]"
+        why: "Only the starred variable becomes a list; head and tail get single items."
+    answer: 1
+    hint_levels:
+      - "What type does a *variable always receive?"
+      - "head takes the first item, tail takes the last item, and *middle gets everything between as a list."
+      - "It prints: 10 [20, 30] 40."
+
+  - id: st10
+    type: fix
+    title: "Fix the single-element tuple"
+    task: "Fix wrap_single(value) so it always returns a 1-element tuple containing value."
+    starter: |
+      def wrap_single(value):
+          return (value)
+    tests: |
+      result = wrap_single("web01")
+      assert isinstance(result, tuple), "Must return a tuple"
+      assert result == ("web01",)
+      assert wrap_single(42) == (42,)
+    solution: |
+      def wrap_single(value):
+          return (value,)
+    explanation: "Without a trailing comma, (value) simply returns value itself. Adding the comma makes (value,) a 1-element tuple."
+    hint_levels:
+      - "Check the type returned by (value)."
+      - "A single-element tuple requires a trailing comma."
+      - "Change return (value) to return (value,)."
+
+  - id: st11
+    type: read
+    title: "Returning multiple values and tuple keys"
+    body: |
+      A function can return multiple values by separating them with commas.
+      Python packs them into a tuple, and the caller can unpack them directly:
+
+      ```python
+      def bounds(nums):
+          return min(nums), max(nums)
+
+      low, high = bounds([8, 3, 12, 5])
+      ```
+
+      Because tuples of immutable values (like strings and ints) are
+      **hashable**, you can use them as **dictionary keys**. Lists cannot be
+      dictionary keys because they can change.
+
+      ```python
+      services = {("web01", 80): "http", ("web01", 443): "https"}
+      print(services[("web01", 443)])   # "https"
+      ```
+
+  - id: st12
+    type: predict
+    title: "Unpacking a return value"
+    code: |
+      def bounds(nums):
+          return min(nums), max(nums)
+
+      lo, hi = bounds([8, 3, 12, 5])
+      print(lo, hi)
+    choices:
+      - text: "(3, 12)"
+        why: "The tuple was unpacked into lo and hi, so print(lo, hi) prints two separate numbers."
+      - text: "8 5"
+        why: "bounds returns the minimum and maximum, not the first and last items."
+      - text: "3 12"
+        why: "Correct. bounds returns the tuple (3, 12), which unpacks into lo=3 and hi=12."
+      - text: "12 3"
+        why: "min(nums) comes first and max(nums) comes second."
+    answer: 2
+    hint_levels:
+      - "What are the minimum and maximum of [8, 3, 12, 5]?"
+      - "return min(nums), max(nums) returns (3, 12)."
+      - "lo gets 3 and hi gets 12, so print(lo, hi) outputs 3 12."
+
+  - id: st13
+    type: predict
+    title: "Tuple as a dictionary key"
+    code: |
+      grid = {(0, 0): "start", (1, 2): "goal"}
+      pos = (1, 2)
+      print(grid[pos])
+    choices:
+      - text: "start"
+        why: "(0, 0) maps to 'start', but pos is (1, 2)."
+      - text: "goal"
+        why: "Correct. Tuples of integers are immutable and hashable, so (1, 2) matches the key in grid."
+      - text: "(1, 2)"
+        why: "grid[pos] looks up the value stored under the key pos, not the key itself."
+      - text: "TypeError"
+        why: "Lists raise TypeError as dictionary keys, but tuples of immutable values are valid keys."
+    answer: 1
+    hint_levels:
+      - "Are tuples of integers allowed as dictionary keys?"
+      - "Yes—tuples of immutable values are hashable."
+      - "Look up (1, 2) in grid to get 'goal'."
+
+  - id: st14
+    type: fix
+    title: "Fix the unpacked fields"
+    task: "format_endpoint receives a (host, port, env) tuple. Fix the unpacking so it returns 'env:host:port'."
+    starter: |
+      def format_endpoint(record):
+          host, env, port = record
+          return f"{env}:{host}:{port}"
+    tests: |
+      assert format_endpoint(("web01", 443, "prod")) == "prod:web01:443"
+      assert format_endpoint(("db01", 5432, "staging")) == "staging:db01:5432"
+    solution: |
+      def format_endpoint(record):
+          host, port, env = record
+          return f"{env}:{host}:{port}"
+    explanation: "Unpacking assigns by position. Since record is (host, port, env), the variables must be unpacked in the order host, port, env."
+    hint_levels:
+      - "Check the order of fields in the input tuple (host, port, env)."
+      - "The starter code unpacks port into env and env into port."
+      - "Change the unpacking line to host, port, env = record."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: min and max pair"
+    exercise: exercises/practice.py
+    function: min_max_pair
+    test_class: MinMaxPair
+    hint_levels:
+      - "What should happen if values is empty?"
+      - "Raise ValueError if not values; otherwise compute min(values) and max(values)."
+      - "return (min(values), max(values))"
+
+  - id: st16
+    type: code
+    title: "Exercise 2: head and rest"
+    exercise: exercises/practice.py
+    function: head_and_rest
+    test_class: HeadAndRest
+    hint_levels:
+      - "Check for an empty sequence first and raise ValueError."
+      - "Use star unpacking: first, *rest = items."
+      - "Return (first, rest) so the caller gets a tuple of the first item and a list of the remaining items."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: build port map"
+    exercise: exercises/practice.py
+    function: build_port_map
+    test_class: BuildPortMap
+    hint_levels:
+      - "Each item in endpoints is a 3-tuple (host, port, service)."
+      - "Unpack each tuple inside the loop: for host, port, service in endpoints:."
+      - "Store result[(host, port)] = service and return result."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: endpoint directory"
+    guide: handson.md
+    check: "The commit exists and endpoints.py prints the expected output."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why (42,) needs a trailing comma and when you should choose a tuple instead of a list."
+    rubric: [explains comma vs parentheses, explains immutability or fixed records, gives a concrete example]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Tuple Tracker"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st10, st15]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st13]
+  minimum_correct: 3
+  title: "Placement: swap host and port"
+  starter: |
+    def swap_host_port(pairs):
+        """Return a new list of (port, host) tuples from a list of (host, port) tuples.
+
+        Do not mutate the input list.
+
+        >>> swap_host_port([("web01", 80), ("db01", 5432)])
+        [(80, 'web01'), (5432, 'db01')]
+        """
+        raise NotImplementedError
+  tests: |
+    data = [("web01", 80), ("db01", 5432)]
+    result = swap_host_port(data)
+    assert result == [(80, "web01"), (5432, "db01")], "Swap each (host, port) to (port, host)"
+    assert all(isinstance(item, tuple) for item in result), "Each item must be a tuple"
+    assert data == [("web01", 80), ("db01", 5432)], "Leave input unchanged"
+    assert swap_host_port([]) == [], "Handle empty input"

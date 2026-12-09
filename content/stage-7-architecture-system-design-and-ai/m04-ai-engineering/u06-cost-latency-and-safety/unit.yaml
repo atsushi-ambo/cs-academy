@@ -1,0 +1,61 @@
+id: s7.m04.u06
+title: Cost, latency, and safety
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m04.u01
+- s7.m04.u02
+objectives:
+- Estimate request cost from separate input and output token pricing rates.
+- Measure time to first token (TTFT), total latency, and generation throughput.
+- Apply prompt-injection checks and PII redaction guardrails before calling a model.
+- Enforce per-user token budgets and route across fallback models on failure.
+skills:
+- ai.cost-estimation
+- ai.latency-metrics
+- ai.safety-guardrails
+- ai.fallback-routing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python re module
+  url: https://docs.python.org/3/library/re.html
+- kind: official_doc
+  title: Python decimal module
+  url: https://docs.python.org/3/library/decimal.html
+- kind: official_doc
+  title: Python time module
+  url: https://docs.python.org/3/library/time.html
+vocab:
+- en: token pricing
+  ja: トークン単価（入力・出力トークンあたりの課金レート）
+- en: TTFT
+  ja: 初回トークン到達時間（リクエストから最初の文字が届くまでの時間）
+- en: total latency
+  ja: 総レイテンシ（応答が完了するまでの合計時間）
+- en: PII
+  ja: 個人識別情報（メールアドレスや電話番号など個人を特定できる情報）
+- en: redaction
+  ja: マスキング（機密情報を伏字に置き換える処理）
+- en: prompt injection
+  ja: プロンプトインジェクション（入力に悪意ある指示を混ぜて動作を乗っ取る攻撃）
+- en: guardrail
+  ja: ガードレール（入出力を検査して安全を保つ制御層）
+- en: token budget
+  ja: トークン上限（ユーザーや期間ごとに許可する消費量の上限）
+- en: rate limit
+  ja: レート制限（一定時間あたりの利用回数を制限する仕組み）
+- en: fallback routing
+  ja: フォールバックルーティング（主モデル失敗時に代替モデルへ切り替える経路選択）
