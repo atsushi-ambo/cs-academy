@@ -37,7 +37,22 @@ a { color: var(--accent); }
 nav { display: flex; gap: 6px; flex-wrap: wrap; }
 nav a { color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: 6px; }
 nav a:hover, nav a[aria-current] { background: var(--dark-accent); color: var(--accent); }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.font-controls { display: inline-flex; gap: 4px; }
+.font-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font: 600 0.8rem var(--mono);
+  cursor: pointer;
+}
+.font-btn:hover, .font-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .xp { color: var(--gold); font: 700 0.95em var(--mono); white-space: nowrap; }
+.stars { color: var(--gold); letter-spacing: 0.08em; margin-left: 8px; }
+.boss-problem { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 14px 0; }
+.boss-problem h3 { margin-top: 0; }
 
 main { max-width: 800px; padding: 30px 22px 56px; margin: auto; }
 .view { display: grid; gap: 18px; }

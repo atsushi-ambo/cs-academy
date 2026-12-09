@@ -186,3 +186,58 @@ test("Opening a unit and submitting a checked explanation use the same unit ID",
       response: "The base case ends the work. Here it returns zero."},
   ]);
 });
+
+test("Terminal step submits notes and confirmation", async () => {
+  const unit = "s1.m03.u01";
+  const step = {
+    id: unit + "/st20", type: "terminal", title: "Hands-on",
+    guide: "## Steps\nRun python3.", check: "See output 4.", notes: "",
+  };
+  const posts = [];
+  const {main, load} = await boot((method, path, body) => {
+    if (path === "/api/today") return summary;
+    if (method === "POST") {
+      posts.push(JSON.parse(body));
+      return {complete: true};
+    }
+    return {unit: "Lists", total: 1, index: 1, completed_steps: [], step};
+  });
+  await load("play", unit);
+  main.all("textarea")[0].value = "output: 4";
+  main.all("input")[0].checked = true;
+  const [finish] = main.all("button");
+  await finish.events.click();
+  assert.deepEqual(posts, [
+    {unit, step: step.id, action: "terminal", notes: "output: 4", self_checked: true},
+  ]);
+});
+
+test("Boss step submits quiz answers and code sources", async () => {
+  const unit = "s1.m03.u01";
+  const probId = `${unit}/st22/plus-0`;
+  const step = {
+    id: unit + "/st22", type: "boss", title: "Boss", time_limit_minutes: 10,
+    pass_rule: "Pass all", minimum_correct: 1,
+    questions: [{id: `${unit}/st04`, title: "Q1", choices: ["A", "B", "C", "D"]}],
+    problems: [{id: probId, title: "Fix top_two", task: "Fix it", starter: "def f(): pass"}],
+  };
+  const posts = [];
+  const {main, load} = await boot((method, path, body) => {
+    if (path === "/api/today") return summary;
+    if (method === "POST") {
+      posts.push(JSON.parse(body));
+      return {complete: true, correct: 1, questions: 1, minimum_correct: 1, code_passed: true,
+        executions: [{id: probId, status: "passed", stdout: "ok", stderr: "", truncated: false}]};
+    }
+    return {unit: "Lists", total: 1, index: 1, completed_steps: [], step};
+  });
+  await load("play", unit);
+  const radios = main.all("input");
+  radios[1].events.change();
+  main.all("textarea")[0].value = "def f(): return 1";
+  const [submit] = main.all("button");
+  await submit.events.click();
+  assert.deepEqual(posts, [
+    {unit, step: step.id, action: "boss", answers: [1], sources: {[probId]: "def f(): return 1"}},
+  ]);
+});

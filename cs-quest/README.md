@@ -1,6 +1,6 @@
 # 🎮 CS Quest 〜コンピュータサイエンス冒険譚〜
 
-**🌐 言語 / Language: 日本語(このページ) ・ [English](https://github.com/jwasham/coding-interview-university)**
+**🌐 言語 / Language: 日本語(このページ) ・ [English](en/README.md)**
 
 > ようこそ、冒険者よ。
 > ここは「計算の大陸(コンピュータ・サイエンス)」。

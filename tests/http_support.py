@@ -121,11 +121,11 @@ def play_lists(case, api):
     predictable = [2, 1, 3, 1, 2, 1]
     starter_run = 'servers = ["web01", "web02", "web03", "db01"]\nprint(input())\nprint(len(servers))'
 
-    for i in range(1, 22):
+    for i in range(1, 24):
         progress = api.get(f"/api/play?unit={LISTS}")
         step = progress["step"]
         case.assertEqual(progress["index"], i)
-        case.assertEqual(progress["total"], 21)
+        case.assertEqual(progress["total"], 23)
         case.assertNotIn("answer", step)
         case.assertNotIn("solution", step)
         case.assertTrue(not step.get("tests") or isinstance(step["tests"], bool))
@@ -154,13 +154,20 @@ def play_lists(case, api):
                 case.assertEqual(finished["status"], "passed", finished)
                 case.assertTrue(finished["can_open_solution"])
                 case.assertIn("def ", send("solution")["solution"])
+            case "terminal":
+                finished = send("terminal", notes="checked", self_checked=True)
+            case "boss":
+                answers = [case.store.catalog.steps[q["id"]]["answer"] for q in step["questions"]]
+                sources = {p["id"]: "def top_two(values):\n    return sorted(values)[-2:]\n"
+                           for p in step["problems"]}
+                finished = send("boss", answers=answers, sources=sources)
             case other:
                 case.fail(f"Unexpected step kind: {other}")
         case.assertTrue(finished["complete"], finished)
     case.assertIsNone(api.get(f"/api/play?unit={LISTS}")["step"])
     before = api.get("/api/today")
     play = api.get(f"/api/play?unit={LISTS}")
-    case.assertEqual(len(play["completed_steps"]), 21)
+    case.assertEqual(len(play["completed_steps"]), 23)
     key = next(key for key in case.store.catalog.play[LISTS] if case.store.catalog.steps[key]["type"] == "code")
     past = api.get("/api/play?" + urlencode({"unit": LISTS, "step": key}))["step"]
     case.assertTrue(past["complete"])
@@ -171,10 +178,10 @@ def play_lists(case, api):
     case.assertEqual(api.request("/api/play", method="POST", body=code)[0], 409)
     case.assertEqual(api.get("/api/today"), before)
     summary = api.get("/api/today")
-    case.assertEqual(summary["unit"]["completed"], 21)
-    case.assertEqual(summary["xp"], 122)
-    case.assertEqual(summary["quests"]["code"]["progress"], 5)
-    case.assertEqual(summary["quests"]["step"]["progress"], 21)
+    case.assertEqual(summary["unit"]["completed"], 23)
+    case.assertEqual(summary["xp"], 157)
+    case.assertEqual(summary["quests"]["code"]["progress"], 6)
+    case.assertEqual(summary["quests"]["step"]["progress"], 23)
     case.assertEqual(summary["due"], 0)
     case.date = case.date + timedelta(days=1)
     cards = api.get("/api/reviews")["due"]
@@ -288,6 +295,18 @@ def play_unit(case, api, uid):
                                                body={**payload, "self_checked": False})
                     case.assertEqual(status, 400)
                     finished = api.post("/api/play", {**payload, "self_checked": True})
+                case "terminal":
+                    finished = send("terminal", notes="checked", self_checked=True)
+                case "boss":
+                    answers = [catalog.steps[q["id"]]["answer"] for q in step["questions"]]
+                    sources = {
+                        p["id"]: (catalog.problems[p["id"]].solution
+                                  or "def top_two(values):\n    return sorted(values)[-2:]\n")
+                        for p in step["problems"]
+                    }
+                    finished = send("boss", answers=answers, sources=sources)
+                    if step["problems"]:
+                        graded += 1
                 case other:
                     case.fail(f"Unexpected step kind: {other}")
             case.assertTrue(finished["complete"], finished)

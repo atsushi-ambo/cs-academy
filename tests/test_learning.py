@@ -8,7 +8,7 @@ from app.fsrs import Grade, update
 from app.learning import RequestError
 from app.storage import BACKUP_DB, MIGRATIONS, Store, connect, migrate
 
-from .support import LISTS, PLACEMENT_SOURCE, AcademyCase, result
+from .support import FIX, LISTS, PLACEMENT_SOURCE, SOLUTIONS, AcademyCase, result
 
 
 class ParsonsTest(AcademyCase):
@@ -319,7 +319,7 @@ class LearningTest(AcademyCase):
         fresh.initialize()
         with fresh.transaction() as db:
             self.assertEqual(list(map(tuple, db.execute("SELECT * FROM schema_version"))),
-                             [(1,), (2,), (3,)])
+                             [(1,), (2,), (3,), (4,)])
 
     def test_incomplete_backup_schema_leaves_live_db_unchanged(self):
         self.play("st01", "continue")
@@ -356,3 +356,52 @@ class LearningTest(AcademyCase):
         with self.assertRaisesRegex(ValueError, "missing unique index in review_logs"):
             self.store.restore(identifier)
         self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_terminal_boss_notes_and_stars(self):
+        with self.store.transaction() as db:
+            for key in self.store.catalog.play[LISTS]:
+                raw = self.store.catalog.steps[key]
+                sid = key.split("/")[1]
+                if raw["type"] == "read":
+                    self.learning.play(db, {"unit": LISTS, "step": key, "action": "continue"}, self.date)
+                elif raw["type"] == "try":
+                    self.learning.play(db, {"unit": LISTS, "step": key, "action": "run",
+                                            "source": 'print("4")', "stdin": ""}, self.date)
+                elif raw["type"] == "predict":
+                    self.learning.play(db, {"unit": LISTS, "step": key, "action": "answer",
+                                            "choice": raw["answer"]}, self.date)
+                elif raw["type"] == "parsons":
+                    n = len(raw["lines"])
+                    self.learning.play(db, {"unit": LISTS, "step": key, "action": "order",
+                                            "order": list(reversed(range(n)))}, self.date)
+                elif raw["type"] in {"fix", "code"}:
+                    self.learning.play(db, {"unit": LISTS, "step": key, "action": "tests",
+                                            "source": FIX if raw["type"] == "fix" else SOLUTIONS}, self.date)
+                elif raw["type"] == "terminal":
+                    view = self.learning.step_view(db, LISTS)["step"]
+                    self.assertIn("Hands-on", view["guide"])
+                    res = self.learning.play(db, {"unit": LISTS, "step": key, "action": "terminal",
+                                                  "notes": "verified locally", "self_checked": True}, self.date)
+                    self.assertTrue(res["complete"])
+                    reopened = self.learning.step_view(db, LISTS, key)["step"]
+                    self.assertEqual(reopened["notes"], "verified locally")
+                elif raw["type"] == "boss":
+                    view = self.learning.step_view(db, LISTS)["step"]
+                    answers = [self.store.catalog.steps[q["id"]]["answer"] for q in view["questions"]]
+                    sources = {p["id"]: "def top_two(values):\n    return sorted(values)[-2:]\n"
+                               for p in view["problems"]}
+                    res = self.learning.play(db, {"unit": LISTS, "step": key, "action": "boss",
+                                                  "answers": answers, "sources": sources}, self.date)
+                    self.assertTrue(res["complete"], sid)
+            today_view = self.learning.today(db, self.date)
+            self.assertEqual(today_view["unit"]["stars"], 1)
+            self.assertEqual(today_view["completed_units"], 1)
+            self.assertIn("rank", today_view)
+            # Answer a due review card the next day to earn 3 stars (with terminal/boss evidence).
+            self.date += timedelta(days=1)
+            due = self.learning.reviews(db, self.date)["due"]
+            self.assertTrue(due)
+            card = self.learning.card(due[0]["id"])
+            self.learning.review(db, {"card": due[0]["id"], "choice": card["answer"], "retry": False}, self.date)
+            after_review = self.learning.today(db, self.date)
+            self.assertEqual(after_review["unit"]["stars"], 3)

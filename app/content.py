@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 STEP_TYPES = frozenset("read predict try parsons fix code terminal explain boss".split())
-PLAY_TYPES = STEP_TYPES - {"terminal", "boss"}
+PLAY_TYPES = STEP_TYPES
 SOURCE_LIMIT = 16 * 1024
 STDIN_LIMIT = 4 * 1024
 ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,79}")
@@ -241,6 +241,31 @@ def load_unit(catalog, directory, metadata):
                 require(is_parsons_order(order, len(lines)), f"Invalid accepted order: {sid}")
                 require(tuple(order) not in seen_orders, f"Duplicate accepted order: {sid}")
                 seen_orders.add(tuple(order))
+        if kind == "terminal":
+            string(step.get("guide"))
+            string(step.get("check"))
+        if kind == "boss":
+            draws = sequence(step.get("draws_from"))
+            require(bool(draws), f"Missing draws_from: {sid}")
+            for ref in draws:
+                string(ref)
+            if "time_limit_minutes" in step:
+                limit = step["time_limit_minutes"]
+                require(type(limit) is int and limit > 0, f"Invalid time_limit_minutes: {sid}")
+            if "pass_rule" in step:
+                string(step["pass_rule"])
+            if "plus" in step:
+                for idx, raw_plus in enumerate(sequence(step["plus"])):
+                    item = mapping(raw_plus)
+                    require(item.get("type") == "fix", f"Unsupported boss plus type: {sid}")
+                    plus_hints = tuple(map(string, sequence(item.get("hint_levels", []))))
+                    catalog.problems[f"{uid}/{sid}/plus-{idx}"] = Problem(
+                        starter=string(item.get("starter")),
+                        solution=string(item["solution"]) if "solution" in item else "",
+                        explanation=string(item["explanation"]) if "explanation" in item else "",
+                        test_body=string(item.get("tests")),
+                        hints=plus_hints,
+                    )
         key = f"{uid}/{sid}"
         if kind in {"code", "fix", "try"}:
             problem = code_problem(step, directory)
@@ -252,6 +277,11 @@ def load_unit(catalog, directory, metadata):
             playable.append(key)
 
     require(playable, f"No playable steps: {uid}")
+    for key in playable:
+        step = catalog.steps[key]
+        if step["type"] == "boss":
+            for ref in step["draws_from"]:
+                require(f"{uid}/{ref}" in catalog.steps, f"Unknown boss reference: {uid}/{ref}")
     catalog.play[uid] = playable
     review = mapping(play_file.get("review_cards"))
     card_ids = set()
