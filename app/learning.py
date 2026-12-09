@@ -125,15 +125,39 @@ class Learning:
             names = ", ".join(self.catalog.units[key]["title"] for key in blocked)
             raise RequestError(f"Complete or skip first: {names}", 409)
 
-    def unit_summary(self, uid, done, skips, activity):
+    def reviewed_units(self, db):
+        return {row[0] for row in db.execute(
+            """SELECT DISTINCT c.unit_id FROM review_logs AS l
+               JOIN review_cards AS c ON c.id=l.card_id
+               WHERE l.event='due' AND l.grade >= ?""", (Grade.GOOD,),
+        )}
+
+    def unit_summary(self, uid, done, skips, activity, reviewed=None):
         sequence = self.catalog.play.get(uid, [])
         count = sum(key in done for key in sequence)
         unit = self.catalog.units[uid]
+        is_complete = bool(sequence and count == len(sequence))
+        stars = 0
+        if is_complete:
+            stars = 1
+            if reviewed is not None and uid in reviewed:
+                has_evidence = any(
+                    self.catalog.steps[k]["type"] in {"terminal", "boss", "explain"} and k in done
+                    for k in sequence
+                )
+                stars = 3 if has_evidence else 2
+        next_star = {
+            0: "ユニットを修了すると ★1",
+            1: "Review Arena で復習に正解すると ★2",
+            2: "ハンズオンまたは説明を完了すると ★3",
+            3: "マスター済み",
+        }[stars]
         return {
             "id": uid, "title": unit["title"],
             "total": len(sequence), "completed": count,
-            "status": "completed" if sequence and count == len(sequence) else unit["status"],
+            "status": "completed" if is_complete else unit["status"],
             "skipped": uid in skips, "recommend": bool(skips.get(uid)),
+            "stars": stars, "next_star": next_star,
             "blockers": [{"id": key, "title": self.catalog.units[key]["title"]}
                          for key in self.blockers(uid, done, skips, activity)] if sequence else [],
             "placement": uid in self.catalog.placements,
@@ -141,14 +165,22 @@ class Learning:
 
     def path(self, db):
         done, skips, activity = self.completed(db), self.skips(db), self.activity(db)
-        stages = {number: {"number": number, "title": title, "modules": []}
+        reviewed = self.reviewed_units(db)
+        stages = {number: {"number": number, "title": title, "modules": [],
+                           "completed_units": 0, "playable_units": 0}
                   for number, title in self.catalog.stages.items()}
         modules = {}
         for mid, module in self.catalog.modules.items():
             modules[mid] = {"id": mid, "title": module["title"], "units": []}
             stages[module["stage"]]["modules"].append(modules[mid])
         for uid, unit in self.catalog.units.items():
-            modules[unit["module_id"]]["units"].append(self.unit_summary(uid, done, skips, activity))
+            summary = self.unit_summary(uid, done, skips, activity, reviewed)
+            modules[unit["module_id"]]["units"].append(summary)
+            if summary["total"]:
+                stage = stages[self.catalog.modules[unit["module_id"]]["stage"]]
+                stage["playable_units"] += 1
+                if summary["status"] == "completed":
+                    stage["completed_units"] += 1
         return {"stages": list(stages.values())}
 
     def reference(self, db, uid):
@@ -156,10 +188,27 @@ class Learning:
         self.require_open(db, uid, self.completed(db))
         return {"title": unit["title"], **self.catalog.resources[uid]}
 
+    def rank_for(self, units):
+        by_stage = {}
+        for uid, unit in units.items():
+            stage = self.catalog.modules[self.catalog.units[uid]["module_id"]]["stage"]
+            by_stage.setdefault(stage, []).append(unit["status"] == "completed")
+        cleared = sum(1 for statuses in by_stage.values() if statuses and all(statuses))
+        if cleared >= 7:
+            return "Staff"
+        if cleared >= 5:
+            return "Senior"
+        if cleared >= 3:
+            return "Mid"
+        if cleared >= 1:
+            return "Junior"
+        return "Intern"
+
     def today(self, db, today):
         day = today.isoformat()
         done, skips, activity = self.completed(db), self.skips(db), self.activity(db)
-        units = {uid: self.unit_summary(uid, done, skips, activity)
+        reviewed_set = self.reviewed_units(db)
+        units = {uid: self.unit_summary(uid, done, skips, activity, reviewed_set)
                  for uid in self.catalog.units if uid in self.catalog.play}
         open_units = {uid: unit for uid, unit in units.items() if not unit["blockers"]}
         unfinished = {uid: unit for uid, unit in open_units.items()
@@ -176,9 +225,12 @@ class Learning:
         reviewed = min(DAILY_REVIEW_LIMIT, quest.get("review", 0))
         steps = quest.get("step", 0)
         code = quest.get("code", 0)
+        completed_units = sum(1 for unit in units.values() if unit["status"] == "completed")
         return {
             "unit": selected, "recommended": [unit for unit in open_units.values() if unit["recommend"]],
             "xp": db.execute("SELECT COALESCE(SUM(points), 0) FROM xp_events").fetchone()[0],
+            "rank": self.rank_for(units),
+            "completed_units": completed_units, "playable_units": len(units),
             "streak": streak(db, today), "due": due, "date": day,
             "quests": {
                 "step": {"progress": steps, "target": min(3, steps + len(remaining))},
@@ -214,6 +266,21 @@ class Learning:
                 view["feedback"] = self.feedback(raw, True)
         if raw["type"] == "parsons":
             view["lines"] = raw["lines"] if view["complete"] else list(reversed(raw["lines"]))
+        if raw["type"] == "explain":
+            view["response"] = self.step_note(db, uid, key)
+        if raw["type"] == "terminal":
+            view["guide"] = self.catalog.resources[uid].get("handson", "")
+            view["check"] = raw["check"]
+            view["notes"] = self.step_note(db, uid, key)
+        if raw["type"] == "boss":
+            spec = self.boss_spec(uid, raw)
+            view.update(
+                time_limit_minutes=spec["time_limit_minutes"],
+                pass_rule=spec["pass_rule"],
+                minimum_correct=spec["minimum_correct"],
+                questions=[self.question(q) for q in spec["questions"]],
+                problems=spec["problems"],
+            )
         if key in self.catalog.problems:
             problem = self.catalog.problems[key]
             view.update(starter=problem.starter, tests=bool(problem.test_body),
@@ -224,6 +291,52 @@ class Learning:
         hints = self.hints(key)
         view.update(hints=list(hints[:state["hints"]]), max_hints=len(hints))
         return {**result, "step": view, "index": sequence.index(key) + 1}
+
+    def step_note(self, db, uid, key):
+        row = db.execute(
+            "SELECT body FROM step_notes WHERE step_id=? AND unit_version=?",
+            (key, self.version(uid)),
+        ).fetchone()
+        return row["body"] if row else ""
+
+    def save_note(self, db, uid, key, day, body):
+        db.execute(
+            """INSERT INTO step_notes (step_id, unit_version, day, body) VALUES (?, ?, ?, ?)
+               ON CONFLICT(step_id, unit_version) DO UPDATE SET day=excluded.day, body=excluded.body""",
+            (key, self.version(uid), day, body),
+        )
+
+    def boss_spec(self, uid, raw):
+        questions = []
+        problems = []
+        for ref in raw["draws_from"]:
+            ref_key = f"{uid}/{ref}"
+            ref_step = self.catalog.steps[ref_key]
+            if ref_step["type"] == "predict":
+                questions.append(ref_key)
+            elif ref_step["type"] in {"fix", "code"}:
+                problems.append({
+                    "id": ref_key,
+                    "title": self.step_title(ref_key),
+                    "task": ref_step.get("task", ""),
+                    "starter": self.catalog.problems[ref_key].starter,
+                })
+        for idx, item in enumerate(raw.get("plus", [])):
+            plus_key = f"{uid}/{raw['id']}/plus-{idx}"
+            problems.append({
+                "id": plus_key,
+                "title": item.get("title", f"Boss challenge {idx + 1}"),
+                "task": item.get("task", ""),
+                "starter": self.catalog.problems[plus_key].starter,
+            })
+        minimum = max(1, len(questions) - 1) if len(questions) >= 4 else len(questions)
+        return {
+            "questions": questions,
+            "problems": problems,
+            "minimum_correct": minimum,
+            "time_limit_minutes": raw.get("time_limit_minutes", 15),
+            "pass_rule": raw.get("pass_rule", ""),
+        }
 
     def step_title(self, key):
         return self.catalog.steps[key].get("title", "What will Python print?")
@@ -318,11 +431,54 @@ class Learning:
             return {"complete": True}
         if kind == "explain" and action == "explain":
             fields(body, "unit", "step", "action", "response", "self_checked")
-            expect(bool(text(body["response"], STDIN_LIMIT).strip()), "Write your explanation first")
+            response = text(body["response"], STDIN_LIMIT)
+            expect(bool(response.strip()), "Write your explanation first")
             expect(body["self_checked"] is True, "Check your explanation against the rubric")
+            self.save_note(db, uid, key, day, response)
             self.attempt(db, uid, key, day, action, "self-checked")
             self.complete(db, uid, key, day, 2)
             return {"complete": True}
+        if kind == "terminal" and action == "terminal":
+            fields(body, "unit", "step", "action", "notes", "self_checked")
+            notes = text(body["notes"], STDIN_LIMIT)
+            expect(body["self_checked"] is True, "Confirm the hands-on check first")
+            if notes.strip():
+                self.save_note(db, uid, key, day, notes)
+            self.attempt(db, uid, key, day, action, "self-checked")
+            self.complete(db, uid, key, day, 10)
+            return {"complete": True}
+        if kind == "boss" and action == "boss":
+            fields(body, "unit", "step", "action", "answers", "sources")
+            spec = self.boss_spec(uid, step)
+            answers = body["answers"]
+            expect(isinstance(answers, list) and len(answers) == len(spec["questions"]),
+                   "Answer every question")
+            sources = body["sources"]
+            expected_ids = [item["id"] for item in spec["problems"]]
+            expect(isinstance(sources, dict) and set(sources) == set(expected_ids),
+                   "Submit code for every boss problem")
+            correct = 0
+            for q_key, answer in zip(spec["questions"], answers, strict=True):
+                q_step = self.catalog.steps[q_key]
+                correct += choice_index(answer, q_step["choices"]) == q_step["answer"]
+            executions = []
+            for prob_id in expected_ids:
+                result = self.runner(prob_id, text(sources[prob_id], SOURCE_LIMIT))
+                if result["status"] == "unavailable":
+                    return {"status": "unavailable", "execution": result}
+                executions.append({"id": prob_id, **result})
+            code_passed = all(item["status"] == "passed" for item in executions)
+            passed = code_passed and correct >= spec["minimum_correct"]
+            self.attempt(db, uid, key, day, action, "passed" if passed else "failed")
+            if passed:
+                self.complete(db, uid, key, day, 25)
+                if expected_ids:
+                    progress(db, day, "code")
+            return {
+                "complete": passed, "correct": correct, "questions": len(spec["questions"]),
+                "minimum_correct": spec["minimum_correct"], "code_passed": code_passed,
+                "executions": executions,
+            }
         if kind == "predict" and action == "answer":
             fields(body, "unit", "step", "action", "choice")
             answer = choice_index(body["choice"], step["choices"])

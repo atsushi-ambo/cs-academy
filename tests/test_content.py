@@ -54,7 +54,7 @@ class ContentTest(unittest.TestCase):
     def test_loads_sample(self):
         catalog = load_catalog()
         self.assertEqual(len(catalog.stages), 8)
-        self.assertEqual(len(catalog.play[LISTS]), 21)
+        self.assertEqual(len(catalog.play[LISTS]), 23)
         self.assertEqual(sum(key.startswith(LISTS + "/") for key in catalog.steps), 24)
         self.assertEqual(sum(card["kind"] == "predict" for card in catalog.cards.values() if card["unit"] == LISTS), 6)
         self.assertIn("test_empty", catalog.problems[f"{LISTS}/st14"].test_body)

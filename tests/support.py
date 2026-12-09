@@ -14,6 +14,7 @@ RECURSION = "s2.m05.u01"
 UNIT = ROOT / "content/stage-1-python/m03-collections/u01-lists"
 SOLUTIONS = (UNIT / "solutions/lists_practice.py").read_text(encoding="utf-8")
 FIX = "def add_server(servers, name):\n    servers.append(name)\n    return servers\n"
+BOSS_FIX = "def top_two(values):\n    return sorted(values)[-2:]\n"
 PLACEMENT_SOURCE = (
     "def active_servers(servers, disabled):\n"
     "    return [name for name in servers if name not in disabled]\n"
@@ -30,7 +31,7 @@ def fake_runner(problem_id, source, stdin=None):
         return result("passed", stdout=f"{stdin.strip()}\n4\n")
     if source == "unavailable":
         return result("unavailable", stderr="Docker did not start")
-    if source in {SOLUTIONS, FIX, PLACEMENT_SOURCE}:
+    if source in {SOLUTIONS, FIX, BOSS_FIX, PLACEMENT_SOURCE}:
         return result("passed", stderr="OK")
     return result("failed", stderr="Test failure")
 

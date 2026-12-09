@@ -3,7 +3,7 @@ import {markdown} from "/markdown.js";
 const main = document.querySelector("#main");
 const xp = document.querySelector("#xp");
 const kinds = {read: "Read", predict: "Predict", try: "Try it", parsons: "Parsons",
-  fix: "Fix the bug", code: "Code", explain: "Explain"};
+  fix: "Fix the bug", code: "Code", terminal: "Terminal", explain: "Explain", boss: "Boss"};
 const questNames = {step: "ステップを進める", code: "コード課題に合格", review: "今日の復習"};
 let busy = false;
 
@@ -109,7 +109,9 @@ async function today(view) {
   }
 
   const stats = node("div", undefined, "stats");
-  for (const [value, label] of [[data.due, "今日の復習"], [data.streak, "学習ストリーク（日）"]]) {
+  const statItems = [[data.due, "今日の復習"], [data.streak, "学習ストリーク（日）"]];
+  if (data.rank) statItems.push([data.rank, `ランク · ${data.completed_units ?? 0}/${data.playable_units ?? 0} Unit`]);
+  for (const [value, label] of statItems) {
     const stat = node("div");
     stat.append(node("strong", value), node("span", label));
     stats.append(stat);
@@ -155,13 +157,22 @@ async function path(view) {
   for (const stage of stages) {
     const section = node("details");
     section.open = stage.modules.some((module) => module.units.some((unit) => unit.total));
-    section.append(node("summary", `Stage ${stage.number} · ${stage.title}`));
+    const stageMeta = stage.playable_units
+      ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了)` : "";
+    section.append(node("summary", `Stage ${stage.number} · ${stage.title}${stageMeta}`));
     for (const module of stage.modules) {
       const list = node("ul", undefined, "path-units");
       for (const unit of module.units) {
         const item = node("li");
-        item.append(node("strong", unit.title), node("span",
-          `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`, "meta"));
+        const title = node("strong", unit.title);
+        if (unit.total && typeof unit.stars === "number") {
+          const stars = node("span", "★".repeat(unit.stars) + "☆".repeat(3 - unit.stars), "stars");
+          stars.setAttribute("title", unit.next_star ?? "");
+          title.append(stars);
+        }
+        const metaText = `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`
+          + (unit.total && unit.next_star ? ` · ${unit.next_star}` : "");
+        item.append(title, node("span", metaText, "meta"));
         if (unit.blockers.length) {
           item.append(node("p", `先に修了またはスキップ: ${unit.blockers.map((other) => other.title).join("、")}`));
         } else if (unit.total) {
@@ -402,6 +413,10 @@ async function play(view, uid, selected, open) {
   if (step.code) panel.append(codeBlock(step.code));
   if (step.type === "explain") {
     explain(panel, step, send, message, resume);
+  } else if (step.type === "terminal") {
+    terminal(panel, step, send, message, resume);
+  } else if (step.type === "boss") {
+    boss(panel, step, send, message, resume);
   } else if (step.complete) {
     if (step.choices) feedback(choices(panel, step.choices, () => {}), -1, step.feedback);
     if (step.lines) panel.append(codeBlock(step.lines.join("\n")));
@@ -446,7 +461,8 @@ function explain(panel, step, send, message, resume) {
     checklist.append(item);
     return check;
   });
-  const [label, response] = textarea("英語での説明（このタブに保存）", sessionStorage.getItem(draft) ?? "", 5);
+  const initial = step.response || sessionStorage.getItem(draft) || "";
+  const [label, response] = textarea("英語での説明（DBに保存）", initial, 5);
   response.readOnly = step.complete;
   panel.append(label, checklist);
   if (step.complete) return;
@@ -457,10 +473,129 @@ function explain(panel, step, send, message, resume) {
       return;
     }
     await send("explain", {response: response.value, self_checked: true});
+    sessionStorage.removeItem(draft);
     await resume();
     await hud();
   }));
   panel.append(finish);
+}
+
+function terminal(panel, step, send, message, resume) {
+  const draft = `academy-draft-${step.id}`;
+  if (step.guide) {
+    const details = node("details");
+    details.open = true;
+    details.append(node("summary", "ハンズオン手順"), markdown(step.guide));
+    panel.append(details);
+  }
+  panel.append(node("p", `確認項目: ${step.check}`, "notice"));
+  const initial = step.notes || sessionStorage.getItem(draft) || "";
+  const [label, notes] = textarea("端末での実行メモ・出力（任意・DBに保存）", initial, 4);
+  notes.readOnly = step.complete;
+  const checkLabel = node("label", undefined, "radio");
+  const check = node("input");
+  check.type = "checkbox";
+  check.disabled = step.complete;
+  check.checked = step.complete;
+  checkLabel.append(check, document.createTextNode(" 自分のターミナルで手順と確認項目を完了した"));
+  panel.append(label, checkLabel);
+  if (step.complete) return;
+  notes.addEventListener("input", () => sessionStorage.setItem(draft, notes.value));
+  const finish = button("ハンズオンを完了", () => act(finish, message, async () => {
+    if (!check.checked) {
+      message.textContent = "確認項目のチェックを入れてください。";
+      return;
+    }
+    await send("terminal", {notes: notes.value, self_checked: true});
+    sessionStorage.removeItem(draft);
+    await resume();
+    await hud();
+  }));
+  panel.append(finish);
+}
+
+function boss(panel, step, send, message, resume) {
+  if (step.pass_rule) panel.append(node("p", step.pass_rule, "notice"));
+  if (step.complete) {
+    panel.append(node("p", "この Boss チャレンジはクリア済みです。", "notice"));
+    return;
+  }
+  const limitSeconds = (step.time_limit_minutes ?? 15) * 60;
+  const start = Date.now();
+  const timerLabel = node("p", "", "meta");
+  const tick = () => {
+    const left = Math.max(0, limitSeconds - Math.floor((Date.now() - start) / 1000));
+    timerLabel.textContent = `目安時間 · 残り ${minutes(left)}`;
+    return left;
+  };
+  tick();
+  const timer = setInterval(() => {
+    if (!timerLabel.isConnected || !tick()) clearInterval(timer);
+  }, 1000);
+  panel.append(timerLabel);
+
+  const selections = [];
+  (step.questions ?? []).forEach((question, index) => {
+    const group = node("fieldset", undefined, "placement-question");
+    group.append(node("legend", `${index + 1}. ${question.title}`));
+    if (question.code) group.append(codeBlock(question.code));
+    const items = question.choices.map((value, i) => {
+      const item = node("label", undefined, "radio");
+      const input = node("input");
+      input.type = "radio";
+      input.name = `boss-q${index}`;
+      input.addEventListener("change", () => { selections[index] = i; });
+      item.append(input, document.createTextNode(value));
+      return item;
+    });
+    group.append(...items);
+    panel.append(group);
+  });
+
+  const editors = new Map();
+  for (const problem of step.problems ?? []) {
+    const box = node("section", undefined, "boss-problem");
+    box.append(node("h3", problem.title));
+    if (problem.task) box.append(node("p", problem.task));
+    const draft = `academy-draft-boss-${step.id}-${problem.id}`;
+    const [label, area] = textarea("Python", sessionStorage.getItem(draft) ?? problem.starter, 10, true);
+    area.addEventListener("input", () => sessionStorage.setItem(draft, area.value));
+    box.append(label);
+    panel.append(box);
+    editors.set(problem.id, {area, draft});
+  }
+
+  const resultBox = node("div");
+  resultBox.setAttribute("aria-live", "polite");
+  const submit = button("Boss に挑戦", () => act(submit, message, async () => {
+    const answers = (step.questions ?? []).map((_, i) => selections[i]);
+    if (answers.some((answer) => answer === undefined)) {
+      message.textContent = "四択のすべてに回答してください。";
+      return;
+    }
+    const sources = {};
+    for (const [id, entry] of editors.entries()) sources[id] = entry.area.value;
+    message.textContent = "Boss チャレンジを採点中…";
+    const result = await send("boss", {answers, sources});
+    resultBox.replaceChildren();
+    if (result.status === "unavailable") {
+      resultBox.append(output(result.execution));
+      message.textContent = "";
+      return;
+    }
+    const summaryText = `四択 ${result.correct} / ${result.questions} 問正解（基準 ${result.minimum_correct} 問） · `
+      + (result.complete ? "合格！" : "再挑戦できます。");
+    resultBox.append(node("p", summaryText, "notice"));
+    for (const exec of result.executions ?? []) resultBox.append(output(exec));
+    message.textContent = "";
+    if (result.complete) {
+      submit.hidden = true;
+      for (const entry of editors.values()) sessionStorage.removeItem(entry.draft);
+      nextButton(panel, resume);
+      await hud();
+    }
+  }));
+  panel.append(submit, resultBox);
 }
 
 async function review(view) {
@@ -664,6 +799,24 @@ function route() {
   return load(page, uid, undefined, true);
 }
 
+function initFontSize() {
+  const buttons = [...document.querySelectorAll("[data-font-size]")];
+  if (!buttons.length) return;
+  const apply = (size) => {
+    if (document.documentElement?.style) document.documentElement.style.fontSize = `${size}px`;
+    localStorage.setItem("academy-font-size", String(size));
+    for (const btn of buttons) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-font-size") === String(size) ? "true" : "false");
+    }
+  };
+  const saved = Number(localStorage.getItem("academy-font-size"));
+  apply([14, 16, 19].includes(saved) ? saved : 16);
+  for (const btn of buttons) {
+    btn.addEventListener("click", () => apply(Number(btn.getAttribute("data-font-size"))));
+  }
+}
+
+initFontSize();
 window.addEventListener("hashchange", route);
 route();
 hud().catch(() => {});
