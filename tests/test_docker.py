@@ -20,6 +20,16 @@ from .support import FOR, LISTS, PLACEMENT_SOURCE, RECURSION, SOLUTIONS, Academy
 PLACEMENT_SOLUTIONS = {
     FOR: "def even_slots(stop):\n    return list(range(0, stop, 2))\n",
     LISTS: PLACEMENT_SOURCE,
+    "s1.m03.u02": "def swap_host_port(pairs):\n    return [(port, host) for host, port in pairs]\n",
+    "s1.m03.u03": (
+        "def combine_counts(first, second):\n"
+        "    merged = dict(first)\n"
+        "    for key, value in second.items():\n"
+        "        merged[key] = merged.get(key, 0) + value\n"
+        "    return merged\n"
+    ),
+    "s1.m03.u04": "def common_tags(first, second):\n    return sorted(set(first) & set(second))\n",
+    "s1.m03.u05": "def squared_evens(nums):\n    return [n * n for n in nums if n % 2 == 0]\n",
     RECURSION: (
         "def scan_pages(n):\n"
         "    if n == 0:\n"

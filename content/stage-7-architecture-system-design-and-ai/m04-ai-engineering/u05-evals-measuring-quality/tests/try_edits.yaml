@@ -1,0 +1,2 @@
+- find: '{"id": 42}'
+  replace: '{"id": 42, "status": "ok"}'

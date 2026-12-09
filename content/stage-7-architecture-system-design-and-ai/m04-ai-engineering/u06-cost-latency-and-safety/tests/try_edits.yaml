@@ -1,0 +1,2 @@
+- find: output_tokens = 5000
+  replace: output_tokens = 1000

@@ -1,0 +1,319 @@
+unit: s7.m04.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Start with a golden dataset and deterministic graders
+  body: |
+    Changing a prompt or model without an **eval** is guessing in the dark.
+    A **golden dataset** stores real inputs paired with expected outputs or rules.
+    Start with a **deterministic grader** whenever possible: exact string equality, case-insensitive
+    substring checks, or verifying that JSON output parses and contains required keys.
+    Deterministic checks are fast, cheap, and 100% repeatable in CI.
+- id: st02
+  type: predict
+  title: Exact match vs case-insensitive substring match
+  code: |
+    output = "  Status: APPROVED  "
+    exact = output.strip() == "APPROVED"
+    contains = "approved" in output.lower()
+    print(exact, contains)
+  answer: 1
+  choices:
+  - text: True True
+    why: 'After stripping, output is "Status: APPROVED", not just "APPROVED".'
+  - text: False True
+    why: 'Exact match fails because of the "Status: " prefix, while lowercase substring match succeeds.'
+  - text: True False
+    why: Exact match is False and substring match is True.
+  - text: False False
+    why: Lowercasing output makes "approved" match the substring.
+- id: st03
+  type: try
+  title: Satisfy a JSON-keys deterministic grader
+  task: Add the missing "status" key to the JSON string so the script prints True.
+  starter: |
+    import json
+
+    output = '{"id": 42}'
+    required = ["id", "status"]
+    parsed = json.loads(output)
+    print(isinstance(parsed, dict) and all(k in parsed for k in required))
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: code
+  title: Write a deterministic grader
+  task: |
+    Write grade_case(output, rule). output is a string and rule is a dict with key "kind":
+    - "exact": return output.strip() == rule["expected"].strip()
+    - "contains": return rule["expected"].lower() in output.lower()
+    - "json_keys": parse output with json.loads; if JSON is invalid or the result is not a dict,
+      return False; otherwise return all(k in parsed for k in rule["required"]).
+    For any other kind, raise ValueError("unknown grader kind").
+  exercise: exercises/practice.py
+  function: grade_case
+  test_class: GradeCase
+  hint_levels:
+  - Dispatch on rule["kind"] using if / elif branches.
+  - Wrap json.loads(output) in try / except json.JSONDecodeError and check isinstance(parsed, dict).
+  - Raise ValueError("unknown grader kind") in the final else branch.
+- id: st05
+  type: read
+  title: Measure precision, recall, and pass rate
+  body: |
+    For binary tasks like spam filtering or safety classifiers, **pass rate** alone can mislead you.
+    If only 1% of inputs are unsafe, predicting `False` for everything gives 99% pass rate while
+    catching zero unsafe inputs!
+    Track **precision** (`tp / (tp + fp)`) to watch for **false positive** noise, and **recall**
+    (`tp / (tp + fn)`) to verify how many real positives you caught.
+- id: st06
+  type: predict
+  title: High pass rate can hide zero recall
+  code: |
+    labels = [False, False, False, True]
+    preds = [False, False, False, False]
+    tp = sum(1 for p, y in zip(preds, labels) if p and y)
+    fn = sum(1 for p, y in zip(preds, labels) if not p and y)
+    pass_rate = sum(1 for p, y in zip(preds, labels) if p == y) / len(labels)
+    recall = tp / (tp + fn)
+    print(pass_rate, recall)
+  answer: 2
+  choices:
+  - text: 0.75 0.75
+    why: None of the positive labels were predicted True, so recall is 0.0.
+  - text: 1.0 0.0
+    why: One of the four predictions disagrees with its label, so pass_rate is 3/4 = 0.75.
+  - text: 0.75 0.0
+    why: Three of four cases match (0.75), but tp is 0 and fn is 1 so recall is 0.0.
+  - text: 0.25 1.0
+    why: Three cases match (0.75) and the only positive case was missed (0.0).
+- id: st07
+  type: fix
+  title: Guard precision against division by zero
+  task: |
+    Fix safe_precision(tp, fp). Return tp / (tp + fp) when tp + fp > 0, and 0.0 when tp + fp == 0.
+  starter: |
+    def safe_precision(tp, fp):
+        return tp / (tp + fp)
+  solution: |
+    def safe_precision(tp, fp):
+        if tp + fp == 0:
+            return 0.0
+        return tp / (tp + fp)
+  tests: |
+    assert safe_precision(3, 1) == 0.75
+    assert safe_precision(0, 4) == 0.0
+    assert safe_precision(0, 0) == 0.0
+    assert safe_precision(5, 0) == 1.0
+  hint_levels:
+  - What happens when a model never predicts True (tp == 0 and fp == 0)?
+  - Check whether tp + fp == 0 before dividing.
+  - Return 0.0 when the denominator is zero, else tp / (tp + fp).
+  explanation: |-
+    When a classifier predicts no positives at all, tp + fp is 0. Returning 0.0 avoids crashing
+    the eval runner with ZeroDivisionError. Time and space are O(1).
+- id: st08
+  type: code
+  title: Compute classification metrics
+  task: |
+    Write classification_metrics(predictions, labels). Both are lists of booleans.
+    If len(predictions) != len(labels), raise ValueError("length mismatch").
+    Compute precision, recall, and pass_rate (all 0.0 when their denominator is 0), each rounded
+    to 4 decimal places.
+    Return {"precision": ..., "recall": ..., "pass_rate": ...}.
+  exercise: exercises/practice.py
+  function: classification_metrics
+  test_class: ClassificationMetrics
+  hint_levels:
+  - Check len(predictions) != len(labels) first and raise ValueError("length mismatch").
+  - Count tp, fp, fn, and exact matches (p == y) in one pass over zip(predictions, labels).
+  - Guard every division against a zero denominator and apply round(value, 4).
+- id: st09
+  type: read
+  title: Catch regressions between prompt versions
+  body: |
+    Suppose Prompt v2 raises overall pass rate from 80% to 84%. Is it safe to ship?
+    Not necessarily: v2 might fix 6 hard cases while breaking 2 critical cases that v1 passed.
+    Each newly broken case is a **regression**. Comparing baseline and candidate results case by
+    case reveals both `regressions` and `improvements` before you deploy.
+- id: st10
+  type: predict
+  title: Positive net change can still include a regression
+  code: |
+    base = {"c1": True, "c2": False, "c3": False}
+    cand = {"c1": False, "c2": True, "c3": True}
+    regs = sorted(k for k in base if base[k] and not cand[k])
+    imps = sorted(k for k in base if not base[k] and cand[k])
+    print(len(imps) - len(regs), regs)
+  answer: 0
+  choices:
+  - text: "1 ['c1']"
+    why: Two cases improved (c2, c3) and one regressed (c1), giving net +1 with regression c1.
+  - text: "2 []"
+    why: c1 flipped from True to False, which is a regression.
+  - text: "-1 ['c1']"
+    why: len(imps) is 2 and len(regs) is 1, so 2 - 1 is 1.
+  - text: "1 ['c2', 'c3']"
+    why: c2 and c3 are improvements, not regressions.
+- id: st11
+  type: parsons
+  title: List regressed case IDs in sorted order
+  task: Compare baseline and candidate pass maps and print the sorted list of regressed case IDs.
+  lines:
+  - 'baseline = {"c2": True, "c1": True, "c3": False}'
+  - 'candidate = {"c2": False, "c1": False, "c3": True}'
+  - regressions = []
+  - 'for cid in baseline:'
+  - '    if baseline[cid] and not candidate[cid]:'
+  - '        regressions.append(cid)'
+  - print(sorted(regressions))
+  expected_stdout: "['c1', 'c2']"
+  hint_levels:
+  - Define baseline, candidate, and an empty regressions list before looping.
+  - A regression occurs when baseline[cid] is True and candidate[cid] is False.
+  - Print sorted(regressions) after the loop finishes.
+- id: st12
+  type: code
+  title: Compare baseline and candidate eval runs
+  task: |
+    Write compare_versions(baseline, candidate). Both are dicts mapping case_id strings to bools.
+    If set(baseline) != set(candidate), raise ValueError("mismatched cases").
+    Return {"regressions": [...], "improvements": [...], "net_change": int} where regressions are
+    sorted IDs that went True -> False, improvements are sorted IDs that went False -> True, and
+    net_change is len(improvements) - len(regressions).
+  exercise: exercises/practice.py
+  function: compare_versions
+  test_class: CompareVersions
+  hint_levels:
+  - Validate set(baseline) == set(candidate) before inspecting values.
+  - Use sorted list comprehensions for regressions and improvements.
+  - Compute net_change as len(improvements) - len(regressions).
+- id: st13
+  type: read
+  title: Parse LLM-as-a-judge verdicts strictly
+  body: |
+    When outputs are open-ended prose, teams often use **LLM-as-a-judge**: a second model scores
+    the answer against a written **rubric** (for example, integer 1 to 5 plus a short reason).
+    Because judge outputs are still model text, always parse them strictly and fail closed: reject
+    malformed JSON, out-of-range scores, empty reasons, and booleans disguised as integers.
+- id: st14
+  type: predict
+  title: Booleans are a subclass of int in Python
+  code: |
+    value = True
+    print(isinstance(value, int), type(value) is int)
+  answer: 3
+  choices:
+  - text: False False
+    why: In Python, bool inherits from int, so isinstance(True, int) is True.
+  - text: True True
+    why: type(True) is bool, not int.
+  - text: False True
+    why: isinstance checks subclasses, while type(value) is int checks exact type.
+  - text: True False
+    why: bool is a subclass of int, so isinstance is True while exact type check is False.
+- id: st15
+  type: fix
+  title: Reject boolean values as rubric scores
+  task: |
+    Fix valid_score(value). Return True only when value is an int (and NOT a bool) between 1 and 5 inclusive.
+  starter: |
+    def valid_score(value):
+        return isinstance(value, int) and 1 <= value <= 5
+  solution: |
+    def valid_score(value):
+        return type(value) is int and 1 <= value <= 5
+  tests: |
+    assert valid_score(1) is True
+    assert valid_score(5) is True
+    assert valid_score(0) is False
+    assert valid_score(6) is False
+    assert valid_score(True) is False
+    assert valid_score(False) is False
+    assert valid_score(4.0) is False
+    assert valid_score("4") is False
+  hint_levels:
+  - Recall that True == 1 and isinstance(True, int) is True in Python.
+  - Reject booleans explicitly with not isinstance(value, bool) or type(value) is int.
+  - Return type(value) is int and 1 <= value <= 5.
+  explanation: |-
+    Because bool subclasses int in Python, True evaluates as 1 and passes isinstance(True, int)
+    and 1 <= True <= 5. Checking type(value) is int rejects booleans in O(1) time.
+- id: st16
+  type: predict
+  title: Malformed judge JSON fails closed
+  code: |
+    import json
+
+    raw = "Score: 5/5 looks great!"
+    try:
+        data = json.loads(raw)
+        valid = isinstance(data, dict)
+    except json.JSONDecodeError:
+        valid = False
+    print(valid)
+  answer: 0
+  choices:
+  - text: 'False'
+    why: Plain prose is not valid JSON, so JSONDecodeError sets valid to False.
+  - text: 'True'
+    why: json.loads fails on non-JSON prose before reaching isinstance.
+  - text: '5'
+    why: The snippet prints the boolean valid, not a number extracted from text.
+  - text: None
+    why: The except block assigns False to valid.
+- id: st17
+  type: code
+  title: Parse and validate an LLM judge verdict
+  task: |
+    Write parse_judge_verdict(raw_text, min_score=4).
+    Parse raw_text with json.loads. A valid verdict must be a dict where:
+    - "score" is an int (not a bool) in 1..5 inclusive
+    - "reason" is a non-empty string after strip()
+    If parsing or validation fails, return {"valid": False, "passed": False, "score": None}.
+    Otherwise return {"valid": True, "passed": score >= min_score, "score": score}.
+  exercise: exercises/practice.py
+  function: parse_judge_verdict
+  test_class: ParseJudgeVerdict
+  hint_levels:
+  - Catch json.JSONDecodeError and return the invalid verdict dict immediately.
+  - Check isinstance(data, dict), type(score) is int, 1 <= score <= 5, and non-blank string reason.
+  - 'Return {"valid": True, "passed": score >= min_score, "score": score} when all checks pass.'
+- id: st18
+  type: terminal
+  title: Run an offline eval diff in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st19
+  type: explain
+  title: Explain regression tracking and strict judge parsing
+  prompt: In two to four English sentences, explain why teams track per-case regressions alongside
+    overall pass rate, and why LLM-as-a-judge responses must be strictly validated.
+  rubric:
+  - Explain that an improved aggregate pass rate can still hide regressions on previously passing cases.
+  - Explain that strict schema/type validation makes judge parsing fail closed on malformed or invalid output.
+  model_answer: Overall pass rate can rise even while a new prompt breaks critical cases that used
+    to pass, so tracking per-case regressions prevents silent quality drops. Strictly validating
+    LLM-as-a-judge JSON ensures malformed replies or out-of-range scores fail closed instead of
+    corrupting evaluation metrics.
+- id: st20
+  type: boss
+  title: Ship a regression-safe eval harness
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st10
+  - st14
+  - st16
+  - st12
+  pass_rule: Answer at least four of five predict questions correctly and pass compare_versions in st12.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st10
+  - st14
+  - st16
+  vocab: true

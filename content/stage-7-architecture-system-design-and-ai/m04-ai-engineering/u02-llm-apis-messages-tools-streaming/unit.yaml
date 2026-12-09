@@ -1,0 +1,60 @@
+id: s7.m04.u02
+title: 'LLM APIs: messages, tools, streaming'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m04.u01
+objectives:
+- Organize conversation turns with system, user, assistant, and tool message roles.
+- Trim older messages to fit a token budget while preserving system instructions.
+- Build validated JSON tool schemas for function calling APIs.
+- Assemble Server-Sent Events (SSE) streaming chunks until the [DONE] sentinel.
+skills:
+- ai.message-roles
+- ai.context-trimming
+- ai.tool-schema
+- ai.sse-streaming
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: MDN Using server-sent events
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+- kind: official_doc
+  title: Python mapping types (dict)
+  url: https://docs.python.org/3/library/stdtypes.html#mapping-types-dict
+vocab:
+- en: system prompt
+  ja: システムプロンプト（モデルの役割や規則を指定する最初の指示）
+- en: message role
+  ja: メッセージの役割（system・user・assistant・tool の区別）
+- en: context window
+  ja: コンテキストウィンドウ（一度に処理できる入力の上限）
+- en: token budget
+  ja: トークン予算（入力に割り当てるトークン数の上限）
+- en: tool schema
+  ja: ツールスキーマ（関数名や引数の型を定義した仕様）
+- en: streaming
+  ja: ストリーミング（応答を断片ごとに順次受け取る方式）
+- en: SSE
+  ja: サーバー送信イベント（data 行で断片を送るHTTPストリーム形式）
+- en: delta
+  ja: 差分（ストリームの1チャンクに含まれる追加テキスト）
+- en: sentinel
+  ja: 終端記号（[DONE] のように終了を示す特別な値）
+- en: truncation
+  ja: 切り詰め（上限を超える古い履歴を省く処理）

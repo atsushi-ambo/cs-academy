@@ -1,0 +1,2 @@
+- find: "n * 2"
+  replace: "n * 10"

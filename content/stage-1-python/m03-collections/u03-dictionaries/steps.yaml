@@ -1,0 +1,372 @@
+# Play sequence for Dictionaries.
+unit: s1.m03.u03
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Why dictionaries?"
+    body: |
+      A list looks up items by numeric position (`servers[0]`). Often you want
+      to look up a value by a **name** or **key** instead—for example, finding
+      a port number from a service name.
+
+      A **dictionary** (`dict`) maps each unique **key** to a **value**:
+
+      ```python
+      ports = {"http": 80, "https": 443, "ssh": 22}
+      print(ports["https"])   # 443
+      ```
+
+      Keys must be unique and hashable (such as strings, ints, or tuples of
+      immutable values).
+
+  - id: st02
+    type: try
+    title: "Add a key to a dictionary"
+    starter: |
+      ports = {"http": 80, "ssh": 22}
+      print(len(ports))
+    task: "Run the code. Then add \"https\": 443 inside the dictionary and run it again so it prints 3."
+    check: {stdout_line: "3"}
+
+  - id: st03
+    type: read
+    title: "Safe lookups with .get()"
+    body: |
+      Reading a missing key with `ports["dns"]` stops the program with a
+      `KeyError`.
+
+      When a key might be absent, use `.get(key, default)`:
+
+      ```python
+      ports = {"http": 80, "https": 443}
+      ports.get("dns")        # None
+      ports.get("dns", 53)    # 53
+      ports.get("http", 8080) # 80 (existing key wins over default)
+      ```
+
+      `.get()` never modifies the dictionary.
+
+  - id: st04
+    type: predict
+    title: "Existing key vs. missing key"
+    code: |
+      ports = {"http": 80, "https": 443}
+      print(ports.get("ssh", 22), ports.get("http", 8080))
+    choices:
+      - text: "None 80"
+        why: "A default of 22 was provided for 'ssh', so .get() returns 22 rather than None."
+      - text: "22 8080"
+        why: "'http' is already in ports, so .get() returns its stored value 80, not the default 8080."
+      - text: "22 80"
+        why: "Correct. 'ssh' is missing so it returns default 22; 'http' exists so it returns 80."
+      - text: "KeyError"
+        why: ".get() avoids KeyError by returning the default value when a key is missing."
+    answer: 2
+    hint_levels:
+      - "Is 'ssh' in ports? Is 'http' in ports?"
+      - "For a missing key, .get() returns the default. For an existing key, it returns the stored value."
+      - "It prints 22 80."
+
+  - id: st05
+    type: read
+    title: "Updating and deleting keys"
+    body: |
+      Dictionaries are **mutable**:
+
+      ```python
+      counts = {"ok": 3, "err": 1}
+      counts["ok"] = 5                # overwrite an existing key
+      counts["warn"] = 2              # insert a new key
+      removed = counts.pop("err")     # remove key and return its value (1)
+      counts.pop("missing", 0)        # safe pop with default if missing
+      del counts["warn"]              # delete key without returning value
+      ```
+
+  - id: st06
+    type: predict
+    title: "Overwrite and pop"
+    code: |
+      counts = {"ok": 3, "err": 1}
+      counts["ok"] = 5
+      removed = counts.pop("err")
+      print(removed, counts)
+    choices:
+      - text: "1 {'ok': 5}"
+        why: "Correct. 'ok' is updated to 5, and pop('err') removes 'err' and returns 1."
+      - text: "err {'ok': 5}"
+        why: "pop(key) returns the removed value (1), not the key name."
+      - text: "1 {'ok': 5, 'err': 1}"
+        why: "pop('err') deletes the 'err' entry from counts."
+      - text: "3 {'ok': 5}"
+        why: "pop('err') removes 'err' (whose value is 1), not 'ok'."
+    answer: 0
+    hint_levels:
+      - "What does counts['ok'] = 5 do to the dictionary?"
+      - "What does counts.pop('err') return, and what remains in counts?"
+      - "removed is 1, and counts is {'ok': 5}."
+
+  - id: st07
+    type: parsons
+    title: "Count statuses in a loop"
+    task: "Arrange the lines to count how many times each status code appears and print the result."
+    lines:
+      - "counts = {}"
+      - 'for code in ["ok", "err", "ok"]:'
+      - "    counts[code] = counts.get(code, 0) + 1"
+      - "print(counts)"
+    expected_stdout: "{'ok': 2, 'err': 1}"
+    hint_levels:
+      - "Start with an empty dictionary before the loop."
+      - "Inside the loop, increment the count using counts.get(code, 0) + 1."
+      - "Print counts after the loop finishes."
+
+  - id: st08
+    type: read
+    title: "Iterating over a dictionary"
+    body: |
+      Looping directly over a dictionary yields its **keys**. Use `.values()`
+      for values and `.items()` for `(key, value)` pairs:
+
+      ```python
+      ports = {"http": 80, "https": 443}
+
+      for name in ports:                    # keys: "http", "https"
+          print(name)
+
+      for port in ports.values():           # values: 80, 443
+          print(port)
+
+      for name, port in ports.items():      # pairs: ("http", 80), ("https", 443)
+          print(f"{name}={port}")
+      ```
+
+  - id: st09
+    type: predict
+    title: "Summing values with .items()"
+    code: |
+      ports = {"http": 80, "https": 443}
+      total = 0
+      for name, port in ports.items():
+          total += port
+      print(total)
+    choices:
+      - text: "2"
+        why: "The loop adds each port number (80 and 443), not 1 per key."
+      - text: "523"
+        why: "Correct. .items() yields ('http', 80) and ('https', 443), and 80 + 443 = 523."
+      - text: "httphttps"
+        why: "total adds port (the value), not name (the key)."
+      - text: "443"
+        why: "total accumulates both values: 80 + 443 = 523."
+    answer: 1
+    hint_levels:
+      - "What does ports.items() yield on each iteration?"
+      - "name gets the key and port gets the integer value."
+      - "Add 80 and 443 to get 523."
+
+  - id: st10
+    type: fix
+    title: "Fix the KeyError when counting"
+    task: "Fix count_status(codes) so it counts each status code without raising KeyError on new keys."
+    starter: |
+      def count_status(codes):
+          counts = {}
+          for code in codes:
+              counts[code] += 1
+          return counts
+    tests: |
+      assert count_status(["ok", "err", "ok"]) == {"ok": 2, "err": 1}
+      assert count_status([]) == {}
+      assert count_status(["ok"]) == {"ok": 1}
+    solution: |
+      def count_status(codes):
+          counts = {}
+          for code in codes:
+              counts[code] = counts.get(code, 0) + 1
+          return counts
+    explanation: "counts[code] += 1 tries to read counts[code] before it exists, raising KeyError. Using counts.get(code, 0) + 1 starts unseen keys at 0."
+    hint_levels:
+      - "What happens on the first time a code is seen?"
+      - "Use .get(code, 0) to supply a starting count of 0."
+      - "Replace counts[code] += 1 with counts[code] = counts.get(code, 0) + 1."
+
+  - id: st11
+    type: read
+    title: "Membership checks and grouping records"
+    body: |
+      `x in d` checks whether `x` is a **key** in `d` (it does **not** search
+      values):
+
+      ```python
+      roles = {"web01": "frontend", "db01": "database"}
+      "web01" in roles      # True
+      "frontend" in roles   # False
+      ```
+
+      To **group** items into lists by key, create a list the first time you
+      see a key, then append:
+
+      ```python
+      groups = {}
+      for env, host in [("prod", "web01"), ("dev", "web02"), ("prod", "web03")]:
+          if env not in groups:
+              groups[env] = []
+          groups[env].append(host)
+      # {"prod": ["web01", "web03"], "dev": ["web02"]}
+      ```
+
+      Always create a **new** dictionary when transforming or merging inputs so
+      you do not unexpectedly mutate the caller's data.
+
+  - id: st12
+    type: predict
+    title: "What does `in` check?"
+    code: |
+      roles = {"web01": "frontend", "db01": "database"}
+      print("web01" in roles, "frontend" in roles)
+    choices:
+      - text: "True True"
+        why: "'frontend' is a value, not a key. `in` on a dictionary only checks keys."
+      - text: "True False"
+        why: "Correct. 'web01' is a key (True), while 'frontend' is only a value (False)."
+      - text: "False True"
+        why: "'web01' is a key in roles, so 'web01' in roles is True."
+      - text: "False False"
+        why: "'web01' is definitely a key in roles."
+    answer: 1
+    hint_levels:
+      - "Does `in` on a dict search keys, values, or both?"
+      - "`in` checks keys only."
+      - "'web01' is a key (True); 'frontend' is a value (False)."
+
+  - id: st13
+    type: predict
+    title: "Grouping hosts by environment"
+    code: |
+      groups = {}
+      for env, host in [("prod", "web01"), ("dev", "web02"), ("prod", "web03")]:
+          if env not in groups:
+              groups[env] = []
+          groups[env].append(host)
+      print(len(groups["prod"]), len(groups["dev"]))
+    choices:
+      - text: "1 1"
+        why: "Both 'web01' and 'web03' are appended to groups['prod'], so its length is 2."
+      - text: "3 0"
+        why: "'web02' goes into groups['dev'], leaving 2 hosts in 'prod' and 1 in 'dev'."
+      - text: "2 1"
+        why: "Correct. groups['prod'] has ['web01', 'web03'] (2) and groups['dev'] has ['web02'] (1)."
+      - text: "2 2"
+        why: "Only 'web02' belongs to 'dev'."
+    answer: 2
+    hint_levels:
+      - "Which hosts have env == 'prod'?"
+      - "'prod' collects 'web01' and 'web03'; 'dev' collects 'web02'."
+      - "Their lengths are 2 and 1."
+
+  - id: st14
+    type: fix
+    title: "Fix input mutation when merging defaults"
+    task: "merge_defaults(config, defaults) should return a new dict with defaults filled in where config has no key, without mutating either input."
+    starter: |
+      def merge_defaults(config, defaults):
+          for key, value in defaults.items():
+              if key not in config:
+                  config[key] = value
+          return config
+    tests: |
+      cfg = {"host": "web01"}
+      defs = {"host": "localhost", "port": 8080}
+      merged = merge_defaults(cfg, defs)
+      assert merged == {"host": "web01", "port": 8080}
+      assert cfg == {"host": "web01"}, "Do not mutate config"
+      assert defs == {"host": "localhost", "port": 8080}, "Do not mutate defaults"
+    solution: |
+      def merge_defaults(config, defaults):
+          result = defaults.copy()
+          result.update(config)
+          return result
+    explanation: "The starter wrote directly into config. Copying defaults into a new dict and updating with config keeps both inputs unchanged and lets config win on overlapping keys."
+    hint_levels:
+      - "Why did the test fail with 'Do not mutate config'?"
+      - "Start from a copy of defaults (or a new dict) instead of modifying config."
+      - "result = defaults.copy(); result.update(config); return result"
+
+  - id: st15
+    type: code
+    title: "Exercise 1: count words"
+    exercise: exercises/practice.py
+    function: count_words
+    test_class: CountWords
+    hint_levels:
+      - "Start with an empty dictionary counts = {}."
+      - "For each word in words, increment its entry using counts.get(word, 0) + 1."
+      - "Return counts without changing the input list."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: invert unique mapping"
+    exercise: exercises/practice.py
+    function: invert_unique
+    test_class: InvertUnique
+    hint_levels:
+      - "Iterate over key, value in mapping.items()."
+      - "If value is already in inverted, raise ValueError."
+      - "Otherwise set inverted[value] = key and return inverted."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: group servers by role"
+    exercise: exercises/practice.py
+    function: group_by_role
+    test_class: GroupByRole
+    hint_levels:
+      - "Each entry in servers is a (host, role) tuple."
+      - "If role is not in groups yet, set groups[role] = []."
+      - "Append host to groups[role] and return groups."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: server inventory counter"
+    guide: handson.md
+    check: "The commit exists and inventory.py prints the expected output."
+
+  - id: st19
+    type: explain
+    prompt: "Explain the difference between d[key] and d.get(key, default), and explain what `x in d` checks."
+    rubric: [explains KeyError vs default return, explains in checks keys not values, gives a concrete example]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Dict Dispatcher"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st10, st17]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st12]
+  minimum_correct: 3
+  title: "Placement: combine inventory counts"
+  starter: |
+    def combine_counts(first, second):
+        """Return a new dict summing integer counts from `first` and `second`.
+
+        Do not mutate either input dictionary.
+
+        >>> combine_counts({"a": 2, "b": 1}, {"b": 3, "c": 4})
+        {'a': 2, 'b': 4, 'c': 4}
+        """
+        raise NotImplementedError
+  tests: |
+    a = {"a": 2, "b": 1}
+    b = {"b": 3, "c": 4}
+    result = combine_counts(a, b)
+    assert result == {"a": 2, "b": 4, "c": 4}, "Sum overlapping keys and keep unique keys"
+    assert a == {"a": 2, "b": 1} and b == {"b": 3, "c": 4}, "Leave inputs unchanged"
+    assert combine_counts({}, {"x": 5}) == {"x": 5}, "Handle empty first dict"
+    assert combine_counts({}, {}) == {}, "Handle two empty dicts"

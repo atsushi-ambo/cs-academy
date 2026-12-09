@@ -1,0 +1,2 @@
+- find: '{"role": "user", "content": "450 JPY"}'
+  replace: '{"role": "tool", "content": "450 JPY"}'
