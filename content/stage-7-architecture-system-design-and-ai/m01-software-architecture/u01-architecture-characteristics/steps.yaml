@@ -1,0 +1,336 @@
+unit: s7.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Non-functional qualities shape every design
+  body: |
+    Features tell you what a system does. Architecture characteristics — often called the **-ilities** — describe how well it runs under real load and failure.
+    Key characteristics include **availability** (how often the system responds), **latency** (how fast one request finishes), **throughput** (how many requests finish per second), **scalability** (how well capacity grows with load), and **fault tolerance** (how gracefully it survives broken parts).
+    No system maximizes every characteristic at once. Every architecture choice is a **trade-off** between cost, speed, simplicity, and reliability.
+- id: st02
+  type: read
+  title: Availability in series and in parallel
+  body: |
+    **Availability** is a fraction between `0.0` and `1.0` (often written as a percentage like `99.9%`, or "three nines").
+    When a request must pass through components in **series**, every component must be up: multiply their availabilities (`a1 * a2`). Any single component that stops the whole path is a **single point of failure** (SPOF).
+    Adding **redundancy** puts identical components in **parallel**. The pair fails only if *both* fail simultaneously: `1 - (1 - a1) * (1 - a2)`.
+- id: st03
+  type: predict
+  title: Chaining services lowers availability
+  code: |
+    api = 0.99
+    db = 0.99
+    combined = api * db
+    print(f"{combined:.4f}")
+  answer: 1
+  choices:
+  - text: '0.9900'
+    why: Two independent 99% dependencies in series fail more often than one.
+  - text: '0.9801'
+    why: Multiplying 0.99 by 0.99 gives 0.9801 because either component can fail the request.
+  - text: '0.9999'
+    why: 0.9999 is the parallel availability of two redundant components, not series.
+  - text: '1.9800'
+    why: Probabilities in series are multiplied, never added.
+- id: st04
+  type: try
+  title: Eliminate a single point of failure
+  task: Change replicas from 1 to 2 so two parallel 99% nodes exceed 99.9% availability and print True.
+  starter: |
+    node = 0.99
+    replicas = 1
+    availability = 1 - (1 - node) ** replicas
+    print(availability > 0.999)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Compute series availability
+  task: |
+    Write series_availability(rates). rates is a non-empty list of floats in [0.0, 1.0].
+    Return the combined series availability (the product of all rates) as a float.
+    Raise ValueError("empty rates") if rates is empty.
+    Raise ValueError("invalid rate") if any rate is < 0.0 or > 1.0.
+    Keep the input list unchanged.
+  exercise: exercises/practice.py
+  function: series_availability
+  test_class: SeriesAvailability
+  hint_levels:
+  - Check for an empty list before looping.
+  - Start an accumulator at 1.0 and validate each rate is between 0.0 and 1.0.
+  - Multiply the accumulator by each rate and return the float result.
+- id: st06
+  type: predict
+  title: Parallel replicas boost uptime
+  code: |
+    node = 0.99
+    parallel = 1 - (1 - node) * (1 - node)
+    print(f"{parallel:.4f}")
+  answer: 2
+  choices:
+  - text: '0.9801'
+    why: That is series availability (0.99 * 0.99), not parallel redundancy.
+  - text: '0.9900'
+    why: A second independent replica reduces the chance that both nodes fail together.
+  - text: '0.9999'
+    why: Each node fails with probability 0.01, so both fail together with probability 0.0001.
+  - text: '0.0001'
+    why: 0.0001 is the probability of total failure; availability is 1 minus that value.
+- id: st07
+  type: fix
+  title: Fix the parallel availability formula
+  task: |
+    Fix parallel_availability(rates). rates is a non-empty list of floats in [0.0, 1.0].
+    Return the parallel availability: 1 minus the product of each component's failure probability (1 - r).
+    Keep rates unchanged.
+  starter: |
+    def parallel_availability(rates):
+        failure = 0.0
+        for r in rates:
+            failure += 1.0 - r
+        return 1.0 - failure
+  solution: |
+    def parallel_availability(rates):
+        failure = 1.0
+        for r in rates:
+            failure *= 1.0 - r
+        return 1.0 - failure
+  tests: |
+    assert abs(parallel_availability([0.99, 0.99]) - 0.9999) < 1e-9
+    assert abs(parallel_availability([0.9, 0.9, 0.9]) - 0.999) < 1e-9
+    assert abs(parallel_availability([0.5, 0.5]) - 0.75) < 1e-9
+    assert abs(parallel_availability([0.95]) - 0.95) < 1e-9
+    rates = [0.8, 0.9]
+    assert abs(parallel_availability(rates) - 0.98) < 1e-9
+    assert rates == [0.8, 0.9]
+  hint_levels:
+  - Independent failures combine by multiplication, not addition.
+  - Initialize the failure product to 1.0 instead of 0.0.
+  - Multiply failure by (1.0 - r) inside the loop and return 1.0 - failure.
+  explanation: |-
+    All parallel replicas must fail simultaneously for the service to go down.
+    For independent replicas, that joint failure probability is the product of (1 - r).
+    Computing the product takes O(n) time and O(1) extra space for n replicas.
+- id: st08
+  type: read
+  title: Averages hide tail latency
+  body: |
+    A single slow request barely moves the average **latency**, yet users feel it immediately.
+    Engineers track percentiles such as **p50** (the median) and **p99** (**tail latency**, the value 99% of requests stay at or below).
+    Using the nearest-rank method on a sorted list of `n` samples, percentile `p` is at index `math.ceil((p / 100) * n) - 1`.
+    Meanwhile, **throughput** measures volume (requests per second), not single-request duration.
+- id: st09
+  type: predict
+  title: Compare p50 and p99 on one slow spike
+  code: |
+    import math
+
+    samples = sorted([10, 12, 11, 13, 12, 11, 14, 10, 12, 500])
+    p50 = samples[math.ceil(0.50 * len(samples)) - 1]
+    p99 = samples[math.ceil(0.99 * len(samples)) - 1]
+    print(p50, p99)
+  answer: 0
+  choices:
+  - text: 12 500
+    why: Index 4 is 12 for p50, and ceil(9.9) - 1 = 9 picks the 500 ms spike for p99.
+  - text: 12 14
+    why: p99 uses index 9, which is the slowest sample (500), not index 8.
+  - text: 60 500
+    why: 60.5 is the mean, not the median (p50).
+  - text: 11 500
+    why: The sorted list is [10, 10, 11, 11, 12, 12, 12, 13, 14, 500], so index 4 is 12.
+- id: st10
+  type: parsons
+  title: Compute p95 with nearest-rank indexing
+  task: Sort the latency samples, compute the nearest-rank index for p95, and print the p95 value.
+  lines:
+  - import math
+  - samples = [18, 12, 95, 20, 15]
+  - ordered = sorted(samples)
+  - index = math.ceil(0.95 * len(ordered)) - 1
+  - print(ordered[index])
+  expected_stdout: '95'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Import math and define samples before sorting and calling math.ceil.
+  - Sort samples into ordered before computing the index.
+  - Use math.ceil(0.95 * len(ordered)) - 1 and print ordered[index].
+- id: st11
+  type: code
+  title: Implement a latency percentile calculator
+  task: |
+    Write percentile_latency(samples_ms, pct).
+    samples_ms is a list of numbers (milliseconds). pct is a number in (0, 100].
+    Raise ValueError("empty samples") if samples_ms is empty.
+    Raise ValueError("invalid percentile") if pct <= 0 or pct > 100.
+    Sort a copy of samples_ms without mutating the caller's list, and return the nearest-rank percentile:
+    ordered[math.ceil((pct / 100) * len(ordered)) - 1].
+  exercise: exercises/practice.py
+  function: percentile_latency
+  test_class: PercentileLatency
+  hint_levels:
+  - Validate samples_ms and pct first before sorting.
+  - Use sorted(samples_ms) so the original list stays unchanged.
+  - Import math inside or at top of the function and index with math.ceil((pct / 100) * len(ordered)) - 1.
+- id: st12
+  type: read
+  title: Error budgets and circuit breakers
+  body: |
+    An **SLA** (Service Level Agreement) sets an uptime target such as `99.9%`. The remaining `0.1%` is your **error budget**: allowed downtime before you breach the agreement.
+    Over a 30-day month (`43,200` minutes), `99.9%` allows `43.2` minutes of downtime, while `99.99%` allows only `4.32` minutes.
+    To protect uptime during dependency outages, a **circuit breaker** counts consecutive failures and **opens** once a threshold is reached, short-circuiting further calls instead of letting slow timeouts pile up.
+- id: st13
+  type: predict
+  title: Calculate a monthly error budget
+  code: |
+    window_minutes = 30 * 24 * 60
+    sla = 99.9
+    budget = window_minutes * (1 - sla / 100)
+    print(f"{budget:.1f}")
+  answer: 3
+  choices:
+  - text: '4.3'
+    why: 4.3 minutes is the budget for 99.99%, not 99.9%.
+  - text: '432.0'
+    why: 432.0 minutes is 1% of 30 days (a 99.0% SLA).
+  - text: '43156.8'
+    why: That is the required uptime in minutes, not the allowed downtime budget.
+  - text: '43.2'
+    why: 43,200 minutes * 0.001 equals 43.2 minutes of error budget.
+- id: st14
+  type: fix
+  title: Count consecutive failures for the breaker
+  task: |
+    Fix should_open_breaker(outcomes, threshold).
+    outcomes is a list of "ok" and "fail" strings. threshold is a positive integer.
+    Return True if there are at least threshold consecutive "fail" entries anywhere in outcomes, else False.
+    Keep outcomes unchanged.
+  starter: |
+    def should_open_breaker(outcomes, threshold):
+        failures = 0
+        for item in outcomes:
+            if item == "fail":
+                failures += 1
+            if failures >= threshold:
+                return True
+        return False
+  solution: |
+    def should_open_breaker(outcomes, threshold):
+        failures = 0
+        for item in outcomes:
+            if item == "fail":
+                failures += 1
+                if failures >= threshold:
+                    return True
+            else:
+                failures = 0
+        return False
+  tests: |
+    assert should_open_breaker(["fail", "ok", "fail", "ok", "fail"], 3) is False
+    assert should_open_breaker(["ok", "fail", "fail", "fail"], 3) is True
+    assert should_open_breaker(["fail", "fail", "ok"], 2) is True
+    assert should_open_breaker([], 1) is False
+    outcomes = ["fail", "ok", "fail"]
+    assert should_open_breaker(outcomes, 2) is False
+    assert outcomes == ["fail", "ok", "fail"]
+  hint_levels:
+  - Notice that non-consecutive failures currently add together.
+  - Reset the streak counter whenever an outcome is not "fail".
+  - Add an else branch that sets failures = 0.
+  explanation: |-
+    A healthy response means the dependency is working again, so the consecutive failure streak resets to zero.
+    The single pass uses O(n) time and O(1) extra space for n outcomes.
+- id: st15
+  type: predict
+  title: Unbounded retries multiply traffic
+  code: |
+    layers = 2
+    attempts_per_layer = 3
+    total_leaf_calls = attempts_per_layer ** layers
+    print(total_leaf_calls)
+  answer: 2
+  choices:
+  - text: '6'
+    why: Each retry at the outer layer triggers a full set of retries at the inner layer.
+  - text: '3'
+    why: Retries at two stacked layers multiply rather than staying at 3.
+  - text: '9'
+    why: 3 attempts at layer 1 times 3 attempts at layer 2 sends 9 calls to the leaf service.
+  - text: '5'
+    why: Retry amplification is multiplicative (3 ** 2), not additive.
+- id: st16
+  type: code
+  title: Compute an SLA error budget
+  task: |
+    Write error_budget_minutes(sla_percent, window_minutes).
+    sla_percent is a float or int in [0, 100]. window_minutes is a float or int >= 0.
+    Raise ValueError("invalid sla") if sla_percent < 0 or sla_percent > 100.
+    Raise ValueError("invalid window") if window_minutes < 0.
+    Return allowed downtime in minutes as a float: window_minutes * (1 - sla_percent / 100).
+  exercise: exercises/practice.py
+  function: error_budget_minutes
+  test_class: ErrorBudgetMinutes
+  hint_levels:
+  - Check sla_percent first, then window_minutes.
+  - Convert sla_percent to an error fraction with (1 - sla_percent / 100).
+  - Return float(window_minutes * (1 - sla_percent / 100)).
+- id: st17
+  type: code
+  title: Simulate a circuit breaker
+  task: |
+    Write simulate_circuit_breaker(events, failure_threshold).
+    events is a list of "ok" or "fail" strings. failure_threshold is a positive integer.
+    Raise ValueError("invalid threshold") if failure_threshold < 1.
+    Walk through events while the breaker state is "closed":
+    - Count every executed event in "executed".
+    - On "ok", reset the consecutive failure streak to 0.
+    - On "fail", increment "failed" and the consecutive failure streak; if the streak reaches failure_threshold, set state to "open".
+    Once state is "open", do not execute remaining events; count each remaining event in "short_circuited".
+    Return {"executed": ..., "failed": ..., "short_circuited": ..., "state": state}.
+    Keep events unchanged.
+  exercise: exercises/practice.py
+  function: simulate_circuit_breaker
+  test_class: SimulateCircuitBreaker
+  hint_levels:
+  - Validate failure_threshold < 1 first and initialize counters and state = "closed".
+  - Inside the loop, if state == "open", increment short_circuited and continue.
+  - Otherwise increment executed, update failed and streak, and switch state to "open" when streak == failure_threshold.
+- id: st18
+  type: terminal
+  title: Calculate SLA budgets and tail latency in a terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st19
+  type: explain
+  title: Explain an availability trade-off
+  prompt: In two to four English sentences, explain why adding retries or extra synchronous services can hurt latency or availability, and how a circuit breaker helps.
+  rubric:
+  - Mention either series availability drop or retry amplification under failure.
+  - Explain how a circuit breaker stops cascading calls once consecutive failures hit a threshold.
+  model_answer: Chaining synchronous services in series multiplies their availability down, and layered retries can multiply traffic during an outage and worsen tail latency. A circuit breaker tracks consecutive failures and opens at a threshold to short-circuit requests, protecting the struggling dependency while preserving the remaining error budget.
+- id: st20
+  type: boss
+  title: Reason about the -ilities under failure
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st17
+  pass_rule: Answer at least four of five predict questions correctly and pass the circuit breaker simulation in st17.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

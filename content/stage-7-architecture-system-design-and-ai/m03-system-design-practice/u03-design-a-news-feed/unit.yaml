@@ -1,0 +1,64 @@
+id: s7.m03.u03
+title: Design a news feed
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u03
+- s7.m03.u01
+objectives:
+- Contrast fan-out-on-write, fan-out-on-read, and hybrid fan-out for celebrity accounts.
+- Merge multiple chronological timelines with deterministic tie-breaking and deduplication.
+- Explain why cursor pagination avoids duplicate and skipped posts compared to offset pagination.
+- Implement hybrid fan-out, feed merging, and cursor-based pagination in Python.
+skills:
+- sysdesign.fanout-hybrid
+- sysdesign.feed-merge
+- sysdesign.cursor-pagination
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python heapq module
+  url: https://docs.python.org/3/library/heapq.html
+- kind: official_doc
+  title: Python Sorting HOW TO
+  url: https://docs.python.org/3/howto/sorting.html
+- kind: official_doc
+  title: Python built-in types
+  url: https://docs.python.org/3/library/stdtypes.html
+vocab:
+- en: fan-out-on-write
+  ja: 投稿時にフォロワー全員のフィードへ事前配信する方式（プッシュ型）
+- en: fan-out-on-read
+  ja: 閲覧時にフォロー先の投稿を集めて組み立てる方式（プル型）
+- en: hybrid fan-out
+  ja: 一般ユーザーはプッシュ型、有名人はプル型で組み合わせる方式
+- en: celebrity problem
+  ja: 数百万フォロワーを持つアカウントの投稿で書き込みが爆発する問題
+- en: cursor pagination
+  ja: 直前ページの末尾IDや時刻を基準に次ページを取るページング
+- en: offset pagination
+  ja: 先頭からの件数（OFFSET）で次ページを取るページング
+- en: chronological feed
+  ja: 新しい順（時系列）に並んだフィード
+- en: deduplication
+  ja: 重複した投稿を1件にまとめる処理
+- en: feed cache
+  ja: ユーザーごとの最新フィードを保持する高速キャッシュ
+- en: post ranking
+  ja: 鮮度やスコアに応じて投稿の表示順を決める処理
+- en: hot key
+  ja: アクセスや書き込みが極端に集中するキー
+- en: write amplification
+  ja: 1回の投稿が大量の内部書き込みに増幅される現象

@@ -1,0 +1,331 @@
+unit: s7.m03.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Push, pull, and hybrid fan-out
+  body: |
+    A news feed shows recent posts from accounts a user follows.
+    Two classic delivery strategies trade read speed against **write amplification**:
+    - **Fan-out-on-write (push)**: when Alice posts, append her post to every follower's **feed cache**. Reads are instant, but a celebrity with 10 million followers triggers 10 million writes (the **celebrity problem**).
+    - **Fan-out-on-read (pull)**: store posts only in the author's table and merge followed authors when the user opens the app. Writes are cheap, but reads are slower when someone follows hundreds of accounts.
+    - **Hybrid fan-out**: push posts from regular users, and pull posts from celebrities on read, merging both lists into one **chronological feed**.
+- id: st02
+  type: read
+  title: Cursor pagination beats offset pagination
+  body: |
+    Suppose a user loads page 1 (`OFFSET 0 LIMIT 2`) and sees `["p5", "p4"]`.
+    Before they scroll to page 2, a new post `"p6"` arrives at the top of the feed.
+    With **offset pagination** (`OFFSET 2 LIMIT 2`), `"p4"` has shifted to index 2 and appears a second time!
+    **Cursor pagination** asks for posts strictly older than the last seen timestamp or ID (`ts < cursor_ts`), so new posts at the top never cause duplicates on later pages.
+- id: st03
+  type: predict
+  title: Pick push or pull using a celebrity threshold
+  code: |
+    followers = 500_000
+    threshold = 10_000
+    mode = "pull" if followers >= threshold else "push"
+    print(mode)
+  answer: 0
+  choices:
+  - text: pull
+    why: 500,000 is at or above the 10,000 threshold, so the system avoids pushing to 500,000 feeds.
+  - text: push
+    why: Pushing to 500,000 followers causes severe write amplification.
+  - text: hybrid
+    why: The expression chooses either "pull" or "push" for this single author.
+  - text: '500000'
+    why: The script prints mode, not followers.
+- id: st04
+  type: try
+  title: Lower the celebrity threshold
+  task: Change threshold from 10_000 to 1_000 so an author with 2,500 followers uses pull.
+  starter: |
+    followers = 2_500
+    threshold = 10_000
+    print("pull" if followers >= threshold else "push")
+  check:
+    stdout_line: pull
+- id: st05
+  type: code
+  title: Implement hybrid fan-out on publish
+  task: |
+    Write fanout_post(post_id, author_id, followers, feeds, celebrity_threshold=1000).
+    followers is a list of follower user IDs. feeds is a dict mapping user_id to a list of post IDs (newest first).
+    If len(followers) >= celebrity_threshold, do not modify feeds and return "pull".
+    Otherwise, insert post_id at index 0 of each follower's list in feeds (creating the list if absent) and return "push".
+    For example, with followers=["u2", "u3"] and feeds={}, fanout_post("p9", "u1", ["u2", "u3"], feeds, 1000)
+    updates feeds to {"u2": ["p9"], "u3": ["p9"]} and returns "push".
+  exercise: exercises/practice.py
+  function: fanout_post
+  test_class: FanoutPost
+  hint_levels:
+  - Check len(followers) >= celebrity_threshold first and return "pull" immediately.
+  - For each follower, use feeds.setdefault(follower, []).insert(0, post_id).
+  - Return "push" after updating all follower lists.
+- id: st06
+  type: predict
+  title: Watch offset pagination duplicate a post
+  code: |
+    feed = ["p5", "p4", "p3", "p2", "p1"]
+    page1 = feed[0:2]
+    feed.insert(0, "p6")
+    page2 = feed[2:4]
+    print(page1[-1], page2[0])
+  answer: 2
+  choices:
+  - text: p4 p3
+    why: Inserting p6 at index 0 shifts p4 from index 1 to index 2.
+  - text: p5 p4
+    why: page1[-1] is the last item of ["p5", "p4"], which is p4.
+  - text: p4 p4
+    why: Because p6 shifted every index by 1, offset 2 returns p4 a second time.
+  - text: p6 p4
+    why: page1 was sliced before p6 was inserted.
+- id: st07
+  type: fix
+  title: Exclude the cursor item from the next page
+  task: |
+    Fix next_page_ids(post_ids, cursor_id, limit).
+    post_ids is a list of integers sorted descending (newest first).
+    If cursor_id is None, return the first limit IDs.
+    Otherwise, return the first limit IDs strictly smaller than cursor_id.
+    For example, next_page_ids([10, 9, 8, 7, 6], 9, 2) returns [8, 7].
+  starter: |
+    def next_page_ids(post_ids, cursor_id, limit):
+        if cursor_id is None:
+            return post_ids[:limit]
+        return [pid for pid in post_ids if pid <= cursor_id][:limit]
+  solution: |
+    def next_page_ids(post_ids, cursor_id, limit):
+        if cursor_id is None:
+            return post_ids[:limit]
+        return [pid for pid in post_ids if pid < cursor_id][:limit]
+  tests: |
+    assert next_page_ids([10, 9, 8, 7, 6], None, 2) == [10, 9]
+    assert next_page_ids([10, 9, 8, 7, 6], 9, 2) == [8, 7]
+    assert next_page_ids([10, 9, 8, 7, 6], 7, 2) == [6]
+    assert next_page_ids([10, 9, 8, 7, 6], 6, 2) == []
+  hint_levels:
+  - The user already saw cursor_id at the end of the previous page.
+  - Including pid == cursor_id repeats the boundary item.
+  - Change <= to < so only strictly older IDs are returned.
+  explanation: |-
+    Cursor pagination must use a strict comparison (< for descending order) so the last item of page N
+    is never repeated as the first item of page N+1. Filtering runs in O(n) time and O(n) space.
+- id: st08
+  type: code
+  title: Merge and deduplicate multiple timelines
+  task: |
+    Write merge_feeds(feed_lists, limit).
+    feed_lists is a list of feeds, where each feed is a list of dicts {"id": str, "ts": int, "author": str}.
+    Combine all posts across all feeds, keeping only the first occurrence of each post "id" (deduplication).
+    Sort the unique posts newest-first by (-post["ts"], post["id"]), and return the first limit posts.
+    Do not mutate any input lists.
+    For example, if feed_lists=[[{"id": "p1", "ts": 10, "author": "a"}], [{"id": "p2", "ts": 20, "author": "b"}]]
+    and limit=1, return [{"id": "p2", "ts": 20, "author": "b"}].
+  exercise: exercises/practice.py
+  function: merge_feeds
+  test_class: MergeFeeds
+  hint_levels:
+  - Track seen post IDs in a set while iterating through each feed in feed_lists.
+  - 'Sort the unique posts with key=lambda post: (-post["ts"], post["id"]).'
+  - Slice the sorted list to [:limit] and return it.
+- id: st09
+  type: predict
+  title: Combine pushed feed with pulled celebrity posts
+  code: |
+    pushed = [(100, "p1"), (105, "p3")]
+    pulled = [(108, "p4"), (102, "p2")]
+    merged = sorted(pushed + pulled, reverse=True)
+    print([post_id for _, post_id in merged[:3]])
+  answer: 1
+  choices:
+  - text: "['p1', 'p2', 'p3']"
+    why: reverse=True sorts by highest timestamp first, not lowest.
+  - text: "['p4', 'p3', 'p2']"
+    why: Timestamps 108, 105, and 102 are the top three newest posts.
+  - text: "['p4', 'p3', 'p2', 'p1']"
+    why: merged[:3] keeps only the first 3 posts.
+  - text: "['p3', 'p1', 'p4']"
+    why: sorted() merges both lists globally by timestamp before slicing.
+- id: st10
+  type: read
+  title: Deduplication and ranking signals
+  body: |
+    In hybrid feeds, a post can appear twice (for example, reposted by a friend and pulled from a celebrity).
+    **Deduplication** removes repeat post IDs before rendering.
+    Beyond pure chronological order, **post ranking** combines freshness with engagement signals like likes and comments.
+    Always include a deterministic tie-breaker (such as post ID) so pagination order stays stable when two posts have the same score or timestamp.
+- id: st11
+  type: parsons
+  title: Deduplicate post IDs in order
+  task: Remove duplicate post IDs while keeping their first-seen order, then print the unique list.
+  lines:
+  - raw = ["p3", "p2", "p3", "p1"]
+  - seen = set()
+  - unique = []
+  - 'for pid in raw:'
+  - '    if pid not in seen:'
+  - '        seen.add(pid)'
+  - '        unique.append(pid)'
+  - print(unique)
+  expected_stdout: "['p3', 'p2', 'p1']"
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 6
+    - 5
+    - 7
+  hint_levels:
+  - Initialize raw, seen, and unique before the loop.
+  - Inside the loop, guard both seen.add(pid) and unique.append(pid) with if pid not in seen.
+  - Print unique after the loop finishes.
+- id: st12
+  type: predict
+  title: Deterministic tie-breaking on equal timestamps
+  code: |
+    posts = [{"id": "b", "ts": 50}, {"id": "a", "ts": 50}, {"id": "c", "ts": 60}]
+    ordered = sorted(posts, key=lambda p: (-p["ts"], p["id"]))
+    print([p["id"] for p in ordered])
+  answer: 3
+  choices:
+  - text: "['b', 'a', 'c']"
+    why: Timestamp 60 comes first because of -p["ts"].
+  - text: "['c', 'b', 'a']"
+    why: On a timestamp tie (50 == 50), p["id"] sorts ascending so 'a' comes before 'b'.
+  - text: "['a', 'b', 'c']"
+    why: Primary sort key is -p["ts"], placing ts=60 ahead of ts=50.
+  - text: "['c', 'a', 'b']"
+    why: ts=60 is first, and the two ts=50 posts tie-break alphabetically as 'a' then 'b'.
+- id: st13
+  type: fix
+  title: Fix inverted deduplication check
+  task: |
+    Fix dedupe_posts(posts). Return a new list of post dicts with duplicate "id" values removed,
+    preserving the order of first appearance. Keep posts unchanged.
+    For example, dedupe_posts([{"id": "a"}, {"id": "b"}, {"id": "a"}]) returns [{"id": "a"}, {"id": "b"}].
+  starter: |
+    def dedupe_posts(posts):
+        seen = set()
+        result = []
+        for post in posts:
+            if post["id"] in seen:
+                result.append(post)
+            seen.add(post["id"])
+        return result
+  solution: |
+    def dedupe_posts(posts):
+        seen = set()
+        result = []
+        for post in posts:
+            if post["id"] not in seen:
+                seen.add(post["id"])
+                result.append(post)
+        return result
+  tests: |
+    items = [{"id": "a", "ts": 3}, {"id": "b", "ts": 2}, {"id": "a", "ts": 3}]
+    assert dedupe_posts(items) == [{"id": "a", "ts": 3}, {"id": "b", "ts": 2}]
+    assert dedupe_posts([]) == []
+    assert len(items) == 3
+  hint_levels:
+  - The starter appends a post only when its ID was already seen.
+  - You want to append a post only when post["id"] is NOT in seen.
+  - 'Change the condition to if post["id"] not in seen:.'
+  explanation: |-
+    Checking "not in seen" records the first occurrence of each ID and skips all later duplicates.
+    With n posts, time and space complexity are O(n).
+- id: st14
+  type: try
+  title: Fetch three items after the cursor
+  task: Change limit from 2 to 3 so the cursor query returns ['p7', 'p6', 'p5'].
+  starter: |
+    posts = [(9, "p9"), (8, "p8"), (7, "p7"), (6, "p6"), (5, "p5")]
+    cursor_ts = 8
+    limit = 2
+    page = [pid for ts, pid in posts if ts < cursor_ts][:limit]
+    print(page)
+  check:
+    stdout_line: "['p7', 'p6', 'p5']"
+- id: st15
+  type: predict
+  title: Rank posts by weighted engagement score
+  code: |
+    posts = [
+        {"id": "p1", "likes": 10, "comments": 1},
+        {"id": "p2", "likes": 5, "comments": 5},
+    ]
+    ranked = sorted(posts, key=lambda p: -(p["likes"] * 2 + p["comments"] * 3))
+    print(ranked[0]["id"], ranked[0]["likes"] * 2 + ranked[0]["comments"] * 3)
+  answer: 0
+  choices:
+  - text: p2 25
+    why: p2 scores 5*2 + 5*3 = 25, beating p1's score of 10*2 + 1*3 = 23.
+  - text: p1 23
+    why: p1 has score 23, which is lower than p2's 25.
+  - text: p2 10
+    why: Likes are weighted by 2 and comments by 3, giving 25 total.
+  - text: p1 11
+    why: The ranking formula weights likes by 2 and comments by 3.
+- id: st16
+  type: code
+  title: Paginate a feed with a timestamp cursor
+  task: |
+    Write paginate_feed(posts, cursor_ts, limit).
+    posts is a list of dicts {"id": str, "ts": int} sorted by "ts" descending (all timestamps unique).
+    Raise ValueError if limit < 0.
+    If cursor_ts is None, take the first limit posts.
+    Otherwise, take the first limit posts with post["ts"] < cursor_ts.
+    Return {"items": page, "next_cursor": page[-1]["ts"] if page else None}.
+    Keep posts unchanged.
+  exercise: exercises/practice.py
+  function: paginate_feed
+  test_class: PaginateFeed
+  hint_levels:
+  - Validate limit < 0 first and raise ValueError.
+  - Filter posts by post["ts"] < cursor_ts when cursor_ts is not None, then slice [:limit].
+  - Set next_cursor to page[-1]["ts"] when page is non-empty, otherwise None.
+- id: st17
+  type: terminal
+  title: Merge sorted timelines with heapq.merge
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain hybrid fan-out and cursor pagination
+  prompt: In three to five English sentences, explain why social networks use hybrid fan-out instead of pure push or pure pull, and why cursor pagination is better than offset pagination for live feeds.
+  rubric:
+  - Explain that pure push fails for celebrities (write amplification) while pure pull slows down reads for users following many accounts.
+  - Explain that cursor pagination prevents duplicate or skipped posts when new items arrive at the top of the feed.
+  model_answer: Pure fan-out-on-write makes reads fast but causes massive write amplification when a celebrity with millions of followers posts. Pure fan-out-on-read avoids write spikes but forces expensive merges on every feed load. Hybrid fan-out pushes posts from regular users into follower caches and pulls celebrity posts at read time. For scrolling, cursor pagination filters strictly by the last seen timestamp or ID so newly inserted posts never shift offsets and cause duplicates.
+- id: st19
+  type: boss
+  title: Build a hybrid news feed pipeline
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st08
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st08.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  vocab: true

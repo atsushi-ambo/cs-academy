@@ -1,0 +1,59 @@
+id: s7.m02.u03
+title: Consistency and consensus (the idea)
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m02.u01
+objectives:
+- Explain the CAP trade-off between consistency and availability during a network partition.
+- Verify quorum overlap (R + W > N) and resolve quorum reads by highest version.
+- Update Lamport logical clocks on local events and message receives.
+- Determine leader election winners using a strict majority (> N / 2) to prevent split-brain.
+skills:
+- distributed.cap-theorem
+- distributed.quorums
+- distributed.logical-clocks
+- distributed.consensus-majority
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python collections.Counter
+  url: https://docs.python.org/3/library/collections.html
+- kind: official_doc
+  title: Python built-in functions (max, min)
+  url: https://docs.python.org/3/library/functions.html
+vocab:
+- en: network partition
+  ja: ネットワーク分断（ノード間の通信が切れてグループが分かれる障害）
+- en: consistency
+  ja: 一貫性（どのノードから読んでも最新の書き込みが反映されている性質）
+- en: availability
+  ja: 可用性（障害時でもノードがエラーにせず応答を返す性質）
+- en: CAP theorem
+  ja: CAP定理（ネットワーク分断時は一貫性と可用性のどちらかを選ぶ必要があるという定理）
+- en: quorum
+  ja: クォーラム（読み書きの整合性を保つために必要な最小ノード数）
+- en: stale read
+  ja: 古い読み取り（最新バージョンより前の値を読んでしまう現象）
+- en: logical clock
+  ja: 論理クロック（物理時刻に頼らずイベントの前後関係を追うカウンタ）
+- en: Lamport clock
+  ja: ランポートクロック（送信・受信のたびに単調増加させる論理クロック）
+- en: consensus
+  ja: 合意形成（複数ノードが1つの値やリーダーについて一致すること）
+- en: majority
+  ja: 過半数（全ノード数 N の半分より大きい数、N // 2 + 1）
+- en: split-brain
+  ja: スプリットブレイン（分断された両側が同時にリーダーを名乗ってしまう障害）

@@ -1,0 +1,58 @@
+id: s7.m02.u02
+title: Partitioning and sharding
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m02.u01
+objectives:
+- Compare range partitioning and hash partitioning and identify hot spots.
+- Measure key rebalancing cost when changing the number of shards.
+- Implement clockwise lookup on a consistent hashing ring with wrap-around.
+- Use virtual nodes to spread keys more evenly across physical shards.
+skills:
+- distributed.partitioning
+- distributed.consistent-hashing
+- distributed.rebalancing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python bisect module
+  url: https://docs.python.org/3/library/bisect.html
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+vocab:
+- en: partitioning
+  ja: パーティショニング（大きなデータを複数の区画に分割すること）
+- en: sharding
+  ja: シャーディング（分割したデータを複数ノードに分散配置すること）
+- en: shard
+  ja: シャード（分割されたデータの1つの区画・担当ノード）
+- en: range partitioning
+  ja: レンジパーティショニング（キーの範囲で分割する方式）
+- en: hash partitioning
+  ja: ハッシュパーティショニング（キーのハッシュ値で分割する方式）
+- en: hot spot
+  ja: ホットスポット（特定のシャードに負荷が集中する現象）
+- en: skew
+  ja: 偏り（シャード間のデータ量や負荷の不均衡）
+- en: rebalancing
+  ja: リバランシング（ノード増減時にキーを再配置すること）
+- en: consistent hashing
+  ja: コンシステントハッシング（ノード増減時のキー移動を最小化するハッシュリング方式）
+- en: hash ring
+  ja: ハッシュリング（ハッシュ空間を円環状にみなした構造）
+- en: virtual node
+  ja: 仮想ノード（1台の物理ノードをリング上の複数位置に配置する仕組み）

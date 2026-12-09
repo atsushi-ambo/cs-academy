@@ -1,0 +1,2 @@
+- find: target = "inventory._reserve"
+  replace: target = "inventory.reserve"

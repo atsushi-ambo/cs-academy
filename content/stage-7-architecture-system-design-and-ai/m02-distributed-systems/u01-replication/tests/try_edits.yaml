@@ -1,0 +1,4 @@
+- find: applied_offset = 2
+  replace: applied_offset = 0
+- find: 'best = max(followers, key=lambda f: f["offset"])'
+  replace: 'best = max((f for f in followers if f["healthy"]), key=lambda f: f["offset"])'

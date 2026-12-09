@@ -1,0 +1,4 @@
+- find: threshold = 10_000
+  replace: threshold = 1_000
+- find: limit = 2
+  replace: limit = 3

@@ -1,0 +1,4 @@
+- find: members = ["alice", "bob"]
+  replace: members = ["alice", "bob", "cara"]
+- find: timeout = 10
+  replace: timeout = 30

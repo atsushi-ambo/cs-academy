@@ -1,0 +1,326 @@
+unit: s7.m03.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why Base62 fits short URLs
+  body: |
+    A URL shortener maps a long URL to a compact **short code** like `aB9x2K1`.
+    **Base62** uses 62 URL-safe characters: `0-9`, `a-z`, and `A-Z` (no `+`, `/`, or `=`).
+    With 7 characters, the **keyspace** is `62 ** 7 = 3,521,614,606,208` (~3.5 trillion URLs).
+    Even at 1,000 new URLs per second, a 7-character Base62 keyspace lasts over 100 years.
+- id: st02
+  type: read
+  title: ID generation and 301 vs 302 redirects
+  body: |
+    Two common ways to generate a short code:
+    - **Counter ID + Base62**: assign a unique integer ID (from a database sequence or ID generator) and encode it in Base62. Zero **collisions**, though sequential IDs are predictable unless obfuscated.
+    - **Hash-and-truncate**: hash the long URL (e.g. SHA-256) and take the first 7 characters. Shorter and non-sequential, but you must check the database for collisions and retry with a salt if another URL already owns that code.
+    When redirecting a user:
+    - **HTTP 301** (Moved Permanently): browsers cache the redirect, lowering server load.
+    - **HTTP 302** (Found): browsers ask your server every time, which is required for accurate click **analytics**.
+- id: st03
+  type: predict
+  title: Check the Base62 alphabet indices
+  code: |
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    print(len(alphabet), alphabet[10], alphabet[36])
+  answer: 1
+  choices:
+  - text: 62 a Z
+    why: Index 36 is the first uppercase letter A, not the last letter Z.
+  - text: 62 a A
+    why: Indices 0-9 are digits, 10-35 are a-z, and 36-61 are A-Z.
+  - text: 64 a A
+    why: Base62 has 10 + 26 + 26 = 62 characters, not 64.
+  - text: 62 A a
+    why: Lowercase letters come before uppercase letters in this alphabet string.
+- id: st04
+  type: try
+  title: Roll over to two Base62 digits
+  task: Change num from 61 to 62 so the Base62 conversion prints 10.
+  starter: |
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    num = 61
+    digits = []
+    n = num
+    while n > 0:
+        n, rem = divmod(n, 62)
+        digits.append(alphabet[rem])
+    print("".join(reversed(digits)) or "0")
+  check:
+    stdout_line: '10'
+- id: st05
+  type: code
+  title: Encode an integer in Base62
+  task: |
+    Write encode_base62(num).
+    Use the alphabet "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".
+    Raise ValueError if type(num) is not int or num < 0.
+    For num == 0, return "0".
+    For example, encode_base62(62) returns "10" and encode_base62(125) returns "21".
+  exercise: exercises/practice.py
+  function: encode_base62
+  test_class: EncodeBase62
+  hint_levels:
+  - Reject non-int values (including booleans) and negative numbers with ValueError.
+  - Handle num == 0 as a special case returning "0".
+  - Repeatedly call divmod(num, 62), collect alphabet[rem], and reverse the collected characters.
+- id: st06
+  type: predict
+  title: Decode a two-character Base62 code
+  code: |
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    acc = 0
+    for ch in "1a":
+        acc = acc * 62 + alphabet.index(ch)
+    print(acc)
+  answer: 2
+  choices:
+  - text: '11'
+    why: The multiplier is base 62, not base 10.
+  - text: '63'
+    why: The character 'a' has index 10 in the alphabet, not 1.
+  - text: '72'
+    why: 1 * 62 + 10 equals 72.
+  - text: '98'
+    why: Index 36 is 'A'; lowercase 'a' is index 10.
+- id: st07
+  type: fix
+  title: Validate HTTP and HTTPS URLs safely
+  task: |
+    Fix is_valid_url(url). Return True only when url is a str starting with "http://" or "https://",
+    contains no whitespace, and has a non-empty host part immediately after "://".
+    For example, is_valid_url("https://example.com/a") is True,
+    while is_valid_url("javascript:alert(1)") and is_valid_url("https://") are False.
+  starter: |
+    def is_valid_url(url):
+        if not isinstance(url, str):
+            return False
+        return "://" in url
+  solution: |
+    def is_valid_url(url):
+        if not isinstance(url, str) or any(ch.isspace() for ch in url):
+            return False
+        for prefix in ("http://", "https://"):
+            if url.startswith(prefix):
+                rest = url[len(prefix):]
+                host = rest.split("/", 1)[0]
+                return bool(host)
+        return False
+  tests: |
+    assert is_valid_url("https://example.com/path") is True
+    assert is_valid_url("http://localhost:8000") is True
+    assert is_valid_url("javascript:alert(1)") is False
+    assert is_valid_url("ftp://files.example.com") is False
+    assert is_valid_url("https://") is False
+    assert is_valid_url("https:///only-path") is False
+    assert is_valid_url("https://example.com/a b") is False
+    assert is_valid_url(None) is False
+  hint_levels:
+  - Only allow the exact prefixes "http://" and "https://" and reject any whitespace.
+  - Slice off the prefix and split on "/" once to inspect the host portion.
+  - Return bool(host) so empty hosts like "https://" or "https:///path" return False.
+  explanation: |-
+    Checking only "://" allows unsafe schemes like ftp:// or empty hosts.
+    Validating scheme, whitespace, and non-empty host runs in O(n) time for a URL of length n.
+- id: st08
+  type: code
+  title: Decode a Base62 string to an integer
+  task: |
+    Write decode_base62(code).
+    Use the alphabet "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".
+    Raise ValueError if code is not a non-empty string or contains any character outside the alphabet.
+    Return the decoded non-negative integer.
+    For example, decode_base62("10") returns 62 and decode_base62("0") returns 0.
+  exercise: exercises/practice.py
+  function: decode_base62
+  test_class: DecodeBase62
+  hint_levels:
+  - Validate that isinstance(code, str) and len(code) > 0 before iterating.
+  - Build a character-to-index lookup dict or check membership in the alphabet; raise ValueError on unknown chars.
+  - Accumulate value = value * 62 + index for each character.
+- id: st09
+  type: predict
+  title: Choose 301 vs 302 for analytics
+  code: |
+    def redirect_code(track_clicks):
+        return 302 if track_clicks else 301
+
+    print(redirect_code(True), redirect_code(False))
+  answer: 0
+  choices:
+  - text: 302 301
+    why: 302 keeps requests hitting the server for analytics; 301 lets browsers cache the redirect.
+  - text: 301 302
+    why: The conditional returns 302 when track_clicks is True.
+  - text: 200 301
+    why: Redirects use 3xx status codes, not 200.
+  - text: 302 302
+    why: When track_clicks is False, the function returns 301.
+- id: st10
+  type: read
+  title: Read-heavy workloads and cache-aside
+  body: |
+    URL shorteners have a **read-heavy workload** (often 100:1 reads to writes).
+    Because short codes are immutable, a **cache-aside** layer (such as Redis) absorbs most redirects:
+    1. Check the cache for `code`. On a hit, return the long URL immediately.
+    2. On a miss, query the database. If found, write `cache[code] = long_url` and return it.
+    3. If the code does not exist in the database, return `None` without caching invalid keys blindly.
+- id: st11
+  type: parsons
+  title: Populate the cache on a database hit
+  task: Look up short code "a1" in db, store it in cache, and print the cached URL.
+  lines:
+  - cache = {}
+  - 'db = {"a1": "https://example.com"}'
+  - code = "a1"
+  - cache[code] = db[code]
+  - print(cache[code])
+  expected_stdout: https://example.com
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Initialize cache, db, and code before copying the entry into cache.
+  - Assign cache[code] = db[code] before printing cache[code].
+  - Put the print statement last.
+- id: st12
+  type: predict
+  title: Detect a hash-and-truncate collision
+  code: |
+    db = {"abc1234": "https://example.com/a"}
+    candidate = "abc1234"
+    new_url = "https://example.com/b"
+    if candidate in db and db[candidate] != new_url:
+        print("collision")
+    else:
+        print("ok")
+  answer: 3
+  choices:
+  - text: ok
+    why: The short code already maps to a different URL, so reusing it would overwrite the first link.
+  - text: abc1234
+    why: The script prints either "collision" or "ok".
+  - text: https://example.com/b
+    why: The script checks for a collision and does not print the URL.
+  - text: collision
+    why: candidate is in db and points to a different URL, triggering the collision branch.
+- id: st13
+  type: fix
+  title: Fix redirect status selection
+  task: |
+    Fix choose_redirect_status(track_clicks).
+    Return 302 when track_clicks is True (so clicks are counted on the server),
+    and 301 when track_clicks is False (to allow browser caching).
+  starter: |
+    def choose_redirect_status(track_clicks):
+        return 301 if track_clicks else 302
+  solution: |
+    def choose_redirect_status(track_clicks):
+        return 302 if track_clicks else 301
+  tests: |
+    assert choose_redirect_status(True) == 302
+    assert choose_redirect_status(False) == 301
+  hint_levels:
+  - 301 is cached aggressively by browsers, which hides repeat clicks from your server.
+  - 302 forces browsers to return to your redirect service so you can count clicks.
+  - Swap 301 and 302 in the return statement.
+  explanation: |-
+    HTTP 302 (Found) is temporary and routes repeat visits through the server for analytics,
+    while HTTP 301 (Moved Permanently) reduces server load via browser caching.
+- id: st14
+  type: try
+  title: Switch from cached redirect to tracked redirect
+  task: Set track_clicks to True so the script prints 302.
+  starter: |
+    track_clicks = False
+    status = 302 if track_clicks else 301
+    print(status)
+  check:
+    stdout_line: '302'
+- id: st15
+  type: predict
+  title: Trace a cache-aside miss that hits the DB
+  code: |
+    cache = {}
+    db = {"k9": "https://example.org"}
+    code = "k9"
+    if code in cache:
+        source = "cache"
+    elif code in db:
+        cache[code] = db[code]
+        source = "db"
+    else:
+        source = "miss"
+    print(source, code in cache)
+  answer: 1
+  choices:
+  - text: cache True
+    why: cache starts empty, so the first lookup falls through to db.
+  - text: db True
+    why: The lookup hits db, copies the entry into cache, and records source as "db".
+  - text: db False
+    why: The elif branch stores db[code] into cache before printing.
+  - text: miss False
+    why: The key k9 exists in db.
+- id: st16
+  type: code
+  title: Implement cache-aside short-code resolution
+  task: |
+    Write resolve_short_code(code, cache, db).
+    cache and db are dicts mapping short codes to long URLs.
+    1. If code is in cache, return {"url": cache[code], "source": "cache"} without modifying db.
+    2. Else if code is in db, store cache[code] = db[code] and return {"url": db[code], "source": "db"}.
+    3. Else return None without modifying cache or db.
+    For example, if cache={} and db={"a1": "https://example.com"},
+    calling resolve_short_code("a1", cache, db) returns {"url": "https://example.com", "source": "db"}
+    and populates cache["a1"].
+  exercise: exercises/practice.py
+  function: resolve_short_code
+  test_class: ResolveShortCode
+  hint_levels:
+  - Check code in cache first so hot links avoid touching db.
+  - On a cache miss, check code in db, populate cache[code] = db[code], and return source "db".
+  - If code is in neither dict, return None.
+- id: st17
+  type: terminal
+  title: Experiment with SHA-256 hash-and-truncate
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain URL shortener trade-offs
+  prompt: In three to five English sentences, compare counter-based Base62 IDs with hash-and-truncate, and explain when to return HTTP 301 versus HTTP 302.
+  rubric:
+  - Contrast counter-based Base62 (no collisions, predictable) with hash-and-truncate (possible collisions requiring DB check/retry).
+  - Explain that HTTP 301 reduces server load via browser caching, whereas HTTP 302 preserves server-side click analytics.
+  model_answer: Counter-based Base62 encoding guarantees unique short codes without collisions, though sequential IDs can be guessed. Hash-and-truncate produces non-sequential codes, but truncated hashes can collide and must be checked against the database with a salt retry. For redirects, HTTP 301 lets browsers cache the target URL and reduces server load, while HTTP 302 sends every click back to the server so you can track analytics accurately.
+- id: st19
+  type: boss
+  title: Build and trace a URL shortener
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  vocab: true

@@ -1,0 +1,4 @@
+- find: num = 61
+  replace: num = 62
+- find: track_clicks = False
+  replace: track_clicks = True

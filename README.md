@@ -36,7 +36,7 @@ Covers production engineering, LLM apps (RAG/agents/MCP), evals, enterprise depl
 
 ## 🧪 Local learning app (`app/`・`web/`・`runner/`)
 
-Python・アルゴリズム・Web/SQL・OS/ネットワーク・設計・Linux・AI を短いステップと復習で学ぶ、macOS 向けのローカルアプリです。教材のある 119 ユニット（全 214 ユニット中）をブラウザで進められます。各ユニットの参照シート・ハンズオン・英単語は「教材を読む」から開けます。
+Python・アルゴリズム・Web/SQL・OS/ネットワーク・設計・Linux・システムデザイン・AI を短いステップと復習で学ぶ、macOS 向けのローカルアプリです。教材のある 130 ユニット（全 214 ユニット中）をブラウザで進められます。各ユニットの参照シート・ハンズオン・英単語は「教材を読む」から開けます。
 
 ### 起動
 

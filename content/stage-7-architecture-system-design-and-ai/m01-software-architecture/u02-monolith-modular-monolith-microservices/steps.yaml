@@ -1,0 +1,349 @@
+unit: s7.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: One deployment unit or many?
+  body: |
+    A **monolith** packages the entire application into one **deployment unit**. Calls between components are fast **in-process calls**, and one deploy ships everything together.
+    A **modular monolith** keeps that single deployment unit while enforcing strict **module boundaries**: high **cohesion** inside each module and low **coupling** across modules.
+    **Microservices** split the system into independently deployable services that communicate over the network. Teams gain independent scaling and deploys, but pay for network latency, distributed failures, and operational complexity.
+- id: st02
+  type: read
+  title: Module boundaries and dependency direction
+  body: |
+    In a modular monolith, each module exposes a public interface and hides private helpers (often prefixed with `_`).
+    Crossing a **module boundary** to call another module's private helper or an undeclared dependency breaks isolation and makes future extraction painful.
+    Keep dependencies acyclic: a **circular dependency** (`orders -> billing -> orders`) tangles two modules so neither can be reasoned about or extracted independently.
+- id: st03
+  type: predict
+  title: Spot a private cross-module call
+  code: |
+    caller = "orders.checkout"
+    target = "inventory._stock_table"
+    caller_mod, _ = caller.split(".")
+    target_mod, target_sym = target.split(".")
+    violation = caller_mod != target_mod and target_sym.startswith("_")
+    print(violation)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: orders is a different module from inventory and calls a private _stock_table symbol.
+  - text: 'False'
+    why: Both conditions hold — different modules and a leading underscore on the target symbol.
+  - text: _stock_table
+    why: The script prints the Boolean result of violation, not the symbol name.
+  - text: inventory
+    why: target_mod is inventory, but print outputs violation.
+- id: st04
+  type: try
+  title: Call the public module interface
+  task: Change target from "inventory._reserve" to "inventory.reserve" so the boundary check prints valid.
+  starter: |
+    caller = "orders.checkout"
+    target = "inventory._reserve"
+    c_mod, _ = caller.split(".")
+    t_mod, t_sym = target.split(".")
+    print("violation" if c_mod != t_mod and t_sym.startswith("_") else "valid")
+  check:
+    stdout_line: valid
+- id: st05
+  type: code
+  title: Validate service and module boundaries
+  task: |
+    Write find_boundary_violations(edges, allowed_deps).
+    edges is a list of (caller, target) pairs where each string has the form "module.symbol".
+    allowed_deps is a dict mapping a module name to a collection of module names it is allowed to call.
+    A call (caller, target) is a violation if caller_mod != target_mod AND either:
+    - target_sym starts with "_", OR
+    - target_mod is not in allowed_deps.get(caller_mod, ()).
+    Calls within the same module (caller_mod == target_mod) are always allowed.
+    Return a list of violating (caller, target) pairs in their original order. Keep inputs unchanged.
+  exercise: exercises/practice.py
+  function: find_boundary_violations
+  test_class: FindBoundaryViolations
+  hint_levels:
+  - Split each string with split(".", 1) to get module and symbol names.
+  - Skip edges where caller_mod == target_mod.
+  - Append (caller, target) if target_sym.startswith("_") or target_mod not in allowed_deps.get(caller_mod, ()).
+- id: st06
+  type: predict
+  title: Trace a three-module dependency cycle
+  code: |
+    graph = {"orders": ["billing"], "billing": ["shipping"], "shipping": ["orders"]}
+    node = "orders"
+    seen = set()
+    while node not in seen:
+        seen.add(node)
+        node = graph[node][0]
+    print(node, len(seen))
+  answer: 2
+  choices:
+  - text: shipping 3
+    why: After visiting shipping, the loop follows the edge back to orders.
+  - text: orders 2
+    why: Three distinct modules (orders, billing, shipping) are visited before returning to orders.
+  - text: orders 3
+    why: The walk visits orders, billing, shipping (3 nodes) and stops when it returns to orders.
+  - text: billing 3
+    why: The walk starts at orders and re-enters orders first.
+- id: st07
+  type: fix
+  title: Distinguish diamond DAGs from real cycles
+  task: |
+    Fix has_cycle(graph). graph maps each module name to a list of dependency module names.
+    Return True if the directed graph contains a cycle, and False if it is acyclic (including diamond DAGs).
+    Keep graph unchanged.
+  starter: |
+    def has_cycle(graph):
+        visited = set()
+
+        def dfs(node):
+            if node in visited:
+                return True
+            visited.add(node)
+            for nxt in graph.get(node, ()):
+                if dfs(nxt):
+                    return True
+            return False
+
+        return any(dfs(start) for start in graph if start not in visited)
+  solution: |
+    def has_cycle(graph):
+        visiting = set()
+        visited = set()
+
+        def dfs(node):
+            if node in visiting:
+                return True
+            if node in visited:
+                return False
+            visiting.add(node)
+            for nxt in graph.get(node, ()):
+                if dfs(nxt):
+                    return True
+            visiting.remove(node)
+            visited.add(node)
+            return False
+
+        return any(dfs(start) for start in graph if start not in visited)
+  tests: |
+    diamond = {"api": ["auth", "orders"], "auth": ["db"], "orders": ["db"], "db": []}
+    assert has_cycle(diamond) is False
+    cycle = {"orders": ["billing"], "billing": ["shipping"], "shipping": ["orders"]}
+    assert has_cycle(cycle) is True
+    assert has_cycle({"a": ["a"]}) is True
+    assert has_cycle({"a": ["b"], "b": []}) is False
+    assert has_cycle({}) is False
+    assert diamond == {"api": ["auth", "orders"], "auth": ["db"], "orders": ["db"], "db": []}
+  hint_levels:
+  - In a diamond DAG (api -> auth -> db and api -> orders -> db), db is reached twice without forming a cycle.
+  - 'Track two sets: nodes currently on the recursion stack (visiting) and completely finished nodes (visited).'
+  - Return True only when a node is in visiting; move it from visiting to visited after exploring its neighbors.
+  explanation: |-
+    A cycle exists only when DFS encounters an ancestor still on the active recursion stack (visiting), not a previously finished node (visited).
+    With V modules and E dependency edges, three-state DFS runs in O(V + E) time and O(V) space.
+- id: st08
+  type: read
+  title: Network fan-out and cascading failures
+  body: |
+    In a monolith, calling four modules takes microseconds. In microservices, one request often triggers a **fan-out** across multiple downstream services over the network.
+    If calls run sequentially, latencies add up (`sum`). If calls run in parallel, you still wait for the slowest downstream service (`max`) plus network overhead.
+    Worse, if all downstream services are required, one slow or failed dependency causes a **cascading failure** that brings down the caller.
+- id: st09
+  type: predict
+  title: Sequential vs parallel fan-out latency
+  code: |
+    downstream_ms = [20, 35, 80, 15]
+    sequential = sum(downstream_ms)
+    parallel = max(downstream_ms)
+    print(sequential, parallel)
+  answer: 1
+  choices:
+  - text: 150 15
+    why: Parallel fan-out must wait for the slowest service (80 ms), not the fastest (15 ms).
+  - text: 150 80
+    why: Sequential calls sum to 150 ms; parallel calls finish when the slowest (80 ms) returns.
+  - text: 80 150
+    why: Sequential is printed first, then parallel.
+  - text: 150 37.5
+    why: Parallel latency is governed by the maximum, not the average.
+- id: st10
+  type: parsons
+  title: Compute parallel fan-out with network overhead
+  task: Define the downstream call times and network overhead, compute total parallel latency, and print it.
+  lines:
+  - downstream_ms = [25, 60, 40]
+  - overhead_ms = 5
+  - slowest = max(downstream_ms)
+  - total_ms = slowest + overhead_ms
+  - print(total_ms)
+  expected_stdout: '65'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Define downstream_ms and overhead_ms before computing slowest and total_ms.
+  - Find the slowest downstream call with max(downstream_ms).
+  - Add overhead_ms to slowest and print total_ms.
+- id: st11
+  type: code
+  title: Model sequential and parallel fan-out latency
+  task: |
+    Write fanout_latency_ms(service_times_ms, mode, overhead_ms=0).
+    service_times_ms is a list of non-negative numbers. overhead_ms is a non-negative number.
+    If mode is not "sequential" or "parallel", raise ValueError("invalid mode").
+    If service_times_ms is empty, return 0.
+    For "sequential", each call pays overhead_ms, so return sum(t + overhead_ms for t in service_times_ms).
+    For "parallel", all calls run together, so return max(service_times_ms) + overhead_ms.
+    Keep service_times_ms unchanged.
+  exercise: exercises/practice.py
+  function: fanout_latency_ms
+  test_class: FanoutLatencyMs
+  hint_levels:
+  - Validate mode first so invalid modes always raise ValueError("invalid mode").
+  - Handle an empty service_times_ms list by returning 0.
+  - Use sum(t + overhead_ms for t in service_times_ms) for sequential and max(service_times_ms) + overhead_ms for parallel.
+- id: st12
+  type: read
+  title: Migrate safely with the strangler fig pattern
+  body: |
+    Rewriting a large monolith all at once is risky. Instead, teams place a router in front of the monolith and use the **strangler fig pattern** to migrate one route or capability at a time.
+    Migrated paths forward to the new microservice; everything else falls back to the monolith.
+    Prefix matching must respect path boundaries so `/orders` matches `/orders/42` but never matches `/orders-legacy` or `/v1/orders`.
+- id: st13
+  type: predict
+  title: Route migrated paths to the new service
+  code: |
+    def target_for(path):
+        if path == "/orders" or path.startswith("/orders/"):
+            return "orders-service"
+        return "monolith"
+
+    print(target_for("/orders/42"), target_for("/users/9"))
+  answer: 3
+  choices:
+  - text: monolith monolith
+    why: /orders/42 starts with /orders/, so it routes to orders-service.
+  - text: orders-service orders-service
+    why: /users/9 has not been migrated, so it falls back to monolith.
+  - text: monolith orders-service
+    why: The first path is migrated and the second falls back to monolith.
+  - text: orders-service monolith
+    why: /orders/42 matches the migrated prefix while /users/9 stays on the monolith.
+- id: st14
+  type: fix
+  title: Fix strangler-fig prefix matching
+  task: |
+    Fix route_request(path, migrated_prefix, new_service).
+    Return new_service only if path equals migrated_prefix or starts with migrated_prefix followed by "/".
+    Otherwise return "monolith". Assume migrated_prefix does not end with "/".
+  starter: |
+    def route_request(path, migrated_prefix, new_service):
+        if migrated_prefix in path:
+            return new_service
+        return "monolith"
+  solution: |
+    def route_request(path, migrated_prefix, new_service):
+        if path == migrated_prefix or path.startswith(migrated_prefix + "/"):
+            return new_service
+        return "monolith"
+  tests: |
+    assert route_request("/orders", "/orders", "orders-svc") == "orders-svc"
+    assert route_request("/orders/123", "/orders", "orders-svc") == "orders-svc"
+    assert route_request("/orders-archive", "/orders", "orders-svc") == "monolith"
+    assert route_request("/legacy/orders/123", "/orders", "orders-svc") == "monolith"
+    assert route_request("/users", "/orders", "orders-svc") == "monolith"
+  hint_levels:
+  - Using "in" matches substrings anywhere in the path, such as /legacy/orders/123.
+  - Even plain path.startswith("/orders") would wrongly match /orders-archive.
+  - Check path == migrated_prefix or path.startswith(migrated_prefix + "/").
+  explanation: |-
+    Checking exact equality or a trailing slash boundary prevents unrelated paths like /orders-archive or /legacy/orders from being misrouted.
+    Comparing prefixes takes O(k) time and O(k) space for a prefix of length k.
+- id: st15
+  type: predict
+  title: Cascading failure across four required services
+  code: |
+    service_availability = 0.99
+    required_services = 4
+    combined = service_availability ** required_services
+    print(f"{combined:.4f}")
+  answer: 0
+  choices:
+  - text: '0.9606'
+    why: 0.99 ** 4 is approximately 0.9606; four required hops drop availability from 99% to ~96%.
+  - text: '0.9900'
+    why: Each extra required network service introduces another failure point.
+  - text: '0.9801'
+    why: 0.9801 is 0.99 ** 2 (two services), not four.
+  - text: '0.9600'
+    why: 0.99 ** 4 is 0.96059601, which rounds to 0.9606, not 0.9600.
+- id: st16
+  type: code
+  title: Build a longest-prefix strangler router
+  task: |
+    Write strangler_route(path, routes, default="monolith").
+    routes is a dict mapping a URL prefix (like "/orders" or "/orders/export") to a service name.
+    A prefix matches path if path == prefix or path.startswith(prefix.rstrip("/") + "/").
+    If multiple prefixes match, return the service for the longest matching prefix.
+    If no prefix matches, return default. Keep routes unchanged.
+  exercise: exercises/practice.py
+  function: strangler_route
+  test_class: StranglerRoute
+  hint_levels:
+  - Normalize each prefix's trailing slash with prefix.rstrip("/") before checking startswith.
+  - Track the best (longest) matching prefix length seen so far.
+  - Return the service for the longest match, or default if nothing matched.
+- id: st17
+  type: code
+  title: Detect circular dependencies in a module graph
+  task: |
+    Write detect_cycles(graph).
+    graph is a dict mapping module names to iterables of dependency module names.
+    Return True if any cycle exists anywhere in the directed graph (including self-loops and disconnected components),
+    and False otherwise (including empty graphs and diamond DAGs).
+    Keep graph unchanged.
+  exercise: exercises/practice.py
+  function: detect_cycles
+  test_class: DetectCycles
+  hint_levels:
+  - Use three-state DFS with visiting and visited sets.
+  - Iterate over every node in graph so disconnected components are checked.
+  - Remove each node from visiting and add it to visited after exploring all its neighbors.
+- id: st18
+  type: terminal
+  title: Inspect module dependencies and fan-out in a terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st19
+  type: explain
+  title: Choose between a modular monolith and microservices
+  prompt: In two to four English sentences, explain why many teams start with a modular monolith before extracting microservices, and how the strangler fig pattern supports that transition.
+  rubric:
+  - Mention a benefit of a modular monolith (simpler deploys, fast in-process calls, or clear module boundaries).
+  - Explain how the strangler fig pattern migrates routes incrementally to new services while keeping the monolith as fallback.
+  model_answer: Starting with a modular monolith avoids network fan-out latency, cascading failures, and distributed operations while still enforcing clear module boundaries and acyclic dependencies. When a specific module needs independent scaling or deployment, the strangler fig pattern puts a router in front and shifts one URL prefix at a time to a new microservice while leaving unmigrated traffic on the monolith.
+- id: st20
+  type: boss
+  title: Evaluate boundaries, fan-out, and migration
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the strangler router task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

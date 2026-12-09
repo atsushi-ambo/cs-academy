@@ -1,0 +1,61 @@
+id: s7.m02.u04
+title: Caching and CDNs
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m02.u01
+objectives:
+- Model cache-aside and write-through caching with TTL expiration in Python.
+- Calculate cache hit ratio and explain how single-flight prevents cache stampedes.
+- Route requests to the nearest CDN edge by RTT.
+- Parse HTTP Cache-Control headers to decide whether a CDN edge may cache a response.
+skills:
+- distributed.cache-aside
+- distributed.write-through
+- distributed.ttl-and-stampede
+- distributed.cdn-cache-control
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MDN HTTP caching guide
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching
+- kind: official_doc
+  title: MDN Cache-Control header reference
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control
+vocab:
+- en: cache
+  ja: キャッシュ（よく使うデータを高速な記憶領域に一時保存する仕組み）
+- en: cache hit
+  ja: キャッシュヒット（キャッシュ内に有効なデータが見つかること）
+- en: cache miss
+  ja: キャッシュミス（キャッシュにデータがなく、元のDB等から取得すること）
+- en: hit ratio
+  ja: ヒット率（全リクエストのうちキャッシュヒットした割合）
+- en: cache-aside
+  ja: キャッシュアサイド（アプリがキャッシュを確認し、ミス時のみDBから読み込んで格納する方式）
+- en: write-through
+  ja: ライトスルー（書き込み時にDBとキャッシュの両方を同時に更新する方式）
+- en: TTL
+  ja: 有効期限（Time To Live。キャッシュが失効するまでの時間）
+- en: cache stampede
+  ja: キャッシュスタンピード（人気キーの失効時に大量のリクエストが同時にDBへ殺到する現象）
+- en: single-flight
+  ja: シングルフライト（同じキーへの同時取得を1回のDB問い合わせにまとめる手法）
+- en: CDN
+  ja: コンテンツ配信ネットワーク（ユーザーに近いエッジサーバーから配信する仕組み）
+- en: edge server
+  ja: エッジサーバー（ユーザーの地理的近くに配置されたCDNのキャッシュサーバー）
+- en: Cache-Control
+  ja: HTTPレスポンスのキャッシュ可否や有効期限を指定するヘッダー

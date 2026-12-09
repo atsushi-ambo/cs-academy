@@ -1,0 +1,61 @@
+id: s7.m01.u02
+title: Monolith, modular monolith, microservices
+stage: 7
+module: Software Architecture
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u01
+objectives:
+- Enforce module boundaries and detect circular dependencies in a codebase graph.
+- Contrast in-process calls with sequential and parallel microservice fan-out latency.
+- Calculate how cascading failures affect multi-service call trees.
+- Route endpoints incrementally with a strangler-fig router.
+skills:
+- architecture.module-boundaries
+- architecture.dependency-cycles
+- architecture.fanout-latency
+- architecture.strangler-fig
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python modules tutorial
+  url: https://docs.python.org/3/tutorial/modules.html
+- kind: official_doc
+  title: Python collections module
+  url: https://docs.python.org/3/library/collections.html
+vocab:
+- en: monolith
+  ja: モノリス（全体を1つのプロセスとして配備する構成）
+- en: modular monolith
+  ja: モジュラーモノリス（内部を明確なモジュールに分けた単一配備構成）
+- en: microservices
+  ja: マイクロサービス（独立配備できる小さなサービス群の構成）
+- en: module boundary
+  ja: モジュール境界（外部に公開する窓口と内部実装の区切り）
+- en: coupling
+  ja: 結合度（モジュール同士がどれだけ強く依存しているか）
+- en: cohesion
+  ja: 凝集度（1つのモジュール内の処理がどれだけ関連しているか）
+- en: circular dependency
+  ja: 循環依存（モジュール同士が互いに依存し合う状態）
+- en: in-process call
+  ja: プロセス内呼び出し（ネットワークを介さない関数呼び出し）
+- en: fan-out
+  ja: ファンアウト（1つの要求が複数の下流サービスへ広がること）
+- en: cascading failure
+  ja: 連鎖障害（1つの障害が呼び出し元へ次々と波及すること）
+- en: strangler fig pattern
+  ja: ストラングラーフィグパターン（旧システムを少しずつ新サービスへ置き換える手法）
+- en: deployment unit
+  ja: 配備単位（一度にビルド・デプロイする塊）

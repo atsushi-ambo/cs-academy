@@ -1,0 +1,4 @@
+- find: r = 2
+  replace: r = 4
+- find: local = local + 1
+  replace: local = max(local, incoming) + 1

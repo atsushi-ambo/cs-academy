@@ -1,0 +1,4 @@
+- find: ttl = 5
+  replace: ttl = 30
+- find: header = "private, max-age=60"
+  replace: header = "public, max-age=60"

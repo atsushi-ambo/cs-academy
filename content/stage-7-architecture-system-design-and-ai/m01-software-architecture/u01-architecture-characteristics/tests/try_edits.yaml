@@ -1,0 +1,2 @@
+- find: replicas = 1
+  replace: replicas = 2
