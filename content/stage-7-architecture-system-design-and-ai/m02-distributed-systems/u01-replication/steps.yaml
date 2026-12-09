@@ -1,0 +1,357 @@
+unit: s7.m02.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why databases keep copies on multiple machines
+  body: |
+    A single database server is a single point of failure and a read bottleneck.
+    **Replication** keeps copies of the same data on multiple nodes so the system stays available and serves reads faster.
+    In **leader-follower** replication, all writes go to one **leader** node.
+    The leader records each change in an ordered **replication log** with an increasing sequence number (offset).
+    **Followers** pull or receive those log entries and apply them in the same order to stay in sync.
+- id: st02
+  type: read
+  title: Replication lag and stale reads
+  body: |
+    Network messages take time. A follower can trail the leader by milliseconds or seconds.
+    This delay is called **replication lag**.
+    If a client reads from a lagging follower right after a write to the leader, the client may see an older value.
+    That older value is a **stale read**.
+    Tracking each node's applied log offset lets us model exactly how far behind a follower is.
+- id: st03
+  type: predict
+  title: Reading from a lagging follower
+  code: |
+    leader = {"profile": "v2"}
+    follower = {"profile": "v1"}
+    print(leader["profile"], follower["profile"])
+  answer: 1
+  choices:
+  - text: v2 v2
+    why: The follower has not applied the new write yet, so it still holds v1.
+  - text: v2 v1
+    why: The leader has v2 immediately, while the lagging follower still returns v1.
+  - text: v1 v2
+    why: Writes always land on the leader first, not the follower.
+  - text: v1 v1
+    why: The leader already accepted the update to v2.
+- id: st04
+  type: try
+  title: Catch up a lagging follower
+  task: Change applied_offset to 0 so the loop replays both log entries and prints v2.
+  starter: |
+    log = [(1, "status", "v1"), (2, "status", "v2")]
+    follower = {}
+    applied_offset = 2
+    for seq, key, value in log:
+        if seq > applied_offset:
+            follower[key] = value
+            applied_offset = seq
+    print(follower.get("status", "missing"))
+  check:
+    stdout_line: v2
+- id: st05
+  type: code
+  title: Replay replication log entries
+  task: |
+    Write apply_log(state, log, offset).
+    state is a dict mapping keys to values. Keep state unchanged by working on a shallow copy.
+    log is a list of (seq, key, value) tuples ordered by increasing integer seq.
+    offset is an integer representing the last sequence number already applied.
+    Apply every entry with seq > offset in order and track the highest applied offset.
+    Return (new_state, new_offset).
+    For example, apply_log({"a": 1}, [(1, "a", 1), (2, "a", 2)], 1) returns ({"a": 2}, 2).
+  exercise: exercises/practice.py
+  function: apply_log
+  test_class: ApplyLog
+  hint_levels:
+  - Copy state first so the caller's dictionary is not mutated.
+  - Iterate through (seq, key, value) in log and skip entries where seq <= offset.
+  - Update new_state[key] = value and new_offset = seq whenever seq > new_offset, then return (new_state, new_offset).
+- id: st06
+  type: predict
+  title: Read-your-own-writes routing
+  code: |
+    recent_writers = {"u1"}
+    leader = {"bio": "updated"}
+    follower = {"bio": "old"}
+    for user in ("u1", "u2"):
+        source = leader if user in recent_writers else follower
+        print(user, source["bio"])
+  answer: 0
+  choices:
+  - text: |-
+      u1 updated
+      u2 old
+    why: u1 wrote recently and is routed to the leader; u2 reads from the follower.
+  - text: |-
+      u1 old
+      u2 updated
+    why: Recent writers must read from the leader, not the follower.
+  - text: |-
+      u1 updated
+      u2 updated
+    why: u2 is not in recent_writers, so u2 still reads from the follower.
+  - text: |-
+      u1 old
+      u2 old
+    why: u1 is in recent_writers and therefore reads the fresh value from the leader.
+- id: st07
+  type: fix
+  title: Route recent writers to the leader
+  task: |
+    Fix route_read(user_id, recent_writers, leader_data, follower_data, key).
+    Return the value for key from leader_data when user_id is in recent_writers,
+    and from follower_data otherwise. Return None if the key is missing.
+  starter: |
+    def route_read(user_id, recent_writers, leader_data, follower_data, key):
+        if user_id in recent_writers:
+            return follower_data.get(key)
+        return leader_data.get(key)
+  solution: |
+    def route_read(user_id, recent_writers, leader_data, follower_data, key):
+        if user_id in recent_writers:
+            return leader_data.get(key)
+        return follower_data.get(key)
+  tests: |
+    leader = {"bio": "new"}
+    follower = {"bio": "old"}
+    assert route_read("u1", {"u1"}, leader, follower, "bio") == "new"
+    assert route_read("u2", {"u1"}, leader, follower, "bio") == "old"
+    assert route_read("u1", {"u1"}, leader, follower, "missing") is None
+  hint_levels:
+  - Check which dictionary is read when user_id is in recent_writers.
+  - Read-your-own-writes requires recent writers to hit the leader.
+  - Swap follower_data and leader_data in the two return statements.
+  explanation: |-
+    Routing a user who just wrote to the leader guarantees read-your-own-writes even when followers lag.
+    Dictionary lookup and set membership both run in O(1) average time and O(1) extra space.
+- id: st08
+  type: read
+  title: Monotonic reads prevent moving backward in time
+  body: |
+    Imagine a user refreshes a comment thread twice.
+    The first request hits a fast follower at offset 10 and shows a new comment.
+    The second request hits a slower follower at offset 7 and the comment disappears!
+    **Monotonic reads** guarantee that once a client sees data at offset `k`, later reads never return data from an offset smaller than `k`.
+    You can enforce monotonic reads by pinning a user to one replica or by tracking the client's `min_offset` and only reading from a node at or above `min_offset`.
+- id: st09
+  type: predict
+  title: Detecting a monotonic read violation
+  code: |
+    seen_offsets = [10, 7, 12]
+    monotonic = True
+    for i in range(1, len(seen_offsets)):
+        if seen_offsets[i] < seen_offsets[i - 1]:
+            monotonic = False
+    print(monotonic)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: The second read drops from offset 10 down to 7, which violates monotonicity.
+  - text: 'False'
+    why: Moving from offset 10 to offset 7 goes backward in time, setting monotonic to False.
+  - text: '7'
+    why: The script prints the boolean variable monotonic, not the offending offset.
+  - text: '12'
+    why: Even though the final offset is 12, monotonic was already flipped to False.
+- id: st10
+  type: parsons
+  title: Pick a replica that satisfies monotonic reads
+  task: Arrange the lines to select the first replica with offset >= min_offset, falling back to the leader, and print its offset.
+  lines:
+  - min_offset = 8
+  - 'replicas = [{"offset": 5}, {"offset": 9}]'
+  - 'chosen = {"offset": 10}'
+  - 'for replica in replicas:'
+  - '    if replica["offset"] >= min_offset:'
+  - '        chosen = replica'
+  - '        break'
+  - print(chosen["offset"])
+  expected_stdout: '9'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  hint_levels:
+  - Initialize min_offset, replicas, and the leader fallback (chosen) before the loop.
+  - Check replica["offset"] >= min_offset inside the for loop and break once found.
+  - Print chosen["offset"] after the loop finishes.
+- id: st11
+  type: code
+  title: Implement a monotonic read router
+  task: |
+    Write monotonic_read(key, min_offset, replicas, leader).
+    replicas is a list of dicts, each with keys "offset" (int) and "data" (dict).
+    leader is a dict with keys "offset" (int) and "data" (dict).
+    Find the first replica in replicas whose "offset" >= min_offset.
+    If no replica qualifies, use leader.
+    Return (value, chosen_offset) where value is chosen["data"].get(key) and chosen_offset is chosen["offset"].
+    Keep all inputs unchanged.
+  exercise: exercises/practice.py
+  function: monotonic_read
+  test_class: MonotonicRead
+  hint_levels:
+  - Default the chosen node to leader before scanning replicas.
+  - Loop over replicas and pick the first one with replica["offset"] >= min_offset, then break.
+  - Return (chosen["data"].get(key), chosen["offset"]).
+- id: st12
+  type: read
+  title: Synchronous vs asynchronous replication
+  body: |
+    In **synchronous replication**, the leader waits for at least one follower to confirm the write before replying OK to the client.
+    This gives stronger durability: if the leader crashes, a confirmed follower still has the data.
+    The trade-off is higher write latency and blocked writes if the synchronous follower is down.
+    In **asynchronous replication**, the leader replies OK immediately and ships log entries in the background.
+    Writes are fast, but if the leader crashes before followers catch up, recent writes can be lost.
+- id: st13
+  type: predict
+  title: Comparing sync and async write latency
+  code: |
+    leader_ms = 5
+    follower_ms = 25
+    async_latency = leader_ms
+    sync_latency = leader_ms + follower_ms
+    print(async_latency, sync_latency)
+  answer: 2
+  choices:
+  - text: 5 25
+    why: Synchronous replication waits for the leader write plus the follower acknowledgement.
+  - text: 25 30
+    why: Asynchronous replication replies as soon as the leader finishes (5 ms).
+  - text: 5 30
+    why: Async takes only leader_ms (5); sync waits for both leader and follower (5 + 25 = 30).
+  - text: 30 5
+    why: Sync is slower than async, not faster.
+- id: st14
+  type: fix
+  title: Check the synchronous acknowledgement threshold
+  task: |
+    Fix can_commit(acks, required_acks).
+    Return True when acks is greater than or equal to required_acks, and False otherwise.
+  starter: |
+    def can_commit(acks, required_acks):
+        return acks > required_acks
+  solution: |
+    def can_commit(acks, required_acks):
+        return acks >= required_acks
+  tests: |
+    assert can_commit(2, 2) is True
+    assert can_commit(3, 2) is True
+    assert can_commit(1, 2) is False
+    assert can_commit(0, 0) is True
+  hint_levels:
+  - What should happen when acks equals required_acks?
+  - Meeting the exact threshold is enough to commit.
+  - Change > to >=.
+  explanation: |-
+    A write commits as soon as the number of acknowledgements reaches required_acks (inclusive).
+    The single integer comparison takes O(1) time and O(1) space.
+- id: st15
+  type: read
+  title: Failover and promoting a new leader
+  body: |
+    When the leader crashes, the cluster performs a **failover**: one follower is selected for **promotion** to become the new leader.
+    To minimize data loss, pick the healthy follower with the highest applied log offset.
+    If two healthy followers tie on offset, a deterministic tie-breaker (such as the smallest node ID) prevents ambiguity.
+    Unhealthy followers must be skipped even if their last known offset was high.
+- id: st16
+  type: predict
+  title: Picking the best failover candidate
+  code: |
+    followers = [
+        {"id": "f2", "offset": 40, "healthy": True},
+        {"id": "f1", "offset": 40, "healthy": True},
+        {"id": "f3", "offset": 50, "healthy": False},
+    ]
+    healthy = [f for f in followers if f["healthy"]]
+    best = min(healthy, key=lambda f: (-f["offset"], f["id"]))
+    print(best["id"])
+  answer: 0
+  choices:
+  - text: f1
+    why: f3 is unhealthy; f1 and f2 tie at offset 40, and f1 wins the alphabetical tie-breaker.
+  - text: f2
+    why: Both f1 and f2 have offset 40, so the tie-breaker picks f1 before f2.
+  - text: f3
+    why: f3 has the highest offset, but healthy is False so it is filtered out.
+  - text: None
+    why: Two followers are healthy, so min returns a candidate.
+- id: st17
+  type: try
+  title: Filter out unhealthy followers before promotion
+  task: Add an if check so unhealthy followers are ignored and the script prints f2.
+  starter: |
+    followers = [
+        {"id": "f1", "offset": 90, "healthy": False},
+        {"id": "f2", "offset": 85, "healthy": True},
+    ]
+    best = max(followers, key=lambda f: f["offset"])
+    print(best["id"])
+  check:
+    stdout_line: f2
+- id: st18
+  type: code
+  title: Elect the new leader on failover
+  task: |
+    Write elect_new_leader(followers).
+    followers is a list of dicts, each with "id" (str), "offset" (int), and "healthy" (bool).
+    Ignore any follower where "healthy" is False.
+    Among healthy followers, return the "id" of the one with the highest "offset".
+    Break ties by returning the lexicographically smallest "id".
+    Return None if there are no healthy followers. Keep followers unchanged.
+  exercise: exercises/practice.py
+  function: elect_new_leader
+  test_class: ElectNewLeader
+  hint_levels:
+  - Filter followers to keep only those with f["healthy"] is True.
+  - If the filtered list is empty, return None immediately.
+  - 'Use min(healthy, key=lambda f: (-f["offset"], f["id"]))["id"].'
+- id: st19
+  type: terminal
+  title: Simulate replication lag and failover in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st20
+  type: explain
+  title: Explain replication trade-offs to a teammate
+  prompt: In two to four English sentences, explain why replication lag causes stale reads, how read-your-own-writes mitigates it, and the main trade-off between synchronous and asynchronous replication.
+  rubric:
+  - Explain that followers can lag behind the leader, causing stale reads.
+  - Mention routing recent writers to the leader (or tracking offsets) for read-your-own-writes.
+  - Contrast durability vs write latency for synchronous vs asynchronous replication.
+  model_answer: Followers apply the leader's replication log over the network, so replication lag can cause a client to read stale data from a follower. Routing recent writers to the leader guarantees read-your-own-writes. Synchronous replication improves durability by waiting for follower acknowledgements, whereas asynchronous replication lowers write latency at the risk of losing recent writes if the leader fails.
+- id: st21
+  type: boss
+  title: Design and verify a replicated store
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  - st18
+  pass_rule: Answer at least four of five predict questions correctly and pass the failover election code task in st18.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  vocab: true

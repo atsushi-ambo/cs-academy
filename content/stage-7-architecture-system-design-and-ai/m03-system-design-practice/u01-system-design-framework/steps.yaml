@@ -1,0 +1,303 @@
+unit: s7.m03.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Four steps for any system design interview
+  body: |
+    An open-ended prompt like "Design a photo sharing app" can feel overwhelming.
+    A repeatable four-step framework keeps your design focused and structured:
+    1. **Scope and requirements**: clarify **functional requirements** (what users do) and **non-functional requirements** (latency, availability, scale).
+    2. **Capacity estimation**: compute back-of-the-envelope numbers for **QPS**, **peak QPS**, storage, and **bandwidth**.
+    3. **High-level design**: draw the core APIs, services, databases, and data flow.
+    4. **Deep dive and bottlenecks**: check which component saturates first and fix any **single point of failure**.
+- id: st02
+  type: read
+  title: Back-of-the-envelope traffic and storage math
+  body: |
+    One day has `86_400` seconds (often approximated as `100_000` in mental math, but exact in scripts).
+    Given **daily active users** (`dau`) and average requests per user per day:
+    - `avg_qps = (dau * requests_per_user) / 86_400`
+    - `peak_qps = avg_qps * peak_factor` (typically `2` to `5` for traffic spikes)
+    For storage over a **retention period** in years using decimal gigabytes (`1_000_000_000` bytes = 1 GB):
+    - `storage_gb = (daily_writes * bytes_per_item * 365 * years) / 1_000_000_000`
+    These rough numbers tell you immediately whether one database server is enough or whether you need caching and sharding.
+- id: st03
+  type: predict
+  title: Estimate average and peak QPS
+  code: |
+    dau = 864_000
+    requests_per_user = 10
+    avg_qps = (dau * requests_per_user) / 86_400
+    peak_qps = avg_qps * 3
+    print(int(avg_qps), int(peak_qps))
+  answer: 1
+  choices:
+  - text: 10 30
+    why: Multiplying 864,000 by 10 gives 8,640,000 daily requests, not 864,000.
+  - text: 100 300
+    why: 8,640,000 / 86,400 is 100 average QPS, and 100 * 3 is 300 peak QPS.
+  - text: 100 200
+    why: The peak factor in the code is 3, not 2.
+  - text: 1000 3000
+    why: 864,000 / 86,400 is 10, so multiplying by 10 gives 100, not 1000.
+- id: st04
+  type: try
+  title: Raise the peak traffic multiplier
+  task: Change peak_factor from 2 to 4 so the script prints peak QPS of 200.
+  starter: |
+    avg_qps = 50
+    peak_factor = 2
+    print(avg_qps * peak_factor)
+  check:
+    stdout_line: '200'
+- id: st05
+  type: code
+  title: Compute average and peak QPS
+  task: |
+    Write estimate_qps(dau, requests_per_user, peak_factor=2.0).
+    Raise ValueError if dau < 0, requests_per_user < 0, or peak_factor < 1.
+    Compute avg_qps = (dau * requests_per_user) / 86_400 and peak_qps = avg_qps * peak_factor.
+    Return {"avg_qps": round(avg_qps, 2), "peak_qps": round(peak_qps, 2)}.
+    For example, estimate_qps(86_400, 5, 3.0) returns {"avg_qps": 5.0, "peak_qps": 15.0}.
+  exercise: exercises/practice.py
+  function: estimate_qps
+  test_class: EstimateQps
+  hint_levels:
+  - Validate the three numeric inputs first and raise ValueError on invalid values.
+  - Use 86_400 seconds per day to compute avg_qps, then multiply by peak_factor.
+  - Return a dictionary with keys "avg_qps" and "peak_qps", each passed through round(value, 2).
+- id: st06
+  type: predict
+  title: Five-year storage in decimal gigabytes
+  code: |
+    daily_writes = 1_000_000
+    bytes_per_item = 500
+    years = 2
+    total_gb = (daily_writes * bytes_per_item * 365 * years) / 1_000_000_000
+    print(total_gb)
+  answer: 2
+  choices:
+  - text: '182.5'
+    why: That is for 1 year; the code multiplies by 2 years.
+  - text: '365000.0'
+    why: That divides by 1,000,000 (MB) instead of 1,000,000,000 (GB).
+  - text: '365.0'
+    why: 1,000,000 * 500 = 500,000,000 bytes/day = 0.5 GB/day; times 730 days is 365.0 GB.
+  - text: '730.0'
+    why: Each item is 500 bytes (0.5 KB), not 1,000 bytes.
+- id: st07
+  type: fix
+  title: Fix server count under-provisioning
+  task: |
+    Fix servers_needed(peak_qps, qps_per_server).
+    Both arguments are positive numbers. Return the smallest integer number of servers
+    whose combined capacity is at least peak_qps.
+    For example, servers_needed(250, 100) returns 3, and servers_needed(200, 100) returns 2.
+  starter: |
+    def servers_needed(peak_qps, qps_per_server):
+        return int(peak_qps // qps_per_server)
+  solution: |
+    def servers_needed(peak_qps, qps_per_server):
+        import math
+        return math.ceil(peak_qps / qps_per_server)
+  tests: |
+    assert servers_needed(250, 100) == 3
+    assert servers_needed(200, 100) == 2
+    assert servers_needed(1, 100) == 1
+    assert servers_needed(100.5, 50) == 3
+  hint_levels:
+  - Floor division drops the remainder, which leaves traffic unhandled.
+  - You need to round up whenever peak_qps is not an exact multiple of qps_per_server.
+  - Import math and return math.ceil(peak_qps / qps_per_server).
+  explanation: |-
+    Capacity planning must round up so peak traffic never exceeds total server capacity.
+    math.ceil(peak_qps / qps_per_server) runs in O(1) time and O(1) space.
+- id: st08
+  type: code
+  title: Estimate multi-year storage in GB
+  task: |
+    Write estimate_storage_gb(daily_writes, bytes_per_item, years).
+    Raise ValueError if daily_writes < 0, bytes_per_item < 0, or years < 0.
+    Use 365 days per year and 1_000_000_000 bytes per GB.
+    Return the total storage rounded to 2 decimal places.
+    For example, estimate_storage_gb(1_000_000, 500, 2) returns 365.0.
+  exercise: exercises/practice.py
+  function: estimate_storage_gb
+  test_class: EstimateStorageGb
+  hint_levels:
+  - Check all three inputs for negative values and raise ValueError if any is below 0.
+  - Multiply daily_writes * bytes_per_item * 365 * years, then divide by 1_000_000_000.
+  - Wrap the result in round(..., 2) before returning.
+- id: st09
+  type: predict
+  title: Read-to-write ratio and outbound bandwidth
+  code: |
+    write_qps = 200
+    read_ratio = 10
+    read_qps = write_qps * read_ratio
+    kb_per_read = 4
+    mb_per_sec = (read_qps * kb_per_read) / 1000
+    print(read_qps, mb_per_sec)
+  answer: 0
+  choices:
+  - text: 2000 8.0
+    why: 200 * 10 = 2000 read QPS; 2000 * 4 KB = 8000 KB/s = 8.0 MB/s.
+  - text: 2000 8000.0
+    why: Dividing by 1000 converts KB/s into MB/s.
+  - text: 20 0.08
+    why: read_qps multiplies by read_ratio rather than dividing.
+  - text: 2000 0.8
+    why: 2000 * 4 is 8000, and 8000 / 1000 is 8.0, not 0.8.
+- id: st10
+  type: read
+  title: Spot bottlenecks before adding complexity
+  body: |
+    In step 3 and step 4 of the framework, you compare your estimated load against component limits.
+    Suppose your app serves `10_000` read QPS, and a single database handles `2_500` read QPS.
+    That database is a **bottleneck**. Adding a cache with an `80%` hit rate drops database reads to `10_000 * (1 - 0.8) = 2_000` QPS.
+    Always justify every box you draw (cache, read replica, shard, queue) with a number from your estimation.
+- id: st11
+  type: parsons
+  title: Size a stateless web tier
+  task: Compute how many web servers are needed for 850 peak QPS at 250 QPS per server and print the count.
+  lines:
+  - import math
+  - peak_qps = 850
+  - capacity_per_server = 250
+  - count = math.ceil(peak_qps / capacity_per_server)
+  - print("servers:", count)
+  expected_stdout: 'servers: 4'
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Import math before calling math.ceil.
+  - Define peak_qps and capacity_per_server before dividing them.
+  - Compute count with math.ceil, then print "servers:" and count.
+- id: st12
+  type: predict
+  title: Identify overloaded components
+  code: |
+    load = {"db_qps": 4200, "storage_gb": 800, "bandwidth_mbps": 1500}
+    limits = {"db_qps": 3000, "storage_gb": 1000, "bandwidth_mbps": 1000}
+    over = [name for name in sorted(load) if load[name] > limits[name]]
+    print(",".join(over))
+  answer: 3
+  choices:
+  - text: db_qps,bandwidth_mbps
+    why: sorted(load) orders keys alphabetically, so bandwidth_mbps comes before db_qps.
+  - text: storage_gb
+    why: 800 is below the 1000 GB limit, so storage_gb is not overloaded.
+  - text: bandwidth_mbps,db_qps,storage_gb
+    why: storage_gb is within its limit.
+  - text: bandwidth_mbps,db_qps
+    why: Both bandwidth_mbps (1500 > 1000) and db_qps (4200 > 3000) exceed limits, sorted alphabetically.
+- id: st13
+  type: fix
+  title: Fix cache miss calculation
+  task: |
+    Fix db_read_qps(total_read_qps, cache_hit_rate).
+    cache_hit_rate is between 0.0 and 1.0 (e.g. 0.8 means 80% served from cache).
+    Return the read QPS that still reaches the database, rounded to 2 decimal places.
+    For example, db_read_qps(10000, 0.8) returns 2000.0.
+  starter: |
+    def db_read_qps(total_read_qps, cache_hit_rate):
+        return round(total_read_qps * cache_hit_rate, 2)
+  solution: |
+    def db_read_qps(total_read_qps, cache_hit_rate):
+        return round(total_read_qps * (1 - cache_hit_rate), 2)
+  tests: |
+    assert db_read_qps(10000, 0.8) == 2000.0
+    assert db_read_qps(5000, 0.0) == 5000.0
+    assert db_read_qps(5000, 1.0) == 0.0
+    assert db_read_qps(1000, 0.95) == 50.0
+  hint_levels:
+  - A cache hit does not reach the database; a cache miss does.
+  - The miss rate is 1 - cache_hit_rate.
+  - Multiply total_read_qps by (1 - cache_hit_rate) and round to 2 decimal places.
+  explanation: |-
+    Only cache misses hit the backing database. Multiplying by cache_hit_rate computes cache hits instead.
+    The formula runs in O(1) time and O(1) space.
+- id: st14
+  type: try
+  title: Reduce database reads with a higher cache hit rate
+  task: Increase hit_rate from 0.5 to 0.9 so the database read QPS drops to 1000.
+  starter: |
+    total_reads = 10_000
+    hit_rate = 0.5
+    db_reads = round(total_reads * (1 - hit_rate))
+    print(db_reads)
+  check:
+    stdout_line: '1000'
+- id: st15
+  type: predict
+  title: Exact boundary is not a bottleneck
+  code: |
+    metrics = {"qps": 3000, "storage_gb": 500}
+    limits = {"qps": 3000, "storage_gb": 400}
+    over = [k for k in sorted(limits) if metrics.get(k, 0) > limits[k]]
+    print(over)
+  answer: 1
+  choices:
+  - text: "['qps', 'storage_gb']"
+    why: qps is equal to its limit (3000 == 3000), not strictly greater.
+  - text: "['storage_gb']"
+    why: Only storage_gb (500 > 400) strictly exceeds its limit.
+  - text: '[]'
+    why: storage_gb exceeds 400.
+  - text: "['qps']"
+    why: 3000 is not strictly greater than 3000, while 500 is greater than 400.
+- id: st16
+  type: code
+  title: Report all bottleneck metrics
+  task: |
+    Write find_bottlenecks(metrics, limits).
+    metrics and limits are dicts mapping metric names (str) to numbers.
+    Check every metric name present in both metrics and limits.
+    Return a sorted list of metric names where metrics[name] > limits[name].
+    Keep both input dicts unchanged.
+    For example, find_bottlenecks({"qps": 4000, "ram_gb": 16}, {"qps": 3000, "ram_gb": 32}) returns ["qps"].
+  exercise: exercises/practice.py
+  function: find_bottlenecks
+  test_class: FindBottlenecks
+  hint_levels:
+  - Only compare keys that appear in both metrics and limits.
+  - Check metrics[name] > limits[name] (strictly greater).
+  - Return sorted(name for name in metrics if name in limits and metrics[name] > limits[name]).
+- id: st17
+  type: terminal
+  title: Run a capacity estimate in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain the four-step design framework
+  prompt: In three to five English sentences, explain the four steps of a system design interview and why capacity estimation comes before choosing caches or database shards.
+  rubric:
+  - Name all four steps (requirements, capacity estimation, high-level design, deep dive/bottlenecks).
+  - Explain that capacity numbers justify whether extra components like caches or shards are actually needed.
+  model_answer: First, clarify functional and non-functional requirements so you solve the right problem. Second, run back-of-the-envelope capacity estimations for QPS, storage, and bandwidth. Third, draw the high-level architecture and APIs. Fourth, deep dive into bottlenecks and single points of failure. Estimating capacity early prevents over-engineering and proves with numbers where caching or sharding is required.
+- id: st19
+  type: boss
+  title: Size a system and catch bottlenecks
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  vocab: true

@@ -1,0 +1,64 @@
+id: s7.m03.u02
+title: Design a URL shortener
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m02.u04
+- s7.m03.u01
+objectives:
+- Encode and decode integer IDs using Base62 and calculate short-code keyspace size.
+- Compare counter-based Base62 IDs against hash-and-truncate with collision handling.
+- Choose between HTTP 301 and 302 redirects based on caching and click analytics needs.
+- Implement URL validation and a cache-aside lookup for read-heavy redirect traffic.
+skills:
+- sysdesign.base62-encoding
+- sysdesign.http-redirects
+- sysdesign.cache-aside
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MDN HTTP 301 Moved Permanently
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/301
+- kind: official_doc
+  title: MDN HTTP 302 Found
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+vocab:
+- en: Base62
+  ja: 数字と大小英字の62文字で数値を表現する方式
+- en: short code
+  ja: 短縮URLの末尾に付く短い識別子
+- en: collision
+  ja: 異なる入力が同じ短縮コードになる衝突
+- en: hash-and-truncate
+  ja: ハッシュ値を計算して先頭数文字だけを使う手法
+- en: HTTP 301
+  ja: 恒久的なリダイレクト（ブラウザがキャッシュしやすい）
+- en: HTTP 302
+  ja: 一時的なリダイレクト（毎回サーバーを経由して計測しやすい）
+- en: read-heavy workload
+  ja: 書き込みより読み取りが圧倒的に多い負荷傾向
+- en: cache-aside
+  ja: まずキャッシュを引き、なければDBから読んでキャッシュに載せる方式
+- en: counter ID
+  ja: 連番で払い出す一意な整数ID
+- en: URL validation
+  ja: 許可されたスキームや形式かを事前に検証すること
+- en: analytics
+  ja: クリック数などのアクセス集計
+- en: keyspace
+  ja: 割り当て可能な短縮コードの総数

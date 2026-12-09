@@ -1,0 +1,4 @@
+- find: num_shards = 1
+  replace: num_shards = 3
+- find: owner = "missing"
+  replace: owner = ring[0][1]

@@ -1,0 +1,321 @@
+unit: s7.m02.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Speeding up reads with cache-aside and write-through
+  body: |
+    Reading from RAM takes microseconds, whereas querying a database over a network takes milliseconds.
+    A **cache** keeps frequently read values in fast memory to cut latency and protect the database.
+    In **cache-aside** (lazy loading), the app checks the cache first. On a **cache hit**, it returns right away; on a **cache miss**, it reads from the database and stores the value in the cache.
+    In **write-through**, every write updates both the database and the cache together, keeping cached data fresh at the cost of slightly slower writes.
+- id: st02
+  type: read
+  title: Expiring stale entries with TTL
+  body: |
+    Data changes over time. If a cached item lives forever, users see stale values indefinitely.
+    Attaching a **TTL** (Time-To-Live) sets an expiration timestamp `expires_at = now + ttl`.
+    On a read at time `now`, the entry is fresh only when `now < expires_at`.
+    Once `now >= expires_at`, the entry is expired and treated as a cache miss.
+- id: st03
+  type: predict
+  title: Tracing cache-aside hits and misses
+  code: |
+    cache = {}
+    db = {"item:1": "book"}
+    events = []
+    for _ in range(2):
+        if "item:1" in cache:
+            events.append("hit")
+        else:
+            events.append("miss")
+            cache["item:1"] = db["item:1"]
+    print(" ".join(events))
+  answer: 1
+  choices:
+  - text: hit hit
+    why: The cache starts empty, so the first lookup must miss.
+  - text: miss hit
+    why: The first lookup misses and populates the cache; the second lookup hits.
+  - text: miss miss
+    why: After the first miss, the code stores item:1 in cache for the second iteration.
+  - text: hit miss
+    why: The cache starts empty and becomes populated only after the first lookup.
+- id: st04
+  type: try
+  title: Keep a cached entry fresh within its TTL
+  task: Change ttl from 5 to 30 so that at now = 110 the entry is still valid and the script prints hit.
+  starter: |
+    stored_at = 100
+    ttl = 5
+    now = 110
+    expires_at = stored_at + ttl
+    print("hit" if now < expires_at else "miss")
+  check:
+    stdout_line: hit
+- id: st05
+  type: code
+  title: Implement cache-aside get with TTL
+  task: |
+    Write cache_aside_get(cache, db, key, now, ttl).
+    cache is a dict mapping keys to (value, expires_at) tuples.
+    db is a dict mapping keys to values. now is the current time and ttl is a positive number.
+    If key is in cache and now < expires_at, return (value, True) without modifying cache or db.
+    Otherwise (missing or expired), check db:
+    - If key is in db, store (db[key], now + ttl) in cache and return (db[key], False).
+    - If key is not in db, remove key from cache if present and return (None, False).
+    Keep db unchanged.
+  exercise: exercises/practice.py
+  function: cache_aside_get
+  test_class: CacheAsideGet
+  hint_levels:
+  - Check whether key in cache and now < cache[key][1] for a valid hit.
+  - On a miss, check if key in db. If so, populate cache[key] = (db[key], now + ttl) and return (db[key], False).
+  - If key is not in db, call cache.pop(key, None) and return (None, False).
+- id: st06
+  type: predict
+  title: Exact TTL expiration boundary
+  code: |
+    expires_at = 100
+    now = 100
+    print(now < expires_at)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: When now equals expires_at, the TTL has elapsed so the entry is expired.
+  - text: 'False'
+    why: An entry is fresh strictly while now < expires_at; at 100 < 100 it is False.
+  - text: '100'
+    why: The < operator returns a boolean, not an integer.
+  - text: '0'
+    why: Python prints False for a false comparison, not 0.
+- id: st07
+  type: fix
+  title: Calculate cache hit ratio safely
+  task: |
+    Fix hit_ratio(hits, misses).
+    hits and misses are non-negative integers.
+    Return 0.0 if hits + misses == 0, otherwise return hits / (hits + misses).
+  starter: |
+    def hit_ratio(hits, misses):
+        return hits / misses
+  solution: |
+    def hit_ratio(hits, misses):
+        total = hits + misses
+        if total == 0:
+            return 0.0
+        return hits / total
+  tests: |
+    assert hit_ratio(3, 1) == 0.75
+    assert hit_ratio(5, 0) == 1.0
+    assert hit_ratio(0, 4) == 0.0
+    assert hit_ratio(0, 0) == 0.0
+  hint_levels:
+  - Hit ratio divides hits by total requests (hits + misses), not just misses.
+  - Handle the zero-traffic case where hits + misses == 0 to avoid ZeroDivisionError.
+  - Return 0.0 when total == 0, else hits / total.
+  explanation: |-
+    Hit ratio measures the fraction of all requests served from cache: hits / (hits + misses).
+    Guarding total == 0 prevents division by zero on cold start. Time and space are O(1).
+- id: st08
+  type: read
+  title: Cache stampede and single-flight protection
+  body: |
+    Suppose a hot homepage key expires at 12:00:00 while 500 users request it at the same millisecond.
+    All 500 requests see a cache miss and hit the database simultaneously.
+    This spike is called a **cache stampede** (or thundering herd) and can knock the database offline.
+    **Single-flight** (request coalescing) lets only one request fetch the key from the database while the other 499 wait for that single result and share it.
+- id: st09
+  type: predict
+  title: Computing cache hit ratio
+  code: |
+    hits = 3
+    misses = 1
+    print(hits / (hits + misses))
+  answer: 2
+  choices:
+  - text: '3.0'
+    why: Total requests is 3 + 1 = 4, not 1.
+  - text: '0.25'
+    why: 0.25 is the miss ratio (1 / 4), not the hit ratio.
+  - text: '0.75'
+    why: 3 hits out of 4 total requests gives 3 / 4 = 0.75.
+  - text: '0.33'
+    why: The denominator is 4, so 3 / 4 is 0.75.
+- id: st10
+  type: parsons
+  title: Populate cache on a miss
+  task: Arrange the lines to look up key in cache, load from db into cache on a miss, and print the value.
+  lines:
+  - cache = {}
+  - 'db = {"k": "hello"}'
+  - 'if "k" not in cache:'
+  - '    cache["k"] = db["k"]'
+  - print(cache["k"])
+  expected_stdout: hello
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Create cache and db before checking whether "k" is in cache.
+  - Populate cache["k"] from db["k"] inside the if block.
+  - Print cache["k"] after the if block.
+- id: st11
+  type: code
+  title: Implement write-through caching
+  task: |
+    Write write_through(cache, db, key, value, now, ttl).
+    Write value to db[key] and also store (value, now + ttl) at cache[key].
+    Return value.
+    For example, after write_through(cache, db, "p1", "ok", 10, 60),
+    db["p1"] is "ok", cache["p1"] is ("ok", 70), and the function returns "ok".
+  exercise: exercises/practice.py
+  function: write_through
+  test_class: WriteThrough
+  hint_levels:
+  - Update both dictionaries with the new value.
+  - Store the tuple (value, now + ttl) in cache[key].
+  - Set db[key] = value, cache[key] = (value, now + ttl), and return value.
+- id: st12
+  type: read
+  title: CDNs, edge routing, and Cache-Control headers
+  body: |
+    A **CDN** (Content Delivery Network) places **edge servers** close to users worldwide.
+    DNS or Anycast routes each user to the edge with the lowest round-trip time (RTT).
+    To decide whether an edge server is allowed to cache a response, the CDN reads the HTTP **Cache-Control** header:
+    - `public, max-age=300`: shared CDN edges may cache this response for 300 seconds.
+    - `private, max-age=60`: only the user's browser may cache it—never a shared CDN edge!
+    - `no-store`: neither browsers nor CDNs may store the response.
+- id: st13
+  type: predict
+  title: Counting database queries with single-flight
+  code: |
+    concurrent_requests = ["home", "home", "home", "home", "home"]
+    without_sf = len(concurrent_requests)
+    with_sf = len(set(concurrent_requests))
+    print(without_sf, with_sf)
+  answer: 0
+  choices:
+  - text: 5 1
+    why: Without single-flight, all 5 misses hit the DB; with single-flight, 1 unique key triggers 1 DB query.
+  - text: 1 5
+    why: Single-flight reduces DB queries from 5 down to 1, not the reverse.
+  - text: 5 5
+    why: Converting concurrent_requests to a set deduplicates the 5 identical keys into 1.
+  - text: 1 1
+    why: Without single-flight, all 5 concurrent misses query the database.
+- id: st14
+  type: fix
+  title: Route a user to the nearest CDN edge
+  task: |
+    Fix nearest_edge(edges).
+    edges is a non-empty list of (edge_name, rtt_ms) tuples.
+    Return the edge_name with the smallest rtt_ms (keeping the first on a tie).
+  starter: |
+    def nearest_edge(edges):
+        best_edge, _ = max(edges, key=lambda item: item[1])
+        return best_edge
+  solution: |
+    def nearest_edge(edges):
+        best_edge, _ = min(edges, key=lambda item: item[1])
+        return best_edge
+  tests: |
+    assert nearest_edge([("tokyo", 12), ("oregon", 110), ("singapore", 65)]) == "tokyo"
+    assert nearest_edge([("frankfurt", 20), ("london", 20)]) == "frankfurt"
+    assert nearest_edge([("sydney", 45)]) == "sydney"
+  hint_levels:
+  - Lower RTT means a closer, faster edge server.
+  - Look at whether max or min is used on item[1].
+  - Change max to min.
+  explanation: |-
+    Routing to the edge with the lowest round-trip time minimizes network latency for the user.
+    Scanning e edges takes O(e) time and O(1) extra space.
+- id: st15
+  type: read
+  title: Parsing Cache-Control safely at the edge
+  body: |
+    HTTP `Cache-Control` headers contain comma-separated directives like `"public, max-age=300"` or `"no-store"`.
+    Directive names are case-insensitive and may include spaces around commas.
+    A shared CDN edge must check for `"no-store"` and `"private"` first: even if `max-age=60` is present, a `"private"` response contains user-specific data and must never be shared across users on a CDN!
+- id: st16
+  type: predict
+  title: Private responses must not be cached by a CDN
+  code: |
+    directives = {"private", "max-age=60"}
+    can_cdn_cache = "private" not in directives and "no-store" not in directives
+    print(can_cdn_cache)
+  answer: 3
+  choices:
+  - text: 'True'
+    why: private is in directives, so shared CDN caching is forbidden.
+  - text: private
+    why: The expression evaluates to a boolean, not a string.
+  - text: '60'
+    why: max-age=60 allows browser caching, not shared CDN caching.
+  - text: 'False'
+    why: Because "private" is present, the CDN must not cache this response for other users.
+- id: st17
+  type: try
+  title: Allow CDN caching with a public Cache-Control header
+  task: Change private to public in header so the script prints True.
+  starter: |
+    header = "private, max-age=60"
+    parts = [p.strip().lower() for p in header.split(",")]
+    print("public" in parts and "private" not in parts)
+  check:
+    stdout_line: 'True'
+- id: st18
+  type: code
+  title: Parse HTTP Cache-Control for CDN caching
+  task: |
+    Write parse_cache_control(header).
+    header is a string of comma-separated HTTP Cache-Control directives (may be empty).
+    Normalize directive names to lowercase and strip whitespace.
+    Extract max_age as an int from any directive of the form "max-age=<digits>" (default 0 if absent or negative).
+    Set cacheable_by_cdn to True only if "no-store" is not present, "private" is not present, and max_age > 0.
+    Return {"cacheable_by_cdn": cacheable_by_cdn, "max_age": max_age}.
+    For example, parse_cache_control("Public, max-age=300") returns {"cacheable_by_cdn": True, "max_age": 300}.
+  exercise: exercises/practice.py
+  function: parse_cache_control
+  test_class: ParseCacheControl
+  hint_levels:
+  - Split header by "," and strip/lowercase each token.
+  - Check for "no-store" and "private", and look for a token starting with "max-age=".
+  - 'Parse the integer after "max-age=" (only keeping positive values) and return {"cacheable_by_cdn": ..., "max_age": ...}.'
+- id: st19
+  type: terminal
+  title: Simulate cache-aside TTL and CDN header rules
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st20
+  type: explain
+  title: Explain caching patterns and CDN rules
+  prompt: In two to four English sentences, explain the difference between cache-aside and write-through, what causes a cache stampede, and why a CDN must not cache responses marked private.
+  rubric:
+  - Contrast cache-aside (lazy load on miss) with write-through (update cache on every write).
+  - Explain that a cache stampede happens when many concurrent requests miss an expired hot key and hit the DB at once.
+  - Explain that private responses hold user-specific data that must not be served to other users from a shared CDN edge.
+  model_answer: In cache-aside, the application loads data into the cache only after a cache miss, whereas write-through updates both the database and cache on every write. A cache stampede occurs when a popular key expires and many concurrent requests miss at the same time, overwhelming the database. A CDN must never cache responses marked private because they contain user-specific data that would leak to other users from a shared edge server.
+- id: st21
+  type: boss
+  title: Design a caching and CDN layer
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  - st18
+  pass_rule: Answer at least four of five predict questions correctly and pass the Cache-Control parser in st18.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  vocab: true

@@ -1,0 +1,64 @@
+id: s7.m03.u01
+title: A framework for system design interviews
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u01
+- s7.m02.u01
+objectives:
+- Break an open-ended design prompt into functional and non-functional requirements.
+- Estimate average QPS, peak QPS, storage, and bandwidth from user counts.
+- Calculate server capacity with ceiling division and account for cache hit rates.
+- Identify system bottlenecks by comparing estimated load against component limits.
+skills:
+- sysdesign.requirements
+- sysdesign.capacity-estimation
+- sysdesign.bottleneck-analysis
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python built-in types
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: MDN overview of HTTP
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview
+vocab:
+- en: functional requirement
+  ja: 機能要件（システムが何をするかの条件）
+- en: non-functional requirement
+  ja: 非機能要件（性能・可用性・拡張性などの品質条件）
+- en: QPS
+  ja: 1秒あたりのクエリ数（Queries Per Second）
+- en: peak QPS
+  ja: ピーク時の1秒あたりクエリ数
+- en: daily active users
+  ja: 1日あたりのアクティブユーザー数（DAU）
+- en: capacity estimation
+  ja: 容量見積もり（トラフィックやストレージの概算）
+- en: bandwidth
+  ja: 帯域幅（1秒あたりに転送できるデータ量）
+- en: bottleneck
+  ja: ボトルネック（全体の性能を制限する箇所）
+- en: single point of failure
+  ja: 単一障害点（止まると全体が止まる箇所）
+- en: read-to-write ratio
+  ja: 読み取りと書き込みの比率
+- en: retention period
+  ja: データ保持期間
+- en: high-level design
+  ja: 高レベル設計（主要コンポーネントとデータフローの全体像）

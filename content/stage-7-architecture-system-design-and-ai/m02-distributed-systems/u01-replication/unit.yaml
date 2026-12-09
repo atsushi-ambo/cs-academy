@@ -1,0 +1,60 @@
+id: s7.m02.u01
+title: Replication
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u01
+objectives:
+- Model leader-follower replication and log replay in Python.
+- Identify stale reads caused by replication lag and enforce read-your-own-writes.
+- Prevent time-travel reads by checking replica offsets for monotonic reads.
+- Compare synchronous and asynchronous replication and select a follower for failover promotion.
+skills:
+- distributed.leader-follower
+- distributed.replication-lag
+- distributed.failover-promotion
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (dicts and sequences)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: replication
+  ja: レプリケーション（データを複数のノードに複製すること）
+- en: leader
+  ja: リーダー（書き込みを受け付ける主ノード）
+- en: follower
+  ja: フォロワー（リーダーの変更を複製する従属ノード）
+- en: replication log
+  ja: レプリケーションログ（書き込み履歴の順序付き記録）
+- en: replication lag
+  ja: レプリケーション遅延（リーダーとフォロワーの更新差）
+- en: stale read
+  ja: 古い読み取り（最新でない値を読んでしまう現象）
+- en: read-your-own-writes
+  ja: 自分の書き込みを読める保証
+- en: monotonic reads
+  ja: 単調読み取り（過去の時点に逆戻りしない読み取り保証）
+- en: synchronous replication
+  ja: 同期レプリケーション（複製完了を待ってから応答する方式）
+- en: asynchronous replication
+  ja: 非同期レプリケーション（複製完了を待たずに応答する方式）
+- en: failover
+  ja: フェイルオーバー（障害時に待機ノードへ切り替えること）
+- en: promotion
+  ja: 昇格（フォロワーを新しいリーダーにすること）

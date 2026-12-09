@@ -1,0 +1,64 @@
+id: s7.m03.u04
+title: Design a chat system
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u03
+- s7.m03.u01
+objectives:
+- Explain stateful WebSocket connections and fan-out for 1-on-1 and small group chats.
+- Assign per-conversation sequence IDs to guarantee deterministic message ordering.
+- Enforce monotonic delivery receipt transitions (sent -> delivered -> read) under network reordering.
+- Implement offline inbox sync with cursors and heartbeat-based presence detection.
+skills:
+- sysdesign.chat-ordering
+- sysdesign.offline-sync
+- sysdesign.presence-heartbeats
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MDN WebSockets API
+  url: https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: Python built-in types
+  url: https://docs.python.org/3/library/stdtypes.html
+vocab:
+- en: WebSocket
+  ja: 双方向の常時接続を保つ通信プロトコル
+- en: sequence ID
+  ja: 会話内のメッセージ順序を一意に決める連番ID
+- en: delivery receipt
+  ja: 送信・配信・既読の状態を伝える確認通知
+- en: monotonic transition
+  ja: 状態が一方向にのみ進み逆戻りしない遷移
+- en: offline inbox
+  ja: オフライン中のユーザー宛てメッセージを保持する受信箱
+- en: sync cursor
+  ja: 端末が最後に同期したメッセージ位置を示すID
+- en: heartbeat
+  ja: オンライン状態を維持するために定期送信する生存信号
+- en: presence
+  ja: ユーザーがオンラインかオフラインかの在席状態
+- en: grace period
+  ja: 最後のハートビートからオフライン判定までの猶予時間
+- en: group fan-out
+  ja: グループチャット内の全メンバーへメッセージを配信する処理
+- en: stateful connection
+  ja: サーバーがクライアントの接続状態をメモリに保持する接続
+- en: idempotency
+  ja: 同じ要求を複数回処理しても結果が変わらない性質

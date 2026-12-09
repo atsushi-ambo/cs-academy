@@ -1,0 +1,61 @@
+id: s7.m01.u01
+title: Architecture characteristics (the -ilities)
+stage: 7
+module: Software Architecture
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s1.m06.u03
+objectives:
+- Compute combined availability for series dependencies and parallel replicas.
+- Contrast median (p50) and tail (p99) latency percentiles.
+- Calculate an SLA error budget in minutes for a time window.
+- Model a circuit breaker that opens after consecutive failures.
+skills:
+- architecture.availability-math
+- architecture.latency-percentiles
+- architecture.error-budgets
+- architecture.fault-tolerance
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python statistics module
+  url: https://docs.python.org/3/library/statistics.html
+vocab:
+- en: availability
+  ja: 可用性（システムが稼働して応答できる割合）
+- en: SLA
+  ja: サービス水準合意（目標稼働率などの約束）
+- en: single point of failure
+  ja: 単一障害点（壊れると全体が止まる部品）
+- en: redundancy
+  ja: 冗長化（予備を用意して障害に備えること）
+- en: latency
+  ja: レイテンシ（要求から応答までの待ち時間）
+- en: tail latency
+  ja: テールレイテンシ（p99など遅い側の応答時間）
+- en: throughput
+  ja: スループット（単位時間あたりの処理件数）
+- en: scalability
+  ja: スケーラビリティ（負荷増加に合わせて拡張できる性質）
+- en: error budget
+  ja: エラーバジェット（SLA内で許容される障害枠）
+- en: fault tolerance
+  ja: 耐障害性（一部が壊れても動き続ける力）
+- en: circuit breaker
+  ja: サーキットブレーカー（障害時に呼び出しを遮断する仕組み）
+- en: trade-off
+  ja: トレードオフ（一方を得ると他方を失う関係）

@@ -1,0 +1,320 @@
+unit: s7.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: The CAP trade-off during a network partition
+  body: |
+    In a distributed system, network cables can be cut and routers can drop packets, splitting a cluster into isolated groups.
+    This failure is a **network partition** (P).
+    The **CAP theorem** states that when a partition happens, a replicated store must choose between:
+    - **Consistency (C)**: reject requests on the isolated side so no client ever sees stale or conflicting data.
+    - **Availability (A)**: keep accepting reads and writes on both sides, risking divergence until the partition heals.
+    When there is no partition, a system can provide both consistency and availability.
+- id: st02
+  type: read
+  title: Quorum reads and writes (R + W > N)
+  body: |
+    Suppose data is replicated across `N` nodes.
+    A write succeeds after `W` nodes acknowledge it, and a read queries `R` nodes.
+    If `R + W > N`, the read set and write set are guaranteed to share at least one node (by the pigeonhole principle).
+    Each stored value carries a monotonically increasing version number, so the reader picks the response with the highest version.
+    If `R + W <= N`, a read might contact only nodes that missed the latest write, returning a **stale read**.
+- id: st03
+  type: predict
+  title: CP vs AP behavior during a partition
+  code: |
+    partitioned = True
+    mode = "CP"
+    on_minority_side = True
+    if partitioned and on_minority_side and mode == "CP":
+        print("reject write")
+    else:
+        print("accept write")
+  answer: 0
+  choices:
+  - text: reject write
+    why: In CP mode, the minority side rejects writes during a partition to preserve consistency.
+  - text: accept write
+    why: Accepting writes on an isolated minority side is AP behavior, not CP.
+  - text: partitioned
+    why: The script prints either "reject write" or "accept write".
+  - text: CP
+    why: The variable mode is tested in the condition, not printed.
+- id: st04
+  type: try
+  title: Make a quorum overlap
+  task: Change r from 2 to 4 so r + w > n holds and the script prints True.
+  starter: |
+    n = 5
+    w = 2
+    r = 2
+    print(r + w > n)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Resolve a quorum read by version
+  task: |
+    Write quorum_read(responses).
+    responses is a list of (version, value) tuples where version is an integer.
+    If responses is empty, raise ValueError("no responses").
+    Return the value from the tuple with the highest version.
+    If multiple tuples share the highest version, return the value from the first such tuple.
+    For example, quorum_read([(2, "old"), (5, "new"), (4, "mid")]) returns "new".
+  exercise: exercises/practice.py
+  function: quorum_read
+  test_class: QuorumRead
+  hint_levels:
+  - First check if not responses and raise ValueError("no responses").
+  - 'Track the best (version, value) seen so far, or use max with key=lambda item: item[0].'
+  - "Python's max(responses, key=lambda item: item[0]) keeps the first item on a tie; return its index 1."
+- id: st06
+  type: predict
+  title: Checking R + W > N on two configurations
+  code: |
+    n = 5
+    configs = [(3, 3), (2, 3)]
+    print([r + w > n for r, w in configs])
+  answer: 1
+  choices:
+  - text: '[True, True]'
+    why: 2 + 3 equals 5, which is not strictly greater than 5.
+  - text: '[True, False]'
+    why: 3 + 3 = 6 > 5 guarantees overlap, whereas 2 + 3 = 5 allows disjoint read and write sets.
+  - text: '[False, True]'
+    why: 3 + 3 is greater than 5, so the first config is True.
+  - text: '[False, False]'
+    why: With R=3 and W=3 out of N=5, at least one node is in both sets.
+- id: st07
+  type: fix
+  title: Enforce strict quorum overlap
+  task: |
+    Fix is_strong_quorum(n, r, w).
+    n, r, w are integers with n >= 1.
+    Return True only when 1 <= r <= n, 1 <= w <= n, and r + w > n.
+  starter: |
+    def is_strong_quorum(n, r, w):
+        return 1 <= r <= n and 1 <= w <= n and (r + w >= n)
+  solution: |
+    def is_strong_quorum(n, r, w):
+        return 1 <= r <= n and 1 <= w <= n and (r + w > n)
+  tests: |
+    assert is_strong_quorum(5, 3, 3) is True
+    assert is_strong_quorum(4, 2, 2) is False
+    assert is_strong_quorum(3, 2, 2) is True
+    assert is_strong_quorum(3, 0, 4) is False
+    assert is_strong_quorum(3, 1, 3) is True
+  hint_levels:
+  - 'Test N=4, R=2, W=2: can 2 readers and 2 writers miss each other?'
+  - Yes, {n1, n2} and {n3, n4} do not overlap when R + W == N.
+  - Change r + w >= n to r + w > n.
+  explanation: |-
+    Strict inequality R + W > N is required so that every read set intersects every write set in at least one node.
+    All checks are integer comparisons running in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: Ordering events with Lamport logical clocks
+  body: |
+    Physical wall clocks on different servers drift apart by milliseconds, so timestamps from two machines cannot be trusted to order causal events.
+    A **Lamport clock** is a simple integer counter kept by each node:
+    1. Before a local event or sending a message, increment `clock = clock + 1` and attach `clock` to the message.
+    2. When receiving a message with timestamp `received`, set `clock = max(clock, received) + 1`.
+    If event A causally caused event B, A's Lamport timestamp is guaranteed to be strictly smaller than B's.
+- id: st09
+  type: predict
+  title: Picking the freshest version from quorum responses
+  code: |
+    responses = [(2, "draft"), (5, "published"), (4, "review")]
+    best_version, best_value = max(responses, key=lambda item: item[0])
+    print(best_version, best_value)
+  answer: 2
+  choices:
+  - text: 2 draft
+    why: Version 2 is the lowest version, not the highest.
+  - text: 4 review
+    why: Version 5 is higher than version 4.
+  - text: 5 published
+    why: max compares item[0] (the version) and selects (5, "published").
+  - text: 4 published
+    why: The version and value come from the same tuple (5, "published").
+- id: st10
+  type: parsons
+  title: Advance a Lamport clock across a message send
+  task: Arrange the lines so node A increments its clock and sends it, node B updates its clock on receive, and prints B's final clock.
+  lines:
+  - clock_a = 4
+  - clock_b = 1
+  - clock_a += 1
+  - sent = clock_a
+  - clock_b = max(clock_b, sent) + 1
+  - print(clock_b)
+  expected_stdout: '6'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  hint_levels:
+  - Initialize clock_a and clock_b first.
+  - Increment clock_a before copying it into sent.
+  - Update clock_b with max(clock_b, sent) + 1 and then print clock_b.
+- id: st11
+  type: code
+  title: Update a Lamport clock on receive
+  task: |
+    Write lamport_receive(local_clock, received_clock).
+    Both arguments are non-negative integers.
+    Return the updated local clock according to Lamport's receive rule: max(local_clock, received_clock) + 1.
+    For example, lamport_receive(3, 7) returns 8, and lamport_receive(9, 4) returns 10.
+  exercise: exercises/practice.py
+  function: lamport_receive
+  test_class: LamportReceive
+  hint_levels:
+  - The new clock must be strictly greater than both local_clock and received_clock.
+  - Take the maximum of the two timestamps and add 1.
+  - Return max(local_clock, received_clock) + 1.
+- id: st12
+  type: read
+  title: Consensus and majority leader election
+  body: |
+    **Consensus** means getting a group of nodes to agree on one decision (such as who the current leader is) even when some nodes crash or messages are delayed.
+    Algorithms like Raft and Paxos require a **majority** quorum: strictly more than `N / 2` votes (`N // 2 + 1`).
+    Why a strict majority? Because any two majorities of a cluster of size `N` must overlap in at least one node.
+    That overlap makes **split-brain** (two leaders elected in the same term) impossible, because no honest node votes twice in the same term.
+- id: st13
+  type: predict
+  title: Tracing a Lamport clock across two events
+  code: |
+    clock = 3
+    clock = max(clock, 7) + 1
+    clock += 1
+    print(clock)
+  answer: 3
+  choices:
+  - text: '5'
+    why: Receiving timestamp 7 jumps the clock past 7 to 8, not 4.
+  - text: '7'
+    why: The receive rule adds 1 to max(3, 7), and a local event adds 1 more.
+  - text: '8'
+    why: 8 is the clock right after receiving 7, before the subsequent local event (+= 1).
+  - text: '9'
+    why: Receiving 7 sets clock to max(3, 7) + 1 = 8; the local event increments it to 9.
+- id: st14
+  type: fix
+  title: Compute the strict majority threshold
+  task: |
+    Fix majority_threshold(total_nodes).
+    total_nodes is a positive integer N.
+    Return the smallest integer strictly greater than N / 2 (that is, N // 2 + 1).
+  starter: |
+    def majority_threshold(total_nodes):
+        return total_nodes // 2
+  solution: |
+    def majority_threshold(total_nodes):
+        return total_nodes // 2 + 1
+  tests: |
+    assert majority_threshold(1) == 1
+    assert majority_threshold(3) == 2
+    assert majority_threshold(4) == 3
+    assert majority_threshold(5) == 3
+    assert majority_threshold(6) == 4
+  hint_levels:
+  - For 4 nodes, 2 votes is only half the cluster, allowing two separate groups of 2.
+  - A strict majority is one more than half (integer floor division).
+  - Return total_nodes // 2 + 1.
+  explanation: |-
+    Requiring N // 2 + 1 votes guarantees that at most one candidate can win in any term, preventing split-brain.
+    Integer division and addition take O(1) time and O(1) space.
+- id: st15
+  type: read
+  title: Split votes and why odd cluster sizes help
+  body: |
+    If three candidates split 5 votes as 2, 2, and 1, nobody reaches the majority threshold of 3, so no leader is elected in that round (nodes time out and start a new election term).
+    Notice that a 4-node cluster needs 3 votes (tolerating 1 failure), while a 3-node cluster needs 2 votes (also tolerating 1 failure).
+    That is why consensus clusters almost always run with an odd number of nodes (3, 5, or 7).
+- id: st16
+  type: predict
+  title: A split vote elects no leader
+  code: |
+    votes = ["n1", "n1", "n2", "n2", "n3"]
+    needed = 5 // 2 + 1
+    winner = None
+    for candidate in set(votes):
+        if votes.count(candidate) >= needed:
+            winner = candidate
+    print(winner)
+  answer: 0
+  choices:
+  - text: None
+    why: Needed is 3, and the highest vote count is 2, so no candidate wins.
+  - text: n1
+    why: n1 has only 2 votes, which is below the majority threshold of 3.
+  - text: n2
+    why: n2 also has only 2 votes, failing to reach 3.
+  - text: '3'
+    why: The script prints winner (None), not needed.
+- id: st17
+  type: try
+  title: Fix the Lamport clock receive rule
+  task: Update the receive line to use max(local, incoming) + 1 so the script prints 11.
+  starter: |
+    local = 4
+    incoming = 10
+    local = local + 1
+    print(local)
+  check:
+    stdout_line: '11'
+- id: st18
+  type: code
+  title: Tally a majority leader election
+  task: |
+    Write election_winner(votes, total_nodes).
+    votes is a list of candidate ID strings (possibly empty).
+    total_nodes is a positive integer N representing the total number of nodes in the cluster.
+    A candidate wins only if their vote count is at least (total_nodes // 2 + 1).
+    Return the winning candidate ID string, or None if no candidate reaches a strict majority.
+    Keep votes unchanged.
+  exercise: exercises/practice.py
+  function: election_winner
+  test_class: ElectionWinner
+  hint_levels:
+  - Compute needed = total_nodes // 2 + 1.
+  - Count votes per candidate using a dict (or collections.Counter).
+  - Return the candidate whose count >= needed, or None if none qualifies.
+- id: st19
+  type: terminal
+  title: Simulate quorums, Lamport clocks, and elections
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st20
+  type: explain
+  title: Explain quorums and majority consensus
+  prompt: In two to four English sentences, explain why R + W > N prevents stale reads in a quorum system and why consensus leader election requires strictly more than N / 2 votes.
+  rubric:
+  - Explain that R + W > N guarantees the read set and write set overlap on at least one node.
+  - Mention using version numbers to pick the latest value from the read responses.
+  - Explain that requiring > N / 2 votes guarantees any two majorities overlap, preventing split-brain.
+  model_answer: When R + W > N, any read quorum and write quorum must share at least one replica, so comparing version numbers lets the reader always find the latest write. Similarly, leader election requires strictly more than N / 2 votes because any two majorities overlap in at least one node. That overlap makes it impossible for two different candidates to win in the same term and cause split-brain.
+- id: st21
+  type: boss
+  title: Verify consistency and consensus rules
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  - st18
+  pass_rule: Answer at least four of five predict questions correctly and pass the majority election task in st18.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  vocab: true

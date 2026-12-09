@@ -1,0 +1,361 @@
+unit: s7.m02.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Splitting data when one machine is not enough
+  body: |
+    Replication copies the whole dataset to multiple machines, but every machine still stores 100% of the data.
+    When data or write volume outgrows a single server, we split the dataset into smaller pieces called **shards** (or partitions).
+    This technique is **partitioning** (often called **sharding** when shards live on separate servers).
+    Every key must map deterministically to a shard so both reads and writes find the right machine.
+- id: st02
+  type: read
+  title: Range partitioning vs hash partitioning
+  body: |
+    In **range partitioning**, each shard owns a contiguous range of keys, such as `a-f`, `g-m`, and `n-z`.
+    Range queries (like "all keys from `b` to `d`") are fast because they hit only one shard.
+    However, sequential keys (such as timestamps) all land on the newest shard, creating a **hot spot**.
+    In **hash partitioning**, a hash function maps each key to an integer and assigns it to `hash(key) % num_shards`.
+    Hashing spreads sequential keys evenly across shards, but destroys key ordering so range queries must scatter across all shards.
+- id: st03
+  type: predict
+  title: Range partitioning can create a hot spot
+  code: |
+    boundaries = ["2025", "2026"]
+    keys = ["2026-01", "2026-02", "2026-03"]
+    shards = []
+    for key in keys:
+        shard = 0
+        for b in boundaries:
+            if key >= b:
+                shard += 1
+        shards.append(shard)
+    print(shards)
+  answer: 2
+  choices:
+  - text: '[0, 1, 2]'
+    why: All three keys start with 2026, so they all pass both boundaries.
+  - text: '[1, 1, 1]'
+    why: Each key is >= "2025" and >= "2026", incrementing shard twice to 2.
+  - text: '[2, 2, 2]'
+    why: Every 2026 timestamp is >= both boundaries, so all writes hit shard 2 (a hot spot).
+  - text: '[0, 0, 0]'
+    why: '"2026-01" is greater than both "2025" and "2026".'
+- id: st04
+  type: try
+  title: Route keys across shards with modulo hashing
+  task: Change num_shards from 1 to 3 so the three keys spread across shards and the script prints 3.
+  starter: |
+    keys = ["a", "b", "c"]
+    num_shards = 1
+    assigned = {ord(k) % num_shards for k in keys}
+    print(len(assigned))
+  check:
+    stdout_line: '3'
+- id: st05
+  type: code
+  title: Assign a key to a range shard
+  task: |
+    Write range_shard(key, boundaries).
+    boundaries is a sorted list of split points (all comparable to key).
+    Return the shard index in 0..len(boundaries):
+    - index 0 if key < boundaries[0]
+    - index i if boundaries[i - 1] <= key < boundaries[i]
+    - index len(boundaries) if key >= boundaries[-1] (or if boundaries is empty)
+    For example, range_shard("m", ["g", "n", "t"]) returns 1, and range_shard("n", ["g", "n", "t"]) returns 2.
+  exercise: exercises/practice.py
+  function: range_shard
+  test_class: RangeShard
+  hint_levels:
+  - Each boundary starts the next shard, so a key equal to boundaries[i] goes to shard i + 1.
+  - You can count how many boundaries satisfy key >= boundary, or use bisect.bisect_right.
+  - Import bisect inside the function and return bisect.bisect_right(boundaries, key).
+- id: st06
+  type: predict
+  title: Hash partitioning spreads consecutive keys
+  code: |
+    keys = [100, 101, 102, 103]
+    shards = [k % 3 for k in keys]
+    print(shards)
+  answer: 0
+  choices:
+  - text: '[1, 2, 0, 1]'
+    why: 100 % 3 == 1, 101 % 3 == 2, 102 % 3 == 0, and 103 % 3 == 1.
+  - text: '[0, 1, 2, 0]'
+    why: 100 is 33 * 3 + 1, so 100 % 3 is 1, not 0.
+  - text: '[1, 1, 1, 1]'
+    why: Sequential integers cycle through all remainders modulo 3.
+  - text: '[2, 0, 1, 2]'
+    why: 100 % 3 equals 1.
+- id: st07
+  type: fix
+  title: Detect a hot spot shard
+  task: |
+    Fix is_hotspot(counts, factor).
+    counts is a non-empty dict mapping shard names to request counts (non-negative ints).
+    factor is a float (such as 2.0).
+    Return True if the busiest shard's count is greater than or equal to factor * average_count (and average_count > 0), else False.
+  starter: |
+    def is_hotspot(counts, factor):
+        avg = sum(counts.values()) / len(counts)
+        if avg == 0:
+            return False
+        return min(counts.values()) >= factor * avg
+  solution: |
+    def is_hotspot(counts, factor):
+        avg = sum(counts.values()) / len(counts)
+        if avg == 0:
+            return False
+        return max(counts.values()) >= factor * avg
+  tests: |
+    assert is_hotspot({"s0": 10, "s1": 10, "s2": 100}, 2.0) is True
+    assert is_hotspot({"s0": 10, "s1": 12, "s2": 11}, 2.0) is False
+    assert is_hotspot({"s0": 0, "s1": 0}, 2.0) is False
+    assert is_hotspot({"s0": 20, "s1": 0}, 2.0) is True
+  hint_levels:
+  - A hot spot is the shard with the highest traffic, not the lowest.
+  - Look at the built-in function called on counts.values().
+  - Replace min(counts.values()) with max(counts.values()).
+  explanation: |-
+    Comparing the maximum shard load against factor * average catches skewed traffic on a single shard.
+    Scanning all s shards takes O(s) time and O(1) extra space.
+- id: st08
+  type: read
+  title: The rebalancing problem with hash modulo N
+  body: |
+    Simple modulo hashing (`hash(key) % N`) works well when `N` never changes.
+    When you add a fourth server (`N` changes from 3 to 4), `hash(key) % 4` differs from `hash(key) % 3` for almost every key!
+    Moving nearly all keys across the network during **rebalancing** saturates bandwidth and disks.
+    **Consistent hashing** arranges the hash space into a circle called a **hash ring**.
+    Nodes and keys both hash to positions on the ring, and each key belongs to the first node clockwise from its position (wrapping around to the first node on the ring).
+    When a node is added or removed, only about `1 / N` of the keys need to move.
+- id: st09
+  type: predict
+  title: How many keys move when N changes from 3 to 4
+  code: |
+    moved = sum(1 for k in range(12) if (k % 3) != (k % 4))
+    print(moved)
+  answer: 3
+  choices:
+  - text: '3'
+    why: Only 3 keys stay on the same shard (0, 1, 2); the other 9 keys move.
+  - text: '4'
+    why: Modulo 3 and modulo 4 agree only for 0, 1, and 2 in range(12).
+  - text: '6'
+    why: Three-quarters of the 12 keys change shards, which is 9.
+  - text: '9'
+    why: Keys 0, 1, 2 keep their shard, while keys 3 through 11 (9 keys) all move.
+- id: st10
+  type: parsons
+  title: Measure rebalancing cost
+  task: Arrange the lines to count how many keys change shard when moving from old_map to new_map and print the count.
+  lines:
+  - 'old_map = {"k1": "s0", "k2": "s1", "k3": "s2"}'
+  - 'new_map = {"k1": "s0", "k2": "s3", "k3": "s2"}'
+  - moved = 0
+  - 'for key, old_shard in old_map.items():'
+  - '    if new_map[key] != old_shard:'
+  - '        moved += 1'
+  - print(moved)
+  expected_stdout: '1'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Define old_map, new_map, and moved = 0 before starting the loop.
+  - Compare new_map[key] against old_shard inside the loop and increment moved on a mismatch.
+  - Print moved after the loop completes.
+- id: st11
+  type: code
+  title: Look up a key on a consistent hashing ring
+  task: |
+    Write ring_lookup(ring, key_pos).
+    ring is a list of (position, node_id) tuples sorted in ascending order of position.
+    key_pos is an integer hash position on the ring.
+    If ring is empty, raise ValueError("empty ring").
+    Return the node_id of the first entry with position >= key_pos.
+    If key_pos is greater than every position in ring, wrap around and return ring[0][1].
+    For example, ring_lookup([(10, "a"), (50, "b")], 45) returns "b", and for 80 it returns "a".
+  exercise: exercises/practice.py
+  function: ring_lookup
+  test_class: RingLookup
+  hint_levels:
+  - Check if not ring first and raise ValueError("empty ring").
+  - Scan ring (or use bisect on the positions) for the first position >= key_pos.
+  - If the loop finishes without finding one, return ring[0][1] to wrap around the ring.
+- id: st12
+  type: read
+  title: Virtual nodes smooth out skew on the ring
+  body: |
+    With only a few physical nodes on a hash ring, random hash positions can leave one node owning a huge arc and another owning a tiny sliver.
+    To fix this **skew**, each physical server is placed at multiple points around the ring using **virtual nodes** (for example, `node-a#0`, `node-a#1`, `node-a#2`).
+    More virtual nodes reduce variance in key distribution and spread a failed node's load across many remaining servers instead of dumping it all on one neighbor.
+- id: st13
+  type: predict
+  title: Wrapping around the end of the hash ring
+  code: |
+    ring = [(10, "node-a"), (40, "node-b"), (80, "node-c")]
+    key_pos = 95
+    owner = ring[0][1]
+    for pos, node in ring:
+        if pos >= key_pos:
+            owner = node
+            break
+    print(owner)
+  answer: 0
+  choices:
+  - text: node-a
+    why: No position is >= 95, so the lookup wraps around clockwise to the first node, node-a.
+  - text: node-b
+    why: Position 40 is less than 95 and is not the wrap-around first node.
+  - text: node-c
+    why: Position 80 is behind 95 on the ring, so clockwise movement wraps past 80 to 10.
+  - text: None
+    why: owner is initialized to ring[0][1] ("node-a").
+- id: st14
+  type: fix
+  title: Sort virtual nodes around the hash ring
+  task: |
+    Fix build_ring(nodes, vnodes, ring_size).
+    For each node in nodes and each index i in range(vnodes), compute a deterministic position
+    using hashlib.sha256(f"{node}#{i}".encode()).digest() modulo ring_size, and return the ring
+    sorted in ascending order of (position, node).
+  starter: |
+    import hashlib
+
+    def build_ring(nodes, vnodes, ring_size):
+        ring = []
+        for node in nodes:
+            for i in range(vnodes):
+                digest = hashlib.sha256(f"{node}#{i}".encode("utf-8")).digest()
+                pos = int.from_bytes(digest[:4], "big") % ring_size
+                ring.append((pos, node))
+        return ring
+  solution: |
+    import hashlib
+
+    def build_ring(nodes, vnodes, ring_size):
+        ring = []
+        for node in nodes:
+            for i in range(vnodes):
+                digest = hashlib.sha256(f"{node}#{i}".encode("utf-8")).digest()
+                pos = int.from_bytes(digest[:4], "big") % ring_size
+                ring.append((pos, node))
+        ring.sort()
+        return ring
+  tests: |
+    ring = build_ring(["n1", "n2"], 3, 1000)
+    assert len(ring) == 6
+    assert ring == sorted(ring)
+    assert all(0 <= pos < 1000 for pos, _ in ring)
+    assert {node for _, node in ring} == {"n1", "n2"}
+  hint_levels:
+  - Clockwise ring lookup requires entries to be ordered by position.
+  - Check whether the returned list is sorted.
+  - Call ring.sort() before returning ring.
+  explanation: |-
+    A consistent hash ring must be sorted by position so clockwise traversal or binary search finds the true next node.
+    With m = len(nodes) * vnodes virtual nodes, building and sorting takes O(m log m) time and O(m) space.
+- id: st15
+  type: read
+  title: Measuring rebalancing cost across strategies
+  body: |
+    To evaluate a sharding strategy before deploying it, simulate the key mapping before and after adding a node.
+    Count how many keys changed their assigned shard: `rebalance_moves(old_map, new_map)`.
+    Comparing `old_map` and `new_map` on 1,000 sample keys immediately shows why consistent hashing with virtual nodes moves far fewer keys than `hash % N`.
+- id: st16
+  type: predict
+  title: Counting virtual nodes on the ring
+  code: |
+    nodes = ["db-1", "db-2", "db-3"]
+    vnodes_per_node = 4
+    points = [(node, i) for node in nodes for i in range(vnodes_per_node)]
+    print(len(points))
+  answer: 2
+  choices:
+  - text: '3'
+    why: 3 is the number of physical nodes, not total virtual nodes.
+  - text: '4'
+    why: 4 is the number of virtual nodes per physical node.
+  - text: '12'
+    why: 3 physical nodes times 4 virtual nodes each produces 12 points on the ring.
+  - text: '7'
+    why: Nested loops multiply the counts (3 * 4), rather than adding them.
+- id: st17
+  type: try
+  title: Handle wrap-around on the hash ring
+  task: Fix the fallback owner when key_pos is past the last position so the script prints node-a.
+  starter: |
+    ring = [(15, "node-a"), (50, "node-b"), (85, "node-c")]
+    key_pos = 90
+    owner = "missing"
+    for pos, node in ring:
+        if pos >= key_pos:
+            owner = node
+            break
+    print(owner)
+  check:
+    stdout_line: node-a
+- id: st18
+  type: code
+  title: Count keys moved during rebalancing
+  task: |
+    Write rebalance_moves(old_map, new_map).
+    old_map and new_map are dicts mapping the same set of keys to shard IDs.
+    Return the integer number of keys whose shard ID changed between old_map and new_map.
+    Keep both dicts unchanged.
+    For example, rebalance_moves({"a": "s1", "b": "s2"}, {"a": "s1", "b": "s3"}) returns 1.
+  exercise: exercises/practice.py
+  function: rebalance_moves
+  test_class: RebalanceMoves
+  hint_levels:
+  - Iterate over each key and shard in old_map.items().
+  - Count how many keys satisfy new_map[key] != old_shard.
+  - Return sum(1 for key, shard in old_map.items() if new_map[key] != shard).
+- id: st19
+  type: terminal
+  title: Benchmark modulo hashing vs consistent hashing
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st20
+  type: explain
+  title: Explain consistent hashing and virtual nodes
+  prompt: In two to four English sentences, explain why hash % N is costly when adding a shard, how a consistent hashing ring reduces key movement, and why virtual nodes are added to the ring.
+  rubric:
+  - Explain that changing N in hash % N remaps most keys across shards.
+  - Explain that consistent hashing maps keys clockwise on a ring so adding a node only moves keys from its neighbor.
+  - Explain that virtual nodes reduce skew by placing each physical node at multiple positions on the ring.
+  model_answer: With hash modulo N, adding a single shard changes the remainder for most keys and forces massive data movement during rebalancing. A consistent hashing ring places nodes and keys on a circle and assigns each key to the next node clockwise, so adding a node only moves roughly 1/N of the keys. Virtual nodes give each physical server multiple ring positions, smoothing out uneven key distribution.
+- id: st21
+  type: boss
+  title: Partition and rebalance a sharded cluster
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  - st11
+  pass_rule: Answer at least four of five predict questions correctly and pass the consistent hashing ring lookup task in st11.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st16
+  vocab: true

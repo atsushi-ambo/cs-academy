@@ -1,0 +1,4 @@
+- find: peak_factor = 2
+  replace: peak_factor = 4
+- find: hit_rate = 0.5
+  replace: hit_rate = 0.9

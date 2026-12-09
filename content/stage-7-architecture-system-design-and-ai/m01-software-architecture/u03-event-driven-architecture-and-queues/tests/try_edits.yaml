@@ -1,0 +1,2 @@
+- find: max_size = 5
+  replace: max_size = 2

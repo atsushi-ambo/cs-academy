@@ -1,0 +1,342 @@
+unit: s7.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Decouple services with queues and pub/sub
+  body: |
+    In an **event-driven architecture**, a **producer** emits a message instead of waiting for every downstream service to reply synchronously.
+    In a point-to-point **message queue**, each job is claimed and processed by *one* **consumer** worker.
+    In **pub/sub** (publish/subscribe), publishing one event to a topic delivers a copy to *every* subscribed consumer (for example, billing, analytics, and email).
+- id: st02
+  type: read
+  title: Bounded queues and backpressure
+  body: |
+    When producers push messages faster than consumers can process them, an unbounded queue grows until the process runs out of memory.
+    A bounded queue sets a maximum capacity and applies **backpressure** when full — rejecting new work or slowing the producer so the system stays stable under traffic spikes.
+- id: st03
+  type: predict
+  title: Pub/sub fans out while a queue shares work
+  code: |
+    subscribers = ["email", "analytics", "billing"]
+    pubsub_deliveries = len(subscribers)
+    queue_jobs = ["order-1"]
+    queue_deliveries = 1 if queue_jobs else 0
+    print(pubsub_deliveries, queue_deliveries)
+  answer: 2
+  choices:
+  - text: 1 3
+    why: Pub/sub delivers to every subscriber (3), while a queue delivers one job to one worker (1).
+  - text: 3 3
+    why: A point-to-point queue delivers each job to a single consumer, not all three.
+  - text: 3 1
+    why: One pub/sub event reaches all 3 subscribers, while one queued job is consumed once.
+  - text: 1 1
+    why: Pub/sub sends a copy to all 3 subscribers on the topic.
+- id: st04
+  type: try
+  title: Trigger backpressure at queue capacity
+  task: Change max_size from 5 to 2 so attempting to enqueue a third item prints rejected.
+  starter: |
+    queue = ["job-1", "job-2"]
+    max_size = 5
+    print("rejected" if len(queue) >= max_size else "accepted")
+  check:
+    stdout_line: rejected
+- id: st05
+  type: code
+  title: Fan out a pub/sub event to subscribers
+  task: |
+    Write publish_event(subscriptions, topic, event).
+    subscriptions is a dict mapping topic names to lists of subscriber names.
+    Return a list of (subscriber, event) tuples for every subscriber of topic, in subscription order.
+    If topic is not in subscriptions or has no subscribers, return an empty list.
+    Keep subscriptions unchanged.
+  exercise: exercises/practice.py
+  function: publish_event
+  test_class: PublishEvent
+  hint_levels:
+  - Use subscriptions.get(topic, ()) to safely handle unknown topics.
+  - Build a new list of (subscriber, event) tuples for each subscriber.
+  - Return [(sub, event) for sub in subscriptions.get(topic, ())].
+- id: st06
+  type: predict
+  title: Count accepted and rejected jobs under backpressure
+  code: |
+    capacity = 2
+    queue = []
+    accepted = 0
+    rejected = 0
+    for job in ["j1", "j2", "j3", "j4"]:
+        if len(queue) < capacity:
+            queue.append(job)
+            accepted += 1
+        else:
+            rejected += 1
+    print(accepted, rejected)
+  answer: 1
+  choices:
+  - text: 4 0
+    why: Capacity is 2, so j3 and j4 cannot enter the full queue.
+  - text: 2 2
+    why: j1 and j2 fill the capacity of 2; j3 and j4 are rejected by backpressure.
+  - text: 3 1
+    why: Because the check is len(queue) < 2, only two items are accepted.
+  - text: 2 4
+    why: Only the two overflowing items (j3 and j4) are counted as rejected.
+- id: st07
+  type: fix
+  title: Enforce strict queue capacity
+  task: |
+    Fix enqueue_with_backpressure(queue, item, capacity).
+    queue is a list representing a bounded queue and capacity is a non-negative integer.
+    If queue already has at least capacity items, do not append and return False.
+    Otherwise append item to queue and return True.
+  starter: |
+    def enqueue_with_backpressure(queue, item, capacity):
+        if len(queue) > capacity:
+            return False
+        queue.append(item)
+        return True
+  solution: |
+    def enqueue_with_backpressure(queue, item, capacity):
+        if len(queue) >= capacity:
+            return False
+        queue.append(item)
+        return True
+  tests: |
+    q = []
+    assert enqueue_with_backpressure(q, "a", 2) is True
+    assert enqueue_with_backpressure(q, "b", 2) is True
+    assert enqueue_with_backpressure(q, "c", 2) is False
+    assert q == ["a", "b"]
+    q0 = []
+    assert enqueue_with_backpressure(q0, "x", 0) is False
+    assert q0 == []
+  hint_levels:
+  - Check what happens when len(queue) equals capacity.
+  - Using > allows one extra item beyond capacity (and allows 1 item when capacity is 0).
+  - Change > to >= so full queues reject immediately.
+  explanation: |-
+    A queue of size equal to capacity is already full and must reject new items before appending.
+    Checking len(queue) >= capacity and appending to a list both run in O(1) amortized time and O(1) extra space.
+- id: st08
+  type: read
+  title: At-least-once delivery and idempotency keys
+  body: |
+    Networks drop acknowledgments, so most real queues guarantee **at-least-once delivery**: a message is never silently lost, but the same message can be delivered more than once.
+    To avoid double-charging a customer or sending duplicate emails, consumers design handlers for **idempotency** by recording each processed **idempotency key** and skipping duplicates.
+- id: st09
+  type: predict
+  title: Deduplicate redelivered messages with a key set
+  code: |
+    seen = set()
+    applied = 0
+    for key in ["pay-1", "pay-2", "pay-1", "pay-2"]:
+        if key not in seen:
+            seen.add(key)
+            applied += 1
+    print(applied)
+  answer: 0
+  choices:
+  - text: '2'
+    why: pay-1 and pay-2 are each applied once; their redeliveries are skipped because their keys are in seen.
+  - text: '4'
+    why: The seen set blocks the duplicate third and fourth deliveries.
+  - text: '1'
+    why: pay-1 and pay-2 have distinct idempotency keys, so both are applied.
+  - text: '3'
+    why: Both pay-1 and pay-2 appear twice, leaving only 2 unique keys.
+- id: st10
+  type: parsons
+  title: Sum only unique idempotent charges
+  task: Deduplicate payment events by their idempotency key and print the total charged amount.
+  lines:
+  - events = [("k1", 10), ("k2", 25), ("k1", 10)]
+  - seen = set()
+  - total = 0
+  - 'for key, amount in events:'
+  - '    if key not in seen:'
+  - '        seen.add(key)'
+  - '        total += amount'
+  - print(total)
+  expected_stdout: '35'
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  hint_levels:
+  - Initialize events, seen, and total before starting the loop.
+  - Inside the loop, guard both seen.add(key) and total += amount with if key not in seen.
+  - Print total after the loop finishes.
+- id: st11
+  type: code
+  title: Apply idempotent charges without side-effect duplicates
+  task: |
+    Write apply_idempotent_charges(events, seen_keys).
+    events is a list of dicts with "key" (string) and "amount" (int or float).
+    seen_keys is a set of already-processed idempotency keys.
+    Return (total_charged, updated_seen) where total_charged is the sum of amounts for events whose key
+    was not in seen_keys and not already processed earlier in events, and updated_seen is a new set
+    containing all keys from seen_keys plus any newly processed keys.
+    Do not mutate seen_keys or events.
+  exercise: exercises/practice.py
+  function: apply_idempotent_charges
+  test_class: ApplyIdempotentCharges
+  hint_levels:
+  - Copy seen_keys with set(seen_keys) so the caller's set is never mutated.
+  - For each event, check if event["key"] is not in updated_seen before adding its amount.
+  - Return (total_charged, updated_seen).
+- id: st12
+  type: read
+  title: Retries, exponential backoff, and dead-letter queues
+  body: |
+    Transient errors (like a brief database hiccup) often succeed on retry. A **retry policy** limits attempts and spaces them out with **exponential backoff**, doubling the delay each attempt up to a cap: `min(base_delay * (2 ** attempt), max_delay)`.
+    Permanent poison messages (for example malformed payloads) will fail forever. After `max_attempts`, the consumer routes them to a **dead-letter queue** (DLQ) for inspection so healthy messages keep flowing.
+- id: st13
+  type: predict
+  title: Compute capped exponential backoff delays
+  code: |
+    delays = [min(1 * (2 ** attempt), 5) for attempt in range(4)]
+    print(" ".join(str(d) for d in delays))
+  answer: 3
+  choices:
+  - text: 1 2 4 8
+    why: The cap min(..., 5) limits attempt 3 from 8 down to 5.
+  - text: 1 2 3 4
+    why: Exponential backoff doubles (2 ** attempt) rather than increasing linearly.
+  - text: 2 4 5 5
+    why: Attempt 0 uses 2 ** 0 = 1, so the first delay is 1, not 2.
+  - text: 1 2 4 5
+    why: Attempts 0, 1, 2, 3 give 1, 2, 4, and min(8, 5) = 5.
+- id: st14
+  type: fix
+  title: Fix linear delay to capped exponential backoff
+  task: |
+    Fix backoff_delay(attempt, base_delay, max_delay).
+    attempt is a non-negative integer (0 for first retry). base_delay and max_delay are positive numbers.
+    Return min(base_delay * (2 ** attempt), max_delay).
+  starter: |
+    def backoff_delay(attempt, base_delay, max_delay):
+        return min(base_delay * (attempt + 1), max_delay)
+  solution: |
+    def backoff_delay(attempt, base_delay, max_delay):
+        return min(base_delay * (2 ** attempt), max_delay)
+  tests: |
+    assert backoff_delay(0, 1, 10) == 1
+    assert backoff_delay(1, 1, 10) == 2
+    assert backoff_delay(2, 1, 10) == 4
+    assert backoff_delay(3, 1, 10) == 8
+    assert backoff_delay(4, 1, 10) == 10
+    assert backoff_delay(2, 2, 5) == 5
+  hint_levels:
+  - Linear growth (attempt + 1) gives 3 on attempt 2 instead of 4.
+  - Use 2 ** attempt to double the delay on every retry.
+  - Return min(base_delay * (2 ** attempt), max_delay).
+  explanation: |-
+    Exponential backoff spreads retries out rapidly during downstream recovery while max_delay keeps wait times bounded.
+    Computing the formula takes O(1) time and O(1) space.
+- id: st15
+  type: predict
+  title: Route a poison message to the DLQ
+  code: |
+    max_attempts = 3
+    attempts = 0
+    succeeded = False
+    while attempts < max_attempts and not succeeded:
+        attempts += 1
+        succeeded = False
+    destination = "processed" if succeeded else "dlq"
+    print(destination, attempts)
+  answer: 1
+  choices:
+  - text: processed 3
+    why: Every attempt returned False, so the message was not processed.
+  - text: dlq 3
+    why: After 3 failed attempts, the loop stops and routes the poison message to dlq.
+  - text: dlq 4
+    why: The loop stops as soon as attempts reaches max_attempts (3).
+  - text: dlq 1
+    why: The retry policy runs up to 3 attempts before giving up.
+- id: st16
+  type: code
+  title: Simulate a bounded FIFO queue with backpressure
+  task: |
+    Write bounded_queue_sim(events, capacity).
+    capacity is a non-negative integer. events is a list of tuples:
+    - ("enqueue", value): if len(queue) < capacity, append value to the back and record "accepted"; else record "rejected".
+    - ("dequeue",): if queue is non-empty, pop from the front and record the popped value; else record "empty".
+    Return (results, remaining_queue_list) where results is the list of recorded outcomes and
+    remaining_queue_list is a list of items left in FIFO order. Keep events unchanged.
+  exercise: exercises/practice.py
+  function: bounded_queue_sim
+  test_class: BoundedQueueSim
+  hint_levels:
+  - Use collections.deque() for O(1) popleft and append.
+  - Handle ("enqueue", value) by checking len(q) < capacity, and ("dequeue",) by checking if q is non-empty.
+  - Return (results, list(q)).
+- id: st17
+  type: code
+  title: Process messages with retries and a dead-letter queue
+  task: |
+    Write process_with_dlq(messages, handler, max_attempts).
+    messages is a list of dicts, each with "id" and "payload".
+    max_attempts is an integer >= 1 (raise ValueError("invalid max_attempts") if < 1).
+    For each message, call handler(msg) up to max_attempts times:
+    - If handler(msg) returns True, append msg["id"] to processed and move to the next message.
+    - If handler(msg) returns False or raises any Exception, count that attempt as failed and retry until max_attempts.
+    If all max_attempts fail, append {"id": msg["id"], "payload": msg["payload"], "attempts": max_attempts} to dlq.
+    Return {"processed": processed, "dlq": dlq}. Keep messages unchanged.
+  exercise: exercises/practice.py
+  function: process_with_dlq
+  test_class: ProcessWithDlq
+  hint_levels:
+  - Validate max_attempts < 1 first.
+  - Wrap handler(msg) in try/except Exception inside a loop of range(max_attempts).
+  - Break as soon as handler(msg) returns True; if the loop finishes without success, append the DLQ record.
+- id: st18
+  type: terminal
+  title: Simulate backpressure and a DLQ in a terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st19
+  type: explain
+  title: Explain idempotency and dead-letter queues
+  prompt: In two to four English sentences, explain why at-least-once message delivery requires idempotent consumers and how a dead-letter queue protects the main queue from poison messages.
+  rubric:
+  - Explain that at-least-once delivery can redeliver duplicates, so idempotency keys prevent duplicate side effects.
+  - Explain that a dead-letter queue isolates messages that fail after max retries so healthy messages are not blocked.
+  model_answer: Because network failures can drop acknowledgments, at-least-once delivery may deliver the same message more than once, so consumers track idempotency keys to avoid duplicate charges or writes. When a poison message fails every retry attempt, moving it to a dead-letter queue isolates the failure for inspection so healthy messages continue flowing through the main queue.
+- id: st20
+  type: boss
+  title: Build resilient asynchronous pipelines
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st17
+  pass_rule: Answer at least four of five predict questions correctly and pass the retry + DLQ processor in st17.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

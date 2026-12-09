@@ -1,0 +1,317 @@
+unit: s7.m03.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Stateful WebSockets, fan-out, and message ordering
+  body: |
+    Unlike stateless HTTP APIs, a chat server holds a **stateful connection** (usually a **WebSocket**) open for each online user so messages can be pushed immediately.
+    For 1-on-1 and small group chats (up to a few hundred members), **group fan-out** copies each message into every other member's **offline inbox** and pushes it over their active WebSocket if they are connected.
+    Client clocks can drift, so the server assigns a per-conversation **sequence ID** (`1, 2, 3, ...`) to define one exact message order for all participants.
+- id: st02
+  type: read
+  title: Receipts, offline sync, and heartbeat presence
+  body: |
+    Real networks reorder and delay packets. Three small state machines keep chat reliable:
+    - **Delivery receipts** follow a **monotonic transition**: `sent -> delivered -> read`. If a late `delivered` event arrives after `read`, ignore it so the UI never moves backward.
+    - **Offline sync**: each device remembers its **sync cursor** (`last_seen_seq`). On reconnect, it requests all messages with `seq > last_seen_seq` sorted ascending.
+    - **Presence**: clients send a periodic **heartbeat** (e.g. every 10s). A user is considered online if `now - last_heartbeat <= timeout` (the **grace period**), preventing rapid online/offline flapping.
+- id: st03
+  type: predict
+  title: Assign per-channel sequence IDs
+  code: |
+    counters = {"room-1": 4}
+    counters["room-1"] = counters.get("room-1", 0) + 1
+    counters["room-2"] = counters.get("room-2", 0) + 1
+    print(counters["room-1"], counters["room-2"])
+  answer: 2
+  choices:
+  - text: 5 5
+    why: Each channel tracks its own sequence counter independently.
+  - text: 4 1
+    why: room-1 was incremented from 4 to 5.
+  - text: 5 1
+    why: room-1 advances from 4 to 5, and new channel room-2 starts at 1.
+  - text: 5 0
+    why: Adding 1 to the default 0 gives 1 for room-2.
+- id: st04
+  type: try
+  title: Add a third member to group fan-out
+  task: Add "cara" to members so the recipients list excludes the sender and prints ['bob', 'cara'].
+  starter: |
+    sender = "alice"
+    members = ["alice", "bob"]
+    recipients = [m for m in members if m != sender]
+    print(recipients)
+  check:
+    stdout_line: "['bob', 'cara']"
+- id: st05
+  type: code
+  title: Fan out a group chat message with a sequence ID
+  task: |
+    Write send_group_message(channel_id, sender, text, members, inboxes, counters).
+    1. Increment counters[channel_id] by 1 (starting from 0 if channel_id is not in counters) to get seq.
+    2. Build message = {"channel": channel_id, "seq": seq, "sender": sender, "text": text}.
+    3. Append message to inboxes[member] (creating an empty list first if absent) for every member in members except sender.
+    4. Return message.
+    For example, sending from "alice" to members=["alice", "bob", "cara"] delivers to "bob" and "cara" only.
+  exercise: exercises/practice.py
+  function: send_group_message
+  test_class: SendGroupMessage
+  hint_levels:
+  - Update counters[channel_id] = counters.get(channel_id, 0) + 1.
+  - Loop through members, skipping member == sender, and append message to inboxes.setdefault(member, []).
+  - Return the newly created message dictionary.
+- id: st06
+  type: predict
+  title: Ignore a late out-of-order receipt
+  code: |
+    rank = {"sent": 0, "delivered": 1, "read": 2}
+    current = "read"
+    incoming = "delivered"
+    next_status = incoming if rank[incoming] > rank[current] else current
+    print(next_status)
+  answer: 1
+  choices:
+  - text: delivered
+    why: delivered has rank 1, which is less than read's rank 2, so the state does not downgrade.
+  - text: read
+    why: Monotonic transitions only advance forward, keeping the status at read.
+  - text: sent
+    why: Neither current nor incoming is sent.
+  - text: '2'
+    why: The script prints the status string, not its numeric rank.
+- id: st07
+  type: fix
+  title: Enforce monotonic delivery receipt transitions
+  task: |
+    Fix advance_receipt(current, incoming).
+    Valid statuses in order are "sent", "delivered", and "read".
+    Raise ValueError if current or incoming is not a valid status.
+    Return whichever status is further along (never downgrade from "read" to "delivered" or "sent").
+    For example, advance_receipt("read", "delivered") returns "read".
+  starter: |
+    def advance_receipt(current, incoming):
+        ranks = {"sent": 0, "delivered": 1, "read": 2}
+        if current not in ranks or incoming not in ranks:
+            raise ValueError("unknown receipt status")
+        return incoming
+  solution: |
+    def advance_receipt(current, incoming):
+        ranks = {"sent": 0, "delivered": 1, "read": 2}
+        if current not in ranks or incoming not in ranks:
+            raise ValueError("unknown receipt status")
+        return incoming if ranks[incoming] > ranks[current] else current
+  tests: |
+    assert advance_receipt("sent", "delivered") == "delivered"
+    assert advance_receipt("delivered", "read") == "read"
+    assert advance_receipt("read", "delivered") == "read"
+    assert advance_receipt("delivered", "sent") == "delivered"
+    assert advance_receipt("sent", "sent") == "sent"
+    try:
+        advance_receipt("sent", "deleted")
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+  hint_levels:
+  - Returning incoming unconditionally lets delayed packets roll back receipt state.
+  - Compare ranks[incoming] against ranks[current].
+  - Return incoming only when ranks[incoming] > ranks[current], otherwise return current.
+  explanation: |-
+    Comparing ranks guarantees monotonic forward-only transitions even when network acknowledgments arrive out of order.
+    Lookup and comparison run in O(1) time and O(1) space.
+- id: st08
+  type: code
+  title: Sync missed messages for a reconnecting client
+  task: |
+    Write sync_inbox(messages, last_seen_seq).
+    messages is a list of message dicts, each containing an integer "seq" (not guaranteed to be sorted).
+    Filter to messages with msg["seq"] > last_seen_seq, sort them ascending by msg["seq"],
+    and return {"messages": missing, "new_cursor": missing[-1]["seq"] if missing else last_seen_seq}.
+    Keep the input messages list unchanged.
+  exercise: exercises/practice.py
+  function: sync_inbox
+  test_class: SyncInbox
+  hint_levels:
+  - Filter using a list comprehension for msg["seq"] > last_seen_seq.
+  - 'Sort the filtered list with key=lambda msg: msg["seq"].'
+  - If missing is empty, keep new_cursor equal to last_seen_seq.
+- id: st09
+  type: predict
+  title: Sync missed messages in ascending sequence order
+  code: |
+    inbox = [{"seq": 5, "text": "c"}, {"seq": 3, "text": "a"}, {"seq": 4, "text": "b"}]
+    last_seen = 3
+    missing = sorted([m for m in inbox if m["seq"] > last_seen], key=lambda m: m["seq"])
+    print([m["text"] for m in missing])
+  answer: 0
+  choices:
+  - text: "['b', 'c']"
+    why: Sequences 4 ("b") and 5 ("c") are strictly greater than 3 and sorted ascending.
+  - text: "['c', 'b']"
+    why: sorted() orders ascending by seq, placing seq 4 before seq 5.
+  - text: "['a', 'b', 'c']"
+    why: Sequence 3 was already seen and is excluded by strict >.
+  - text: "['c']"
+    why: Sequence 4 is also greater than 3.
+- id: st10
+  type: read
+  title: Presence tracking without flapping
+  body: |
+    Mobile clients frequently drop and regain signal for a few seconds.
+    If you mark a user offline the instant a socket closes, their friends see the green dot flicker on and off.
+    Instead, a **presence** service records each client's `last_heartbeat` timestamp and checks a **grace period** (`timeout`, such as 30 seconds).
+    A user stays online as long as `0 <= now - last_heartbeat <= timeout`.
+- id: st11
+  type: parsons
+  title: Check user presence from the last heartbeat
+  task: Compute the elapsed time since the last heartbeat and print "online" if it is within the 30-second timeout.
+  lines:
+  - now = 120
+  - last_heartbeat = 95
+  - timeout = 30
+  - elapsed = now - last_heartbeat
+  - print("online" if elapsed <= timeout else "offline")
+  expected_stdout: online
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define now, last_heartbeat, and timeout before calculating elapsed.
+  - Subtract last_heartbeat from now to compute elapsed.
+  - Print the conditional result last.
+- id: st12
+  type: predict
+  title: Heartbeat timeout boundary
+  code: |
+    now = 100
+    timeout = 30
+    a = "online" if now - 70 <= timeout else "offline"
+    b = "online" if now - 69 <= timeout else "offline"
+    print(a, b)
+  answer: 3
+  choices:
+  - text: offline offline
+    why: At 70, elapsed time is 30, which satisfies <= 30.
+  - text: online online
+    why: At 69, elapsed time is 31, which exceeds the 30-second timeout.
+  - text: offline online
+    why: 70 is more recent than 69, so a is online and b is offline.
+  - text: online offline
+    why: 100 - 70 == 30 (online) while 100 - 69 == 31 (offline).
+- id: st13
+  type: fix
+  title: Handle missing heartbeats and exact timeout boundary
+  task: |
+    Fix is_online(last_heartbeat, now, timeout=30).
+    Return True if last_heartbeat is not None and 0 <= now - last_heartbeat <= timeout.
+    Otherwise return False.
+    For example, is_online(70, 100, 30) is True, and is_online(None, 100, 30) is False.
+  starter: |
+    def is_online(last_heartbeat, now, timeout=30):
+        return now - last_heartbeat < timeout
+  solution: |
+    def is_online(last_heartbeat, now, timeout=30):
+        if last_heartbeat is None:
+            return False
+        elapsed = now - last_heartbeat
+        return 0 <= elapsed <= timeout
+  tests: |
+    assert is_online(70, 100, 30) is True
+    assert is_online(100, 100, 30) is True
+    assert is_online(69, 100, 30) is False
+    assert is_online(105, 100, 30) is False
+    assert is_online(None, 100, 30) is False
+  hint_levels:
+  - Guard against last_heartbeat is None before subtracting.
+  - Check both lower bound (elapsed >= 0) and upper bound (elapsed <= timeout).
+  - Return 0 <= now - last_heartbeat <= timeout after the None check.
+  explanation: |-
+    Subtracting None raises TypeError, and using < instead of <= rejects heartbeats at the exact timeout boundary.
+    The check runs in O(1) time and O(1) space.
+- id: st14
+  type: try
+  title: Extend the presence grace period
+  task: Change timeout from 10 to 30 so a heartbeat from 25 seconds ago still counts as online.
+  starter: |
+    now = 100
+    last_heartbeat = 75
+    timeout = 10
+    print("online" if now - last_heartbeat <= timeout else "offline")
+  check:
+    stdout_line: online
+- id: st15
+  type: predict
+  title: List currently online users
+  code: |
+    heartbeats = {"cara": 95, "alice": 50, "bob": 80}
+    now = 100
+    active = sorted(u for u, ts in heartbeats.items() if now - ts <= 20)
+    print(active)
+  answer: 2
+  choices:
+  - text: "['cara']"
+    why: bob's elapsed time is 100 - 80 = 20, which is <= 20.
+  - text: "['alice', 'bob', 'cara']"
+    why: alice's elapsed time is 50, which exceeds 20.
+  - text: "['bob', 'cara']"
+    why: Both bob (elapsed 20) and cara (elapsed 5) are within 20 seconds, sorted alphabetically.
+  - text: "['cara', 'bob']"
+    why: sorted() orders user IDs alphabetically so bob comes before cara.
+- id: st16
+  type: code
+  title: Return all online users from a heartbeat table
+  task: |
+    Write online_users(heartbeats, now, timeout=30).
+    heartbeats maps user_id (str) to last heartbeat timestamp (int/float or None).
+    Raise ValueError if timeout < 0.
+    Return a sorted list of user IDs where ts is not None and 0 <= now - ts <= timeout.
+    Keep heartbeats unchanged.
+  exercise: exercises/practice.py
+  function: online_users
+  test_class: OnlineUsers
+  hint_levels:
+  - Validate timeout < 0 first and raise ValueError.
+  - Skip any entry where ts is None, then check 0 <= now - ts <= timeout.
+  - Wrap the matching user IDs in sorted(...).
+- id: st17
+  type: terminal
+  title: Simulate a JSON chat event stream
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain chat ordering, offline sync, and presence
+  prompt: In three to five English sentences, explain how a chat system orders messages, syncs offline devices, and avoids online/offline presence flapping.
+  rubric:
+  - Mention per-conversation server-assigned sequence IDs for message ordering.
+  - Mention cursor-based offline inbox sync (seq > last_seen_seq) and heartbeat grace periods for presence.
+  model_answer: A chat server assigns a per-conversation sequence ID to every message so all clients see the exact same order regardless of device clock skew. When a user is offline, messages are stored in their inbox and fetched on reconnect using their last seen sequence cursor (seq > last_seen_seq). Delivery receipts advance monotonically from sent to delivered to read so delayed network packets never downgrade state. Presence relies on periodic heartbeats with a grace period timeout so brief mobile drops do not flicker the user offline.
+- id: st19
+  type: boss
+  title: Build core chat messaging and presence logic
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  - st08
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st08.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st15
+  vocab: true

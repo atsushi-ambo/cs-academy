@@ -1,0 +1,61 @@
+id: s7.m01.u03
+title: Event-driven architecture and queues
+stage: 7
+module: Software Architecture
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s1.m04.u01
+- s1.m05.u01
+- s7.m01.u02
+objectives:
+- Contrast pub/sub fan-out delivery with point-to-point message queues.
+- Enforce backpressure with a bounded FIFO queue.
+- Prevent duplicate side effects under at-least-once delivery using idempotency keys.
+- Combine retry policies, capped exponential backoff, and dead-letter queues (DLQ).
+skills:
+- architecture.pubsub-and-queues
+- architecture.backpressure
+- architecture.idempotency
+- architecture.dlq-and-retries
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python collections.deque
+  url: https://docs.python.org/3/library/collections.html#collections.deque
+- kind: official_doc
+  title: Python queue module
+  url: https://docs.python.org/3/library/queue.html
+vocab:
+- en: event-driven architecture
+  ja: イベント駆動アーキテクチャ（出来事の通知をきっかけに非同期連携する設計）
+- en: message queue
+  ja: メッセージキュー（処理待ちのメッセージを順番にためる待ち行列）
+- en: pub/sub
+  ja: パブサブ（発行者のイベントを複数の購読者へ配信する仕組み）
+- en: producer
+  ja: プロデューサー（イベントやメッセージを発行する側）
+- en: consumer
+  ja: コンシューマー（メッセージを受け取って処理する側）
+- en: backpressure
+  ja: バックプレッシャー（処理が追いつかないときに流入を制限する制御）
+- en: at-least-once delivery
+  ja: 少なくとも1回配信（重複の可能性はあるが取りこぼさない配信保証）
+- en: idempotency
+  ja: べき等性（同じ操作を複数回実行しても結果が変わらない性質）
+- en: idempotency key
+  ja: べき等キー（重複実行を検出するための一意な識別子）
+- en: dead-letter queue
+  ja: デッドレターキュー（再試行しても失敗したメッセージを退避するキュー）
+- en: retry policy
+  ja: リトライポリシー（失敗時に何回・どの間隔で再試行するかの規則）
+- en: exponential backoff
+  ja: 指数バックオフ（再試行の待ち時間を段階的に倍増させる手法）
