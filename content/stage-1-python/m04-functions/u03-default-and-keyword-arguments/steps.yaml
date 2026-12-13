@@ -1,0 +1,340 @@
+# Play sequence for Default and keyword arguments.
+unit: s1.m04.u03
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Default parameter values"
+    body: |
+      Many infrastructure functions have sensible defaults: HTTPS runs on port
+      `443`, health checks time out after `5` seconds, and retries default to `3`.
+
+      You can give a parameter a **default value** in `def`:
+
+      ```python
+      def connect(host, port=443, timeout=5):
+          print(f"{host}:{port} (timeout={timeout}s)")
+
+      connect("api.internal")              # api.internal:443 (timeout=5s)
+      connect("db.internal", 5432)         # db.internal:5432 (timeout=5s)
+      ```
+
+      Parameters with default values must come **after** required parameters
+      without defaults.
+
+  - id: st02
+    type: try
+    title: "Use a default port and override it"
+    starter: |
+      def format_endpoint(host, port=80):
+          return f"{host}:{port}"
+
+      print(format_endpoint("web01"))
+    task: "Run the code. Then pass port=443 as a keyword argument so it prints web01:443."
+    check: {stdout_line: "web01:443"}
+
+  - id: st03
+    type: read
+    title: "Keyword arguments"
+    body: |
+      When you pass arguments by **name**, the call site is easier to read and
+      you can skip earlier optional parameters:
+
+      ```python
+      def connect(host, port=443, timeout=5):
+          print(f"{host}:{port} timeout={timeout}")
+
+      connect("api01", timeout=10)
+      # api01:443 timeout=10
+      ```
+
+      In a function call, **positional arguments** must always come before
+      **keyword arguments**.
+
+  - id: st04
+    type: predict
+    title: "Skip an optional parameter"
+    code: |
+      def connect(host, port=443, retries=3):
+          print(f"{host}:{port} retries={retries}")
+
+      connect("web01", retries=1)
+    choices:
+      - text: "web01:1 retries=3"
+        why: "retries=1 targets the retries parameter by name, leaving port at its default 443."
+      - text: "web01:443 retries=1"
+        why: "Correct. host gets 'web01' positionally, port keeps its default 443, and retries is overridden to 1."
+      - text: "web01:443 retries=3"
+        why: "The keyword argument retries=1 overrides the default value of 3."
+      - text: "web01:None retries=1"
+        why: "port has a default of 443, not None."
+    answer: 1
+    hint_levels:
+      - "Which parameter does retries=1 bind to?"
+      - "port was not passed, so it uses its default value 443."
+      - "Output: web01:443 retries=1."
+
+  - id: st05
+    type: predict
+    title: "Keyword arguments in any order"
+    code: |
+      def make_tag(env, region, role="web"):
+          return f"{env}-{region}-{role}"
+
+      print(make_tag(region="ap-northeast-1", env="prod"))
+    choices:
+      - text: "ap-northeast-1-prod-web"
+        why: "Keyword arguments match by parameter name, not by the order written in the call."
+      - text: "prod-ap-northeast-1-web"
+        why: "Correct. env='prod', region='ap-northeast-1', and role defaults to 'web'."
+      - text: "prod-web-ap-northeast-1"
+        why: "The f-string formats env, then region, then role."
+      - text: "TypeError"
+        why: "All required parameters (env and region) were supplied by keyword."
+    answer: 1
+    hint_levels:
+      - "Do keyword arguments have to be in the same order as the function definition?"
+      - "No—Python matches them by name: env='prod', region='ap-northeast-1'."
+      - "role defaults to 'web', producing prod-ap-northeast-1-web."
+
+  - id: st06
+    type: read
+    title: "The mutable default argument trap"
+    body: |
+      Python evaluates default values **once**, when `def` runs—not on every
+      call. If a default is a **mutable** object like `[]` or `{}`, every call
+      that uses the default shares the **same** object!
+
+      ```python
+      # BUG: the same list is reused across calls
+      def add_server(name, pool=[]):
+          pool.append(name)
+          return pool
+      ```
+
+      The standard fix is to use `None` as a **sentinel value** and create a
+      fresh list or dict inside the function:
+
+      ```python
+      def add_server(name, pool=None):
+          if pool is None:
+              pool = []
+          pool.append(name)
+          return pool
+      ```
+
+  - id: st07
+    type: predict
+    title: "Shared mutable default"
+    code: |
+      def add_server(name, pool=[]):
+          pool.append(name)
+          return pool
+
+      a = add_server("web01")
+      b = add_server("web02")
+      print(b)
+    choices:
+      - text: "['web02']"
+        why: "Because pool=[] is created only once at def time, 'web01' is still in that same list."
+      - text: "['web01', 'web02']"
+        why: "Correct. Both calls mutate the exact same default list object."
+      - text: "['web01']"
+        why: "The second call appends 'web02' to the shared list."
+      - text: "[]"
+        why: "Both calls append to the default list and return it."
+    answer: 1
+    hint_levels:
+      - "When does Python create the default list []?"
+      - "Only once when def runs, so both calls append to the same list."
+      - "After both calls, the list contains ['web01', 'web02']."
+
+  - id: st08
+    type: fix
+    title: "Fix the shared default list"
+    task: "Fix record_event(event, log=...) so calling it without a second argument always starts with a fresh list."
+    starter: |
+      def record_event(event, log=[]):
+          log.append(event)
+          return log
+    tests: |
+      first = record_event("boot")
+      second = record_event("ready")
+      assert first == ["boot"], "First call should only contain 'boot'"
+      assert second == ["ready"], "Second call must not share state with first call"
+      existing = ["init"]
+      assert record_event("up", existing) == ["init", "up"]
+    solution: |
+      def record_event(event, log=None):
+          if log is None:
+              log = []
+          log.append(event)
+          return log
+    explanation: "Use log=None as the default and allocate a new list when log is None so separate calls do not share one list."
+    hint_levels:
+      - "Never use [] directly as a default parameter value."
+      - "Change the default to log=None."
+      - "Inside the function, add: if log is None: log = []."
+
+  - id: st09
+    type: read
+    title: "*args and **kwargs"
+    body: |
+      Sometimes a function needs to accept any number of extra arguments:
+
+      - `*args` collects extra **positional** arguments into a **tuple**.
+      - `**kwargs` collects extra **keyword** arguments into a **dict**.
+
+      ```python
+      def log_metric(name, *values, **tags):
+          print(name, values, tags)
+
+      log_metric("cpu", 40, 55, host="web01", env="prod")
+      # cpu (40, 55) {'host': 'web01', 'env': 'prod'}
+      ```
+
+      You can also place a bare `*` in a parameter list to make everything after
+      it **keyword-only**: `def connect(host, *, timeout=5):`.
+
+  - id: st10
+    type: predict
+    title: "Inspecting *args and **kwargs"
+    code: |
+      def describe(service, *ports, **meta):
+          print(service, len(ports), sorted(meta.keys()))
+
+      describe("nginx", 80, 443, env="prod", tier="edge")
+    choices:
+      - text: "nginx 2 ['env', 'tier']"
+        why: "Correct. ports is (80, 443) with length 2, and meta has keys 'env' and 'tier'."
+      - text: "nginx 4 ['env', 'tier']"
+        why: "ports only collects positional arguments (80 and 443), not keyword arguments."
+      - text: "nginx 2 ('env', 'tier')"
+        why: "sorted() always returns a list, not a tuple."
+      - text: "nginx 2 ['prod', 'edge']"
+        why: "meta.keys() returns the argument names ('env', 'tier'), not their values."
+    answer: 0
+    hint_levels:
+      - "Which arguments go into *ports and which go into **meta?"
+      - "80 and 443 go into ports (length 2); env and tier become keys in meta."
+      - "sorted(meta.keys()) is ['env', 'tier'], so output is nginx 2 ['env', 'tier']."
+
+  - id: st11
+    type: predict
+    title: "Unpacking a dict with **"
+    code: |
+      def format_url(host, port=443, scheme="https"):
+          return f"{scheme}://{host}:{port}"
+
+      cfg = {"host": "api01", "port": 8080}
+      print(format_url(**cfg))
+    choices:
+      - text: "https://api01:443"
+        why: "port: 8080 in cfg overrides the default port 443."
+      - text: "https://api01:8080"
+        why: "Correct. **cfg unpacks into host='api01', port=8080, while scheme keeps its default 'https'."
+      - text: "http://api01:8080"
+        why: "The default scheme is 'https', not 'http'."
+      - text: "TypeError"
+        why: "Unpacking a dict whose keys match parameter names is valid in Python."
+    answer: 1
+    hint_levels:
+      - "What does **cfg do in a function call?"
+      - "It passes each key-value pair as a keyword argument: host='api01', port=8080."
+      - "scheme stays 'https', so it prints https://api01:8080."
+
+  - id: st12
+    type: parsons
+    title: "Build a safe tag-appender"
+    task: "Arrange the lines to define add_tag with a safe None default and print the result of two separate calls."
+    lines:
+      - "def add_tag(tag, tags=None):"
+      - "    if tags is None:"
+      - "        tags = []"
+      - "    tags.append(tag)"
+      - "    return tags"
+      - 'print(add_tag("prod"), add_tag("staging"))'
+    expected_stdout: "['prod'] ['staging']"
+    hint_levels:
+      - "Start with def add_tag(tag, tags=None):."
+      - "Check if tags is None and assign a fresh list before appending."
+      - "Return tags, then call print(...) at top level."
+
+  - id: st13
+    type: fix
+    title: "Fix keyword-only timeout"
+    task: "Fix fetch(url, timeout=5) so timeout must be passed by keyword (not positionally) and defaults to 5."
+    starter: |
+      def fetch(url, timeout=5):
+          return f"GET {url} ({timeout}s)"
+    tests: |
+      assert fetch("https://example.com") == "GET https://example.com (5s)"
+      assert fetch("https://example.com", timeout=12) == "GET https://example.com (12s)"
+      try:
+          fetch("https://example.com", 12)
+          raise AssertionError("timeout must be keyword-only")
+      except TypeError:
+          pass
+    solution: |
+      def fetch(url, *, timeout=5):
+          return f"GET {url} ({timeout}s)"
+    explanation: "Placing a bare * in the signature makes all parameters after it keyword-only, preventing accidental positional calls."
+    hint_levels:
+      - "How do you mark parameters as keyword-only in Python?"
+      - "Insert a bare * before the keyword-only parameters."
+      - "Change the signature to def fetch(url, *, timeout=5):."
+
+  - id: st14
+    type: code
+    title: "Exercise 1: build URL with defaults"
+    exercise: exercises/practice.py
+    function: build_url
+    test_class: BuildUrl
+    hint_levels:
+      - "Give port=443, scheme='https', and path='/' as default values."
+      - "Ensure path starts with '/' if the caller omitted the leading slash."
+      - "Return f'{scheme}://{host}:{port}{path}'."
+
+  - id: st15
+    type: code
+    title: "Exercise 2: safe default headers"
+    exercise: exercises/practice.py
+    function: add_header
+    test_class: AddHeader
+    hint_levels:
+      - "Use headers=None as the default instead of headers={}."
+      - "Create a new dict when headers is None; otherwise copy or update as specified."
+      - "Set result[name] = value and return result without mutating a passed-in dict."
+
+  - id: st16
+    type: code
+    title: "Exercise 3: merge config with **overrides"
+    exercise: exercises/practice.py
+    function: merge_config
+    test_class: MergeConfig
+    hint_levels:
+      - "Accept **overrides in the function signature."
+      - "Start from a shallow copy of base: merged = dict(base)."
+      - "Call merged.update(overrides) and return merged."
+
+  - id: st17
+    type: terminal
+    title: "Hands-on: service config builder"
+    guide: handson.md
+    check: "The commit exists and config_builder.py prints the expected output."
+
+  - id: st18
+    type: explain
+    prompt: "Explain why def add_item(x, items=[]): is a bug in Python, and how to fix it."
+    rubric: [explains defaults are evaluated once at def time, explains calls share the same list, shows None sentinel fix]
+
+  - id: st19
+    type: boss
+    title: "Mini boss: Flexible Config API"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st05, st07, st10, st11, st08, st14]
+
+review_cards:
+  from_steps: [st04, st05, st07, st10, st11]
+  vocab: true

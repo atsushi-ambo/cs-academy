@@ -1,0 +1,47 @@
+id: s4.m01.u04
+title: "malloc, free, and memory bugs"
+stage: 4
+module: C and Memory
+version: 1
+status: draft
+estimated_minutes: 70
+prerequisites:
+- s4.m01.u03
+objectives:
+- Contrast stack lifetime with explicit heap allocation via malloc and free.
+- Detect memory leaks, use-after-free, and double-free bugs from an allocation trace.
+- Simulate a simple first-fit heap allocator and track live blocks.
+skills:
+- c.heap-and-memory-bugs
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: cppreference C dynamic memory management
+  url: https://en.cppreference.com/w/c/memory
+- kind: official_doc
+  title: Clang AddressSanitizer Documentation
+  url: https://clang.llvm.org/docs/AddressSanitizer.html
+vocab:
+- en: stack
+  ja: 関数呼び出しごとに自動で確保・解放される領域
+- en: heap
+  ja: 動的に確保・解放するメモリ領域
+- en: malloc
+  ja: ヒープからメモリを確保する関数
+- en: free
+  ja: 確保したヒープメモリを解放する関数
+- en: memory leak
+  ja: メモリリーク（解放忘れ）
+- en: use-after-free
+  ja: 解放済みメモリへのアクセス
+- en: double free
+  ja: 二重解放
+- en: dangling pointer
+  ja: 解放済み領域を指し続けるポインタ

@@ -1,0 +1,45 @@
+id: s0.m02.u01
+title: Your first shell commands (pwd, ls, cd, mkdir)
+stage: 0
+module: The Terminal
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m01.u01
+objectives:
+- Navigate directories with pwd, ls, cd, and mkdir.
+- Distinguish hidden dotfiles from normal files in ls output.
+- Model working-directory changes and folder creation in Python.
+skills:
+- shell.navigation
+- shell.directories
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MIT Missing Semester - The Shell
+  url: https://missing.csail.mit.edu/2020/course-shell/
+vocab:
+- en: shell
+  ja: コマンドを受け取って実行するプログラム（シェル）
+- en: command
+  ja: シェルに渡す操作の指示（コマンド）
+- en: argument
+  ja: コマンドに渡す対象や値（引数）
+- en: flag
+  ja: 'コマンドの動作を変えるオプション（フラグ、例: -a）'
+- en: hidden file
+  ja: 名前がドットで始まる隠しファイル
+- en: home directory
+  ja: ユーザーのホームディレクトリ（~）
+- en: current directory
+  ja: 現在作業しているディレクトリ（pwdで確認）
+- en: subdirectory
+  ja: ディレクトリの中にある子ディレクトリ

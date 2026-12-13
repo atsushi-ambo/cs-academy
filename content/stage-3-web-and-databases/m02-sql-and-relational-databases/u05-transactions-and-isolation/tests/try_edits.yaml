@@ -1,0 +1,6 @@
+- find: |
+    conn.execute("UPDATE acct SET bal = bal - 40 WHERE id = 1")
+    conn.commit()
+  replace: |
+    conn.execute("UPDATE acct SET bal = bal - 40 WHERE id = 1")
+    conn.rollback()

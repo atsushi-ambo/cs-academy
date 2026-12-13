@@ -1,0 +1,51 @@
+id: s4.m05.u08
+title: "TCP flow control and congestion control (sliding window and AIMD)"
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s4.m05.u03
+objectives:
+- Distinguish receiver-driven flow control (rwnd) from network-driven congestion control (cwnd).
+- Compute effective sliding-window capacity and advance send_base monotonically on cumulative ACKs.
+- Model slow start exponential doubling, congestion avoidance linear growth, and AIMD backoff.
+- Contrast fast recovery on 3 duplicate ACKs with hard reset on a retransmission timeout (RTO).
+skills:
+- networking.tcp-flow-control
+- networking.tcp-congestion-control
+- networking.sliding-window
+- networking.aimd
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: RFC 5681 - TCP Congestion Control
+  url: https://datatracker.ietf.org/doc/html/rfc5681
+- kind: official_doc
+  title: RFC 9293 - Transmission Control Protocol (TCP)
+  url: https://datatracker.ietf.org/doc/html/rfc9293
+vocab:
+- en: flow control
+  ja: フロー制御（受信側の処理能力を超えないよう送信量を調整する仕組み）
+- en: congestion control
+  ja: 輻輳制御（ネットワーク経路の混雑を避けるため送信速度を調整する仕組み）
+- en: receive window
+  ja: 受信ウィンドウ（rwnd：受信側が空きバッファとして通知する受信可能量）
+- en: congestion window
+  ja: 輻輳ウィンドウ（cwnd：送信側がネットワーク混雑を避けて制限する送信上限）
+- en: slow start
+  ja: スロースタート（接続開始時にcwndを1RTTごとに指数的に増やす段階）
+- en: congestion avoidance
+  ja: 輻輳回避（ssthresh到達後にcwndを1RTTあたり1MSSずつ線形増加させる段階）
+- en: AIMD
+  ja: 加算増加・乗算減少（正常時は線形に増やし混雑検知時に半減させる制御則）
+- en: slow-start threshold
+  ja: スロースタート閾値（ssthresh：スロースタートから輻輳回避へ切り替わる境界値）

@@ -1,0 +1,276 @@
+unit: s7.m03.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why distributed systems need Snowflake IDs
+  body: |
+    A single database auto-increment counter becomes a write bottleneck at scale, while random 128-bit **UUIDv4** values are large and scatter inserts randomly across **B-tree** index pages.
+    A **Snowflake ID** fits in a positive 64-bit signed integer and is roughly time-ordered, giving fast index appends with zero cross-node coordination.
+- id: st02
+  type: read
+  title: The 64-bit Snowflake layout
+  body: |
+    A standard 64-bit Snowflake layout splits bits from most-significant to least-significant:
+    - **1 bit**: sign bit (always `0` so the ID is non-negative)
+    - **41 bits**: milliseconds since a **custom epoch** (~69 years)
+    - **5 bits**: datacenter ID (`0..31`)
+    - **5 bits**: machine ID (`0..31`)
+    - **12 bits**: per-millisecond **sequence number** (`0..4095`, i.e., 4,096 IDs/ms per machine)
+    Bit shifts pack these fields with `(delta_ms << 22) | (dc << 17) | (machine << 12) | seq`.
+- id: st03
+  type: predict
+  title: Verify the Snowflake bit budget
+  code: |
+    print(1 + 41 + 5 + 5 + 12)
+  answer: 2
+  choices:
+  - text: '32'
+    why: 32 bits cannot hold millisecond timestamps plus worker IDs.
+  - text: '63'
+    why: Including the leading 0 sign bit totals 64 bits.
+  - text: '64'
+    why: 1 sign + 41 timestamp + 5 datacenter + 5 machine + 12 sequence = 64 bits.
+  - text: '128'
+    why: 128 bits is the size of a UUID, not a 64-bit Snowflake ID.
+  hint_levels:
+  - Sum 1 + 41 + 5 + 5 + 12.
+  - 42 + 10 + 12 = 64.
+  - Snowflake fits in a 64-bit integer.
+- id: st04
+  type: try
+  title: Pack a sequence number into the low 12 bits
+  task: Change seq from 0 to 7 so the script prints 4103.
+  starter: |
+    machine = 1
+    seq = 0
+    print((machine << 12) | seq)
+  check:
+    stdout_line: '4103'
+- id: st05
+  type: code
+  title: Pack fields into a 64-bit Snowflake ID
+  task: |
+    Write pack_snowflake(timestamp_ms, datacenter_id, machine_id, sequence, epoch_ms=1704067200000).
+    Compute delta = timestamp_ms - epoch_ms.
+    Validate that 0 <= delta < (1 << 41), 0 <= datacenter_id < 32, 0 <= machine_id < 32, and 0 <= sequence < 4096;
+    raise ValueError if any check fails.
+    Return (delta << 22) | (datacenter_id << 17) | (machine_id << 12) | sequence.
+  exercise: exercises/practice.py
+  function: pack_snowflake
+  test_class: PackSnowflake
+  hint_levels:
+  - Subtract epoch_ms from timestamp_ms first and validate delta is in [0, 2**41).
+  - Validate datacenter_id in [0, 31], machine_id in [0, 31], and sequence in [0, 4095].
+  - Shift delta by 22, datacenter_id by 17, machine_id by 12, and combine with bitwise OR.
+- id: st06
+  type: predict
+  title: Find the maximum 12-bit sequence value
+  code: |
+    print((1 << 12) - 1)
+  answer: 1
+  choices:
+  - text: '4096'
+    why: 4096 is 2**12 (the count of values 0..4095), not the maximum value.
+  - text: '4095'
+    why: 12 bits represent 0 through 4095 inclusive.
+  - text: '2047'
+    why: 2047 is (1 << 11) - 1.
+  - text: '1023'
+    why: 1023 is (1 << 10) - 1.
+  hint_levels:
+  - 1 << 12 is 2**12 = 4096.
+  - Subtract 1 from 4096.
+  - The largest 12-bit unsigned integer is 4095.
+- id: st07
+  type: fix
+  title: Fix per-millisecond capacity calculation
+  task: |
+    Fix max_ids_per_ms(sequence_bits) to return the total number of distinct sequence values (including 0)
+    that fit in sequence_bits bits. Raise ValueError if sequence_bits < 1.
+    For example, max_ids_per_ms(12) returns 4096.
+  starter: |
+    def max_ids_per_ms(sequence_bits):
+        if sequence_bits < 1:
+            raise ValueError("sequence_bits must be >= 1")
+        return (1 << sequence_bits) - 1
+  solution: |
+    def max_ids_per_ms(sequence_bits):
+        if sequence_bits < 1:
+            raise ValueError("sequence_bits must be >= 1")
+        return 1 << sequence_bits
+  tests: |
+    assert max_ids_per_ms(1) == 2
+    assert max_ids_per_ms(12) == 4096
+    try:
+        max_ids_per_ms(0)
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+  hint_levels:
+  - Sequence numbers start at 0, not 1.
+  - With 1 bit you get 2 values (0 and 1); with 12 bits you get 4096 values (0..4095).
+  - Return 1 << sequence_bits without subtracting 1.
+  explanation: |-
+    Because sequence 0 is valid, k bits hold 2**k distinct IDs per millisecond (0 through 2**k - 1).
+    Subtracting 1 returns the maximum sequence index rather than the total count.
+- id: st08
+  type: code
+  title: Unpack a Snowflake ID into its fields
+  task: |
+    Write unpack_snowflake(snowflake_id, epoch_ms=1704067200000).
+    Raise ValueError if type(snowflake_id) is not int or snowflake_id < 0.
+    Extract delta = snowflake_id >> 22, datacenter_id = (snowflake_id >> 17) & 0x1F,
+    machine_id = (snowflake_id >> 12) & 0x1F, and sequence = snowflake_id & 0xFFF.
+    Return {"timestamp_ms": delta + epoch_ms, "datacenter_id": datacenter_id, "machine_id": machine_id, "sequence": sequence}.
+  exercise: exercises/practice.py
+  function: unpack_snowflake
+  test_class: UnpackSnowflake
+  hint_levels:
+  - Reject negative values or non-int types (including bool) with ValueError.
+  - Use right-shifts and bitmasks 0x1F (5 bits) and 0xFFF (12 bits).
+  - Add epoch_ms back to delta to recover timestamp_ms.
+- id: st09
+  type: predict
+  title: Extract the machine ID with a bitmask
+  code: |
+    sf = (3 << 17) | (19 << 12) | 42
+    print((sf >> 12) & 0x1F)
+  answer: 2
+  choices:
+  - text: '3'
+    why: 3 is the datacenter_id shifted by 17 bits.
+  - text: '42'
+    why: 42 is the sequence in the lowest 12 bits.
+  - text: '19'
+    why: Shifting right by 12 moves machine_id to bit 0, and & 0x1F masks the 5 bits to 19.
+  - text: '31'
+    why: 0x1F is 31, the mask itself, not the masked value.
+  hint_levels:
+  - Shift sf right by 12 bits, discarding the sequence 42.
+  - Mask the lowest 5 bits with 0x1F (binary 11111).
+  - The 5-bit machine_id field holds 19.
+- id: st10
+  type: read
+  title: Clock skew and same-millisecond rollover
+  body: |
+    Because Snowflake relies on wall-clock time, two edge cases must be handled in every generator:
+    1. **Backward clock skew**: If NTP adjusts the system clock backwards (`now_ms < last_ms`), issuing an ID could duplicate a past ID. Generators reject the request or wait until the clock catches up.
+    2. **Sequence rollover**: If more than 4,096 IDs are requested in the same millisecond, the sequence wraps past `4095`. The generator waits for the next millisecond before issuing another ID.
+- id: st11
+  type: parsons
+  title: Pack and extract a machine ID
+  task: Order the lines to pack a Snowflake ID and print its machine ID 3.
+  lines:
+  - ts = 1
+  - dc = 2
+  - machine = 3
+  - sf = (ts << 22) | (dc << 17) | (machine << 12) | 4
+  - print((sf >> 12) & 0x1F)
+  expected_stdout: '3'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+  hint_levels:
+  - Define ts, dc, and machine before packing sf.
+  - Pack sf using bit shifts and bitwise OR.
+  - Unpack and print the machine field last.
+- id: st12
+  type: predict
+  title: Confirm chronological sorting of Snowflake IDs
+  code: |
+    id1 = (100 << 22) | 99
+    id2 = (101 << 22) | 0
+    print(id1 < id2)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Because the timestamp occupies the highest bits, a later millisecond always produces a larger integer.
+  - text: 'False'
+    why: Even though id1 has sequence 99 and id2 has sequence 0, bit 22 outweighs the lower bits.
+  - text: '1'
+    why: Python prints True for boolean comparisons, not 1.
+  - text: '0'
+    why: id1 < id2 evaluates to True.
+  hint_levels:
+  - 'Compare the high timestamp bits: 100 vs 101.'
+  - Higher-order bits dominate integer comparison.
+  - 100 << 22 is strictly less than 101 << 22.
+- id: st13
+  type: predict
+  title: Compute the 41-bit millisecond lifespan in years
+  code: |
+    years = ((1 << 41) - 1) // (1000 * 60 * 60 * 24 * 365)
+    print(years)
+  answer: 3
+  choices:
+  - text: '10'
+    why: 41 bits of milliseconds lasts nearly 7 decades, not 10 years.
+  - text: '34'
+    why: 34 years is roughly a 40-bit millisecond timestamp.
+  - text: '139'
+    why: 139 years would require 42 bits.
+  - text: '69'
+    why: (2**41 - 1) milliseconds is about 69.7 years, so integer division gives 69.
+  hint_levels:
+  - 2**41 is roughly 2.199 trillion milliseconds.
+  - One year has 31.536 billion milliseconds.
+  - 2,199 / 31.536 is about 69.7, which floors to 69.
+- id: st14
+  type: code
+  title: Generate the next Snowflake ID with state
+  task: |
+    Write next_snowflake(state, now_ms, datacenter_id, machine_id, epoch_ms=1704067200000).
+    state is a dict with keys "last_ms" (int) and "sequence" (int).
+    1. If now_ms < state["last_ms"], raise ValueError("Clock moved backwards").
+    2. If now_ms == state["last_ms"], increment seq = state["sequence"] + 1; if seq >= 4096, raise ValueError("Sequence overflow").
+    3. Else (now_ms > state["last_ms"]), set seq = 0.
+    Update state["last_ms"] = now_ms and state["sequence"] = seq, and return pack_snowflake(now_ms, datacenter_id, machine_id, seq, epoch_ms).
+  exercise: exercises/practice.py
+  function: next_snowflake
+  test_class: NextSnowflake
+  hint_levels:
+  - Check now_ms < state["last_ms"] first to guard against clock rollback.
+  - On the same millisecond, increment sequence and raise ValueError if it reaches 4096.
+  - On a newer millisecond, reset sequence to 0, update state, and call pack_snowflake.
+- id: st15
+  type: terminal
+  title: Pack and inspect Snowflake IDs in binary
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain Snowflake vs UUIDv4 and clock skew handling
+  prompt: In three to five English sentences, explain why Snowflake IDs are preferred over UUIDv4 for high-write database primary keys and how Snowflake handles clock skew and sequence rollover.
+  rubric:
+  - Contrast 64-bit time-sortable Snowflake IDs (compact, good B-tree locality) with 128-bit random UUIDv4 (page splits).
+  - Explain how the generator handles backward clock skew (reject/wait) and sequence rollover past 4095 (wait for next millisecond).
+  model_answer: Snowflake IDs fit in 64-bit integers and place the millisecond timestamp in the highest bits, so new rows append sequentially to B-tree indexes instead of causing random page splits like 128-bit UUIDv4 keys. Each machine can generate up to 4,096 IDs per millisecond without network coordination. If NTP moves the clock backwards, the generator refuses to issue IDs or waits until time catches up, and if the 12-bit sequence overflows 4095, it waits for the next millisecond.
+- id: st17
+  type: boss
+  title: Snowflake ID generator challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

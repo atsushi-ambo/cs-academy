@@ -1,0 +1,49 @@
+id: s6.m04.u01
+title: Cloud building blocks on AWS
+stage: 6
+module: Cloud and Infrastructure as Code
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u03
+objectives:
+- Explain how AWS Regions, Availability Zones, VPCs, and subnets organize cloud networks.
+- Evaluate IAM policy precedence (Explicit Deny overrides Allow, which overrides Implicit Deny).
+- Check whether a Security Group ingress rule allows traffic by protocol, port range, and CIDR.
+skills:
+- ops.aws-foundations
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: AWS Global Infrastructure (Regions and AZs)
+  url: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html
+- kind: official_doc
+  title: Amazon VPC Subnets and CIDR Blocks
+  url: https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html
+- kind: official_doc
+  title: IAM Policy Evaluation Logic
+  url: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html
+vocab:
+- en: Region
+  ja: 地理的に独立したAWSのデータセンター群のエリア
+- en: Availability Zone
+  ja: リージョン内で電源やネットワークが分離された障害境界（AZ）
+- en: VPC
+  ja: クラウド上に構築する仮想プライベートネットワーク
+- en: CIDR block
+  ja: IPアドレス範囲をプレフィックス長で表す表記（例 10.0.1.0/24）
+- en: Security Group
+  ja: インスタンス単位で許可ルールを適用するステートフルな仮想ファイアウォール
+- en: IAM policy
+  ja: AWS操作の許可・拒否を定義する権限ドキュメント
+- en: explicit deny
+  ja: 他の許可ルールすべてに優先してアクセスを拒否する明示的なDeny
+- en: least privilege
+  ja: 必要な操作とリソースだけに権限を絞る設計原則

@@ -1,0 +1,2 @@
+- find: 'show_all = False'
+  replace: 'show_all = True'

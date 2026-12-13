@@ -1,0 +1,392 @@
+unit: s2.m06.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Order work that has prerequisites
+  body: |
+    Build systems (Make, Bazel), package managers, and course schedules all face the same problem: task B cannot start until task A finishes.
+    We model this as a directed graph where an edge `u -> v` means `u` is a **prerequisite** (a **dependency**) of `v`.
+
+    A directed graph with no directed cycles is a **DAG** (directed acyclic graph).
+    A **topological order** lists every vertex so that for every directed edge `u -> v`, `u` appears before `v`.
+- id: st02
+  type: read
+  title: Count prerequisites with in-degree
+  body: |
+    The **in-degree** of a vertex is the number of incoming edges pointing to it.
+    A vertex with in-degree 0 has no remaining prerequisites, so it is ready to run immediately.
+
+    **Kahn's algorithm** puts all in-degree 0 vertices in a queue (or min-heap for deterministic order).
+    Each time you pop a vertex `u`, append it to the output and decrement the in-degree of each neighbor `v`; whenever `in_degree[v]` reaches 0, push `v` into the queue.
+- id: st03
+  type: predict
+  title: Compute initial in-degrees
+  code: |
+    nodes = ["build", "test", "deploy"]
+    edges = [("build", "test"), ("test", "deploy"), ("build", "deploy")]
+    indeg = {n: 0 for n in nodes}
+    for u, v in edges:
+        indeg[v] += 1
+    print([indeg[n] for n in nodes])
+  choices:
+  - text: '[0, 1, 2]'
+    why: build has 0 incoming edges, test has 1 (from build), and deploy has 2 (from build and test).
+  - text: '[2, 1, 0]'
+    why: That counts outgoing edges (out-degree), not incoming edges (in-degree).
+  - text: '[0, 1, 1]'
+    why: deploy receives edges from both build and test.
+  - text: '[1, 1, 1]'
+    why: build has no incoming edges.
+  answer: 0
+  hint_levels:
+  - Each directed edge (u, v) increments indeg[v], not indeg[u].
+  - Count how many edges have v == "build", v == "test", and v == "deploy".
+  - build gets 0, test gets 1, deploy gets 2 -> [0, 1, 2].
+- id: st04
+  type: read
+  title: Detect cycles automatically
+  body: |
+    What if the graph has a cycle such as `A -> B -> A`?
+    Every vertex in the cycle has in-degree at least 1, so none of them ever reaches 0 and enters the queue.
+    When Kahn's queue empties, comparing `len(order) == len(nodes)` performs **cycle detection**: if fewer than all nodes were emitted, the graph contains a cycle and has no topological order.
+- id: st05
+  type: predict
+  title: A cycle leaves vertices stuck with positive in-degree
+  code: |
+    from collections import deque
+
+    nodes = ["a", "b", "c"]
+    adj = {"a": ["b"], "b": ["c"], "c": ["b"]}
+    indeg = {"a": 0, "b": 2, "c": 1}
+    q = deque([n for n in nodes if indeg[n] == 0])
+    order = []
+    while q:
+        u = q.popleft()
+        order.append(u)
+        for v in adj[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                q.append(v)
+    print(order)
+  choices:
+  - text: "['a', 'b', 'c']"
+    why: Removing 'a' only lowers indeg['b'] from 2 to 1 because 'c' also points to 'b'.
+  - text: "['a']"
+    why: After processing 'a', both 'b' and 'c' remain at in-degree 1 due to their mutual cycle.
+  - text: '[]'
+    why: Node 'a' starts with in-degree 0, so it is processed before the queue empties.
+  - text: "['a', 'b']"
+    why: Node 'b' never reaches in-degree 0, so it is never enqueued.
+  answer: 1
+  hint_levels:
+  - Only 'a' starts in q because only 'a' has indeg 0.
+  - Processing 'a' decrements indeg['b'] from 2 to 1.
+  - Neither 'b' nor 'c' reaches 0, so the loop ends with order == ['a'].
+- id: st06
+  type: try
+  title: Break the cycle so every node is ordered
+  task: Remove the back-edge ("c", "b") from edges so all three nodes appear in order.
+  starter: |
+    from collections import deque
+
+    nodes = ["a", "b", "c"]
+    edges = [("a", "b"), ("b", "c"), ("c", "b")]
+    adj = {n: [] for n in nodes}
+    indeg = {n: 0 for n in nodes}
+    for u, v in edges:
+        adj[u].append(v)
+        indeg[v] += 1
+    q = deque([n for n in nodes if indeg[n] == 0])
+    order = []
+    while q:
+        u = q.popleft()
+        order.append(u)
+        for v in adj[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                q.append(v)
+    print(order)
+  check:
+    stdout_line: "['a', 'b', 'c']"
+- id: st07
+  type: parsons
+  title: Run one Kahn queue step
+  task: Pop u from the queue, decrement its neighbor's in-degree, enqueue it when zero, and print order.
+  lines:
+  - 'from collections import deque'
+  - 'q = deque(["a"])'
+  - 'indeg = {"a": 0, "b": 1}'
+  - 'order = []'
+  - 'u = q.popleft()'
+  - 'order.append(u)'
+  - 'indeg["b"] -= 1'
+  - 'if indeg["b"] == 0: order.append("b")'
+  - 'print(order)'
+  expected_stdout: "['a', 'b']"
+- id: st08
+  type: fix
+  title: Only enqueue a vertex when its in-degree hits zero
+  task: 'Return a valid topological order for the DAG given by nodes and edges using Kahn''s algorithm. Return None if there is a cycle.'
+  starter: |
+    from collections import deque
+
+    def kahn(nodes, edges):
+        adj = {n: [] for n in nodes}
+        indeg = {n: 0 for n in nodes}
+        for u, v in edges:
+            adj[u].append(v)
+            indeg[v] += 1
+        q = deque([n for n in nodes if indeg[n] == 0])
+        order = []
+        while q:
+            u = q.popleft()
+            order.append(u)
+            for v in adj[u]:
+                indeg[v] -= 1
+                q.append(v)
+        return order if len(order) == len(nodes) else None
+  solution: |
+    from collections import deque
+
+    def kahn(nodes, edges):
+        adj = {n: [] for n in nodes}
+        indeg = {n: 0 for n in nodes}
+        for u, v in edges:
+            adj[u].append(v)
+            indeg[v] += 1
+        q = deque([n for n in nodes if indeg[n] == 0])
+        order = []
+        while q:
+            u = q.popleft()
+            order.append(u)
+            for v in adj[u]:
+                indeg[v] -= 1
+                if indeg[v] == 0:
+                    q.append(v)
+        return order if len(order) == len(nodes) else None
+  tests: |
+    order = kahn(["a", "b", "c"], [("a", "b"), ("a", "c"), ("b", "c")])
+    assert order == ["a", "b", "c"]
+    assert kahn(["x", "y"], [("x", "y"), ("y", "x")]) is None
+    assert kahn([], []) == []
+  hint_levels:
+  - In a diamond ("a"->"b", "a"->"c", "b"->"c"), how many times does "c" get enqueued?
+  - A node is ready only when all its prerequisites are done, meaning indeg[v] == 0.
+  - Guard q.append(v) with if indeg[v] == 0:.
+  explanation: Enqueuing v only when indeg[v] reaches 0 guarantees every vertex is emitted once and after all its prerequisites.
+- id: st09
+  type: code
+  title: Deterministic topological sort with a min-heap
+  task: 'Given nodes and directed edges (u, v), return the lexicographically smallest topological order using Kahn''s algorithm with heapq, or None if a cycle exists. Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: topo_sort
+  test_class: TopoSort
+  hint_levels:
+  - Build adj and indeg dicts for all nodes; push all nodes with indeg == 0 into a min-heap.
+  - Use heapq.heappop(heap) and heapq.heappush(heap, v) whenever indeg[v] becomes 0.
+  - Return order if len(order) == len(nodes) else None.
+- id: st10
+  type: predict
+  title: Lexicographical tie-breaking with a min-heap
+  code: |
+    import heapq
+
+    heap = ["c", "a"]
+    heapq.heapify(heap)
+    out = []
+    first = heapq.heappop(heap)
+    out.append(first)
+    heapq.heappush(heap, "b")
+    while heap:
+        out.append(heapq.heappop(heap))
+    print(out)
+  choices:
+  - text: "['c', 'a', 'b']"
+    why: heapq always pops the smallest available element, not insertion order.
+  - text: "['a', 'b', 'c']"
+    why: "'a' pops first, then 'b' is pushed and pops before 'c'."
+  - text: "['a', 'c', 'b']"
+    why: "'b' is pushed before 'c' is popped, and 'b' < 'c'."
+  - text: "['b', 'a', 'c']"
+    why: "'a' was already popped before 'b' entered the heap."
+  answer: 1
+  hint_levels:
+  - After heapify(["c", "a"]), heappop returns "a" and leaves ["c"].
+  - Pushing "b" makes the heap contain "b" and "c".
+  - Popping the rest yields "b" then "c" -> ['a', 'b', 'c'].
+- id: st11
+  type: read
+  title: Dynamic programming on a DAG
+  body: |
+    Once vertices are in topological order, every predecessor of `v` has already been processed before you reach `v`.
+    That makes DAGs ideal for linear-time dynamic programming, such as computing the **critical path** (longest path) in a project schedule:
+
+    ```python
+    for u in topo_order:
+        for v in adj[u]:
+            dist[v] = max(dist[v], dist[u] + 1)
+    ```
+
+    This runs in O(V + E) time and O(V) space.
+- id: st12
+  type: predict
+  title: Relax edges in topological order for longest path
+  code: |
+    order = ["a", "b", "c", "d"]
+    adj = {"a": ["b", "d"], "b": ["c"], "c": ["d"], "d": []}
+    dist = {n: 0 for n in order}
+    for u in order:
+        for v in adj[u]:
+            dist[v] = max(dist[v], dist[u] + 1)
+    print(dist["d"])
+  choices:
+  - text: '1'
+    why: Edge a->d gives 1, but later c->d updates dist['d'] to 3.
+  - text: '2'
+    why: Path a -> b -> c -> d has three edges.
+  - text: '3'
+    why: Relaxing in topological order propagates a->b (1), b->c (2), c->d (3).
+  - text: '4'
+    why: dist counts edges, not vertices.
+  answer: 2
+  hint_levels:
+  - Trace dist['b'], dist['c'], and dist['d'] step by step.
+  - "After u='a': dist['b']=1, dist['d']=1. After u='b': dist['c']=2."
+  - "After u='c': dist['d'] = max(1, 2 + 1) = 3."
+- id: st13
+  type: code
+  title: Detect directed cycles
+  task: 'Return True if the directed graph (nodes, edges) contains at least one cycle, otherwise False. Self-loops count as cycles. Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: has_cycle
+  test_class: HasCycle
+  hint_levels:
+  - A directed graph has a cycle if and only if Kahn's algorithm processes fewer than len(nodes) vertices.
+  - A self-loop (u, u) gives u in-degree >= 1, so u can never enter the queue.
+  - Return processed != len(nodes).
+- id: st14
+  type: predict
+  title: Reverse DFS post-order also gives a topological order
+  code: |
+    adj = {"a": ["b", "c"], "b": ["d"], "c": ["d"], "d": []}
+    seen = set()
+    post = []
+
+    def dfs(u):
+        seen.add(u)
+        for v in adj[u]:
+            if v not in seen:
+                dfs(v)
+        post.append(u)
+
+    dfs("a")
+    print(post[::-1])
+  choices:
+  - text: "['d', 'b', 'c', 'a']"
+    why: That is post-order before reversing; reversing puts prerequisites first.
+  - text: "['a', 'c', 'b', 'd']"
+    why: dfs visits b -> d (appends d, b), then c (appends c), then a; reversing gives ['a', 'c', 'b', 'd'].
+  - text: "['a', 'b', 'c', 'd']"
+    why: "'c' finishes after 'b', so after reversing 'c' appears before 'b'."
+  - text: "['a', 'b', 'd', 'c']"
+    why: "'d' finishes first, so after reversing 'd' must be last."
+  answer: 1
+  hint_levels:
+  - "Trace the order nodes are appended to post: d finishes first, then b, then c, then a."
+  - post is ['d', 'b', 'c', 'a'].
+  - Reversing post with post[::-1] produces ['a', 'c', 'b', 'd'].
+- id: st15
+  type: code
+  title: Longest path length in a DAG
+  task: 'Given a DAG with nodes and directed edges (u, v), return the number of edges in the longest directed path. Return 0 if nodes is empty or there are no edges. Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: longest_dag_path
+  test_class: LongestDagPath
+  hint_levels:
+  - First compute a topological ordering with Kahn's algorithm.
+  - "Initialize dist = {n: 0 for n in nodes} and relax dist[v] = max(dist[v], dist[u] + 1) in topological order."
+  - Return max(dist.values(), default=0).
+- id: st16
+  type: explain
+  title: Explain how Kahn's algorithm detects cycles
+  prompt: Write 2-4 English sentences explaining why Kahn's algorithm never finishes all vertices when a directed graph has a cycle.
+  rubric:
+  - Mention that Kahn's algorithm only enqueues vertices whose in-degree reaches 0.
+  - Explain that every vertex inside a directed cycle has an incoming edge from another cycle vertex, so its in-degree never drops to 0.
+  - Conclude that len(order) < len(nodes) reliably indicates a cycle.
+  model_answer: Kahn's algorithm only enqueues a vertex once its in-degree reaches zero. In any directed cycle, every vertex depends on another vertex in the cycle, so none of their in-degrees can ever drop to zero. Therefore the queue empties early and producing fewer than all vertices proves a cycle exists.
+- id: st17
+  type: terminal
+  title: 'Hands-on: schedule tasks with Kahn''s algorithm'
+  guide: handson.md
+  check: The sample script prints the topological build order.
+- id: st18
+  type: boss
+  title: 'Mini boss: topological sort review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Include isolated nodes in topological sort
+    task: 'Return a topological order containing every node in nodes (including nodes with no edges), or None on a cycle.'
+    starter: |
+      from collections import deque
+
+      def order_all(nodes, edges):
+          adj = {}
+          indeg = {}
+          for u, v in edges:
+              adj.setdefault(u, []).append(v)
+              adj.setdefault(v, [])
+              indeg[v] = indeg.get(v, 0) + 1
+              indeg.setdefault(u, 0)
+          q = deque([n for n in indeg if indeg[n] == 0])
+          order = []
+          while q:
+              u = q.popleft()
+              order.append(u)
+              for v in adj[u]:
+                  indeg[v] -= 1
+                  if indeg[v] == 0:
+                      q.append(v)
+          return order if len(order) == len(nodes) else None
+    solution: |
+      from collections import deque
+
+      def order_all(nodes, edges):
+          adj = {n: [] for n in nodes}
+          indeg = {n: 0 for n in nodes}
+          for u, v in edges:
+              adj[u].append(v)
+              indeg[v] += 1
+          q = deque([n for n in nodes if indeg[n] == 0])
+          order = []
+          while q:
+              u = q.popleft()
+              order.append(u)
+              for v in adj[u]:
+                  indeg[v] -= 1
+                  if indeg[v] == 0:
+                      q.append(v)
+          return order if len(order) == len(nodes) else None
+    tests: |
+      res = order_all(["a", "b", "isolated"], [("a", "b")])
+      assert set(res) == {"a", "b", "isolated"}
+      assert res.index("a") < res.index("b")
+      assert order_all(["solo"], []) == ["solo"]
+      assert order_all(["a", "b"], [("a", "b"), ("b", "a")]) is None
+    hint_levels:
+    - What happens to a node in nodes that never appears in edges?
+    - Initializing adj and indeg only from edges omits isolated nodes, making len(order) < len(nodes).
+    - "Pre-populate adj = {n: [] for n in nodes} and indeg = {n: 0 for n in nodes}."
+    explanation: Pre-initializing every vertex in nodes ensures isolated vertices start with in-degree 0 and appear in the output.
+review_cards:
+  from_steps: *id001
+  vocab: true

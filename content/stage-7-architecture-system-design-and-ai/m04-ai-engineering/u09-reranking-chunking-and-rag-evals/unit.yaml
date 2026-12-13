@@ -1,0 +1,55 @@
+id: s7.m04.u09
+title: Reranking, chunking strategies, and RAG evaluation
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u08
+- s7.m04.u05
+objectives:
+- Split text into sentence-aware chunks with configurable sentence overlap.
+- Reorder top-N retrieval candidates with a second-stage reranker.
+- Measure retrieval quality using Recall@k and Mean Reciprocal Rank (MRR).
+- Verify answer citations against the retrieved context set.
+skills:
+- ai.sentence-chunking
+- ai.reranking
+- ai.rag-evaluation
+- ai.citation-verification
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python re.split documentation
+  url: https://docs.python.org/3/library/re.html#re.split
+- kind: official_doc
+  title: Python set types
+  url: https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset
+- kind: official_doc
+  title: Python Sorting HOW TO
+  url: https://docs.python.org/3/howto/sorting.html
+vocab:
+- en: sentence-aware chunking
+  ja: 文境界チャンク分割（文の途中で切らずにチャンクを構成する分割法）
+- en: reranker
+  ja: リランカー（一次検索の上位候補を精密に再順位付けするモデル・関数）
+- en: two-stage retrieval
+  ja: 二段階検索（高速な一次検索で広く集め、精密な二次評価で絞り込む構成）
+- en: Recall@k
+  ja: Recall@k（正解文書のうち上位k件に含まれた割合）
+- en: Mean Reciprocal Rank
+  ja: 平均逆順位（MRR：各クエリで最初の正解が出現した順位の逆数の平均）
+- en: faithfulness
+  ja: 忠実性（モデルの回答が取得した根拠文書のみに裏付けられている度合い）
+- en: cross-encoder
+  ja: クロスエンコーダ（クエリと文書を同時入力して関連度を直接判定するモデル）
+- en: context precision
+  ja: コンテキスト適合率（取得したチャンクのうち実際に回答に役立つ割合）

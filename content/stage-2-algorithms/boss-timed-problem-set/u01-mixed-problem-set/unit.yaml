@@ -1,0 +1,46 @@
+id: s2.boss.u01
+title: "Solve 5 mixed problems in 90 minutes, explain one in English"
+stage: 2
+module: "Boss: timed problem set"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+  - s2.m08.u01
+  - s2.m08.u02
+  - s2.m08.u03
+  - s2.m08.u04
+  - s2.m08.u05
+objectives:
+  - Identify which algorithmic pattern (two pointers, sliding window, prefix sums, monotonic stack, or greedy intervals) fits an unseen problem.
+  - Implement clean, O(n) or O(n log n) solutions for five mixed algorithmic problems under a 90-minute budget.
+  - Handle edge cases such as empty inputs, duplicates, negative numbers, and touching interval boundaries.
+  - Explain one complete solution clearly in English, including its invariant and time/space complexity.
+skills:
+  - algo.patterns.selection
+  - algo.patterns.two-pointers
+  - algo.patterns.sliding-window
+  - algo.patterns.prefix-sums
+  - algo.patterns.monotonic-stack
+  - algo.patterns.intervals
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75 Study Plan"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: pattern recognition, ja: パターン認識（問題に適した解法パターンを見抜く力）}
+  - {en: invariant, ja: 不変条件（アルゴリズムの進行中つねに成り立つ性質）}
+  - {en: time complexity, ja: 時間計算量}
+  - {en: space complexity, ja: 空間計算量}
+  - {en: edge case, ja: 境界ケース（空入力や極端な値などの特殊ケース）}
+  - {en: trade-off, ja: トレードオフ（時間と空間などの引き換え）}
+  - {en: brute force, ja: 全探索（総当たり法）}
+  - {en: bottleneck, ja: ボトルネック（処理時間の大半を占める箇所）}

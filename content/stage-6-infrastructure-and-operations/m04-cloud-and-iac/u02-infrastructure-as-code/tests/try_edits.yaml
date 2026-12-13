@@ -1,0 +1,2 @@
+- find: 'desired = {"web": {"replicas": 3}}'
+  replace: 'desired = {"web": {"replicas": 2}}'

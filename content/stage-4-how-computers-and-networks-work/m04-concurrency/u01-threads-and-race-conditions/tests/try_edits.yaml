@@ -1,0 +1,2 @@
+- find: "b_reg = shared\nshared = a_reg + 1"
+  replace: "shared = a_reg + 1\nb_reg = shared"

@@ -388,3 +388,24 @@ review_cards:
   - st12
   - st16
   vocab: true
+
+placement:
+  questions: [st02, st04, st07, st12]
+  minimum_correct: 3
+  title: "Placement: Counter class"
+  starter: |
+    class Counter:
+        """Simple counter starting at start (default 0) with inc() and value."""
+        def __init__(self, start=0):
+            raise NotImplementedError
+
+        def inc(self, step=1):
+            raise NotImplementedError
+  tests: |
+    a = Counter()
+    b = Counter(10)
+    a.inc()
+    a.inc(4)
+    b.inc()
+    assert a.value == 5
+    assert b.value == 11

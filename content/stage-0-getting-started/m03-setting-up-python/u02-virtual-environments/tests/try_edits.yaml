@@ -1,0 +1,2 @@
+- find: 'active = False'
+  replace: 'active = True'

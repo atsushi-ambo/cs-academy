@@ -1,0 +1,47 @@
+id: s4.m04.u01
+title: "Threads and race conditions"
+stage: 4
+module: Concurrency
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s4.m03.u01
+objectives:
+- Distinguish what threads share (heap, globals, file descriptors) from what each thread owns privately (stack, registers).
+- Trace interleavings of read-modify-write steps to explain lost updates and race conditions.
+- Eliminate shared-state races using thread-local aggregation (map-reduce style merging).
+skills:
+- concurrency.threads-and-races
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python threading — Thread-based parallelism
+  url: https://docs.python.org/3/library/threading.html
+- kind: official_doc
+  title: OSTEP — Concurrency and Threads
+  url: https://pages.cs.wisc.edu/~remzi/OSTEP/threads-intro.pdf
+vocab:
+- en: thread
+  ja: プロセス内でメモリを共有する実行単位
+- en: race condition
+  ja: 実行タイミング次第で結果が変わる競合状態
+- en: interleaving
+  ja: 複数スレッドの命令の交互実行
+- en: atomic operation
+  ja: 途中で割り込まれない不可分操作
+- en: critical section
+  ja: 共有資源を操作する排他が必要な区間
+- en: lost update
+  ja: 同時更新で片方の書き込みが失われる現象
+- en: check-then-act
+  ja: 確認と更新の間に割り込みが入る競合パターン
+- en: thread-local
+  ja: スレッドごとに独立した状態

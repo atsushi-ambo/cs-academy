@@ -1,0 +1,279 @@
+unit: s7.m03.u14
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Splitting files into content-addressed blocks
+  body: |
+    Re-uploading an entire 500 MB presentation after fixing one typo wastes bandwidth and battery.
+    Cloud storage services (like Dropbox or Google Drive) split files into smaller **chunks** (commonly 4 MB), hash each chunk with SHA-256 (**content addressing**), and store immutable blocks in **block storage** (S3/GCS).
+    If two files — or two versions of the same file — share identical chunks, **deduplication** stores and transfers each unique hash only once.
+- id: st02
+  type: read
+  title: Delta sync and metadata separation
+  body: |
+    A relational **metadata database** stores lightweight file records: path, version number, and an ordered list of block hashes `[h1, h2, h3, ...]`.
+    During **delta sync**, the client sends its new list of block hashes, asks the server which hashes are missing, and uploads **only** those missing blocks.
+    Once all blocks exist in object storage, the metadata DB commits the new version atomically.
+- id: st03
+  type: predict
+  title: Count fixed-size file chunks and remainder size
+  code: |
+    data = b"0123456789"
+    chunks = [data[i:i + 4] for i in range(0, len(data), 4)]
+    print(len(chunks), len(chunks[-1]))
+  answer: 1
+  choices:
+  - text: 2 4
+    why: 10 bytes split into 4-byte blocks need 3 chunks (4 + 4 + 2).
+  - text: 3 2
+    why: Two full 4-byte chunks plus one trailing 2-byte chunk make 3 chunks total.
+  - text: 3 4
+    why: The final chunk only has 2 bytes left (b"89").
+  - text: 4 2
+    why: range(0, 10, 4) yields indices 0, 4, 8 — three chunks, not four.
+  hint_levels:
+  - range(0, 10, 4) produces starting offsets 0, 4, and 8.
+  - The slices are b"0123", b"4567", and b"89".
+  - Count is 3 and last chunk length is 2.
+- id: st04
+  type: try
+  title: Upload only the missing delta block
+  task: Remove "h2" from remote so the delta sync prints ['h2'].
+  starter: |
+    local = ["h1", "h2", "h3"]
+    remote = {"h1", "h2", "h3"}
+    print([h for h in local if h not in remote])
+  check:
+    stdout_line: "['h2']"
+- id: st05
+  type: code
+  title: Split bytes into SHA-256 content-addressed chunks
+  task: |
+    Write chunk_bytes(data, chunk_size).
+    Validate that isinstance(data, bytes) and type(chunk_size) is int and chunk_size > 0;
+    otherwise raise ValueError.
+    Split data into consecutive slices of length chunk_size (last slice may be shorter).
+    For each slice, compute hashlib.sha256(chunk).hexdigest() and return a list of (sha256_hex, chunk) tuples.
+    For empty data b"", return [].
+  exercise: exercises/practice.py
+  function: chunk_bytes
+  test_class: ChunkBytes
+  hint_levels:
+  - Import hashlib inside the function and validate data is bytes and chunk_size is a positive int.
+  - Iterate range(0, len(data), chunk_size) and slice chunk = data[i:i + chunk_size].
+  - Append (hashlib.sha256(chunk).hexdigest(), chunk) for each slice.
+- id: st06
+  type: predict
+  title: Count unique blocks after deduplication
+  code: |
+    hashes = ["a1", "b2", "a1", "c3", "b2"]
+    print(len(set(hashes)))
+  answer: 2
+  choices:
+  - text: '5'
+    why: 5 is the total block count before deduplication.
+  - text: '2'
+    why: There are three distinct hashes (a1, b2, c3).
+  - text: '3'
+    why: Content addressing stores each distinct hash once, shrinking 5 blocks to 3 unique blocks.
+  - text: '1'
+    why: Distinct blocks still keep separate hashes.
+  hint_levels:
+  - Identify the unique strings in ["a1", "b2", "a1", "c3", "b2"].
+  - They are "a1", "b2", and "c3".
+  - len(set(hashes)) is 3.
+- id: st07
+  type: fix
+  title: Calculate deduplication storage savings safely
+  task: |
+    Fix dedup_savings_ratio(total_blocks, unique_blocks).
+    Raise ValueError if total_blocks < 0, unique_blocks < 0, or unique_blocks > total_blocks.
+    If total_blocks == 0, return 0.0.
+    Otherwise return round(1 - (unique_blocks / total_blocks), 4).
+  starter: |
+    def dedup_savings_ratio(total_blocks, unique_blocks):
+        return round(unique_blocks / total_blocks, 4)
+  solution: |
+    def dedup_savings_ratio(total_blocks, unique_blocks):
+        if total_blocks < 0 or unique_blocks < 0 or unique_blocks > total_blocks:
+            raise ValueError("Invalid block counts")
+        if total_blocks == 0:
+            return 0.0
+        return round(1 - (unique_blocks / total_blocks), 4)
+  tests: |
+    assert dedup_savings_ratio(10, 4) == 0.6
+    assert dedup_savings_ratio(5, 5) == 0.0
+    assert dedup_savings_ratio(0, 0) == 0.0
+    for bad in ((-1, 0), (5, -1), (4, 5)):
+        try:
+            dedup_savings_ratio(*bad)
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+  hint_levels:
+  - Savings is the fraction eliminated (1 - unique/total), not the fraction kept.
+  - Guard against total_blocks == 0 before dividing.
+  - Reject negative counts or unique_blocks > total_blocks with ValueError.
+  explanation: |-
+    If 4 of 10 blocks are unique, 6 blocks (60%) were saved by deduplication.
+    Checking bounds and zero division keeps telemetry accurate on empty folders.
+- id: st08
+  type: code
+  title: Compute unique delta blocks to upload
+  task: |
+    Write compute_delta_blocks(local_hashes, remote_hashes).
+    local_hashes is an ordered sequence of block hashes from the client's updated file.
+    remote_hashes is an iterable of hashes already stored on the server.
+    Return a list of unique hashes that appear in local_hashes but NOT in remote_hashes,
+    preserving their first-appearance order in local_hashes.
+  exercise: exercises/practice.py
+  function: compute_delta_blocks
+  test_class: ComputeDeltaBlocks
+  hint_levels:
+  - Convert remote_hashes to a set for O(1) membership lookups.
+  - Track a seen set (or use dict.fromkeys(local_hashes)) to preserve order while avoiding duplicate uploads.
+  - Include each hash h only if h not in remote_set and not yet added.
+- id: st09
+  type: predict
+  title: Identify the single modified block in a delta sync
+  code: |
+    local = ["h1", "h2", "h3", "h4"]
+    remote = {"h1", "h2", "h4"}
+    print([h for h in local if h not in remote])
+  answer: 0
+  choices:
+  - text: "['h3']"
+    why: Only h3 is missing on the server, so the client skips uploading h1, h2, and h4.
+  - text: "['h1', 'h2', 'h4']"
+    why: The filter checks h not in remote, keeping missing blocks rather than existing ones.
+  - text: "[]"
+    why: h3 is not present in remote.
+  - text: "['h1', 'h2', 'h3', 'h4']"
+    why: Blocks already in remote are skipped.
+  hint_levels:
+  - Check each hash in local against remote = {"h1", "h2", "h4"}.
+  - h1, h2, and h4 are already on the server.
+  - Only h3 is missing.
+- id: st10
+  type: read
+  title: Optimistic concurrency and sync conflicts
+  body: |
+    Suppose your laptop and phone both edit `notes.md` offline starting from `base_version = 2`.
+    When syncing back to the server:
+    - `client == base` and `server == base` -> **up_to_date** (nothing to do)
+    - `client == base` and `server > base` -> **fast_forward** (download server's newer version)
+    - `client > base` and `server == base` -> **upload** (safe to advance server version)
+    - `client > base` and `server > base` -> **conflict** (both diverged; save a conflicted copy so neither user loses work)
+- id: st11
+  type: parsons
+  title: Deduplicate missing delta blocks while preserving order
+  task: Order the lines to find unique hashes missing from remote and print ['h2'].
+  lines:
+  - local = ["h1", "h2", "h2"]
+  - remote = {"h1"}
+  - missing = [h for h in dict.fromkeys(local) if h not in remote]
+  - print(missing)
+  expected_stdout: "['h2']"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  hint_levels:
+  - Define local and remote before computing missing.
+  - Use dict.fromkeys(local) to deduplicate in order and filter out remote.
+  - Print missing last.
+- id: st12
+  type: predict
+  title: Detect a two-way offline sync conflict
+  code: |
+    base, client, server = 2, 3, 4
+    print(client != base and server != base)
+  answer: 2
+  choices:
+  - text: 'False'
+    why: Both client (3) and server (4) diverged from base (2).
+  - text: '4'
+    why: The expression prints a boolean, not the server version.
+  - text: 'True'
+    why: Both sides moved past base_version 2 independently, creating a sync conflict.
+  - text: '3'
+    why: Both comparisons are True, so the boolean result is True.
+  hint_levels:
+  - Check client != base (3 != 2 -> True).
+  - Check server != base (4 != 2 -> True).
+  - True and True prints True.
+- id: st13
+  type: predict
+  title: Recognize a clean fast-forward download
+  code: |
+    base, client, server = 2, 2, 5
+    print(client == base and server > base)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: The client made no local edits (2 == 2) while the server advanced to 5, so fast-forward is safe.
+  - text: 'False'
+    why: Both client == base and server > base hold.
+  - text: '5'
+    why: The expression prints a boolean.
+  - text: '2'
+    why: The expression evaluates to True.
+  hint_levels:
+  - Check client == base (2 == 2 -> True).
+  - Check server > base (5 > 2 -> True).
+  - Both are True, printing True.
+- id: st14
+  type: code
+  title: Classify cloud file sync status
+  task: |
+    Write detect_sync_conflict(base_version, client_version, server_version).
+    Validate that all three are non-negative ints (not bool) and that client_version >= base_version
+    and server_version >= base_version; otherwise raise ValueError.
+    Return:
+    - "up_to_date" if client_version == base_version and server_version == base_version,
+    - "fast_forward" if client_version == base_version and server_version > base_version,
+    - "upload" if client_version > base_version and server_version == base_version,
+    - "conflict" if client_version > base_version and server_version > base_version.
+  exercise: exercises/practice.py
+  function: detect_sync_conflict
+  test_class: DetectSyncConflict
+  hint_levels:
+  - Validate type(v) is int and v >= 0 for all three versions, and client >= base and server >= base.
+  - Branch cleanly on whether client_changed = client_version > base_version and server_changed = server_version > base_version.
+  - Map (False, False) -> "up_to_date", (False, True) -> "fast_forward", (True, False) -> "upload", (True, True) -> "conflict".
+- id: st15
+  type: terminal
+  title: Diff two versions of a file by SHA-256 chunks
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain chunking, delta sync, and conflict resolution
+  prompt: In three to five English sentences, explain how content-addressed chunking enables delta sync and deduplication, and how cloud storage handles offline edit conflicts.
+  rubric:
+  - Explain splitting files into SHA-256 hashed blocks so only missing blocks are uploaded (delta sync) and identical blocks are stored once (deduplication).
+  - Explain separating metadata DB from object block storage.
+  - Explain detecting divergence from base_version and creating a conflicted copy rather than silently overwriting edits.
+  model_answer: Cloud file storage splits files into small blocks addressed by their SHA-256 hashes and keeps file trees and block lists in a metadata database separate from immutable object storage. When a user edits part of a file, delta sync compares local and remote hash lists so only changed blocks are uploaded, while identical blocks across files are deduplicated automatically. If both a client and the server advance past the same base version, the system flags a conflict and preserves both versions as a conflicted copy instead of silently overwriting data.
+- id: st17
+  type: boss
+  title: Cloud file storage chunking and sync challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

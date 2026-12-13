@@ -1,0 +1,257 @@
+unit: s5.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Model interactions with use cases
+  body: |
+    A **use case** describes how an **actor** (a user or external system) interacts with your system step by step to achieve a goal.
+    Unlike a one-line user story, a use case spells out the **main flow** (happy path) and **alternate flows** (what happens on invalid input, timeout, or insufficient funds).
+    Writing alternate flows early exposes edge cases before engineers write code.
+- id: st02
+  type: predict
+  title: Count unhandled error paths
+  code: |
+    expected_errors = {"timeout", "invalid_card", "out_of_stock"}
+    documented_alt_flows = {"invalid_card", "timeout"}
+    missing = sorted(expected_errors - documented_alt_flows)
+    print(missing)
+  choices:
+  - text: "['out_of_stock']"
+    why: Set difference returns elements in expected_errors not in documented_alt_flows.
+  - text: "[]"
+    why: out_of_stock is missing from documented_alt_flows.
+  - text: "['invalid_card', 'timeout']"
+    why: That is the intersection, not the difference.
+  - text: "['invalid_card', 'out_of_stock', 'timeout']"
+    why: That is the union of both sets.
+  answer: 0
+  hint_levels:
+  - Recall what `A - B` computes for Python sets.
+  - Find which item in `expected_errors` is not in `documented_alt_flows`.
+  - Wrap the result in `sorted(...)`.
+- id: st03
+  type: read
+  title: Quantify non-functional requirements (NFRs)
+  body: |
+    A **non-functional requirement** (NFR) defines how well the system works rather than what feature it provides.
+    Common NFRs include **latency** (e.g., p95 response time <= 250 ms), **availability** (e.g., 99.9% uptime), and **throughput** (e.g., 500 requests/sec).
+    Always attach a concrete metric and percentile—an average latency hides slow tail requests that frustrate real users.
+- id: st04
+  type: predict
+  title: Compute p95 latency from sorted samples
+  code: |
+    import math
+    samples = [40, 50, 60, 70, 80, 90, 100, 110, 120, 450]
+    idx = math.ceil(0.95 * len(samples)) - 1
+    print(samples[idx])
+  choices:
+  - text: '450'
+    why: ceil(0.95 * 10) - 1 = ceil(9.5) - 1 = 10 - 1 = 9, and samples[9] is 450.
+  - text: '120'
+    why: 120 is at index 8; math.ceil(9.5) rounds up to 10, giving index 9.
+  - text: '117'
+    why: This code picks an element by index rather than computing the mean.
+  - text: '90'
+    why: 90 is at index 5 (the 60th percentile), not the 95th.
+  answer: 0
+  hint_levels:
+  - Compute `0.95 * 10` = `9.5`.
+  - "`math.ceil(9.5)` is `10`, minus 1 gives index `9`."
+  - Read the element at `samples[9]`.
+- id: st05
+  type: try
+  title: Meet the p95 latency target
+  starter: |
+    p95_ms = 320
+    budget_ms = 250
+    print("within budget:", p95_ms <= budget_ms)
+  task: Change `p95_ms` to `210` so the latency meets the 250 ms NFR budget.
+  check:
+    stdout_line: 'within budget: True'
+- id: st06
+  type: parsons
+  title: Calculate monthly error budget in minutes
+  task: Compute and print the allowed downtime in minutes for a 99.9% availability target in a 30-day month.
+  lines:
+  - total_minutes = 30 * 24 * 60
+  - target = 0.999
+  - error_budget = round(total_minutes * (1 - target), 1)
+  - print(error_budget)
+  expected_stdout: '43.2'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: read
+  title: Error budgets connect reliability to delivery
+  body: |
+    An **error budget** is the allowed downtime or failure rate implied by an availability target.
+    In a 30-day month (43,200 minutes), 99.9% availability allows 43.2 minutes of downtime, while 99.99% allows only 4.32 minutes.
+    Adding one more "nine" shrinks the error budget by 10x and usually raises engineering and infrastructure cost sharply.
+- id: st08
+  type: predict
+  title: Compare two availability tiers
+  code: |
+    month_min = 43200
+    for pct in (99.9, 99.99):
+        allowed = round(month_min * (1 - pct / 100), 2)
+        print(pct, allowed)
+  choices:
+  - text: |-
+      99.9 43.2
+      99.99 4.32
+    why: 0.1% of 43200 is 43.2 minutes; 0.01% is 4.32 minutes.
+  - text: |-
+      99.9 432.0
+      99.99 43.2
+    why: 99.9% leaves 0.1% (0.001), not 1% (0.01).
+  - text: |-
+      99.9 4.32
+      99.99 0.43
+    why: Those values are 10x too small.
+  - text: |-
+      99.9 43.2
+      99.99 0.43
+    why: 99.99% is 10x tighter than 99.9%, not 100x.
+  answer: 0
+  hint_levels:
+  - Compute `1 - 99.9 / 100` = `0.001`.
+  - Multiply `43200 * 0.001` = `43.2`.
+  - Repeat for `99.99` (`0.0001`), which is one tenth of `43.2`.
+- id: st09
+  type: fix
+  title: Fix error budget exhaustion check
+  task: 'Fix `budget_exhausted(downtime_min, target_pct, window_min)`. Return True if `downtime_min` strictly exceeds the allowed downtime `(1 - target_pct / 100) * window_min`.'
+  starter: |
+    def budget_exhausted(downtime_min, target_pct, window_min):
+        allowed = (target_pct / 100) * window_min
+        return downtime_min > allowed
+  solution: |
+    def budget_exhausted(downtime_min, target_pct, window_min):
+        allowed = (1 - target_pct / 100) * window_min
+        return downtime_min > allowed + 1e-9
+  tests: |
+    assert budget_exhausted(50.0, 99.9, 43200) is True
+    assert budget_exhausted(43.2, 99.9, 43200) is False
+    assert budget_exhausted(10.0, 99.9, 43200) is False
+    assert budget_exhausted(5.0, 99.99, 43200) is True
+  hint_levels:
+  - The starter computed uptime instead of allowed downtime.
+  - Allowed downtime fraction is `1 - target_pct / 100`.
+  - Account for tiny floating-point rounding when comparing boundary values like 43.2.
+  explanation: Allowed downtime is `(1 - target_pct / 100) * window_min`. Adding a tiny epsilon (1e-9) prevents floating-point representation noise at exact boundaries.
+- id: st10
+  type: code
+  title: Compute percentile latency
+  task: 'Write `percentile_latency(samples, p)`. `samples` is a non-empty list of positive numbers (ms) and `p` is a number in (0, 100]. Sort a copy of `samples` without mutating the input, compute index `ceil((p / 100) * n) - 1`, and return that sample.'
+  exercise: exercises/practice.py
+  function: percentile_latency
+  test_class: PercentileLatencyTests
+  hint_levels:
+  - Use `sorted(samples)` so the original list is not modified.
+  - Import `math` inside the function and compute `math.ceil((p / 100) * len(ordered)) - 1`.
+  - Return `ordered[idx]`.
+- id: st11
+  type: predict
+  title: Check NFR compliance across metrics
+  code: |
+    measured = {"p95_ms": 180, "availability": 99.95, "rps": 400}
+    ok = measured["p95_ms"] <= 200 and measured["availability"] >= 99.9 and measured["rps"] >= 500
+    print(ok)
+  choices:
+  - text: 'False'
+    why: Latency and availability pass, but throughput (400 rps) is below the 500 rps target.
+  - text: 'True'
+    why: All three conditions are joined by `and`, and rps >= 500 is False.
+  - text: '400'
+    why: The expression produces a Boolean, not the rps value.
+  - text: '500'
+    why: print outputs the Boolean `ok`.
+  answer: 0
+  hint_levels:
+  - Evaluate each of the three comparisons separately.
+  - Check `measured["rps"] >= 500`.
+  - Remember `and` requires every condition to be True.
+- id: st12
+  type: code
+  title: Audit use-case completeness
+  task: 'Write `missing_use_case_fields(use_case)`. `use_case` is a dict. A complete use case requires non-empty string keys "actor" and "goal", and non-empty lists for "main_flow" and "alt_flows". Return a sorted list of missing or empty field names.'
+  exercise: exercises/practice.py
+  function: missing_use_case_fields
+  test_class: MissingUseCaseFieldsTests
+  hint_levels:
+  - Check string fields ("actor", "goal") by stripping whitespace.
+  - Check list fields ("main_flow", "alt_flows") by confirming they are non-empty lists.
+  - Return the failing field names sorted alphabetically.
+- id: st13
+  type: predict
+  title: Classify functional vs non-functional requirements
+  code: |
+    reqs = [
+        ("Users can reset passwords", "FR"),
+        ("API p95 latency <= 200ms", "NFR"),
+        ("System uptime >= 99.9%", "NFR"),
+    ]
+    nfr_count = sum(1 for _, kind in reqs if kind == "NFR")
+    print(nfr_count)
+  choices:
+  - text: '2'
+    why: Latency and uptime are NFRs; password reset is a functional requirement (FR).
+  - text: '1'
+    why: Both latency and availability are tagged NFR.
+  - text: '3'
+    why: The first item is tagged FR, so it is skipped.
+  - text: '0'
+    why: Two tuples match `kind == "NFR"`.
+  answer: 0
+  hint_levels:
+  - Look at the second element of each tuple in `reqs`.
+  - Count how many tuples have `"NFR"` as their second element.
+  - Sum 1 for each match.
+- id: st14
+  type: code
+  title: Evaluate NFR compliance report
+  task: 'Write `failed_nfrs(measured, targets)`. Both arguments are dicts with keys "p95_ms" (lower or equal is better), "availability" (higher or equal is better), and "rps" (higher or equal is better). Return a sorted list of metric names that fail their target.'
+  exercise: exercises/practice.py
+  function: failed_nfrs
+  test_class: FailedNfrsTests
+  hint_levels:
+  - Remember the comparison direction differs for latency (`p95_ms`) vs `availability` and `rps`.
+  - Latency fails if `measured["p95_ms"] > targets["p95_ms"]`.
+  - Availability and rps fail if measured is strictly less than target. Return sorted failing keys.
+- id: st15
+  type: explain
+  title: Explain why alternate flows and NFRs matter
+  prompt: 'Write 2–4 English sentences. You are designing a checkout API. Give one alternate flow you would document in the use case and one measurable NFR with a concrete number.'
+  rubric:
+  - Names a realistic alternate flow (such as declined payment, timeout, or out-of-stock item) and what the system does.
+  - States a concrete, measurable NFR with a metric and threshold (e.g., p95 latency, availability, or throughput).
+  model_answer: For the checkout use case, an important alternate flow is a payment gateway timeout, where the system keeps the order pending and returns a retryable error without double-charging. A key NFR is that checkout p95 latency must stay at or below 400 ms under 200 requests per second with 99.9% monthly availability.
+- id: st16
+  type: terminal
+  title: Run the NFR checker locally
+  guide: handson.md
+  check: Run the unit tests and inspect error budgets across availability tiers.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

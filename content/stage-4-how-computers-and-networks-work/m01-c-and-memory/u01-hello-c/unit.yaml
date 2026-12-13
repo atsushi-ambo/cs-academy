@@ -1,0 +1,47 @@
+id: s4.m01.u01
+title: "Hello, C: compiling and running"
+stage: 4
+module: C and Memory
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s1.m04.u01
+objectives:
+- Trace the four stages that turn C source code into an executable binary.
+- Distinguish compile-time errors, linker errors, and runtime exit codes.
+- Interpret main(int argc, char *argv[]) arguments and return values.
+skills:
+- c.compiling-and-running
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: GCC Online Documentation
+  url: https://gcc.gnu.org/onlinedocs/
+- kind: official_doc
+  title: Clang Compiler User's Manual
+  url: https://clang.llvm.org/docs/UsersManual.html
+vocab:
+- en: compiler
+  ja: コンパイラ
+- en: preprocessor
+  ja: プリプロセッサ
+- en: object file
+  ja: オブジェクトファイル
+- en: linker
+  ja: リンカ
+- en: executable
+  ja: 実行可能ファイル
+- en: header file
+  ja: ヘッダファイル
+- en: macro
+  ja: マクロ
+- en: exit code
+  ja: 終了コード

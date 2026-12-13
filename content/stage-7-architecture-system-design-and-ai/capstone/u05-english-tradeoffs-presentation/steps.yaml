@@ -1,0 +1,325 @@
+unit: s7.capstone.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Answer why before how in a five-minute talk
+  body: |
+    In a 5-minute (300-second) design review or capstone demo, senior reviewers care most about **why** you made
+    your choices, what you gave up, and what evidence you measured in production or tests.
+    Keep the problem statement under 45 seconds so your **trade-offs** and incident lessons get the spotlight.
+- id: st02
+  type: read
+  title: Time-box five sections and pace your spoken English
+  body: |
+    Clear technical English is usually delivered at **120 to 140 words per minute (WPM)**.
+    A 5-minute script should stay around **600 to 650 words** total.
+    Allocate at least 20% of your talk (60+ seconds) to explicit **trade-off framing**:
+    chosen option, rejected alternative, benefit, cost, and mitigation.
+- id: st03
+  type: predict
+  title: Calculate target word count for a five-minute English script
+  code: |
+    wpm = 130
+    minutes = 5
+    print(wpm * minutes)
+  answer: 2
+  choices:
+  - text: '520'
+    why: 520 words is 4 minutes at 130 WPM, not 5 minutes.
+  - text: '600'
+    why: 600 words corresponds to 120 WPM for 5 minutes.
+  - text: '650'
+    why: 130 words per minute times 5 minutes equals 650 words.
+  - text: '750'
+    why: 750 words is 150 WPM for 5 minutes.
+  hint_levels:
+  - Multiply wpm (130) by minutes (5).
+  - 130 * 5 = (100 * 5) + (30 * 5).
+  - 500 + 150 = 650.
+- id: st04
+  type: try
+  title: Trim section durations to fit inside 300 seconds
+  task: Reduce the `"architecture"` section from `120` seconds to `75` seconds so the total talk fits in 300 seconds and prints `fits 285`.
+  starter: |
+    sections = {
+        "context": 40,
+        "architecture": 120,
+        "tradeoffs": 90,
+        "incident": 50,
+        "next_steps": 30,
+    }
+    total = sum(sections.values())
+    if total <= 300:
+        print("fits", total)
+    else:
+        print("over", total)
+  check:
+    stdout_line: fits 285
+- id: st05
+  type: code
+  title: Validate talk section timing and trade-off budget
+  task: |
+    Write validate_talk_timing(sections, max_seconds=300).
+    sections is a list of (name, seconds) pairs.
+    Collect issue strings in a sorted list:
+    - "empty_talk": sections is empty.
+    - "non_positive_duration": any seconds <= 0.
+    - "over_time_limit": total seconds > max_seconds.
+    - "under_weighted_tradeoffs": no section named "tradeoffs", OR total > 0 and tradeoffs_seconds < 0.2 * total.
+    Return (len(issues) == 0, total_seconds, sorted(issues)).
+  exercise: exercises/practice.py
+  function: validate_talk_timing
+  test_class: ValidateTalkTiming
+  hint_levels:
+  - Sum all seconds first to compute total_seconds.
+  - Check each of the four rules independently and append its issue code on failure.
+  - Return (not issues, total_seconds, sorted(issues)).
+- id: st06
+  type: read
+  title: Frame every architectural trade-off in four parts
+  body: |
+    Strong **trade-off framing** in English follows a four-part template:
+    1. **Decision**: What you chose vs the main alternative.
+    2. **Benefit**: Why it wins for v1.
+    3. **Cost**: What downside or limit you accept.
+    4. **Mitigation**: How you contain the risk and the metric that triggers a revisit.
+- id: st07
+  type: predict
+  title: Check whether a trade-off statement covers both benefit and cost
+  code: |
+    card = {
+        "benefit": "Fast local dev and zero DB ops",
+        "cost": "Lower concurrent write throughput",
+        "mitigation": "Short transactions; migrate to Postgres above 50 writes/s",
+    }
+    complete = all(card.get(k, "").strip() for k in ("benefit", "cost", "mitigation"))
+    print(complete, len(card))
+  answer: 0
+  choices:
+  - text: True 3
+    why: All three required keys have non-blank text, and card has 3 entries.
+  - text: False 3
+    why: Every required key is present and non-empty after strip().
+  - text: True 2
+    why: card contains 3 keys (benefit, cost, mitigation), not 2.
+  - text: False 0
+    why: card is non-empty and passes all checks.
+  hint_levels:
+  - Check whether benefit, cost, and mitigation are all non-empty strings.
+  - all(...) returns True when every item is truthy.
+  - Count the keys in card (3).
+- id: st08
+  type: fix
+  title: Fix spoken duration estimation in seconds
+  task: |
+    Fix estimate_speaking_seconds(text, wpm=130).
+    Count whitespace-separated words in text. If text has no words, return 0.
+    If wpm <= 0, raise ValueError("invalid wpm").
+    Otherwise return math.ceil((word_count / wpm) * 60).
+  starter: |
+    import math
+
+
+    def estimate_speaking_seconds(text, wpm=130):
+        words = len(text.split())
+        return math.ceil((wpm / words) * 60)
+  solution: |
+    import math
+
+
+    def estimate_speaking_seconds(text, wpm=130):
+        if wpm <= 0:
+            raise ValueError("invalid wpm")
+        words = len(text.split())
+        if words == 0:
+            return 0
+        return math.ceil((words / wpm) * 60)
+  tests: |
+    assert estimate_speaking_seconds("", 130) == 0
+    assert estimate_speaking_seconds("   \n\t ", 130) == 0
+    assert estimate_speaking_seconds("word " * 130, 130) == 60
+    assert estimate_speaking_seconds("word " * 650, 130) == 300
+    assert estimate_speaking_seconds("hello world", 120) == 1
+    try:
+        estimate_speaking_seconds("hello", 0)
+        assert False
+    except ValueError as exc:
+        assert str(exc) == "invalid wpm"
+  hint_levels:
+  - The starter inverted the fraction (wpm / words instead of words / wpm).
+  - Return 0 immediately when words == 0 to avoid ZeroDivisionError.
+  - Validate wpm <= 0 and raise ValueError("invalid wpm").
+  explanation: |-
+    Dividing word count by words-per-minute yields minutes; multiplying by 60 converts to seconds.
+    Splitting n characters takes O(n) time and O(n) space.
+- id: st09
+  type: parsons
+  title: Sequence the five-minute capstone presentation
+  task: Build the five ordered talk sections and print `Context -> Architecture -> Trade-offs -> Incident -> Next Steps`.
+  lines:
+  - opening = ["Context", "Architecture"]
+  - core = ["Trade-offs", "Incident"]
+  - closing = ["Next Steps"]
+  - outline = opening + core + closing
+  - print(" -> ".join(outline))
+  expected_stdout: Context -> Architecture -> Trade-offs -> Incident -> Next Steps
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define opening, core, and closing before concatenating them into outline.
+  - Concatenate opening + core + closing in that order.
+  - Join outline with " -> " and print it.
+- id: st10
+  type: predict
+  title: Pick the headline metrics for a staff-level review
+  code: |
+    metrics = {"p95_ms": 420, "eval_accuracy": 0.92, "mttr_min": 18, "lines_of_code": 640}
+    headline = [k for k in ("p95_ms", "eval_accuracy", "mttr_min") if k in metrics]
+    print(",".join(headline))
+  answer: 1
+  choices:
+  - text: p95_ms,eval_accuracy,mttr_min,lines_of_code
+    why: lines_of_code is omitted because reviewers care about latency, quality, and reliability, not LOC.
+  - text: p95_ms,eval_accuracy,mttr_min
+    why: Only the three outcome metrics in the tuple are selected and joined.
+  - text: 420,0.92,18
+    why: The comprehension collects key names k, not their values.
+  - text: eval_accuracy,mttr_min,p95_ms
+    why: The comprehension preserves the order of the tuple ("p95_ms", "eval_accuracy", "mttr_min").
+  hint_levels:
+  - The comprehension iterates over ("p95_ms", "eval_accuracy", "mttr_min").
+  - All three keys exist in metrics.
+  - Join the key names with commas in that exact order.
+- id: st11
+  type: code
+  title: Format a standardized English trade-off card
+  task: |
+    Write format_tradeoff_card(decision, chosen, alternative, benefit, cost, mitigation).
+    Strip whitespace from all six strings. If any argument is not a string or is blank after stripping,
+    raise ValueError("incomplete tradeoff").
+    Return a 4-line string joined by "\n":
+    "Decision: <decision> (<chosen> over <alternative>)\n"
+    "Benefit: <benefit>\n"
+    "Cost: <cost>\n"
+    "Mitigation: <mitigation>"
+  exercise: exercises/practice.py
+  function: format_tradeoff_card
+  test_class: FormatTradeoffCard
+  hint_levels:
+  - Validate that every argument is a str and non-empty after strip().
+  - Raise ValueError("incomplete tradeoff") if any field fails validation.
+  - Join the four formatted lines with "\n".
+- id: st12
+  type: read
+  title: Answer tough Q&A directly before adding nuance
+  body: |
+    When a reviewer asks a sharp question ("Why not Postgres from day one?"), use **Direct Answer First**:
+    1. **Direct answer** in one sentence ("We chose SQLite for v1 to ship in one week with zero DB ops.").
+    2. **Evidence** ("Peak write load is 4 QPS, well within SQLite's WAL budget.").
+    3. **Boundary / next step** ("Our repository layer isolates SQL so we migrate to Postgres if writes pass 50 QPS.").
+- id: st13
+  type: predict
+  title: Check whether a Q&A response answers directly first
+  code: |
+    answer = "We chose SQLite to ship v1 faster. At 4 QPS peak, writes stay under 5 ms. Above 50 QPS we migrate to Postgres."
+    sentences = [s.strip() for s in answer.split(".") if s.strip()]
+    print(len(sentences), sentences[0].startswith("We chose"))
+  answer: 3
+  choices:
+  - text: 4 True
+    why: Splitting on "." produces 3 non-empty sentences, not 4.
+  - text: 3 False
+    why: The first sentence starts with "We chose", so startswith returns True.
+  - text: 2 True
+    why: There are 3 sentences separated by periods.
+  - text: 3 True
+    why: There are 3 concise sentences and the first gives a direct answer.
+  hint_levels:
+  - Count the non-empty pieces after splitting answer on ".".
+  - Check whether the first sentence starts with "We chose".
+  - Print the count (3) and the boolean (True).
+- id: st14
+  type: code
+  title: Audit a five-minute presentation slide deck
+  task: |
+    Write score_presentation_deck(slides).
+    slides is a list of dicts, each with "title" (str), "bullets" (list of str), and "seconds" (int).
+    Compute total_seconds = sum(s["seconds"] for s in slides).
+    Collect sorted issue codes:
+    - "slide_count": len(slides) < 4 or len(slides) > 7.
+    - "dense_slide": any slide has more than 4 bullets or any bullet has more than 14 whitespace-separated words.
+    - "timing_out_of_range": total_seconds < 240 or total_seconds > 300.
+    Return {"ok": len(issues) == 0, "total_seconds": total_seconds, "issues": sorted(issues)}.
+  exercise: exercises/practice.py
+  function: score_presentation_deck
+  test_class: ScorePresentationDeck
+  hint_levels:
+  - Compute total_seconds across all slides first.
+  - Check slide count (4..7), bullet count (<= 4) and bullet word length (<= 14), and timing (240..300).
+  - Return the result dict with sorted issues.
+- id: st15
+  type: predict
+  title: Compute remaining Q&A buffer in a ten-minute slot
+  code: |
+    slot_seconds = 600
+    talk_seconds = 285
+    qa_buffer = slot_seconds - talk_seconds
+    print(qa_buffer, qa_buffer >= 300)
+  answer: 1
+  choices:
+  - text: 315 False
+    why: 315 >= 300 is True, not False.
+  - text: 315 True
+    why: A 285-second talk leaves 315 seconds (over 5 minutes) for Q&A.
+  - text: 285 True
+    why: qa_buffer is 600 - 285 = 315, not 285.
+  - text: 300 True
+    why: 600 - 285 equals 315.
+  hint_levels:
+  - Subtract talk_seconds (285) from slot_seconds (600).
+  - 600 - 285 = 315.
+  - Compare 315 >= 300.
+- id: st16
+  type: terminal
+  title: Time and rehearse your five-minute English pitch
+  guide: handson.md
+  check: Optional and ungraded. Verify your script fits in 240-300 seconds at 130 WPM and rehearse aloud once.
+- id: st17
+  type: explain
+  title: Deliver your opening and primary trade-off in English
+  prompt: Write a four to six sentence English opening for your 5-minute capstone presentation covering the problem, the v1 architecture, your biggest trade-off (benefit, cost, mitigation), and one measured result or incident lesson.
+  rubric:
+  - States the problem and v1 architecture concisely in English.
+  - Explains one major trade-off with explicit benefit, cost, and mitigation or revisit trigger.
+  - Cites at least one concrete metric (latency, eval accuracy, SLO, or incident MTTR).
+  model_answer: Our support team tags 10,000 tickets daily by hand, so we built a Support Ticket Triage Service using a Python HTTP API, SQLite, and an LLM classifier deployed on Kubernetes with CI gates. We chose SQLite over managed Postgres for v1 to eliminate database operations and ship in one week, accepting lower concurrent write throughput as the trade-off. To mitigate that risk, we keep transactions short behind a repository interface and set a revisit trigger at 50 writes per second. On our offline eval set, triage accuracy reached 92% with a 420 ms p95 latency, and our simulated incident drill reduced rollback MTTR to 18 minutes by adding a CI JSON-fallback test.
+- id: st18
+  type: boss
+  title: Capstone five-minute pitch readiness check
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the presentation deck audit in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  vocab: true

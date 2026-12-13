@@ -1,0 +1,48 @@
+id: s5.m01.u02
+title: Writing requirements and user stories in English
+stage: 5
+module: From Idea to Requirements
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m01.u01
+objectives:
+- Write clear user stories with role, goal, and benefit in English.
+- Replace vague adjectives with measurable acceptance criteria.
+- Validate user stories and Given-When-Then acceptance criteria in Python.
+skills:
+- design.requirements
+- design.acceptance-criteria
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'NASA Systems Engineering Handbook: How to Write a Good Requirement'
+  url: https://www.nasa.gov/reference/appendix-c-how-to-write-a-good-requirement/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: user story
+  ja: ユーザーストーリー
+- en: acceptance criteria
+  ja: 受け入れ基準
+- en: stakeholder
+  ja: ステークホルダー（関係者）
+- en: ambiguous
+  ja: 曖昧な
+- en: testable
+  ja: テスト可能な
+- en: backlog
+  ja: バックログ
+- en: precondition
+  ja: 事前条件
+- en: scope
+  ja: スコープ（対象範囲）

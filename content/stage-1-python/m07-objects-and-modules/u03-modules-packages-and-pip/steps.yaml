@@ -1,0 +1,296 @@
+# Play sequence for Modules, packages, and pip.
+unit: s1.m07.u03
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Modules and import forms"
+    body: |
+      Any `.py` file is a **module**. Splitting a project into modules keeps
+      each file focused and reusable. Python supports three main import styles:
+
+      ```python
+      import math                   # access as math.sqrt(9)
+      from pathlib import Path      # access directly as Path("app.log")
+      import urllib.parse as urlparse  # alias for clarity or brevity
+      ```
+
+      Avoid `from module import *` in application code: it hides where names
+      come from and can silently overwrite variables.
+
+  - id: st02
+    type: try
+    title: "Import a specific function from math"
+    starter: |
+      import math
+
+      print(math.floor(4.2))
+    task: "Run the code. Then change the import to `from math import ceil` and call `print(ceil(4.2))` so it prints 5."
+    check: {stdout_line: "5"}
+
+  - id: st03
+    type: predict
+    title: "What is __name__ when running a script?"
+    code: |
+      import json
+
+      print(__name__, json.__name__)
+    choices:
+      - text: "__main__ __main__"
+        why: "Only the script executed directly has __name__ == '__main__'; imported modules have their module name."
+      - text: "__main__ json"
+        why: "Correct. The running script's __name__ is '__main__', while the imported json module's __name__ is 'json'."
+      - text: "main json"
+        why: "Python uses double underscores: '__main__', not 'main'."
+      - text: "script json"
+        why: "The top-level script is always named '__main__'."
+    answer: 1
+    hint_levels:
+      - "What value does __name__ have in the file being executed directly?"
+      - "It is '__main__', whereas an imported module has its own name ('json')."
+      - "Output: __main__ json."
+
+  - id: st04
+    type: read
+    title: "Guarding script code with __main__"
+    body: |
+      When Python imports a module, it executes every top-level statement in
+      that file. If your module runs a server or prints output at top level,
+      importing it in tests will trigger that side effect!
+
+      Wrap runnable script code inside an **entry point** guard:
+
+      ```python
+      def format_host(host, port=443):
+          return f"{host}:{port}"
+
+      if __name__ == "__main__":
+          print(format_host("api01"))
+      ```
+
+      Now `python3 tool.py` runs the `if` block, while `import tool` only
+      defines `format_host`.
+
+  - id: st05
+    type: predict
+    title: "Dynamic module namespace with types.SimpleNamespace"
+    code: |
+      import math as m
+      from math import floor
+
+      print(m.__name__, floor(3.9))
+    choices:
+      - text: "m 3"
+        why: "An import alias changes the local variable name `m`, not the module's __name__ attribute ('math')."
+      - text: "math 3"
+        why: "Correct. m.__name__ is still 'math', and floor(3.9) is 3."
+      - text: "math 4"
+        why: "floor rounds down toward negative infinity, so floor(3.9) is 3."
+      - text: "m 4"
+        why: "m.__name__ is 'math' and floor(3.9) is 3."
+    answer: 1
+    hint_levels:
+      - "Does `import math as m` change `math.__name__`?"
+      - "No—the module object still knows its real name 'math'."
+      - "floor(3.9) is 3, so output is math 3."
+
+  - id: st06
+    type: read
+    title: "Packages, sys.path, and pip"
+    body: |
+      A **package** is a directory containing modules (and usually an
+      `__init__.py` file) so you can organize code hierarchically:
+
+      ```text
+      netops/
+        __init__.py
+        checks.py    # import netops.checks
+        http.py      # from netops.http import fetch
+      ```
+
+      Python searches the directories listed in `sys.path` in order to locate
+      modules. To install third-party libraries from PyPI inside a virtual
+      environment, use `pip install` or `uv add`, and **pin** exact versions
+      (`requests==2.32.3`) in `requirements.txt` or a lockfile so builds stay
+      reproducible across machines.
+
+  - id: st07
+    type: predict
+    title: "Splitting a dotted module path"
+    code: |
+      dotted = "netops.checks.dns"
+      parts = dotted.split(".")
+      print("/".join(parts) + ".py")
+    choices:
+      - text: "netops/checks/dns.py"
+        why: "Correct. Each dot in a Python module path maps to a directory separator on disk."
+      - text: "netops.checks.dns.py"
+        why: "split('.') and '/'.join(...) replace every dot with '/'."
+      - text: "/netops/checks/dns.py"
+        why: "'/'.join(parts) puts '/' between segments, not at the start."
+      - text: "netops/checks/dns/__init__.py"
+        why: "This code appends '.py', not '/__init__.py'."
+    answer: 0
+    hint_levels:
+      - "What does dotted.split('.') return?"
+      - "['netops', 'checks', 'dns']."
+      - "Joining with '/' and adding '.py' yields netops/checks/dns.py."
+
+  - id: st08
+    type: predict
+    title: "Checking a module in sys.modules"
+    code: |
+      import sys
+      import pathlib
+
+      print("pathlib" in sys.modules, isinstance(sys.path, list))
+    choices:
+      - text: "False True"
+        why: "Importing pathlib caches it in sys.modules under the key 'pathlib'."
+      - text: "True True"
+        why: "Correct. Imported modules are cached in sys.modules, and sys.path is a list of search directories."
+      - text: "True False"
+        why: "sys.path is a standard Python list of directory path strings."
+      - text: "False False"
+        why: "Both conditions are True."
+    answer: 1
+    hint_levels:
+      - "Where does Python cache modules after importing them?"
+      - "In the sys.modules dictionary, keyed by module name."
+      - "sys.path is a list, so output is True True."
+
+  - id: st09
+    type: predict
+    title: "Parsing a pinned requirement line"
+    code: |
+      line = "httpx==0.28.1  # async client"
+      clean = line.split("#", 1)[0].strip()
+      pkg, sep, ver = clean.partition("==")
+      print(pkg, bool(sep), ver)
+    choices:
+      - text: "httpx True 0.28.1"
+        why: "Correct. Stripping the comment leaves 'httpx==0.28.1', which partitions cleanly on '=='."
+      - text: "httpx True 0.28.1  # async client"
+        why: "split('#', 1)[0] removes the inline comment first."
+      - text: "httpx False 0.28.1"
+        why: "'==' is present, so sep is '==' (truthy)."
+      - text: "httpx==0.28.1 False "
+        why: "partition('==') splits on '==' into pkg='httpx', sep='==', ver='0.28.1'."
+    answer: 0
+    hint_levels:
+      - "What does line.split('#', 1)[0].strip() produce?"
+      - "'httpx==0.28.1'."
+      - "partition('==') gives ('httpx', '==', '0.28.1'), printing: httpx True 0.28.1."
+
+  - id: st10
+    type: parsons
+    title: "Write a module with a __main__ guard"
+    task: "Arrange the lines to define a helper function and call it only when run as __main__."
+    lines:
+      - "def greet(service):"
+      - '    return f"{service} ready"'
+      - 'if __name__ == "__main__":'
+      - '    print(greet("api01"))'
+    expected_stdout: "api01 ready"
+    hint_levels:
+      - "Define greet(service) first."
+      - "Put the if __name__ == '__main__': guard after the function definition."
+      - "Call print(greet('api01')) indented inside the guard."
+
+  - id: st11
+    type: fix
+    title: "Fix shadowing a standard library name"
+    task: "format_json(data) should serialize data using the json module, but a parameter shadows `json`. Fix it."
+    starter: |
+      import json
+
+      def format_json(json):
+          return json.dumps(json, sort_keys=True)
+    tests: |
+      assert format_json({"b": 2, "a": 1}) == '{"a": 1, "b": 2}'
+      assert format_json([]) == "[]"
+    solution: |
+      import json
+
+      def format_json(data):
+          return json.dumps(data, sort_keys=True)
+    explanation: "Naming a parameter (or local file) `json` shadows the imported `json` module, causing AttributeError: 'dict' object has no attribute 'dumps'."
+    hint_levels:
+      - "Inside format_json, what does the name `json` refer to?"
+      - "The parameter `json` hides the imported `json` module."
+      - "Rename the parameter from `json` to `data`."
+
+  - id: st12
+    type: fix
+    title: "Fix inline comment handling in requirements"
+    task: "strip_comment(line) should remove '#' comments and surrounding whitespace. Fix the bug."
+    starter: |
+      def strip_comment(line):
+          return line.strip("#").strip()
+    tests: |
+      assert strip_comment("requests==2.32.3 # http") == "requests==2.32.3"
+      assert strip_comment("  # full comment") == ""
+      assert strip_comment("pytest==8.3.0") == "pytest==8.3.0"
+    solution: |
+      def strip_comment(line):
+          return line.split("#", 1)[0].strip()
+    explanation: "str.strip('#') only removes '#' characters at the ends of the string. Use split('#', 1)[0].strip() to drop everything from '#' onward."
+    hint_levels:
+      - "What does 'requests==2.32.3 # http'.strip('#') return?"
+      - "strip('#') does not remove text after a '#' in the middle of a line."
+      - "Use line.split('#', 1)[0].strip()."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: parse a requirements.txt line"
+    exercise: exercises/practice.py
+    function: parse_requirement
+    test_class: ParseRequirement
+    hint_levels:
+      - "Remove any inline '#' comment and strip whitespace; return None if empty."
+      - "Look for the first version operator ('==', '>=', '<=', '!=', '~=', '>', '<') to split package name and specifier."
+      - "Return (name.strip(), spec.strip())—or (clean, '') if there is no version specifier."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: convert dotted module name to path"
+    exercise: exercises/practice.py
+    function: module_to_path
+    test_class: ModuleToPath
+    hint_levels:
+      - "Split module_name on '.' and check that it is non-empty and every segment satisfies segment.isidentifier()."
+      - "Raise ValueError if any segment is invalid."
+      - "Join segments with '/' and append '/__init__.py' if is_package else '.py'."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: find unpinned dependencies"
+    exercise: exercises/practice.py
+    function: find_unpinned
+    test_class: FindUnpinned
+    hint_levels:
+      - "Iterate over requirements_text.splitlines(), stripping comments and skipping blank lines."
+      - "A requirement is pinned only if it contains '==' with a non-empty version after it."
+      - "For any unpinned requirement, extract the package name (before any >=, <=, ~=, !=, >, <) and append it to the result list."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: build a two-module package"
+    guide: handson.md
+    check: "The commit exists and `python3 -m netops.cli` prints the expected output."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why you should put executable script code inside `if __name__ == '__main__':` and why production projects pin dependency versions."
+    rubric: [explains importing executes top-level code, explains __main__ guard prevents side effects on import, explains version pinning keeps builds reproducible]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Package Inspector"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st07, st08, st09, st11, st14]
+
+review_cards:
+  from_steps: [st03, st05, st07, st08, st09]
+  vocab: true

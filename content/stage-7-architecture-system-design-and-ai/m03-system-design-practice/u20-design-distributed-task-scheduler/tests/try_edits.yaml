@@ -1,0 +1,2 @@
+- find: cap = 120
+  replace: cap = 60

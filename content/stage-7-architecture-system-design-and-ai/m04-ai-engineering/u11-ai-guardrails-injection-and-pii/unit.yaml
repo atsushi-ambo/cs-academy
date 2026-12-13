@@ -1,0 +1,54 @@
+id: s7.m04.u11
+title: AI guardrails, prompt injection defense, and PII redaction
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u06
+objectives:
+- Redact emails, SSNs, and phone numbers from prompts and logs using regex patterns.
+- Detect direct and indirect prompt injection attempts case-insensitively.
+- Isolate untrusted retrieved text inside escaped XML-style delimiters.
+- Enforce output policy checks and tool allowlists as defense in depth.
+skills:
+- ai.pii-redaction
+- ai.prompt-injection-defense
+- ai.guardrails
+- ai.untrusted-context
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: OWASP Top 10 for LLM Applications
+  url: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+- kind: official_doc
+  title: Python re.subn documentation
+  url: https://docs.python.org/3/library/re.html#re.subn
+- kind: official_doc
+  title: Python Regular Expression HOWTO
+  url: https://docs.python.org/3/howto/regex.html
+vocab:
+- en: PII
+  ja: 個人識別情報（氏名・メール・SSN・電話番号など個人を特定できるデータ）
+- en: redaction
+  ja: 秘匿・マスキング（機密文字列をプレースホルダへ置換して隠す処理）
+- en: prompt injection
+  ja: プロンプトインジェクション（悪意ある入力でシステム指示を上書きする攻撃）
+- en: indirect prompt injection
+  ja: 間接プロンプトインジェクション（検索文書や外部データ内に潜ませた攻撃指示）
+- en: guardrail
+  ja: ガードレール（入出力やツール実行を検査し安全基準を守る制御層）
+- en: delimiter escaping
+  ja: 区切り文字エスケープ（データ内のタグを無害化し指示領域への脱出を防ぐ処理）
+- en: defense in depth
+  ja: 多層防御（単一の検知に頼らず入力・分離・権限の複数層で守る設計）
+- en: allowlist
+  ja: 許可リスト（明示的に許可されたツールや操作のみ実行を認める方式）

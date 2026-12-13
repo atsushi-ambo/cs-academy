@@ -1,0 +1,50 @@
+id: s7.m03.u05
+title: Back-of-the-envelope capacity estimation
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s7.m03.u01
+objectives:
+- Convert daily active users and actions into average and peak QPS.
+- Estimate multi-year storage requirements including replication overhead.
+- Apply the 80/20 rule to size a hot working set for in-memory caches.
+- Compare order-of-magnitude latency numbers across memory, SSD, and network hops.
+skills:
+- sysdesign.capacity-estimation
+- sysdesign.qps-sizing
+- sysdesign.storage-and-cache-sizing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python built-in numeric operations
+  url: https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex
+- kind: official_doc
+  title: Latency Numbers Every Programmer Should Know (gist)
+  url: https://gist.github.com/jboner/2841832
+vocab:
+- en: QPS
+  ja: 1秒あたりのクエリ数（Queries Per Second）
+- en: peak QPS
+  ja: 負荷が最も集中する時間帯の秒間クエリ数
+- en: DAU
+  ja: 1日あたりのアクティブユーザー数（Daily Active Users）
+- en: replication factor
+  ja: 耐障害性のためにデータを何重に複製するかを示す係数
+- en: working set
+  ja: キャッシュに載せるべき高頻度アクセス対象のデータ集合
+- en: bandwidth
+  ja: 単位時間あたりに転送できるデータ量（帯域幅）
+- en: latency
+  ja: リクエスト送信から応答開始までの遅延時間
+- en: order of magnitude
+  ja: 10倍単位のおおよその規模感（桁数）

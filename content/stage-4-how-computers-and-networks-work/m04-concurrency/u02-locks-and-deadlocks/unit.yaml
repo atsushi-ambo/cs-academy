@@ -1,0 +1,47 @@
+id: s4.m04.u02
+title: "Locks and deadlocks"
+stage: 4
+module: Concurrency
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s4.m04.u01
+objectives:
+- Use mutual-exclusion locks to protect critical sections and release them safely on errors.
+- Identify deadlocks by detecting cycles in a wait-for graph.
+- Prevent circular wait deadlocks using consistent global lock ordering.
+skills:
+- concurrency.locks-and-deadlocks
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python threading.Lock Objects
+  url: https://docs.python.org/3/library/threading.html#lock-objects
+- kind: official_doc
+  title: OSTEP — Concurrency Bugs and Deadlock
+  url: https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf
+vocab:
+- en: mutex
+  ja: 相互排他ロック
+- en: mutual exclusion
+  ja: 同時に1スレッドだけが資源を使う性質
+- en: acquire
+  ja: ロックを取得すること
+- en: release
+  ja: ロックを解放すること
+- en: deadlock
+  ja: 互いにロック解放を待ち続けて止まる状態
+- en: circular wait
+  ja: 循環待ち（デッドロックの必要条件の一つ）
+- en: lock ordering
+  ja: 全スレッドで統一した順にロックを取得する手法
+- en: wait-for graph
+  ja: スレッド間の待ち関係を表す有向グラフ

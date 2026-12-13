@@ -1,0 +1,269 @@
+unit: s7.m03.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Tunable consistency with N, W, and R
+  body: |
+    Leaderless key-value stores (such as Dynamo and Cassandra) replicate each key across `N` nodes on a consistent hash ring.
+    A coordinator sends writes to all `N` replicas and waits for `W` acknowledgments; for reads, it waits for `R` responses.
+    When `W + R > N`, the read set and write set are guaranteed to overlap on at least one node holding the newest version (**strong consistency**).
+    Choosing smaller `W` or `R` (such as `W=1, R=1`) lowers latency and boosts availability under failure, trading off for **eventual consistency**.
+- id: st02
+  type: read
+  title: Detecting write conflicts with vector clocks
+  body: |
+    In a leaderless store, two clients can write to different replicas at the same time.
+    A **vector clock** is a map `{node_id: counter}` attached to each version.
+    Comparing two clocks `A` and `B` across all keys (missing keys default to `0`):
+    - **equal**: `A[k] == B[k]` for every node `k`.
+    - **before**: `A[k] <= B[k]` for all `k` and strictly `<` for at least one (`B` supersedes `A`).
+    - **after**: `A[k] >= B[k]` for all `k` and strictly `>` for at least one (`A` supersedes `B`).
+    - **concurrent**: `A` is ahead on at least one node and `B` is ahead on another — a **concurrent conflict** that the client or merge rule must reconcile.
+- id: st03
+  type: predict
+  title: Check whether N=3, W=2, R=2 gives strong consistency
+  code: |
+    n, w, r = 3, 2, 2
+    print(w + r > n)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: 2 + 2 = 4 > 3, so any 2 read replicas must overlap with the 2 write replicas.
+  - text: 'False'
+    why: 4 is strictly greater than 3, guaranteeing overlap.
+  - text: '4'
+    why: The expression compares w + r > n, producing a boolean.
+  - text: '3'
+    why: The expression prints a boolean, not n.
+  hint_levels:
+  - Compute w + r = 2 + 2.
+  - Compare 4 > 3.
+  - Print the resulting boolean True.
+- id: st04
+  type: try
+  title: Raise R to achieve a strong quorum
+  task: Change r from 1 to 2 so the script prints strong.
+  starter: |
+    n, w, r = 3, 2, 1
+    print("strong" if w + r > n else "eventual")
+  check:
+    stdout_line: strong
+- id: st05
+  type: code
+  title: Validate strong quorum parameters
+  task: |
+    Write is_strong_quorum(n, w, r).
+    Validate that n, w, r are ints (not bool) with n >= 1, 1 <= w <= n, and 1 <= r <= n;
+    otherwise raise ValueError.
+    Return True if w + r > n, else False.
+  exercise: exercises/practice.py
+  function: is_strong_quorum
+  test_class: IsStrongQuorum
+  hint_levels:
+  - Check type(x) is int for n, w, and r so booleans are rejected.
+  - Ensure n >= 1, 1 <= w <= n, and 1 <= r <= n, raising ValueError otherwise.
+  - Return w + r > n.
+- id: st06
+  type: predict
+  title: Check fast eventual consistency settings
+  code: |
+    n, w, r = 3, 1, 1
+    print(w + r > n)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: 1 + 1 = 2 is not greater than 3, so a reader can hit a stale replica.
+  - text: 'False'
+    why: With W=1 and R=1 on 3 replicas, reads and writes might never overlap.
+  - text: '2'
+    why: The comparison outputs a boolean, not the sum.
+  - text: 'None'
+    why: Comparisons always evaluate to True or False.
+  hint_levels:
+  - Compute w + r = 1 + 1 = 2.
+  - Compare 2 > 3.
+  - 2 > 3 evaluates to False.
+- id: st07
+  type: fix
+  title: Increment a vector clock without mutating the caller
+  task: |
+    Fix increment_clock(vc, node) so it returns a new dict with node's counter incremented by 1
+    (defaulting from 0 if absent) without modifying the input dict vc.
+  starter: |
+    def increment_clock(vc, node):
+        vc[node] = vc.get(node, 0) + 1
+        return vc
+  solution: |
+    def increment_clock(vc, node):
+        updated = dict(vc)
+        updated[node] = updated.get(node, 0) + 1
+        return updated
+  tests: |
+    orig = {"s1": 1}
+    nxt = increment_clock(orig, "s1")
+    assert nxt == {"s1": 2}
+    assert orig == {"s1": 1}
+    nxt2 = increment_clock(orig, "s2")
+    assert nxt2 == {"s1": 1, "s2": 1}
+    assert orig == {"s1": 1}
+  hint_levels:
+  - Mutating vc in place corrupts the previous version's clock.
+  - Copy vc into a new dict first using dict(vc).
+  - Increment updated[node] and return updated.
+  explanation: |-
+    Vector clocks belong to immutable versions of a key.
+    Copying the dict before incrementing prevents aliasing bugs where two versions accidentally share one clock object.
+- id: st08
+  type: code
+  title: Compare two vector clocks for causality or conflict
+  task: |
+    Write compare_vector_clocks(vc_a, vc_b).
+    Treat missing node keys as 0.
+    Return:
+    - "equal" if all node counters match,
+    - "before" if vc_a <= vc_b on every node and < on at least one,
+    - "after" if vc_a >= vc_b on every node and > on at least one,
+    - "concurrent" otherwise.
+  exercise: exercises/practice.py
+  function: compare_vector_clocks
+  test_class: CompareVectorClocks
+  hint_levels:
+  - Collect all_nodes = set(vc_a) | set(vc_b).
+  - Track two booleans, a_less and b_less, comparing vc_a.get(k, 0) and vc_b.get(k, 0).
+  - If both True return "concurrent"; if neither True return "equal"; else return "before" or "after".
+- id: st09
+  type: predict
+  title: Check causal dominance between vector clocks
+  code: |
+    a = {"s1": 2, "s2": 1}
+    b = {"s1": 2, "s2": 2}
+    print(all(a.get(k, 0) <= b.get(k, 0) for k in set(a) | set(b)))
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Every entry in a is <= the corresponding entry in b, so a happened before b.
+  - text: 'False'
+    why: s1 is 2 <= 2 and s2 is 1 <= 2, so all() is True.
+  - text: '2'
+    why: all() returns a boolean.
+  - text: '1'
+    why: all() returns True, not 1.
+  hint_levels:
+  - Compare s1 (2 <= 2) and s2 (1 <= 2).
+  - Both comparisons are True.
+  - all([True, True]) returns True.
+- id: st10
+  type: read
+  title: Read repair, hinted handoff, and anti-entropy
+  body: |
+    Even with strong quorums, temporary network partitions can leave one replica behind.
+    Key-value stores heal drift through three mechanisms:
+    - **Read repair**: when a quorum read sees versions `[3, 2, 3]`, the coordinator returns version `3` to the client and asynchronously sends version `3` to the stale replica at index `1`.
+    - **Hinted handoff**: during an outage, a healthy neighbor stores writes with a hint and forwards them once the target node recovers.
+    - **Anti-entropy (Merkle trees)**: background jobs compare hash trees of key ranges to sync only differing buckets.
+- id: st11
+  type: parsons
+  title: Pick the newest version from quorum replies
+  task: Order the lines to pick the highest-version tuple from replica replies and print new.
+  lines:
+  - replies = [(1, "old"), (3, "new"), (2, "mid")]
+  - 'latest = max(replies, key=lambda x: x[0])'
+  - print(latest[1])
+  expected_stdout: new
+  hint_levels:
+  - Define replies first.
+  - Select latest using max() keyed on version x[0].
+  - Print latest[1] last.
+- id: st12
+  type: predict
+  title: Detect a concurrent write conflict
+  code: |
+    a = {"s1": 2, "s2": 0}
+    b = {"s1": 1, "s2": 1}
+    print(a["s1"] > b["s1"] and b["s2"] > a["s2"])
+  answer: 2
+  choices:
+  - text: 'False'
+    why: a is ahead on s1 (2 > 1) and b is ahead on s2 (1 > 0), so both sides are True.
+  - text: 'None'
+    why: Boolean and evaluates to True here.
+  - text: 'True'
+    why: Neither clock dominates the other, which identifies a concurrent conflict.
+  - text: '2'
+    why: The expression evaluates to a boolean.
+  hint_levels:
+  - Check a["s1"] > b["s1"] (2 > 1 -> True).
+  - Check b["s2"] > a["s2"] (1 > 0 -> True).
+  - True and True evaluates to True.
+- id: st13
+  type: predict
+  title: Count stale replicas needing read repair
+  code: |
+    versions = [3, 2, 3]
+    latest = max(versions)
+    print(sum(1 for v in versions if v < latest))
+  answer: 1
+  choices:
+  - text: '0'
+    why: Version 2 is older than latest version 3.
+  - text: '1'
+    why: Only the middle replica (version 2) is strictly behind version 3.
+  - text: '2'
+    why: Two replicas already have the latest version 3; only one is stale.
+  - text: '3'
+    why: 3 is the latest version number, not the count of stale replicas.
+  hint_levels:
+  - max([3, 2, 3]) is 3.
+  - Count elements strictly less than 3.
+  - Only one element (2) is less than 3.
+- id: st14
+  type: code
+  title: Perform a quorum read and flag stale replicas
+  task: |
+    Write quorum_read(replicas, r).
+    replicas is a list where each item is either None (unreachable replica) or a (version, value) tuple.
+    Raise ValueError if r < 1 or if the number of non-None replies is less than r.
+    Find the highest version among responding replicas.
+    Return {"version": max_ver, "value": latest_val, "repair_indices": stale_indices}
+    where stale_indices is the sorted list of indices i in replicas that responded (not None) with version < max_ver.
+  exercise: exercises/practice.py
+  function: quorum_read
+  test_class: QuorumRead
+  hint_levels:
+  - Collect responding (index, version, value) entries where item is not None.
+  - Raise ValueError if r < 1 or len(responding) < r.
+  - Find max_ver, pick its value, and list all responding indices whose version < max_ver.
+- id: st15
+  type: terminal
+  title: Simulate vector clock branching and read repair
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain quorum tuning and vector clock conflicts
+  prompt: In three to five English sentences, explain how W + R > N achieves strong consistency in a replicated key-value store, and why vector clocks are needed when concurrent writes occur.
+  rubric:
+  - Explain that W + R > N forces the read quorum to intersect the write quorum so at least one replica returns the latest version.
+  - Explain that vector clocks detect concurrent updates without relying on synchronized wall clocks, enabling conflict resolution and read repair.
+  model_answer: In a replicated key-value store with N copies, requiring W + R > N guarantees that any read quorum of R nodes overlaps with the W nodes that acknowledged the latest write. Because wall clocks drift across servers, vector clocks track per-node causal counters to tell whether one version supersedes another or whether two writes happened concurrently. When a quorum read discovers older versions on responding nodes, the coordinator returns the newest value and triggers read repair to bring stale replicas up to date.
+- id: st17
+  type: boss
+  title: Quorum and vector clock challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

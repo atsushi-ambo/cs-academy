@@ -1,0 +1,2 @@
+- find: num_kv_heads = 32
+  replace: num_kv_heads = 8

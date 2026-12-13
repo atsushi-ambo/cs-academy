@@ -1,0 +1,260 @@
+unit: s7.m03.u19
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Spatial indexing with Geohash
+  body: |
+    Running trigonometric distance math across millions of places on every search does an expensive full table scan.
+    **Geohash** builds a **spatial index** by alternating longitude and latitude bisection bits into a compact base-32 string.
+    Because each character represents 5 bits, shortening a string zooms out to a larger **bounding box**, allowing fast **prefix query** lookups.
+- id: st02
+  type: read
+  title: Solving the boundary problem and Quadtree trade-offs
+  body: |
+    Geohash suffers from a **boundary problem**: two cafes 50 meters apart on opposite sides of a grid line can have completely different prefixes.
+    Always query the target cell plus its 8 neighbors before filtering candidates with the **Haversine formula**.
+    When point density varies sharply (dense city centers vs. sparse deserts), an in-memory **Quadtree** adapts by recursively splitting crowded quadrants while leaving sparse areas shallow — ideal for a **read-heavy workload**.
+- id: st03
+  type: predict
+  title: Count latitude and longitude bits in a 6-char Geohash
+  code: |
+    precision = 6
+    total_bits = precision * 5
+    print(total_bits // 2)
+  answer: 1
+  choices:
+  - text: '30'
+    why: 30 is total_bits; the code prints total_bits // 2 (the latitude bits).
+  - text: '15'
+    why: Each base-32 character encodes 5 bits (30 total), split evenly into 15 longitude and 15 latitude bits.
+  - text: '6'
+    why: 6 is the character length, whereas total_bits // 2 equals 15.
+  - text: '12'
+    why: 6 * 5 = 30, and 30 // 2 = 15.
+  hint_levels:
+  - Multiply precision (6) by 5 to get total_bits = 30.
+  - Compute integer division 30 // 2.
+  - Prints 15.
+- id: st04
+  type: try
+  title: Scale Geohash precision bits
+  task: Change precision from 4 to 6 so a 6-character Geohash encodes 30 bits and prints 30.
+  starter: |
+    precision = 4
+    bits_per_char = 5
+    print(precision * bits_per_char)
+  check:
+    stdout_line: '30'
+- id: st05
+  type: code
+  title: Encode coordinates into a base-32 Geohash
+  task: |
+    Write encode_geohash(lat, lon, precision=6).
+    Validate lat in [-90.0, 90.0], lon in [-180.0, 180.0] (neither a bool), and precision is an int (not bool) in 1..12; otherwise raise ValueError.
+    Use standard alternating bit bisection: even bits bisect longitude [-180.0, 180.0] and odd bits bisect latitude [-90.0, 90.0] (bit 1 when value >= mid, else 0).
+    Group every 5 bits MSB-first into characters from "0123456789bcdefghjkmnpqrstuvwxyz" and return the precision-length string.
+  exercise: exercises/practice.py
+  function: encode_geohash
+  test_class: EncodeGeohash
+  hint_levels:
+  - Validate coordinate bounds and precision first (reject booleans with isinstance(x, bool)).
+  - Alternate between bisecting lon_range (even bits) and lat_range (odd bits), shifting each bit into a 5-bit accumulator.
+  - Map each 5-bit integer using BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz" until len(out) == precision.
+- id: st06
+  type: predict
+  title: Spot a Geohash grid boundary mismatch
+  code: |
+    center_cell = "9q8yy"
+    nearby_cell = "9q8yv"
+    print(center_cell == nearby_cell)
+  answer: 0
+  choices:
+  - text: 'False'
+    why: Adjacent cells across a grid boundary have different Geohash strings, so searching only center_cell misses nearby_cell.
+  - text: 'True'
+    why: '"9q8yy" and "9q8yv" differ in their fifth character.'
+  - text: '9q8yy'
+    why: The == comparison prints a boolean.
+  - text: '9q8yv'
+    why: Comparing two distinct strings evaluates to False.
+  hint_levels:
+  - Compare the strings "9q8yy" and "9q8yv".
+  - Their last characters differ ('y' vs 'v').
+  - Prints False.
+- id: st07
+  type: fix
+  title: Guard Quadtree node splitting with strict capacity and max depth
+  task: |
+    Fix should_subdivide_quadtree(point_count, capacity, depth, max_depth).
+    Return True only when point_count strictly exceeds capacity AND depth is strictly less than max_depth.
+  starter: |
+    def should_subdivide_quadtree(point_count, capacity, depth, max_depth):
+        return point_count >= capacity
+  solution: |
+    def should_subdivide_quadtree(point_count, capacity, depth, max_depth):
+        return point_count > capacity and depth < max_depth
+  tests: |
+    assert should_subdivide_quadtree(101, 100, 3, 8) is True
+    assert should_subdivide_quadtree(100, 100, 3, 8) is False
+    assert should_subdivide_quadtree(500, 100, 8, 8) is False
+  hint_levels:
+  - A node at exact capacity (point_count == capacity) does not need to split yet.
+  - Check depth < max_depth so identical or clustered points cannot split forever.
+  - Return point_count > capacity and depth < max_depth.
+  explanation: |-
+    Quadtrees only subdivide when point_count > capacity, and enforcing depth < max_depth prevents infinite recursion when many places share the same coordinates.
+- id: st08
+  type: code
+  title: Calculate great-circle distance with Haversine
+  task: |
+    Write haversine_km(lat1, lon1, lat2, lon2).
+    Validate all four coordinates are int or float (not bool) within [-90, 90] for latitudes and [-180, 180] for longitudes; otherwise raise ValueError.
+    Compute and return the Haversine distance in kilometers using Earth radius 6371.0 km.
+  exercise: exercises/practice.py
+  function: haversine_km
+  test_class: HaversineKm
+  hint_levels:
+  - Convert lat/lon values to radians using math.radians().
+  - Compute a = sin(dlat/2)^2 + cos(lat1)*cos(lat2)*sin(dlon/2)^2.
+  - Return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(a))).
+- id: st09
+  type: predict
+  title: Decide whether a Quadtree leaf should split
+  code: |
+    points_in_tile = 120
+    max_capacity = 100
+    depth = 3
+    max_depth = 8
+    print("split" if points_in_tile > max_capacity and depth < max_depth else "leaf")
+  answer: 2
+  choices:
+  - text: leaf
+    why: 120 exceeds max_capacity (100) and depth 3 is under max_depth (8), so the tile splits.
+  - text: '120'
+    why: The conditional prints "split" or "leaf".
+  - text: split
+    why: Both conditions hold (120 > 100 and 3 < 8), triggering quadrant subdivision.
+  - text: '3'
+    why: The print statement outputs the decision string "split".
+  hint_levels:
+  - Check 120 > 100 (True) and 3 < 8 (True).
+  - Take the True branch of the conditional.
+  - Prints split.
+- id: st10
+  type: read
+  title: Scaling reads and separating business metadata
+  body: |
+    Location search is overwhelmingly read-heavy, while adding or editing a restaurant happens infrequently.
+    Keeping only `(place_id, lat, lon)` inside the in-memory spatial index shrinks memory footprint so an entire continent's places fit inside RAM across multiple read replicas.
+    Rich details (name, photos, hours, reviews) live in a separate database or cache keyed by `place_id` and are fetched only for the final top-K nearby IDs.
+- id: st11
+  type: parsons
+  title: Compute one Geohash longitude bisection bit
+  task: Order the lines to bisect the initial longitude range and print the resulting bit.
+  lines:
+  - lon, low, high = 139.7, -180.0, 180.0
+  - mid = (low + high) / 2
+  - bit = "1" if lon >= mid else "0"
+  - print(bit)
+  expected_stdout: '1'
+  hint_levels:
+  - Initialize lon, low, and high first.
+  - Compute mid before comparing lon >= mid.
+  - Print bit last.
+- id: st12
+  type: predict
+  title: Filter spatial candidates by exact radius
+  code: |
+    candidates = [
+        {"id": "p1", "km": 1.2},
+        {"id": "p2", "km": 5.4},
+        {"id": "p3", "km": 3.0},
+    ]
+    print([c["id"] for c in candidates if c["km"] <= 3.0])
+  answer: 1
+  choices:
+  - text: "['p1']"
+    why: The filter uses <= 3.0, so p3 at exactly 3.0 km is also included.
+  - text: "['p1', 'p3']"
+    why: Both p1 (1.2 km) and p3 (3.0 km) satisfy km <= 3.0, while p2 (5.4 km) is excluded.
+  - text: "['p1', 'p2', 'p3']"
+    why: p2 is 5.4 km away, exceeding the 3.0 km radius.
+  - text: "['p2']"
+    why: The comprehension keeps places within <= 3.0 km, not outside it.
+  hint_levels:
+  - Test each candidate's km against <= 3.0.
+  - 1.2 <= 3.0 is True, 5.4 <= 3.0 is False, 3.0 <= 3.0 is True.
+  - Prints ['p1', 'p3'].
+- id: st13
+  type: predict
+  title: Prune distant places with a Geohash prefix set
+  code: |
+    prefixes = {"9q8yy", "9q8yv"}
+    places = [("cafe_a", "9q8yyk"), ("cafe_b", "9q8zn1")]
+    print([name for name, gh in places if gh[:5] in prefixes])
+  answer: 3
+  choices:
+  - text: "['cafe_a', 'cafe_b']"
+    why: cafe_b has 5-char prefix "9q8zn", which is not in prefixes.
+  - text: "['cafe_b']"
+    why: cafe_a matches "9q8yy" while cafe_b does not match either prefix.
+  - text: '[]'
+    why: '"9q8yyk"[:5] == "9q8yy", which is present in prefixes.'
+  - text: "['cafe_a']"
+    why: Prefix filtering keeps only cafe_a before running more expensive Haversine distance math.
+  hint_levels:
+  - 'Slice each place''s geohash to 5 characters: "9q8yy" and "9q8zn".'
+  - Check membership in {"9q8yy", "9q8yv"}.
+  - Only cafe_a matches, printing ['cafe_a'].
+- id: st14
+  type: code
+  title: Search nearby places with two-stage Geohash and Haversine filtering
+  task: |
+    Write find_nearby_places(places, center_lat, center_lon, radius_km, allowed_prefixes).
+    Validate center_lat/center_lon, radius_km > 0 (not bool), and each item in allowed_prefixes is a non-empty str; otherwise raise ValueError. If allowed_prefixes is empty, return [].
+    Encode each place at precision min(12, max(6, max(len(p) for p in allowed_prefixes))).
+    Keep places whose Geohash starts with any prefix in allowed_prefixes AND whose haversine_km to (center_lat, center_lon) is <= radius_km.
+    Return dicts {"id": place["id"], "geohash": gh, "distance_km": round(dist, 3)} sorted by (distance_km, id).
+    Keep your implementation self-contained inside find_nearby_places (import math inside if needed).
+  exercise: exercises/practice.py
+  function: find_nearby_places
+  test_class: FindNearbyPlaces
+  hint_levels:
+  - Validate center coordinates, positive radius_km, and non-empty prefix strings; return [] early if allowed_prefixes is empty.
+  - Encode each place with encode_geohash and check any(gh.startswith(p) for p in allowed_prefixes) before calling haversine_km.
+  - Filter by dist <= radius_km, round distance_km to 3 decimals, and sort by (item["distance_km"], item["id"]).
+- id: st15
+  type: terminal
+  title: Encode Geohashes and measure Tokyo-Shibuya distance
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain Geohash, Quadtree, and two-stage spatial search
+  prompt: In three to five English sentences, explain how Geohash and Quadtree indexes speed up proximity queries, why Geohash searches must check neighbor cells, and why services separate spatial coordinates from business metadata.
+  rubric:
+  - Explain Geohash prefix indexing and neighbor-cell queries to solve the boundary problem.
+  - Explain Quadtree adaptive subdivision for skewed spatial densities.
+  - Explain two-stage Haversine filtering and separating compact spatial indexes from full metadata storage.
+  model_answer: A geospatial proximity service scales read-heavy nearby queries by narrowing candidates through a spatial index before computing exact Haversine distances. Geohash encodes interleaved longitude and latitude bits into base-32 strings for fast prefix lookups, but queries must include the 8 neighboring cells to avoid missing places across grid boundaries. Alternatively, an in-memory Quadtree adapts to uneven city-versus-rural density by splitting quadrants only when point counts exceed capacity up to a maximum depth, while keeping compact coordinates separate from rich place metadata.
+- id: st17
+  type: boss
+  title: Geospatial indexing and proximity search challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

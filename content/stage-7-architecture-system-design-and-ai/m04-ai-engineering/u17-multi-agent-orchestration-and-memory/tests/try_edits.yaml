@@ -1,0 +1,2 @@
+- find: max_hops = 6
+  replace: max_hops = 4

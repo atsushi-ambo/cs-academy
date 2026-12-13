@@ -1,0 +1,271 @@
+unit: s7.m03.u20
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Two-level scheduling and interval alignment
+  body: |
+    A distributed scheduler separates durable job definitions (**cron expression** or fixed-interval schedules) from a partitioned dispatch queue (**two-level scheduling**).
+    Only jobs due within the upcoming minute move into the fast dispatch queue.
+    When an interval job wakes up late after downtime, skipping missed past ticks prevents a catch-up storm by aligning the next execution to the earliest grid tick strictly after `now_ts`.
+- id: st02
+  type: read
+  title: Worker leases, heartbeats, backoff, and DLQs
+  body: |
+    To prevent two workers from running the same job at once—or a crashed worker from locking a job forever—a worker acquires a time-limited **worker lease** (`lease_until = now_ts + lease_sec`) and extends it with a periodic **heartbeat**.
+    Because a paused worker could finish slowly after its lease expires, handlers must be **idempotent workers**.
+    Failed tasks retry with **exponential backoff** plus **jitter** until hitting `max_attempts`, when they move to a **dead-letter queue (DLQ)**.
+- id: st03
+  type: predict
+  title: Skip missed interval ticks cleanly
+  code: |
+    last_run = 100
+    interval = 10
+    now_ts = 125
+    k = (now_ts - last_run) // interval + 1
+    print(last_run + k * interval)
+  answer: 2
+  choices:
+  - text: '110'
+    why: '110 is already in the past compared to now_ts = 125.'
+  - text: '120'
+    why: '120 is still <= now_ts (125), so it is skipped.'
+  - text: '130'
+    why: k = (125 - 100) // 10 + 1 = 3, giving 100 + 30 = 130, the first grid tick strictly after 125.
+  - text: '135'
+    why: Interval ticks stay aligned to last_run + k * interval (multiples of 10 from 100), not now_ts + interval.
+  hint_levels:
+  - Compute (125 - 100) // 10 = 2, so k = 3.
+  - Multiply k * interval = 3 * 10 = 30.
+  - Add 100 + 30 = 130.
+- id: st04
+  type: try
+  title: Cap exponential backoff growth
+  task: Change cap from 120 to 60 so the backoff delay is capped at 60 seconds and prints 60.
+  starter: |
+    cap = 120
+    delay = min(cap, 10 * (2 ** 3))
+    print(delay)
+  check:
+    stdout_line: '60'
+- id: st05
+  type: code
+  title: Compute the next aligned interval execution timestamp
+  task: |
+    Write next_interval_run(last_run_ts, interval_sec, now_ts).
+    Validate last_run_ts >= 0, interval_sec > 0, and now_ts >= 0 are all ints (not bool); otherwise raise ValueError.
+    If last_run_ts + interval_sec > now_ts, return last_run_ts + interval_sec.
+    Otherwise skip missed ticks and return the smallest timestamp last_run_ts + k * interval_sec that is strictly greater than now_ts.
+  exercise: exercises/practice.py
+  function: next_interval_run
+  test_class: NextIntervalRun
+  hint_levels:
+  - Check type(x) is int and bounds on all three arguments first.
+  - Handle the normal case where last_run_ts + interval_sec > now_ts.
+  - Otherwise compute steps = (now_ts - last_run_ts) // interval_sec + 1 and return last_run_ts + steps * interval_sec.
+- id: st06
+  type: predict
+  title: Reclaim an expired worker lease
+  code: |
+    task = {"status": "running", "lease_until": 500}
+    now_ts = 500
+    can_reclaim = task["status"] == "running" and task["lease_until"] <= now_ts
+    print("reclaim" if can_reclaim else "busy")
+  answer: 0
+  choices:
+  - text: reclaim
+    why: Because lease_until (500) <= now_ts (500), the previous worker's lease has expired and another worker can reclaim it.
+  - text: busy
+    why: At now_ts == 500, the lease has expired (500 <= 500 is True).
+  - text: '500'
+    why: The print statement outputs "reclaim" or "busy".
+  - text: 'True'
+    why: The ternary expression prints the string "reclaim".
+  hint_levels:
+  - Evaluate task["status"] == "running" (True).
+  - Evaluate 500 <= 500 (True).
+  - Prints reclaim.
+- id: st07
+  type: fix
+  title: Identify expired running tasks for lease reclamation
+  task: |
+    Fix filter_reclaimable_tasks(tasks, now_ts) to return a list of task IDs eligible for reclamation.
+    Each task dict has "id", "status", and "lease_until".
+    Only tasks with status == "running" and lease_until <= now_ts are reclaimable.
+  starter: |
+    def filter_reclaimable_tasks(tasks, now_ts):
+        return [t["id"] for t in tasks if t["lease_until"] > now_ts]
+  solution: |
+    def filter_reclaimable_tasks(tasks, now_ts):
+        return [
+            t["id"]
+            for t in tasks
+            if t["status"] == "running" and t["lease_until"] <= now_ts
+        ]
+  tests: |
+    tasks = [
+        {"id": "t1", "status": "running", "lease_until": 100},
+        {"id": "t2", "status": "running", "lease_until": 150},
+        {"id": "t3", "status": "completed", "lease_until": 50},
+        {"id": "t4", "status": "pending", "lease_until": 0},
+    ]
+    assert filter_reclaimable_tasks(tasks, 100) == ["t1"]
+    assert filter_reclaimable_tasks(tasks, 150) == ["t1", "t2"]
+  hint_levels:
+  - The starter checks lease_until > now_ts (active leases!) instead of expired leases (<= now_ts).
+  - Also require t["status"] == "running" so completed or pending tasks are not included.
+  - Filter with t["status"] == "running" and t["lease_until"] <= now_ts.
+  explanation: |-
+    A lease is reclaimable only when the task is still in "running" state and its lease_until <= now_ts.
+    Checking > now_ts would wrongly interrupt healthy workers while missing crashed ones.
+- id: st08
+  type: code
+  title: Acquire or reclaim a task worker lease
+  task: |
+    Write acquire_task_lease(tasks, task_id, worker_id, now_ts, lease_sec).
+    Validate task_id and worker_id are non-empty strings, now_ts >= 0, and lease_sec > 0 are ints (not bool), and task_id exists in tasks; otherwise raise ValueError.
+    A task can be leased if status == "pending", OR if status == "running" and lease_until <= now_ts.
+    If leasable, update task["status"] = "running", task["owner"] = worker_id, task["lease_until"] = now_ts + lease_sec, and return True.
+    Otherwise return False without mutating the task.
+  exercise: exercises/practice.py
+  function: acquire_task_lease
+  test_class: AcquireTaskLease
+  hint_levels:
+  - Validate strings, ints, and task_id membership in tasks first.
+  - Check status == "pending" or (status == "running" and task["lease_until"] <= now_ts).
+  - Mutate status, owner, and lease_until only when leasable and return True; else return False.
+- id: st09
+  type: predict
+  title: Compute capped exponential backoff delay
+  code: |
+    base = 5
+    attempt = 4
+    cap = 60
+    print(min(cap, base * (2 ** (attempt - 1))))
+  answer: 1
+  choices:
+  - text: '80'
+    why: Exponential growth uses (attempt - 1) = 3, so 5 * 8 = 40, not 80.
+  - text: '40'
+    why: On attempt 4, 5 * (2 ** 3) = 40, which is below the 60-second cap.
+  - text: '60'
+    why: 40 is still under the 60-second cap, so min(60, 40) returns 40.
+  - text: '20'
+    why: 2 ** (4 - 1) is 8, and 5 * 8 = 40.
+  hint_levels:
+  - Compute attempt - 1 = 3 and 2 ** 3 = 8.
+  - Multiply 5 * 8 = 40.
+  - min(60, 40) prints 40.
+- id: st10
+  type: read
+  title: Partitioning dispatch queues and preventing retry storms
+  body: |
+    At high scale, a single dispatch queue becomes a bottleneck.
+    Schedulers shard tasks by `hash(task_id) % num_shards` or separate latency-sensitive queues from heavy batch jobs so slow ETL tasks never starve email triggers.
+    When an external API goes down and thousands of tasks fail together, adding random **jitter** to **exponential backoff** desynchronizes their retries and prevents a synchronized thundering herd upon recovery.
+- id: st11
+  type: parsons
+  title: Reassign ownership after a lease expires
+  task: Order the lines to check lease expiration and print the new task owner.
+  lines:
+  - 'task = {"owner": "worker-a", "lease_until": 100}'
+  - expired = task["lease_until"] <= 120
+  - new_owner = "worker-b" if expired else task["owner"]
+  - print(new_owner)
+  expected_stdout: worker-b
+  hint_levels:
+  - Initialize task before inspecting task["lease_until"].
+  - Compute expired before selecting new_owner.
+  - Print new_owner last.
+- id: st12
+  type: predict
+  title: Route an exhausted task to the dead-letter queue
+  code: |
+    attempt = 3
+    max_attempts = 3
+    print("dlq" if attempt >= max_attempts else "retry")
+  answer: 2
+  choices:
+  - text: retry
+    why: Because attempt (3) reached max_attempts (3), the task must stop retrying and move to the DLQ.
+  - text: '3'
+    why: The conditional prints "dlq" or "retry".
+  - text: dlq
+    why: Once attempt >= max_attempts, the scheduler isolates the poison task in the dead-letter queue.
+  - text: 'True'
+    why: The ternary expression evaluates to the string "dlq".
+  hint_levels:
+  - Evaluate 3 >= 3 (True).
+  - Take the True branch of the conditional.
+  - Prints dlq.
+- id: st13
+  type: predict
+  title: Reject duplicate pickup while a lease is active
+  code: |
+    task = {"status": "running", "lease_until": 250}
+    now_ts = 200
+    print(task["status"] == "pending" or (task["status"] == "running" and task["lease_until"] <= now_ts))
+  answer: 0
+  choices:
+  - text: 'False'
+    why: The task is running and lease_until (250) > now_ts (200), so no second worker may claim it yet.
+  - text: 'True'
+    why: 250 <= 200 is False, so the active lease protects the task until timestamp 250.
+  - text: '250'
+    why: The boolean expression evaluates to False.
+  - text: running
+    why: The print statement outputs a boolean result.
+  hint_levels:
+  - Check task["status"] == "pending" (False).
+  - Check task["lease_until"] <= 200 (250 <= 200 is False).
+  - False or False prints False.
+- id: st14
+  type: code
+  title: Schedule exponential backoff retries or move to DLQ
+  task: |
+    Write schedule_retry_or_dlq(task, attempt, max_attempts, base_delay_sec, max_delay_sec, now_ts).
+    Validate attempt >= 1, max_attempts >= 1, base_delay_sec > 0, max_delay_sec >= base_delay_sec, and now_ts >= 0 are all ints (not bool); otherwise raise ValueError.
+    Update task["attempts"] = attempt.
+    - If attempt >= max_attempts: set task["status"] = "dlq" and task["next_run_ts"] = None, and return {"status": "dlq", "delay_sec": None, "next_run_ts": None}.
+    - Otherwise compute delay = min(max_delay_sec, base_delay_sec * (2 ** (attempt - 1))), set task["status"] = "pending" and task["next_run_ts"] = now_ts + delay, and return {"status": "pending", "delay_sec": delay, "next_run_ts": now_ts + delay}.
+  exercise: exercises/practice.py
+  function: schedule_retry_or_dlq
+  test_class: ScheduleRetryOrDlq
+  hint_levels:
+  - Validate all five integer parameters first, including max_delay_sec >= base_delay_sec.
+  - Set task["attempts"] = attempt and handle attempt >= max_attempts for the DLQ transition.
+  - Otherwise compute capped exponential backoff min(max_delay_sec, base_delay_sec * (2 ** (attempt - 1))) and update task.
+- id: st15
+  type: terminal
+  title: Simulate lease reclamation and exponential backoff
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain two-level scheduling, worker leases, and retry handling
+  prompt: In three to five English sentences, explain how a distributed task scheduler coordinates exclusive worker execution, handles worker crashes, and manages repeated task failures.
+  rubric:
+  - Explain two-level scheduling separating schedule storage from dispatch queues.
+  - Explain worker leases with heartbeats and reclaiming expired leases with idempotent workers.
+  - Explain capped exponential backoff with jitter and dead-letter queue (DLQ) isolation.
+  model_answer: A distributed task scheduler uses a two-level design where durable schedule metadata feeds upcoming due jobs into partitioned dispatch queues. Workers acquire time-bounded leases and send heartbeats so crashed workers' tasks are automatically reclaimed once their lease expires, while idempotent task handlers make at-least-once redelivery safe. Failed executions retry using capped exponential backoff with jitter and move to a dead-letter queue once they reach the maximum attempt limit.
+- id: st17
+  type: boss
+  title: Distributed task scheduler challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

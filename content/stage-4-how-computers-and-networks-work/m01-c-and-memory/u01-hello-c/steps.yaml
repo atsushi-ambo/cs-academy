@@ -1,0 +1,293 @@
+unit: s4.m01.u01
+steps:
+- id: st01
+  type: read
+  title: From C source to an executable binary
+  body: |
+    Unlike Python, C is a compiled language. Before the CPU runs your program, a toolchain turns text into machine code.
+    Running `cc -Wall -Wextra hello.c -o hello` performs four stages:
+
+    1. **Preprocessor**: handles `#include <stdio.h>` and `#define` text macros.
+    2. **Compiler**: translates preprocessed C into assembly and an **object file** (`hello.o`).
+    3. **Linker**: combines your object files with libraries (like `libc` for `printf`) into one **executable** (`hello`).
+    4. **Run**: the OS loads `./hello` and calls `main()`.
+- id: st02
+  type: predict
+  title: Order of build stages
+  code: |
+    stages = ["preprocess", "compile", "link", "run"]
+    done = []
+    for stage in stages:
+        done.append(stage)
+        if stage == "link":
+            break
+    print(" -> ".join(done))
+  choices:
+  - text: preprocess -> compile -> link
+    why: Building with cc stops after linking; running the binary is a separate step.
+  - text: preprocess -> compile -> link -> run
+    why: The loop breaks at link, so run is not appended.
+  - text: compile -> link -> run
+    why: Preprocessing happens first, before compilation.
+  - text: preprocess -> compile
+    why: The break runs after appending link, so link is included.
+  answer: 0
+  hint_levels:
+  - Check where the append happens relative to the if statement.
+  - Does the loop stop before or after adding link?
+  - It appends preprocess, compile, and link, then breaks before run.
+- id: st03
+  type: read
+  title: Preprocessor macros expand before compiling
+  body: |
+    Lines starting with `#` are directives for the **preprocessor**, not C statements.
+    `#include <stdio.h>` pastes declarations from the **header file** so the compiler knows `printf`'s signature.
+    `#define MAX_USERS 100` replaces every `MAX_USERS` token with `100` before the compiler ever sees the code.
+- id: st04
+  type: predict
+  title: Macro text substitution
+  code: |
+    macros = {"LIMIT": "64", "OFFSET": "4"}
+    tokens = ["int", "size", "=", "LIMIT", "+", "OFFSET", ";"]
+    expanded = [macros.get(tok, tok) for tok in tokens]
+    print(" ".join(expanded))
+  choices:
+  - text: int size = 64 + 4 ;
+    why: Both macro names are replaced by their text values before compilation.
+  - text: int size = 68 ;
+    why: The preprocessor substitutes text; it does not evaluate arithmetic here.
+  - text: int size = LIMIT + OFFSET ;
+    why: Both LIMIT and OFFSET are present in the macros dictionary.
+  - text: int size = 64 + OFFSET ;
+    why: OFFSET is also defined in macros and gets replaced by 4.
+  answer: 0
+  hint_levels:
+  - Trace what macros.get(tok, tok) returns for each token.
+  - Does the code add 64 and 4, or join strings?
+  - LIMIT becomes "64" and OFFSET becomes "4", joined with spaces.
+- id: st05
+  type: try
+  title: Set a macro value
+  task: Change the macro definition so the printed line ends with 128.
+  starter: |
+    macros = {"BUF_SIZE": "32"}
+    tokens = ["char", "buf", "[", "BUF_SIZE", "]"]
+    print(" ".join(macros.get(t, t) for t in tokens))
+  check:
+    stdout_line: "char buf [ 128 ]"
+- id: st06
+  type: fix
+  title: Format printf placeholders
+  task: |
+    Replace each `%d` and `%s` placeholder in `fmt` with the next item from `values`.
+    `%d` formats an integer with `str(int(val))`; `%s` formats a string with `str(val)`.
+    Fix the bug so `%d` converts integers properly instead of skipping them.
+  starter: |
+    def format_printf(fmt, values):
+        parts = fmt.split("%")
+        out = [parts[0]]
+        idx = 0
+        for chunk in parts[1:]:
+            spec = chunk[0]
+            rest = chunk[1:]
+            if spec == "s":
+                out.append(str(values[idx]) + rest)
+                idx += 1
+            elif spec == "d":
+                out.append(rest)
+        return "".join(out)
+  solution: |
+    def format_printf(fmt, values):
+        parts = fmt.split("%")
+        out = [parts[0]]
+        idx = 0
+        for chunk in parts[1:]:
+            spec = chunk[0]
+            rest = chunk[1:]
+            if spec == "s":
+                out.append(str(values[idx]) + rest)
+                idx += 1
+            elif spec == "d":
+                out.append(str(int(values[idx])) + rest)
+                idx += 1
+        return "".join(out)
+  tests: |
+    assert format_printf("hi %s", ["Ada"]) == "hi Ada"
+    assert format_printf("n=%d", [42]) == "n=42"
+    assert format_printf("%s:%d", ["port", 8080]) == "port:8080"
+    assert format_printf("plain", []) == "plain"
+  hint_levels:
+  - Look closely at the `elif spec == "d":` branch.
+  - It neither inserts the integer value nor advances `idx`.
+  - Append `str(int(values[idx])) + rest` and increment `idx += 1`.
+  explanation: Each placeholder consumes one argument from `values` in order, so both `%s` and `%d` must format `values[idx]` and increment `idx`.
+- id: st07
+  type: read
+  title: Command-line arguments in main
+  body: |
+    A C program starts at `int main(int argc, char *argv[])`.
+    - "`argc` is the argument count, including the program name itself."
+    - "`argv[0]` is how the program was invoked (for example, `\"./hello\"`)."
+    - "`argv[1]` through `argv[argc - 1]` are the user's arguments."
+    - Returning `0` tells the shell the program succeeded; a non-zero integer signals an error.
+- id: st08
+  type: predict
+  title: Counting argc and argv
+  code: |
+    argv = ["./greet", "Ada", "Lovelace"]
+    argc = len(argv)
+    print(argc, argv[0], argv[1])
+  choices:
+  - text: 3 ./greet Ada
+    why: argc counts all elements including the program name at index 0.
+  - text: 2 ./greet Ada
+    why: argc includes argv[0], so three items give argc == 3.
+  - text: 3 Ada Lovelace
+    why: argv[0] is the program name "./greet", not the first user argument.
+  - text: 2 Ada Lovelace
+    why: Both the count and index 0 include the program name.
+  answer: 0
+  hint_levels:
+  - What is len(argv) for a 3-element list?
+  - Which element is at index 0?
+  - len(argv) is 3, argv[0] is "./greet", and argv[1] is "Ada".
+- id: st09
+  type: parsons
+  title: Assemble a simple main argument check
+  task: Arrange all lines to check whether a filename argument was passed and print the exit code.
+  lines:
+  - argv = ["./cat", "notes.txt"]
+  - argc = len(argv)
+  - exit_code = 0 if argc >= 2 else 1
+  - print(exit_code)
+  expected_stdout: "0"
+  hint_levels:
+  - Define argv before computing argc.
+  - Compute exit_code using argc before printing.
+  - "Order: argv, argc, exit_code, then print(exit_code)."
+- id: st10
+  type: code
+  title: Expand preprocessor macros
+  task: |
+    Write `expand_defines(tokens, macros)` that takes a list of token strings and a dict mapping macro names to replacement strings.
+    Return a new list where every token present as a key in `macros` is replaced by its value, leaving other tokens unchanged.
+    Do not mutate `tokens` or `macros`.
+  exercise: exercises/practice.py
+  function: expand_defines
+  test_class: ExpandDefines
+  hint_levels:
+  - Build and return a new list without modifying the input list.
+  - Use `macros.get(tok, tok)` for each token.
+  - A list comprehension `[macros.get(t, t) for t in tokens]` solves it in one line.
+  explanation: Each token is looked up in `macros` in O(1) average time, giving O(n) total time and O(n) space for the output list.
+- id: st11
+  type: read
+  title: Compile errors vs link errors vs exit codes
+  body: |
+    Errors happen at different stages:
+    - "**Compile error**: invalid syntax or mismatched types (for example, a missing semicolon or undeclared variable)."
+    - "**Linker error**: code compiled against a header declaration, but no object file or library provides the function body (`undefined reference to ...`)."
+    - "**Runtime error / non-zero exit code**: the binary ran, encountered bad input or a failure, and returned a non-zero status to the OS."
+- id: st12
+  type: predict
+  title: Exit code from main
+  code: |
+    def c_main(argv):
+        if len(argv) < 2:
+            return 2
+        return 0
+
+    print(c_main(["./tool"]), c_main(["./tool", "file.txt"]))
+  choices:
+  - text: 2 0
+    why: Without a user argument len(argv) is 1 so main returns 2; with one argument it returns 0.
+  - text: 0 2
+    why: The first call has fewer than 2 items and returns 2.
+  - text: 1 0
+    why: The error branch returns 2, not 1.
+  - text: 2 2
+    why: The second call has 2 items, which is not less than 2.
+  answer: 0
+  hint_levels:
+  - Compute len(argv) for each call.
+  - First call has len 1 (< 2); second call has len 2 (not < 2).
+  - First returns 2, second returns 0.
+- id: st13
+  type: code
+  title: Find undefined linker symbols
+  task: |
+    Write `missing_symbols(defined, needed)` where `defined` is a collection of symbol names provided by object files and libraries, and `needed` is a collection of symbol names referenced by the program.
+    Return a sorted list of unique symbol names that are in `needed` but not in `defined`.
+  exercise: exercises/practice.py
+  function: missing_symbols
+  test_class: MissingSymbols
+  hint_levels:
+  - Convert `defined` to a set for fast membership checks.
+  - Use set difference `set(needed) - set(defined)` to deduplicate and filter.
+  - Wrap the difference in `sorted(...)` and return it.
+  explanation: Set difference finds every needed symbol absent from `defined` in O(d + n) time, and sorting takes O(m log m) for m missing symbols.
+- id: st14
+  type: read
+  title: Compiler warnings catch bugs early
+  body: |
+    C allows many risky patterns by default. Passing `-Wall -Wextra` tells `gcc` or `clang` to warn about unused variables, suspicious comparisons, and missing return statements.
+    Treat warnings as bugs to fix before running your binary.
+- id: st15
+  type: predict
+  title: Linker check across two object files
+  code: |
+    obj_main = {"defined": {"main"}, "needed": {"helper", "printf"}}
+    obj_util = {"defined": {"helper"}, "needed": set()}
+    libc = {"printf", "puts"}
+    all_defined = obj_main["defined"] | obj_util["defined"] | libc
+    unresolved = sorted(obj_main["needed"] - all_defined)
+    print(len(unresolved), "helper" in all_defined)
+  choices:
+  - text: 0 True
+    why: Both helper (from obj_util) and printf (from libc) are defined, leaving 0 unresolved symbols.
+  - text: 1 True
+    why: printf is supplied by libc, so nothing is unresolved.
+  - text: 1 False
+    why: obj_util defines helper, so it is in all_defined.
+  - text: 2 False
+    why: The union combines all three symbol sets.
+  answer: 0
+  hint_levels:
+  - Compute the union `all_defined`.
+  - Check whether both "helper" and "printf" are in `all_defined`.
+  - Both are present, so `unresolved` is empty (length 0) and `"helper" in all_defined` is True.
+- id: st16
+  type: terminal
+  title: "At home: compile and run a C program"
+  guide: handson.md
+  check: Compile hello.c with warnings enabled, run it with arguments, and inspect its exit code.
+- id: st17
+  type: explain
+  title: Explain compile vs link vs runtime errors
+  prompt: Write 2-4 English sentences explaining the difference between a compiler error, a linker error, and a non-zero exit code when building and running a C program.
+  rubric:
+  - Explain that a compiler error happens while translating C source into an object file (e.g., syntax or type error).
+  - Explain that a linker error happens when combining object files and libraries and a referenced symbol is missing.
+  - Explain that a non-zero exit code happens at runtime after the executable starts and returns an error status from main.
+  model_answer: A compiler error occurs when C source has invalid syntax or types, preventing an object file from being created. A linker error occurs after compilation when a referenced function or symbol cannot be found in any object file or library. A non-zero exit code happens at runtime when the compiled executable runs and returns a failure status from main.
+- id: st18
+  type: boss
+  title: "Unit challenge: Hello, C"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

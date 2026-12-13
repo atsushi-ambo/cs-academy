@@ -1,0 +1,43 @@
+id: s2.m01.u04
+title: "Counting and basic probability"
+stage: 2
+module: "Math You Need"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s2.m01.u02
+objectives:
+  - Count outcomes using the rule of sum, rule of product, permutations, and combinations.
+  - Compute exact binomial coefficients without floating-point rounding errors.
+  - Calculate probabilities of independent events and "at least one" events via the complement rule.
+  - Compute expected value to reason about average-case algorithm cost.
+skills:
+  - math.counting.combinatorics
+  - math.probability.basic
+  - math.probability.expected-value
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: math.comb and math.perm"
+    url: https://docs.python.org/3/library/math.html#math.comb
+  - kind: official_doc
+    title: "Python Standard Library: itertools (product, permutations, combinations)"
+    url: https://docs.python.org/3/library/itertools.html
+vocab:
+  - {en: rule of product, ja: 積の法則}
+  - {en: permutation, ja: 順列（順序を区別する並べ方）}
+  - {en: combination, ja: 組み合わせ（順序を区別しない選び方）}
+  - {en: factorial, ja: 階乗（n!）}
+  - {en: sample space, ja: 標本空間（起こりうるすべての結果の集合）}
+  - {en: complement, ja: 余事象（ある事象が起こらないこと）}
+  - {en: independent events, ja: 独立事象}
+  - {en: expected value, ja: 期待値}
+  - {en: pigeonhole principle, ja: 鳩の巣原理}

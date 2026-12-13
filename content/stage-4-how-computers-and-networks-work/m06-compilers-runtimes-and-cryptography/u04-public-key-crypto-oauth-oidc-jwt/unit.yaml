@@ -1,0 +1,52 @@
+id: s4.m06.u04
+title: Public-key cryptography, OAuth 2.0, OIDC, and JWT
+stage: 4
+module: Compilers, Runtimes, and Cryptography
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s3.m04.u06
+- s4.m05.u05
+objectives:
+- Derive a shared secret over a public channel using Diffie-Hellman modular exponentiation.
+- Explain how OAuth 2.0 authorization code flow with PKCE separates delegated authorization from OIDC authentication.
+- Verify HS256 JWT signatures, algorithm headers, and expiration claims using constant-time comparison.
+skills:
+- security.public-key-crypto
+- security.oauth-oidc-jwt
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python hmac module
+  url: https://docs.python.org/3.13/library/hmac.html
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3.13/library/hashlib.html
+- kind: official_doc
+  title: Python base64 module
+  url: https://docs.python.org/3.13/library/base64.html
+vocab:
+- en: public-key cryptography
+  ja: 公開鍵暗号
+- en: Diffie-Hellman
+  ja: ディフィー・ヘルマン鍵交換
+- en: digital signature
+  ja: デジタル署名
+- en: OAuth 2.0
+  ja: OAuth 2.0
+- en: OIDC
+  ja: OpenID Connect
+- en: JWT
+  ja: JSONウェブトークン
+- en: PKCE
+  ja: PKCE（コード交換用証明鍵）
+- en: constant-time compare
+  ja: 定数時間比較

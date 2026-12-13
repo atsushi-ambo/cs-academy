@@ -1,0 +1,280 @@
+unit: s2.m06.u12
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Pack boolean flags into a single integer
+  body: |
+    Permissions (`rwx`), feature flags, and small sets of choices can all be stored as bits inside one integer called a **bitmask**.
+    A **bit shift** `1 << i` places a `1` at bit index `i` (counting from 0 on the right).
+
+    - Test bit `i`: `(mask & (1 << i)) != 0`
+    - Set bit `i`: `mask | (1 << i)`
+    - Clear bit `i`: `mask & ~(1 << i)`
+    - Toggle bit `i`: `mask ^ (1 << i)`
+- id: st02
+  type: read
+  title: Bitwise AND, OR, and XOR rules
+  body: |
+    **Bitwise AND** (`&`) keeps a `1` only where both operands have `1`.
+    Bitwise OR (`|`) sets a `1` where either operand has `1`.
+    **Bitwise XOR** (`^`) outputs `1` where the bits differ, which gives two algebraic identities:
+    - `x ^ x == 0` (any value cancels itself)
+    - `x ^ 0 == x` (zero is the identity)
+    Because XOR is commutative and associative, duplicates in any order cancel out.
+- id: st03
+  type: predict
+  title: Set, toggle, and test permission flags
+  code: |
+    READ, WRITE, EXEC = 1 << 0, 1 << 1, 1 << 2
+    perms = READ | WRITE
+    perms ^= WRITE
+    perms |= EXEC
+    print(perms, bool(perms & EXEC), bool(perms & WRITE))
+  choices:
+  - text: 5 True False
+    why: READ (1) | EXEC (4) = 5; WRITE (2) was toggled off by XOR.
+  - text: 7 True True
+    why: perms ^= WRITE clears bit 1 because it was already set.
+  - text: 3 False True
+    why: EXEC (4) was added and WRITE (2) was removed.
+  - text: 4 True False
+    why: READ (1) was never cleared, so perms is 1 + 4 = 5.
+  answer: 0
+  hint_levels:
+  - READ=1, WRITE=2, EXEC=4. Start with perms = 1 | 2 = 3.
+  - perms ^= 2 clears the 2-bit, leaving 1.
+  - "perms |= 4 sets the 4-bit, giving 5 (binary 101): EXEC is True, WRITE is False."
+- id: st04
+  type: read
+  title: Clear the lowest set bit with n & (n - 1)
+  body: |
+    Subtracting 1 from a positive integer `n` flips its **lowest set bit** to `0` and turns all lower `0` bits into `1`s.
+    Computing `n & (n - 1)` therefore clears exactly that lowest `1` bit.
+
+    This single identity powers two classic idioms:
+    1. **Power of two** check: `n > 0 and (n & (n - 1)) == 0` (exactly one `1` bit).
+    2. **Popcount** (Brian Kernighan's algorithm): loop `n &= n - 1` until `n == 0`, running once per `1` bit instead of once per total bit.
+- id: st05
+  type: predict
+  title: Trace n & (n - 1) on binary 1100
+  code: |
+    n = 12  # binary 1100
+    a = n & (n - 1)
+    b = a & (a - 1)
+    print(a, b)
+  choices:
+  - text: 8 0
+    why: 12 (1100) -> 8 (1000) -> 0 (0000), clearing one set bit per step.
+  - text: 11 10
+    why: "'&' clears the lowest set bit rather than simply subtracting 1."
+  - text: 4 0
+    why: 1100 & 1011 clears bit 2 (value 4), leaving bit 3 (value 8).
+  - text: 8 4
+    why: 8 (1000) & 7 (0111) is 0.
+  answer: 0
+  hint_levels:
+  - In binary, 12 is 1100 and 11 is 1011.
+  - 1100 & 1011 = 1000, which is 8.
+  - Next, 8 & 7 = 1000 & 0111 = 0, so it prints 8 0.
+- id: st06
+  type: try
+  title: Isolate the unique value with XOR
+  task: Change the missing value in nums by appending 9 so the XOR of all numbers prints 9.
+  starter: |
+    nums = [4, 1, 2, 1, 2, 4]
+    acc = 0
+    for x in nums:
+        acc ^= x
+    print(acc)
+  check:
+    stdout_line: '9'
+- id: st07
+  type: parsons
+  title: Count set bits with Brian Kernighan's loop
+  task: Count the 1-bits in 29 (binary 11101) and print the count.
+  lines:
+  - 'n = 29'
+  - 'bits = 0'
+  - 'while n:'
+  - '    n &= n - 1'
+  - '    bits += 1'
+  - 'print(bits)'
+  expected_stdout: '4'
+- id: st08
+  type: fix
+  title: Handle zero in power-of-two check
+  task: 'Return True if integer n is a power of two (1, 2, 4, 8, ...), otherwise False.'
+  starter: |
+    def is_power_of_two(n):
+        return (n & (n - 1)) == 0
+  solution: |
+    def is_power_of_two(n):
+        return n > 0 and (n & (n - 1)) == 0
+  tests: |
+    assert is_power_of_two(1) is True
+    assert is_power_of_two(16) is True
+    assert is_power_of_two(0) is False
+    assert is_power_of_two(-4) is False
+    assert is_power_of_two(6) is False
+  hint_levels:
+  - Check what (0 & -1) evaluates to in Python.
+  - 0 & -1 is 0, so the starter falsely returns True for n == 0.
+  - Require n > 0 before checking (n & (n - 1)) == 0.
+  explanation: Adding n > 0 excludes zero and negative integers while keeping the O(1) bit check for positive numbers.
+- id: st09
+  type: code
+  title: Find the single non-duplicate number
+  task: 'Given a non-empty list of integers where every element appears twice except one element that appears once, return the unique element using XOR. Do not mutate nums. Example: single_number([4, 1, 2, 1, 2]) returns 4.'
+  exercise: exercises/practice.py
+  function: single_number
+  test_class: SingleNumber
+  hint_levels:
+  - Initialize acc = 0.
+  - "XOR every element into acc: acc ^= x."
+  - Every pair cancels to 0, leaving the unique number in acc.
+- id: st10
+  type: predict
+  title: Extract the lowest set bit with n & -n
+  code: |
+    for n in [6, 12, 16]:
+        print(n & -n, end=" ")
+    print()
+  choices:
+  - text: '2 4 16'
+    why: "In two's complement, n & -n isolates the lowest set bit: 6 (110)->2, 12 (1100)->4, 16 (10000)->16."
+  - text: '1 1 1'
+    why: n & -n returns the bit's value (power of two), not 1.
+  - text: '4 8 0'
+    why: That would be n & (n - 1), which clears the lowest set bit instead of isolating it.
+  - text: '6 12 16'
+    why: Only powers of two have n & -n == n.
+  answer: 0
+  hint_levels:
+  - "Write each number in binary: 6 = 110, 12 = 1100, 16 = 10000."
+  - The lowest set bit of 6 is 2, of 12 is 4, and of 16 is 16.
+  - The output is 2 4 16.
+- id: st11
+  type: read
+  title: Enumerate all subsets with a bitmask
+  body: |
+    A set of `k` elements has `2^k = 1 << k` subsets.
+    Each integer `mask` from `0` to `(1 << k) - 1` represents one subset: element `i` is included iff `(mask >> i) & 1 == 1`.
+    **Subset enumeration** over bitmasks is clean, iterative, and forms the basis for bitmask DP on graphs (like Traveling Salesperson) and small constraint problems.
+- id: st12
+  type: predict
+  title: Decode a bitmask into a subset
+  code: |
+    items = ["a", "b", "c"]
+    mask = 0b101
+    chosen = [items[i] for i in range(len(items)) if (mask >> i) & 1]
+    print(chosen)
+  choices:
+  - text: "['a', 'c']"
+    why: Bit 0 ('a') and bit 2 ('c') are set in 0b101 (decimal 5).
+  - text: "['c', 'a']"
+    why: The loop iterates i from 0 to 2, appending 'a' before 'c'.
+  - text: "['b']"
+    why: Bit 1 ('b') is 0 in 0b101.
+  - text: "['a', 'b']"
+    why: 0b101 has bits 0 and 2 set, not bits 0 and 1.
+  answer: 0
+  hint_levels:
+  - 0b101 has bit 0 = 1, bit 1 = 0, bit 2 = 1.
+  - For i = 0 -> 'a'; i = 1 -> skipped; i = 2 -> 'c'.
+  - chosen is ['a', 'c'].
+- id: st13
+  type: code
+  title: Count 1-bits using Brian Kernighan's algorithm
+  task: 'Return the number of 1-bits in non-negative integer n using a loop that clears the lowest set bit with n &= n - 1. Example: count_set_bits(29) returns 4.'
+  exercise: exercises/practice.py
+  function: count_set_bits
+  test_class: CountSetBits
+  hint_levels:
+  - Initialize count = 0.
+  - While n > 0, execute n &= n - 1 and increment count.
+  - Return count.
+- id: st14
+  type: predict
+  title: Count subsets matching a target sum
+  code: |
+    nums = [1, 2, 3]
+    hits = 0
+    for mask in range(1 << len(nums)):
+        total = sum(nums[i] for i in range(len(nums)) if (mask >> i) & 1)
+        if total == 3:
+            hits += 1
+    print(hits)
+  choices:
+  - text: '1'
+    why: "Both {1, 2} (mask 0b011) and {3} (mask 0b100) sum to 3."
+  - text: '2'
+    why: "Exactly two subsets, {1, 2} and {3}, have sum 3."
+  - text: '3'
+    why: No other subset of [1, 2, 3] sums to 3.
+  - text: '8'
+    why: 8 is the total number of subsets, not the number summing to 3.
+  answer: 1
+  hint_levels:
+  - List all subsets of [1, 2, 3] that sum to 3.
+  - '{1, 2} sums to 3 and {3} sums to 3.'
+  - That gives 2 matching subsets.
+- id: st15
+  type: code
+  title: Count subsets summing to target with bitmasks
+  task: 'Given a list of integers nums (len(nums) <= 15) and an integer target, return how many subsets of nums sum to target (the empty subset sums to 0). Do not mutate nums.'
+  exercise: exercises/practice.py
+  function: subsets_with_sum
+  test_class: SubsetsWithSum
+  hint_levels:
+  - Loop mask from 0 to (1 << len(nums)) - 1.
+  - Compute the sum of nums[i] for every index i where (mask >> i) & 1 is 1.
+  - Increment hits whenever that sum equals target, and return hits.
+- id: st16
+  type: explain
+  title: Explain why n & (n - 1) clears the lowest set bit
+  prompt: Write 2-4 English sentences explaining what subtracting 1 does to the binary representation of a positive integer n and why n & (n - 1) clears only the lowest set bit.
+  rubric:
+  - Explain that subtracting 1 borrows through trailing 0s, flipping the lowest 1 to 0 and all lower 0s to 1.
+  - Explain that higher bits above the lowest 1 remain unchanged.
+  - Conclude that bitwise AND keeps all higher bits intact while zeroing the lowest set bit and everything below it.
+  model_answer: Subtracting 1 from a positive integer borrows across any trailing zeros until it reaches the lowest 1-bit, flipping that bit to 0 and turning all lower 0-bits into 1s while leaving all higher bits unchanged. Taking the bitwise AND with the original n preserves every higher bit and zeros out the lowest 1-bit and all bits below it. Thus n & (n - 1) removes exactly one set bit.
+- id: st17
+  type: terminal
+  title: 'Hands-on: inspect bitmasks and bit tricks'
+  guide: handson.md
+  check: The sample script prints the popcount and all subsets of [2, 4, 6].
+- id: st18
+  type: boss
+  title: 'Mini boss: bit manipulation review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Clear bit i without inverting the whole mask
+    task: 'Return mask with bit i cleared (set to 0), leaving all other bits unchanged.'
+    starter: |
+      def clear_bit(mask, i):
+          return mask & (1 << i)
+    solution: |
+      def clear_bit(mask, i):
+          return mask & ~(1 << i)
+    tests: |
+      assert clear_bit(0b111, 1) == 0b101
+      assert clear_bit(0b101, 1) == 0b101
+      assert clear_bit(0b1000, 3) == 0
+      assert clear_bit(0b1111, 0) == 0b1110
+    hint_levels:
+    - mask & (1 << i) isolates bit i instead of clearing it.
+    - To keep every bit EXCEPT bit i, invert the single-bit mask with ~.
+    - Return mask & ~(1 << i).
+    explanation: ~(1 << i) has 0 at bit i and 1 everywhere else, so ANDing with it clears only bit i.
+review_cards:
+  from_steps: *id001
+  vocab: true

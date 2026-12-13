@@ -1,0 +1,2 @@
+- find: "mem[pa] = mem[pa]"
+  replace: "mem[pa] = mem[pb]"

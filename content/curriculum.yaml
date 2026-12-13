@@ -170,6 +170,12 @@ stages:
           - {id: s2.m06.u07, title: "Heap sort and comparing all sorts"}
           - {id: s2.m06.u03, title: "Graphs: BFS and DFS", ex: [exercism/connect], next: [LeetCode Explore Graph]}
           - {id: s2.m06.u04, title: "Shortest paths (Dijkstra)"}
+          - {id: s2.m06.u08, title: "Tries (prefix trees)"}
+          - {id: s2.m06.u09, title: "Union-Find (disjoint set union)"}
+          - {id: s2.m06.u10, title: "Topological sort and DAGs"}
+          - {id: s2.m06.u11, title: "Minimum spanning trees (Kruskal and Prim)"}
+          - {id: s2.m06.u12, title: "Bit manipulation techniques"}
+          - {id: s2.m06.u13, title: "String matching (Rolling hash and KMP)"}
       - id: s2.m07
         title: Dynamic Programming
         units:
@@ -213,6 +219,7 @@ stages:
           - {id: s3.m02.u04, title: "Indexes and EXPLAIN"}
           - {id: s3.m02.u05, title: "Transactions and isolation"}
           - {id: s3.m02.u06, title: "SQL anti-patterns", read: [SQL Antipatterns (C)]}
+          - {id: s3.m02.u10, title: "SQL query tuning and fixing real-world antipatterns", read: [SQL Antipatterns (C)]}
       - id: s3.m03
         title: Building a Web API in Python
         units:
@@ -224,6 +231,7 @@ stages:
           - {id: s3.m03.u06, title: "Routing, middleware, and MVC / three-tier structure"}
           - {id: s3.m03.u07, title: "Data access layer: DAO and ORM, and when to use each"}
           - {id: s3.m03.u08, title: "Background jobs: sending email and cron schedules"}
+          - {id: s3.m03.u09, title: "API architecture: REST, gRPC, GraphQL, gateways, and pagination", read: [Mastering API Architecture (C)]}
       - id: s3.m04
         title: Web Security
         units:
@@ -282,6 +290,14 @@ stages:
           - {id: s4.m05.u04, title: "DNS"}
           - {id: s4.m05.u05, title: "TLS and certificates", next: [Recursion CSプロジェクト3]}
           - {id: s4.m05.u07, title: "HTTP/2 and HTTP/3: what changed"}
+          - {id: s4.m05.u08, title: "TCP flow control and congestion control (sliding window and AIMD)", read: [TCP/IP Illustrated (C)]}
+      - id: s4.m06
+        title: Compilers, Runtimes, and Cryptography
+        units:
+          - {id: s4.m06.u01, title: "Lexing and parsing (tokens and ASTs)"}
+          - {id: s4.m06.u02, title: "Building a tiny interpreter"}
+          - {id: s4.m06.u03, title: "Garbage collection (reference counting and mark-and-sweep)"}
+          - {id: s4.m06.u04, title: "Public-key cryptography, OAuth 2.0, OIDC, and JWT"}
 
   - stage: 5
     title: Software Engineering and Upstream
@@ -340,6 +356,7 @@ stages:
           - {id: s6.m01.u05, title: "Deploy to a VM: domain, DNS records, subdomains, HTTPS with Let's Encrypt"}
           - {id: s6.m01.u06, title: "Moving files safely: scp and SFTP"}
           - {id: s6.m01.u07, title: "Caching servers: memcached and Redis"}
+          - {id: s6.m01.u08, title: "Systems performance methodologies: USE, RED, and tail latency", read: [Systems Performance (C)]}
       - id: s6.m02
         title: Containers
         units:
@@ -375,6 +392,8 @@ stages:
           - {id: s7.m01.u01, title: "Architecture characteristics (the -ilities)", read: [Fundamentals of Software Architecture (C)]}
           - {id: s7.m01.u02, title: "Monolith, modular monolith, microservices", read: [Head First Software Architecture (C)]}
           - {id: s7.m01.u03, title: "Event-driven architecture and queues"}
+          - {id: s7.m01.u04, title: "Resilience patterns: circuit breaker, bulkhead, and jittered retries", read: [Designing Distributed Systems 2nd (C)]}
+          - {id: s7.m01.u05, title: "Saga pattern and transactional outbox", read: [Fundamentals of Software Architecture (C)]}
       - id: s7.m02
         title: Distributed Systems
         units:
@@ -382,6 +401,16 @@ stages:
           - {id: s7.m02.u02, title: "Partitioning and sharding"}
           - {id: s7.m02.u03, title: "Consistency and consensus (the idea)", read: [Think Distributed Systems (C)]}
           - {id: s7.m02.u04, title: "Caching and CDNs"}
+          - {id: s7.m02.u05, title: "Storage engines: LSM-trees, SSTables, and B-trees", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u06, title: "OLTP, OLAP, and columnar storage", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u07, title: "Data encoding and schema evolution (Protobuf, Avro)", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u08, title: "Transaction isolation: MVCC, snapshot isolation, and write skew", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u09, title: "Serializability: 2PL and Serializable Snapshot Isolation", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u10, title: "Unreliable networks, clocks, and fencing tokens", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u11, title: "Linearizability, causal consistency, and total order broadcast", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u12, title: "Distributed transactions (2PC) vs consensus (Raft)", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u13, title: "Batch processing, event logs, and Change Data Capture (CDC)", read: [Designing Data-Intensive Applications 2nd (C)]}
+          - {id: s7.m02.u14, title: "Stream processing, event sourcing, CQRS, and idempotency", read: [Designing Data-Intensive Applications 2nd (C)]}
       - id: s7.m03
         title: System Design Practice
         units:
@@ -389,6 +418,22 @@ stages:
           - {id: s7.m03.u02, title: "Design a URL shortener", next: [kumite-system-design]}
           - {id: s7.m03.u03, title: "Design a news feed", next: [kumite-system-design]}
           - {id: s7.m03.u04, title: "Design a chat system", next: [kumite-system-design, HackerRank AI mock interview (System Design)]}
+          - {id: s7.m03.u05, title: "Back-of-the-envelope capacity estimation", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u06, title: "Consistent hashing and virtual nodes", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u07, title: "Design a distributed rate limiter", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u08, title: "Design a unique ID generator (Snowflake)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u09, title: "Design a key-value store (quorums and vector clocks)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u10, title: "Design a web crawler (frontier and Bloom filters)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u11, title: "Design a notification system (retries, DLQs, deduplication)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u12, title: "Design search autocomplete (typeahead)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u13, title: "Design a video streaming service (HLS and CDN)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u14, title: "Design cloud file storage (chunking and delta sync)", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u15, title: "Design a payment system and double-entry ledger", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u16, title: "Design a metrics monitoring and alerting system", read: [システム設計の面接試験 (C)]}
+          - {id: s7.m03.u17, title: "Design a hotel and ticket reservation system", read: [Acing the System Design Interview (C)]}
+          - {id: s7.m03.u18, title: "Design an online stock-trading platform and order book", read: [System Design on AWS (C)]}
+          - {id: s7.m03.u19, title: "Design a geospatial proximity service (Geohash and Quadtree)", read: [Acing the System Design Interview (C)]}
+          - {id: s7.m03.u20, title: "Design a distributed task scheduler", read: [Acing the System Design Interview (C)]}
       - id: s7.m04
         title: AI Engineering
         units:
@@ -399,6 +444,16 @@ stages:
           - {id: s7.m04.u05, title: "Evals: measuring quality"}
           - {id: s7.m04.u06, title: "Cost, latency, and safety"}
           - {id: s7.m04.u07, title: "Voice AI: speech-to-text, LLM, and text-to-speech in one app"}
+          - {id: s7.m04.u08, title: "Embeddings, vector search, and hybrid retrieval (BM25 + dense)"}
+          - {id: s7.m04.u09, title: "Reranking, chunking strategies, and RAG evaluation"}
+          - {id: s7.m04.u10, title: "Model Context Protocol (MCP) server design and tool contracts"}
+          - {id: s7.m04.u11, title: "AI guardrails, prompt injection defense, and PII redaction"}
+          - {id: s7.m04.u12, title: "Structured outputs, retries, and model fallback routing"}
+          - {id: s7.m04.u13, title: "Enterprise AI deployment: RBAC, audit logs, and SLOs"}
+          - {id: s7.m04.u14, title: "Finetuning vs RAG and LoRA", read: [AI Engineering (C)]}
+          - {id: s7.m04.u15, title: "Dataset engineering: deduplication, filtering, and leakage", read: [AI Engineering (C)]}
+          - {id: s7.m04.u16, title: "Inference optimization: KV cache, quantization, and batching", read: [AI Engineering (C)]}
+          - {id: s7.m04.u17, title: "Multi-agent orchestration, memory, and human-in-the-loop", read: [Building Applications with AI Agents (C)]}
       - id: s7.capstone
         title: Capstone
         units:

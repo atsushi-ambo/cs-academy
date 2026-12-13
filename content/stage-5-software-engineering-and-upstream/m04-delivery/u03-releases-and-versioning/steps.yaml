@@ -1,0 +1,276 @@
+unit: s5.m04.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Communicate compatibility with Semantic Versioning
+  body: |
+    **Semantic Versioning (SemVer)** formats release versions as `MAJOR.MINOR.PATCH` (for example, `2.4.1`):
+    - Bump **MAJOR** (and reset MINOR and PATCH to `0`) when you make a **breaking change** that is not **backward compatible**.
+    - Bump **MINOR** (and reset PATCH to `0`) when you add a backward-compatible feature.
+    - Bump **PATCH** when you make a backward-compatible bug fix or **hotfix**.
+    Compare version numbers as tuples of integers `(major, minor, patch)`, never as plain strings—otherwise `"1.10.0"` sorts before `"1.2.0"`!
+- id: st02
+  type: predict
+  title: Why string comparison breaks version sorting
+  code: |
+    versions = ["1.2.0", "1.10.0", "1.9.0"]
+    print(sorted(versions))
+    print(sorted(versions, key=lambda v: tuple(int(x) for x in v.split("."))))
+  choices:
+  - text: |-
+      ['1.10.0', '1.2.0', '1.9.0']
+      ['1.2.0', '1.9.0', '1.10.0']
+    why: String sorting compares "1" < "2" so "1.10.0" comes first; integer-tuple sorting orders 2 < 9 < 10.
+  - text: |-
+      ['1.2.0', '1.9.0', '1.10.0']
+      ['1.2.0', '1.9.0', '1.10.0']
+    why: Plain string sorting compares character by character ("1" < "2").
+  - text: |-
+      ['1.10.0', '1.9.0', '1.2.0']
+      ['1.2.0', '1.9.0', '1.10.0']
+    why: In string order "2" comes before "9".
+  - text: |-
+      ['1.2.0', '1.10.0', '1.9.0']
+      ['1.2.0', '1.9.0', '1.10.0']
+    why: '"1.10.0" < "1.2.0" lexicographically because "1" < "2".'
+  answer: 0
+  hint_levels:
+  - Compare `"1.10.0"` vs `"1.2.0"` character by character at index 2 (`'1'` vs `'2'`).
+  - Now compare tuples `(1, 10, 0)` vs `(1, 2, 0)` vs `(1, 9, 0)`.
+  - Print both sorted lists on separate lines.
+- id: st03
+  type: read
+  title: Derive version bumps from Conventional Commits
+  body: |
+    **Conventional Commits** prefix each commit message with a type:
+    - `fix: ...` -> **PATCH** bump
+    - `feat: ...` -> **MINOR** bump
+    - `feat!: ...` or `BREAKING CHANGE:` -> **MAJOR** bump
+    When a release contains multiple commits, the highest-impact change wins (`major > minor > patch`).
+    Grouping commits by type also generates a clean **changelog** automatically.
+- id: st04
+  type: predict
+  title: Determine bump level from a batch of commits
+  code: |
+    commits = ["fix: handle empty cart", "feat: add promo codes", "fix: typo in receipt"]
+    if any("!" in c.split(":")[0] for c in commits):
+        bump = "major"
+    elif any(c.startswith("feat:") for c in commits):
+        bump = "minor"
+    else:
+        bump = "patch"
+    print(bump)
+  choices:
+  - text: minor
+    why: There is no breaking change ("!"), and there is a "feat:" commit, so minor wins over patch.
+  - text: patch
+    why: The "feat:" commit triggers a minor bump even though two "fix:" commits also exist.
+  - text: major
+    why: None of the commit prefixes contains "!".
+  - text: none
+    why: The if/elif/else always picks major, minor, or patch.
+  answer: 0
+  hint_levels:
+  - Check whether any prefix before `:` contains `"!"`.
+  - Check whether any commit starts with `"feat:"`.
+  - Follow the matching branch.
+- id: st05
+  type: try
+  title: Trigger a major bump for a breaking change
+  starter: |
+    commit = "feat: rename user_id to account_id"
+    is_breaking = "!" in commit.split(":")[0]
+    print("breaking:", is_breaking)
+  task: 'Change `"feat:"` to `"feat!:"` in `commit` so `breaking: True` is printed.'
+  check:
+    stdout_line: 'breaking: True'
+- id: st06
+  type: parsons
+  title: Reset lower components on a minor bump
+  task: Bump the minor version of `"1.4.7"` and reset patch to `0`, then print the new version string.
+  lines:
+  - major, minor, patch = (1, 4, 7)
+  - minor += 1
+  - patch = 0
+  - print(f"{major}.{minor}.{patch}")
+  expected_stdout: 1.5.0
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+- id: st07
+  type: read
+  title: Tag releases and plan rollbacks
+  body: |
+    Every production release should be marked with an immutable Git **release tag** (e.g., `v1.5.0`) and a **changelog** entry.
+    If a **prerelease** (`1.5.0-rc.1`) is deployed to staging first, teams can verify migrations before promoting `1.5.0`.
+    If production breaks after a release, a fast **rollback** reverts traffic to the previous known-good tag rather than rushing an untested fix forward.
+- id: st08
+  type: predict
+  title: Parse a SemVer version with optional v-prefix
+  code: |
+    tag = "v2.10.3"
+    parts = tuple(int(p) for p in tag.lstrip("v").split("."))
+    print(parts)
+  choices:
+  - text: '(2, 10, 3)'
+    why: lstrip("v") removes the leading "v", split(".") yields ["2", "10", "3"], and int() converts each to an integer.
+  - text: "('2', '10', '3')"
+    why: int(p) converts each string part to an integer.
+  - text: '(2, 1, 3)'
+    why: '"10" converts to 10, not 1.'
+  - text: '[2, 10, 3]'
+    why: tuple(...) produces a tuple with parentheses, not a list.
+  answer: 0
+  hint_levels:
+  - Strip the leading `"v"` from `"v2.10.3"`.
+  - Split on `"."` and convert each part with `int()`.
+  - Wrap in a `tuple`.
+- id: st09
+  type: fix
+  title: Fix SemVer bump reset logic
+  task: 'Fix `bump_version(version, level)`. `version` is `"MAJOR.MINOR.PATCH"` and `level` is `"major"`, `"minor"`, or `"patch"`. Return the bumped version string (resetting lower components to 0).'
+  starter: |
+    def bump_version(version, level):
+        major, minor, patch = (int(x) for x in version.split("."))
+        if level == "major":
+            major += 1
+        elif level == "minor":
+            minor += 1
+        else:
+            patch += 1
+        return f"{major}.{minor}.{patch}"
+  solution: |
+    def bump_version(version, level):
+        major, minor, patch = (int(x) for x in version.split("."))
+        if level == "major":
+            return f"{major + 1}.0.0"
+        if level == "minor":
+            return f"{major}.{minor + 1}.0"
+        return f"{major}.{minor}.{patch + 1}"
+  tests: |
+    assert bump_version("1.4.7", "major") == "2.0.0"
+    assert bump_version("1.4.7", "minor") == "1.5.0"
+    assert bump_version("1.4.7", "patch") == "1.4.8"
+    assert bump_version("0.1.9", "minor") == "0.2.0"
+  hint_levels:
+  - Look at what happens to `minor` and `patch` when `major` increments.
+  - Under SemVer, bumping major resets both minor and patch to 0; bumping minor resets patch to 0.
+  - Return `f"{major + 1}.0.0"` for major and `f"{major}.{minor + 1}.0"` for minor.
+  explanation: SemVer requires resetting all lower-order components to 0 whenever major or minor increments.
+- id: st10
+  type: code
+  title: Sort SemVer version strings numerically
+  task: 'Write `sort_versions(versions)`. `versions` is a list of SemVer strings (optionally prefixed with `"v"`, e.g. `"v1.10.0"` or `"1.2.3"`). Return a new list sorted from lowest to highest numeric `(major, minor, patch)` without mutating the input or altering the original strings.'
+  exercise: exercises/practice.py
+  function: sort_versions
+  test_class: SortVersionsTests
+  hint_levels:
+  - Use `sorted(versions, key=...)` so the original list and string formatting are preserved.
+  - In the key function, strip any leading `"v"`, split on `"."`, and convert to a tuple of ints.
+  - Return the sorted list.
+- id: st11
+  type: predict
+  title: Check whether a release stays compatible with a major version
+  code: |
+    current = (2, 3, 1)
+    candidate = (2, 4, 0)
+    compatible = candidate[0] == current[0] and candidate >= current
+    print(compatible)
+  choices:
+  - text: 'True'
+    why: Both share major version 2 and (2, 4, 0) >= (2, 3, 1).
+  - text: 'False'
+    why: Major versions match (both 2) and 2.4.0 is newer than 2.3.1.
+  - text: '2'
+    why: The expression evaluates to a Boolean.
+  - text: '(2, 4, 0)'
+    why: print outputs the Boolean `compatible`.
+  answer: 0
+  hint_levels:
+  - Check `candidate[0] == current[0]` (2 == 2).
+  - Check `(2, 4, 0) >= (2, 3, 1)`.
+  - Combine with `and`.
+- id: st12
+  type: code
+  title: Compute the next version from conventional commits
+  task: 'Write `next_version(current, commits)`. `current` is `"MAJOR.MINOR.PATCH"` and `commits` is a list of commit subject strings. If `commits` is empty or contains no `fix:`/`feat:`/breaking commits, return `current` unchanged. A commit is breaking if its prefix before `":"` ends with `"!"` or `"BREAKING CHANGE"` is in the message (major bump); otherwise any `"feat:"` triggers minor; otherwise any `"fix:"` triggers patch.'
+  exercise: exercises/practice.py
+  function: next_version
+  test_class: NextVersionTests
+  hint_levels:
+  - "Scan all commits to detect three flags: `has_breaking`, `has_feat`, `has_fix`."
+  - Check `has_breaking` first, then `has_feat`, then `has_fix`.
+  - Reset lower version numbers to 0 on major or minor bumps; return `current` if none matched.
+- id: st13
+  type: predict
+  title: Group commits into changelog sections
+  code: |
+    commits = ["feat: dark mode", "fix: crash on save", "docs: update README"]
+    sections = {"Features": [], "Fixes": []}
+    for c in commits:
+        if c.startswith("feat:"):
+            sections["Features"].append(c[5:].strip())
+        elif c.startswith("fix:"):
+            sections["Fixes"].append(c[4:].strip())
+    print(sections)
+  choices:
+  - text: "{'Features': ['dark mode'], 'Fixes': ['crash on save']}"
+    why: feat and fix commits are stripped and grouped; docs is ignored.
+  - text: "{'Features': ['feat: dark mode'], 'Fixes': ['fix: crash on save']}"
+    why: Slicing c[5:] and c[4:] removes the prefix before stripping whitespace.
+  - text: "{'Features': ['dark mode'], 'Fixes': ['crash on save'], 'Docs': ['update README']}"
+    why: There is no branch for "docs:" in the loop.
+  - text: "{'Features': [], 'Fixes': []}"
+    why: Both the first and second commits match their prefixes.
+  answer: 0
+  hint_levels:
+  - Trace each commit through the `if`/`elif` checks.
+  - Notice `c[5:].strip()` removes `"feat:"` and leading space.
+  - 'Notice `"docs: update README"` matches neither branch.'
+- id: st14
+  type: code
+  title: Build a structured release changelog
+  task: 'Write `build_changelog(commits)`. `commits` is a list of conventional commit strings. Return a dict with keys `"breaking"`, `"features"`, and `"fixes"`, each mapping to a list of cleaned descriptions (text after the first `":"`, stripped) in input order. Any commit whose prefix before `":"` ends with `"!"` goes ONLY into `"breaking"`; otherwise `"feat:"` goes into `"features"` and `"fix:"` goes into `"fixes"`. Ignore other commit types (like `docs:` or `chore:`).'
+  exercise: exercises/practice.py
+  function: build_changelog
+  test_class: BuildChangelogTests
+  hint_levels:
+  - Split each commit once with `prefix, sep, desc = c.partition(":")`; skip if `not sep`.
+  - Check `prefix.endswith("!")` first so `feat!:` goes only to `"breaking"`.
+  - Otherwise route `prefix == "feat"` to `"features"` and `prefix == "fix"` to `"fixes"`.
+- id: st15
+  type: explain
+  title: Decide a SemVer bump for an API change
+  prompt: 'Write 2–4 English sentences. Your team is releasing version 2.3.1 of a public JSON API and plans to rename the response field `user_id` to `account_id` while also fixing a minor pagination bug. Which version number should you release next under SemVer, and why?'
+  rubric:
+  - Correctly identifies `3.0.0` (a major version bump, resetting minor and patch to 0).
+  - Explains that renaming a public response field is a breaking change for existing clients, which takes precedence over the bug fix.
+  model_answer: We must release version 3.0.0 because renaming `user_id` to `account_id` is a breaking change that will break existing API clients expecting the old field name. Under Semantic Versioning, any breaking change requires a major bump and resets minor and patch to zero, taking precedence over the pagination bug fix.
+- id: st16
+  type: terminal
+  title: Run the SemVer release helper locally
+  guide: handson.md
+  check: Run the unit tests and test computing the next version from sample commits.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

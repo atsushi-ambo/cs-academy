@@ -1,0 +1,2 @@
+- find: 'del files["notes.txt"]'
+  replace: '# keep notes.txt'

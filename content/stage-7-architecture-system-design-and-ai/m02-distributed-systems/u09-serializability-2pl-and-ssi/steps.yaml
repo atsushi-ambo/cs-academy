@@ -1,0 +1,376 @@
+unit: s7.m02.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: What serializability guarantees
+  body: |
+    **Serializability** is the strongest transaction isolation level: even when many transactions execute concurrently, the final database state is guaranteed to match *some* one-at-a-time (serial) execution order.
+    Serializability prevents every concurrency anomaly—dirty reads, lost updates, write skew, and phantoms.
+    Databases achieve it in three main ways: actual serial execution on a single thread (Redis/VoltDB), **Two-Phase Locking (2PL)**, or **Serializable Snapshot Isolation (SSI)**.
+- id: st02
+  type: read
+  title: Pessimistic concurrency with Two-Phase Locking (2PL)
+  body: |
+    In **Two-Phase Locking (2PL)**, readers block writers and writers block readers:
+    - A reader acquires a **shared lock (`"S"`)**; multiple transactions can hold `"S"` on the same key simultaneously.
+    - A writer acquires an **exclusive lock (`"X"`)**; no other transaction may hold `"S"` or `"X"` on that key.
+    - If a transaction is the *sole* holder of `"S"` on a key, it may **upgrade** its lock to `"X"`.
+    In strict 2PL, locks are held until commit or abort, which guarantees serializability at the cost of blocking and potential **deadlocks**.
+- id: st03
+  type: predict
+  title: Lock compatibility in 2PL
+  code: |
+    holders = {"T1": "S", "T2": "S"}
+    can_t3_read = all(mode == "S" for mode in holders.values())
+    can_t1_upgrade = all(tx == "T1" for tx in holders)
+    print(can_t3_read, can_t1_upgrade)
+  answer: 2
+  choices:
+  - text: True True
+    why: T1 cannot upgrade to X while T2 also holds a shared lock on the same key.
+  - text: False False
+    why: T3 can acquire a shared lock because every current holder only holds "S".
+  - text: True False
+    why: Multiple shared locks are compatible (True), but T1 is not the sole holder so it cannot upgrade to X (False).
+  - text: False True
+    why: T3 can share with S-locks, while T1 is blocked by T2 from upgrading to X.
+  hint_levels:
+  - "Check all(mode == \"S\" for mode in holders.values()): both T1 and T2 hold \"S\", so can_t3_read is True."
+  - "Check all(tx == \"T1\" for tx in holders): T2 is also in holders, so can_t1_upgrade is False."
+  - The script prints True False.
+- id: st04
+  type: try
+  title: Allow a sole S-lock holder to upgrade to X
+  task: Fix the condition so T1 (the only holder on the key) is allowed to upgrade to "X" and prints True.
+  starter: |
+    holders = {"T1": "S"}
+    tx_id = "T1"
+    can_grant_x = len(holders) == 0
+    print(can_grant_x)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Implement 2PL lock acquisition and upgrade
+  task: |
+    Write acquire_lock(lock_table, tx_id, key, mode).
+    lock_table is a dict mapping key -> dict of {holder_tx_id: "S" | "X"}.
+    mode is either "S" (shared) or "X" (exclusive).
+    Do not mutate lock_table (build a deep-enough copy for the updated key).
+    Grant rules:
+    - If mode == "S": grant if no other transaction holds "X" on key. (If tx_id already holds "X", keep "X" and grant.)
+    - If mode == "X": grant if no other transaction holds any lock ("S" or "X") on key.
+    Return (True, new_lock_table) if granted, or (False, new_lock_table) unchanged if blocked.
+  exercise: exercises/practice.py
+  function: acquire_lock
+  test_class: AcquireLock
+  hint_levels:
+  - "Copy lock_table as {k: dict(v) for k, v in lock_table.items()} so the caller's dict is never mutated."
+  - "Inspect other_holders = {tx: m for tx, m in new_table.get(key, {}).items() if tx != tx_id}."
+  - For "S", grant if "X" not in other_holders.values() (preserving tx_id's "X" if already held). For "X", grant if not other_holders.
+- id: st06
+  type: predict
+  title: Spotting a 2-node deadlock cycle
+  code: |
+    wait_for = {"T1": ["T2"], "T2": ["T1"], "T3": ["T2"]}
+    def has_cycle(graph):
+        for start in graph:
+            seen, stack = set(), list(graph[start])
+            while stack:
+                node = stack.pop()
+                if node == start:
+                    return True
+                if node not in seen:
+                    seen.add(node)
+                    stack.extend(graph.get(node, []))
+        return False
+    print(has_cycle(wait_for))
+  answer: 0
+  choices:
+  - text: 'True'
+    why: T1 waits for T2 and T2 waits for T1, forming a deadlock cycle.
+  - text: 'False'
+    why: Starting from T1 reaches T2 and then returns to T1, returning True.
+  - text: T1
+    why: has_cycle returns a boolean, not the node name.
+  - text: T2
+    why: has_cycle returns True when it returns to start.
+  hint_levels:
+  - "Start DFS from \"T1\": stack gets [\"T2\"]."
+  - Pop "T2", add to seen, push wait_for["T2"] which is ["T1"].
+  - Pop "T1" == start -> returns True.
+- id: st07
+  type: fix
+  title: Prevent false deadlock reports on a DAG
+  task: |
+    Fix has_simple_cycle(edges) where edges is a list of (u, v) wait-for edges.
+    Return True only if there is a directed cycle, not merely two paths converging on the same node.
+  starter: |
+    def has_simple_cycle(edges):
+        adj = {}
+        for u, v in edges:
+            adj.setdefault(u, []).append(v)
+        visited = set()
+        def dfs(node):
+            if node in visited:
+                return True
+            visited.add(node)
+            return any(dfs(nxt) for nxt in adj.get(node, []))
+        return any(dfs(u) for u in adj)
+  solution: |
+    def has_simple_cycle(edges):
+        adj = {}
+        for u, v in edges:
+            adj.setdefault(u, []).append(v)
+        visiting, visited = set(), set()
+        def dfs(node):
+            if node in visiting:
+                return True
+            if node in visited:
+                return False
+            visiting.add(node)
+            if any(dfs(nxt) for nxt in adj.get(node, [])):
+                return True
+            visiting.remove(node)
+            visited.add(node)
+            return False
+        return any(dfs(u) for u in adj)
+  tests: |
+    assert has_simple_cycle([("T1", "T2"), ("T2", "T3"), ("T1", "T3")]) is False
+    assert has_simple_cycle([("T1", "T2"), ("T2", "T1")]) is True
+    assert has_simple_cycle([]) is False
+  hint_levels:
+  - In a diamond DAG (T1->T2->T3 and T1->T3), visiting T3 twice is NOT a cycle!
+  - Track the current recursion path (visiting) separately from fully explored nodes (visited).
+  - Return True only when encountering a node already in visiting, and move nodes to visited on backtrack.
+  explanation: |-
+    A directed cycle exists only when DFS encounters a node currently on the active recursion stack (a back-edge), not a previously finished node from another branch.
+    Three-color DFS runs in O(V + E) time and O(V) space.
+- id: st08
+  type: read
+  title: Optimistic serializability with SSI
+  body: |
+    Because 2PL causes readers and writers to block each other, many modern databases (such as PostgreSQL `SERIALIZABLE`) use **Serializable Snapshot Isolation (SSI)**.
+    SSI runs on top of MVCC snapshot isolation (so reads never block writes), and tracks **rw-antidependencies**: an edge `T1 -> T2` means `T1` read a key (or range) that concurrent `T2` later overwrote.
+    Theory shows that every non-serializable anomaly under snapshot isolation contains a **dangerous structure**: two consecutive rw-antidependency edges `T1 -> T2 -> T3` among concurrent transactions (where `T1 != T2` and `T2 != T3`; `T1` and `T3` may even be the same transaction in a 2-cycle!).
+    When SSI detects this structure, it aborts one transaction so the client can retry.
+- id: st09
+  type: predict
+  title: Detecting a 2-cycle dangerous structure in SSI
+  code: |
+    rw_edges = [("T1", "T2"), ("T2", "T1")]
+    out_map = {}
+    for a, b in rw_edges:
+        out_map.setdefault(a, set()).add(b)
+    dangerous = any(
+        c != b
+        for a, b in rw_edges
+        for c in out_map.get(b, ())
+        if a != b
+    )
+    print(dangerous)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: T1 -> T2 -> T1 forms two consecutive rw-antidependency edges, so SSI aborts one transaction.
+  - text: 'False'
+    why: For (a, b) = ("T1", "T2"), out_map["T2"] contains "T1" != "T2", satisfying the condition.
+  - text: '2'
+    why: any(...) returns a boolean, not the edge count.
+  - text: 'None'
+    why: any(...) evaluates to True or False.
+  hint_levels:
+  - out_map maps "T1" -> {"T2"} and "T2" -> {"T1"}.
+  - For edge ("T1", "T2"), c = "T1" is in out_map["T2"], and both "T1" != "T2" and "T1" != "T2" hold.
+  - Therefore dangerous is True.
+- id: st10
+  type: parsons
+  title: Record an rw-antidependency edge when a write invalidates a read
+  task: Arrange the lines to find all reader transactions whose read set overlaps with writer's write set and print the rw-edges.
+  lines:
+  - 'readers = {"T1": {"alice", "bob"}, "T2": {"carol"}}'
+  - 'writer_tx, writer_keys = "T3", {"bob"}'
+  - 'rw_edges = []'
+  - 'for r_tx, r_keys in readers.items():'
+  - '    if r_tx != writer_tx and (r_keys & writer_keys):'
+  - '        rw_edges.append((r_tx, writer_tx))'
+  - 'print(rw_edges)'
+  expected_stdout: "[('T1', 'T3')]"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Define readers, writer_tx/writer_keys, and rw_edges = [] before the loop.
+  - Check r_tx != writer_tx and non-empty intersection r_keys & writer_keys inside the loop.
+  - Print rw_edges after the loop finishes.
+- id: st11
+  type: code
+  title: Detect deadlocks in a wait-for graph
+  task: |
+    Write has_deadlock(wait_for).
+    wait_for is a dict mapping transaction_id -> list of transaction_ids it is waiting for.
+    Return True if the directed graph contains at least one cycle (including a self-loop), and False otherwise.
+    Keep wait_for unchanged.
+  exercise: exercises/practice.py
+  function: has_deadlock
+  test_class: HasDeadlock
+  hint_levels:
+  - "Use 3-color DFS with two sets: visiting (current path) and visited (completely explored)."
+  - Iterate over every node in wait_for; if a neighbor is already in visiting, return True.
+  - Remove a node from visiting and add it to visited once all its outgoing edges finish without a cycle.
+- id: st12
+  type: read
+  title: Choosing between 2PL and SSI in practice
+  body: |
+    Both 2PL and SSI guarantee serializability, but their performance profiles differ sharply:
+    - **2PL (pessimistic)** blocks conflicting transactions immediately. Under high write contention on hot rows, transactions wait in line rather than doing wasted work, though long-running readers can stall writers and deadlocks occur.
+    - **SSI (optimistic)** never blocks reads on writes or writes on reads. Under low-to-moderate contention (typical web workloads), SSI achieves much higher throughput and predictable read latency, at the cost of occasional **serialization aborts** (including false positives) that applications must retry.
+- id: st13
+  type: predict
+  title: Comparing SSI false positives vs true cycles
+  code: |
+    # T1 -> T2 -> T3 is a chain (not a cycle), yet SSI flags it as dangerous
+    edges = [("T1", "T2"), ("T2", "T3")]
+    has_two_step = any(b == c for a, b in edges for c, d in edges if a != b and c != d)
+    print(has_two_step)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Edge (T1, T2) followed by (T2, T3) forms a two-edge chain, which SSI conservatively aborts.
+  - text: 'False'
+    why: For (a, b) = (T1, T2) and (c, d) = (T2, T3), b == c is True.
+  - text: T2
+    why: any(...) returns a boolean.
+  - text: '2'
+    why: any(...) returns True, not the length of edges.
+  hint_levels:
+  - Check the nested comprehension for (a, b) = ("T1", "T2") and (c, d) = ("T2", "T3").
+  - a != b and c != d are both True, and b == c ("T2" == "T2") is True.
+  - any(...) returns True, illustrating why SSI can occasionally abort safe schedules to stay fast.
+- id: st14
+  type: fix
+  title: Retry a transaction on serialization failure
+  task: |
+    Fix run_with_retry(fn, max_attempts).
+    fn() either returns a result or raises RuntimeError("serialization_failure").
+    Retry up to max_attempts total calls and return the first successful result.
+    If all max_attempts fail, re-raise the RuntimeError.
+  starter: |
+    def run_with_retry(fn, max_attempts):
+        for _ in range(max_attempts):
+            try:
+                return fn()
+            except RuntimeError:
+                raise
+  solution: |
+    def run_with_retry(fn, max_attempts):
+        for attempt in range(max_attempts):
+            try:
+                return fn()
+            except RuntimeError:
+                if attempt == max_attempts - 1:
+                    raise
+  tests: |
+    calls = {"n": 0}
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RuntimeError("serialization_failure")
+        return "ok"
+    assert run_with_retry(flaky, 3) == "ok"
+    assert calls["n"] == 3
+  hint_levels:
+  - The starter code re-raises immediately on the very first RuntimeError instead of retrying!
+  - Track the attempt index with range(max_attempts).
+  - Only re-raise when attempt == max_attempts - 1.
+  explanation: |-
+    Optimistic protocols like SSI require callers to retry idempotent transactions on serialization aborts up to a bounded attempt limit.
+    Retry overhead is O(max_attempts) calls in the worst case.
+- id: st15
+  type: predict
+  title: Single-step rw-antidependency is safe under SSI
+  code: |
+    edges = [("T1", "T2"), ("T3", "T4")]
+    out_map = {}
+    for u, v in edges:
+        if u != v:
+            out_map.setdefault(u, set()).add(v)
+    abort = any(v in out_map for u, v in edges if u != v)
+    print(abort)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: Neither T2 nor T4 has an outgoing rw-antidependency edge, so there is no two-edge chain.
+  - text: 'False'
+    why: Isolated single edges (T1->T2 and T3->T4) never form a dangerous T1->T2->T3 structure.
+  - text: '2'
+    why: any(...) returns a boolean.
+  - text: T2
+    why: abort is a boolean, printing False.
+  hint_levels:
+  - out_map has keys "T1" and "T3".
+  - Check whether "T2" in out_map (False) or "T4" in out_map (False).
+  - abort evaluates to False.
+- id: st16
+  type: code
+  title: Detect SSI dangerous structures from rw-antidependency edges
+  task: |
+    Write ssi_should_abort(rw_edges).
+    rw_edges is a list of (from_tx, to_tx) tuples representing rw-antidependencies between concurrent transactions.
+    Ignore any self-edge where from_tx == to_tx.
+    Return True if there exist two consecutive edges (t1, t2) and (t2, t3) with t1 != t2 and t2 != t3 (note: t1 == t3 is allowed and represents a 2-cycle).
+    Return False otherwise. Keep rw_edges unchanged.
+  exercise: exercises/practice.py
+  function: ssi_should_abort
+  test_class: SsiShouldAbort
+  hint_levels:
+  - Build a set of non-self edges or an adjacency map of outgoing neighbors for each transaction (skipping u == v).
+  - A dangerous structure exists whenever some edge (t1, t2) ends at a node t2 that also has at least one outgoing edge (t2, t3) with t2 != t3.
+  - Return True if any t2 from a valid edge is a key in the outgoing map, else False.
+- id: st17
+  type: terminal
+  title: Compare 2PL deadlock detection and SSI conflict tracking
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Compare 2PL and SSI for a teammate
+  prompt: In two to four English sentences, compare how Two-Phase Locking (2PL) and Serializable Snapshot Isolation (SSI) enforce serializability, and state one trade-off of each approach.
+  rubric:
+  - Explain that 2PL uses pessimistic shared/exclusive locks so readers and writers block each other, risking lock contention and deadlocks.
+  - Explain that SSI builds on MVCC snapshots optimistically, tracking rw-antidependencies and aborting dangerous structures without blocking reads.
+  - Note that SSI shines under low-to-moderate contention (with client retries), whereas 2PL avoids wasted work under heavy hot-key write contention.
+  model_answer: Two-Phase Locking (2PL) enforces serializability pessimistically by requiring shared locks for reads and exclusive locks for writes, which prevents anomalies up front but causes readers and writers to block each other and can trigger deadlocks. Serializable Snapshot Isolation (SSI) builds optimistically on MVCC so reads never block writes, tracking rw-antidependency chains and aborting transactions that form a dangerous structure. SSI delivers better read latency and throughput under moderate contention if clients retry aborts, while 2PL can avoid repeated wasted retries on heavily contended hot rows.
+- id: st19
+  type: boss
+  title: Serializability engine challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the SSI dangerous-structure detector code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

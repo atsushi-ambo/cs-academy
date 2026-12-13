@@ -1,0 +1,266 @@
+unit: s5.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Structure a user story in English
+  body: |
+    A **user story** captures a need from the user's point of view:
+    "As a `<role>`, I want `<goal>` so that `<benefit>`."
+    Each part answers a different question: who needs it, what they want to do, and why it matters.
+    Leaving out the benefit hides the real motivation and makes it harder for engineers to suggest simpler designs.
+    A good requirement is also **testable**: two engineers reading it should agree on whether the implementation passes.
+- id: st02
+  type: predict
+  title: Check the three parts of a user story
+  code: |
+    story = {"role": "reader", "goal": "renew a book online", "benefit": ""}
+    missing = [k for k in ("role", "goal", "benefit") if not story.get(k, "").strip()]
+    print(missing)
+  choices:
+  - text: "['benefit']"
+    why: The benefit field is empty, so only 'benefit' appears in missing.
+  - text: "[]"
+    why: An empty string is falsy in Python, so 'benefit' is detected as missing.
+  - text: "['role', 'goal']"
+    why: Both role and goal have non-empty text.
+  - text: "['role', 'goal', 'benefit']"
+    why: Only the empty field is collected by the list comprehension.
+  answer: 0
+  hint_levels:
+  - Look at the value mapped to "benefit".
+  - Check what `not "".strip()` evaluates to in Python.
+  - The comprehension collects keys whose stripped value is empty.
+- id: st03
+  type: read
+  title: Spot vague words in requirements
+  body: |
+    Words like "fast", "easy", "user-friendly", and "scalable" are **ambiguous**.
+    One **stakeholder** may think "fast" means 2 seconds, while another expects 100 milliseconds.
+    Replace vague adjectives with concrete numbers or observable behavior.
+    For example, replace "search should be fast" with "search returns results within 300 ms for 10,000 items."
+- id: st04
+  type: predict
+  title: Flag vague requirements
+  code: |
+    vague = {"fast", "easy", "intuitive", "scalable"}
+    req = "The dashboard must load fast and be easy to use."
+    words = {w.strip(".,").lower() for w in req.split()}
+    print(sorted(words & vague))
+  choices:
+  - text: "['easy', 'fast']"
+    why: Both 'fast' and 'easy' appear in the requirement and in the vague set, sorted alphabetically.
+  - text: "['fast', 'easy']"
+    why: sorted() returns alphabetical order, so 'easy' comes before 'fast'.
+  - text: "['fast']"
+    why: "The word 'easy' is also present in req and matches the vague set."
+  - text: "[]"
+    why: Set intersection finds the overlapping words.
+  answer: 0
+  hint_levels:
+  - Split the sentence into lowercase words without punctuation.
+  - Take the set intersection `&` with the `vague` set.
+  - Remember `sorted()` sorts strings alphabetically.
+- id: st05
+  type: try
+  title: Make a requirement testable
+  starter: |
+    vague = {"fast", "easy", "simple"}
+    req = "The export button should be fast."
+    found = sorted(w.strip(".,").lower() for w in req.split() if w.strip(".,").lower() in vague)
+    print("vague:", len(found))
+  task: Replace "fast" with "complete within 2 seconds" in `req` so zero vague words remain.
+  check:
+    stdout_line: 'vague: 0'
+- id: st06
+  type: parsons
+  title: Format a user story sentence
+  task: Assemble a standard English user story sentence and print it.
+  lines:
+  - role = "librarian"
+  - goal = "export overdue notices"
+  - benefit = "send reminders on time"
+  - print(f"As a {role}, I want to {goal} so that I can {benefit}.")
+  expected_stdout: As a librarian, I want to export overdue notices so that I can send reminders on time.
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 2
+    - 1
+    - 0
+    - 3
+- id: st07
+  type: read
+  title: Write Given-When-Then acceptance criteria
+  body: |
+    **Acceptance criteria** define the exact conditions a story must satisfy to be considered done.
+    A clear English pattern is **Given / When / Then**:
+    - **Given** a **precondition** (initial state),
+    - **When** an action happens,
+    - **Then** an observable outcome occurs.
+    Keeping each criterion short and testable prevents misunderstandings during review and QA.
+- id: st08
+  type: predict
+  title: Count complete Given-When-Then clauses
+  code: |
+    criteria = [
+        "Given a logged-in user, When they click Renew, Then the due date extends by 14 days.",
+        "When the user clicks Renew, the book is renewed.",
+    ]
+    valid = [c for c in criteria if all(k in c for k in ("Given", "When", "Then"))]
+    print(len(valid))
+  choices:
+  - text: '1'
+    why: Only the first string contains all three keywords Given, When, and Then.
+  - text: '2'
+    why: The second string is missing both Given and Then.
+  - text: '0'
+    why: The first criterion contains Given, When, and Then.
+  - text: '3'
+    why: len(valid) counts matching criteria, not keywords.
+  answer: 0
+  hint_levels:
+  - Check each string in `criteria` for "Given", "When", and "Then".
+  - Does the second string contain "Given" or "Then"?
+  - Count how many strings pass `all(...)`.
+- id: st09
+  type: fix
+  title: Check user story completeness
+  task: 'Fix `is_complete_story(story)` where `story` is a dict. Return True only if "role", "goal", and "benefit" all exist and are non-empty after stripping whitespace.'
+  starter: |
+    def is_complete_story(story):
+        for key in ("role", "goal", "benefit"):
+            if key in story and story[key].strip():
+                return True
+        return False
+  solution: |
+    def is_complete_story(story):
+        for key in ("role", "goal", "benefit"):
+            if not story.get(key, "").strip():
+                return False
+        return True
+  tests: |
+    assert is_complete_story({"role": "user", "goal": "reset password", "benefit": "regain access"}) is True
+    assert is_complete_story({"role": "user", "goal": "reset password", "benefit": "   "}) is False
+    assert is_complete_story({"role": "user", "goal": "reset password"}) is False
+    assert is_complete_story({}) is False
+  hint_levels:
+  - The starter returns True as soon as ONE key is present.
+  - You need ALL three keys to be non-empty strings.
+  - Return False if any required key is missing or blank, and return True after the loop.
+  explanation: Returning False on the first missing or blank field ensures every required key is checked in O(1) time.
+- id: st10
+  type: code
+  title: Find vague words in a requirement
+  task: 'Write `find_vague_words(text, vague_words)`. `text` is an English requirement string and `vague_words` is an iterable of lowercase vague terms. Strip punctuation (.,!?;:) from whitespace-separated tokens, compare case-insensitively, and return a sorted list of unique matched vague words.'
+  exercise: exercises/practice.py
+  function: find_vague_words
+  test_class: FindVagueWordsTests
+  hint_levels:
+  - Normalize the vague_words into a lowercase set for fast lookup.
+  - Split text on whitespace and strip punctuation and lowercase each token.
+  - Collect matches into a set and return sorted(matches).
+- id: st11
+  type: predict
+  title: Filter ready stories in a backlog
+  code: |
+    backlog = [
+        {"id": "US-1", "criteria": ["Given X, When Y, Then Z"]},
+        {"id": "US-2", "criteria": []},
+        {"id": "US-3", "criteria": ["Given A, When B, Then C", "Given D, When E, Then F"]},
+    ]
+    ready = [s["id"] for s in backlog if len(s["criteria"]) >= 1]
+    print(ready)
+  choices:
+  - text: "['US-1', 'US-3']"
+    why: US-1 has 1 criterion and US-3 has 2; US-2 has none.
+  - text: "['US-1', 'US-2', 'US-3']"
+    why: US-2 has an empty criteria list, so len is 0.
+  - text: "['US-3']"
+    why: The condition is >= 1, so US-1 is also included.
+  - text: "['US-2']"
+    why: The filter keeps stories WITH at least one criterion.
+  answer: 0
+  hint_levels:
+  - Check `len(s["criteria"])` for each story.
+  - Which stories have length >= 1?
+  - Collect their `"id"` values in order.
+- id: st12
+  type: code
+  title: Validate Given-When-Then acceptance criteria
+  task: 'Write `valid_acceptance_criteria(criteria)`. `criteria` is a list of strings. Return True if the list is non-empty and every string contains "Given", "When", and "Then" in that order (case-insensitive). Return False otherwise.'
+  exercise: exercises/practice.py
+  function: valid_acceptance_criteria
+  test_class: ValidAcceptanceCriteriaTests
+  hint_levels:
+  - Return False immediately if `criteria` is empty.
+  - Lowercase each string and use `.find()` to get positions of "given", "when", and "then".
+  - Check `0 <= g < w < t` for every item in `criteria`.
+- id: st13
+  type: predict
+  title: Check keyword order in a criterion
+  code: |
+    line = "Then the order saves, When the user clicks Save, Given a valid cart."
+    low = line.lower()
+    g, w, t = low.find("given"), low.find("when"), low.find("then")
+    print(0 <= g < w < t)
+  choices:
+  - text: 'False'
+    why: '"then" appears at index 0 before "when" and "given", so g < w < t is False.'
+  - text: 'True'
+    why: All three keywords exist, but they are out of order.
+  - text: '-1'
+    why: The chained comparison evaluates to a Boolean, not an index.
+  - text: '0'
+    why: print outputs the Boolean result of the comparison.
+  answer: 0
+  hint_levels:
+  - Find the index of "given", "when", and "then" in `low`.
+  - Notice "then" is at the start (index 0).
+  - Evaluate `0 <= g < w < t`.
+- id: st14
+  type: code
+  title: Select backlog stories ready for development
+  task: 'Write `ready_stories(stories, vague_words)`. Each story is a dict with keys "id", "role", "goal", "benefit", and "criteria" (list of strings). Return a list of story IDs (preserving input order) that have non-empty role/goal/benefit, at least one valid Given-When-Then criterion (in order, case-insensitive), and zero vague words in goal or criteria.'
+  exercise: exercises/practice.py
+  function: ready_stories
+  test_class: ReadyStoriesTests
+  hint_levels:
+  - "Check all three conditions for each story: complete fields, valid criteria, and no vague words."
+  - Check vague words across `story["goal"]` and every string in `story["criteria"]`.
+  - Append `story["id"]` only when all checks pass.
+- id: st15
+  type: explain
+  title: Rewrite a vague request into a user story
+  prompt: 'Write 2–4 English sentences. A stakeholder asks: "Make search fast and easy." Rewrite this as one user story (As a..., I want..., so that...) and one measurable Given-When-Then acceptance criterion.'
+  rubric:
+  - Uses the As a / I want / so that structure with a clear benefit.
+  - Includes a Given / When / Then acceptance criterion with a concrete, measurable outcome.
+  model_answer: As a catalog reader, I want to filter books by author and availability so that I can find a borrowable copy without opening each page. Given a catalog of 10,000 books, When I search by author and select "Available now", Then matching available books appear within 300 ms.
+- id: st16
+  type: terminal
+  title: Run the requirements validator locally
+  guide: handson.md
+  check: Run the unit tests and verify your own user story in the scratch script.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

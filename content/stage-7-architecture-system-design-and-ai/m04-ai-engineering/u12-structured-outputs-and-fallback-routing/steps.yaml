@@ -1,0 +1,292 @@
+unit: s7.m04.u12
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Parse and validate strict JSON from LLM responses
+  body: |
+    Production workflows rarely consume free-form prose—they need **structured output** such as
+    `{"priority": "high", "owner": "sre"}` to update tickets or call APIs.
+    Even when instructed to return JSON, models sometimes wrap responses in a Markdown **code fence**
+    (```` ```json ... ``` ````) or emit a JSON list instead of an object. Always strip fences, parse
+    with `json.loads`, and verify that the result is a `dict` matching your contract.
+- id: st02
+  type: predict
+  title: Strip a Markdown JSON fence before parsing
+  code: |
+    import json
+
+    raw = '```json\n{"priority": "high"}\n```'
+    cleaned = raw.strip().removeprefix("```json").removesuffix("```").strip()
+    data = json.loads(cleaned)
+    print(data["priority"])
+  answer: 1
+  choices:
+  - text: '{"priority": "high"}'
+    why: The script prints data["priority"], not the whole JSON string.
+  - text: high
+    why: Removing the leading ```json and trailing ``` yields valid JSON whose "priority" value is "high".
+  - text: json
+    why: removeprefix("```json") strips the fence header before json.loads runs.
+  - text: priority
+    why: data["priority"] accesses the value ("high"), not the key name.
+  hint_levels:
+  - removeprefix("```json") removes the opening fence; removesuffix("```") removes the closing fence.
+  - 'json.loads parses ''{"priority": "high"}'' into a dict.'
+  - Print outputs the string value high.
+- id: st03
+  type: try
+  title: Cap exponential backoff at max_delay
+  task: Change max_delay from 10.0 to 2.0 so the script prints [0.5, 1.0, 2.0, 2.0].
+  starter: |
+    base, max_delay = 0.5, 10.0
+    delays = [min(max_delay, base * (2 ** i)) for i in range(4)]
+    print(delays)
+  check:
+    stdout_line: '[0.5, 1.0, 2.0, 2.0]'
+- id: st04
+  type: code
+  title: Extract a strict JSON object from LLM text
+  task: |
+    Write extract_json_object(raw_text).
+    Strip surrounding whitespace. If the text starts with "```" and ends with "```", remove the
+    opening fence line (e.g. "```json" or "```") and the closing "```", then strip again.
+    Parse with json.loads. If parsing fails or the parsed value is not a dict, raise
+    ValueError("invalid json object"). Otherwise return the dict.
+  exercise: exercises/practice.py
+  function: extract_json_object
+  test_class: ExtractJsonObject
+  hint_levels:
+  - Strip raw_text first; if it starts and ends with "```", split off the first line and strip the trailing "```".
+  - Wrap json.loads(...) in try/except json.JSONDecodeError and raise ValueError("invalid json object").
+  - Also check isinstance(parsed, dict) so JSON arrays or primitives raise ValueError("invalid json object").
+- id: st05
+  type: read
+  title: Classify retryable errors and cap exponential backoff
+  body: |
+    Retrying every error blindly makes outages worse. Separate failures into two buckets:
+    - **Retryable error**: transient timeouts (`408`), rate limits (`429`), and server errors
+      (`500`, `502`, `503`, `504`), plus malformed JSON outputs.
+    - **Fail fast**: bad requests (`400`) or auth/permission errors (`401`, `403`) that will fail
+      identically on every retry.
+    For retryable errors, wait with **exponential backoff** capped at `max_delay`:
+    `min(max_delay, base_delay * (2 ** attempt))`.
+- id: st06
+  type: predict
+  title: Retry only transient HTTP status codes
+  code: |
+    retryable = {408, 429, 500, 502, 503, 504}
+    statuses = [400, 401, 429, 503]
+    print([s for s in statuses if s in retryable])
+  answer: 2
+  choices:
+  - text: '[400, 401, 429, 503]'
+    why: 400 (Bad Request) and 401 (Unauthorized) are client errors and are not in retryable.
+  - text: '[503]'
+    why: 429 (Too Many Requests) is also a transient retryable status.
+  - text: '[429, 503]'
+    why: Both 429 and 503 are transient conditions that succeed on retry with backoff.
+  - text: '[400, 429, 503]'
+    why: 400 indicates a malformed payload and should fail fast rather than retry.
+  hint_levels:
+  - Check each code in [400, 401, 429, 503] against the retryable set.
+  - 400 and 401 are absent; 429 and 503 are present.
+  - The filtered list is [429, 503].
+- id: st07
+  type: predict
+  title: Exponential backoff doubles until hitting max_delay
+  code: |
+    base, cap = 0.5, 2.0
+    schedule = [min(cap, base * (2 ** attempt)) for attempt in range(4)]
+    print(schedule)
+  answer: 0
+  choices:
+  - text: '[0.5, 1.0, 2.0, 2.0]'
+    why: Raw delays are 0.5, 1.0, 2.0, 4.0; min(2.0, ...) caps the fourth value at 2.0.
+  - text: '[0.5, 1.0, 2.0, 4.0]'
+    why: min(cap, ...) caps attempt 3 at 2.0 instead of letting it reach 4.0.
+  - text: '[1.0, 2.0, 2.0, 2.0]'
+    why: range(4) starts at attempt=0, where 2**0 = 1 and 0.5 * 1 = 0.5.
+  - text: '[0.5, 1.0, 1.5, 2.0]'
+    why: Backoff is exponential (2 ** attempt), not linear (+0.5).
+  hint_levels:
+  - Compute base * (2 ** attempt) for attempt = 0, 1, 2, 3 -> 0.5, 1.0, 2.0, 4.0.
+  - Apply min(2.0, x) to each element.
+  - The final element 4.0 is clamped to 2.0.
+- id: st08
+  type: fix
+  title: Stop retrying non-retryable 400 client errors
+  task: |
+    Fix is_retryable_status(status_code).
+    Return True only for status codes in {408, 429, 500, 502, 503, 504}.
+    Return False for all other status codes (including 200, 400, 401, 403, 404).
+  starter: |
+    def is_retryable_status(status_code):
+        return status_code in {400, 408, 429, 500, 502, 503, 504}
+  solution: |
+    def is_retryable_status(status_code):
+        return status_code in {408, 429, 500, 502, 503, 504}
+  tests: |
+    for code in (408, 429, 500, 502, 503, 504):
+        assert is_retryable_status(code) is True
+    for code in (200, 400, 401, 403, 404):
+        assert is_retryable_status(code) is False
+  hint_levels:
+  - Inspect the set of status codes in the starter function.
+  - HTTP 400 (Bad Request) is a permanent client bug, not a transient outage.
+  - Remove 400 from the set.
+  explanation: |-
+    Retrying HTTP 400 wastes quota and latency because an invalid request body will fail every time.
+    Restricting retries to {408, 429, 500, 502, 503, 504} keeps retry budgets focused on transient faults.
+- id: st09
+  type: code
+  title: Compute capped exponential backoff delay
+  task: |
+    Write backoff_delay(attempt, base_delay=0.5, max_delay=8.0).
+    Raise ValueError("invalid backoff settings") if attempt < 0, base_delay <= 0, or
+    max_delay < base_delay.
+    Otherwise return float(min(max_delay, base_delay * (2 ** attempt))).
+  exercise: exercises/practice.py
+  function: backoff_delay
+  test_class: BackoffDelay
+  hint_levels:
+  - Validate attempt < 0, base_delay <= 0, and max_delay < base_delay first.
+  - Compute base_delay * (2 ** attempt).
+  - Clamp with min(max_delay, ...) and return as float.
+- id: st10
+  type: read
+  title: Route across fallback models and record an attempt trace
+  body: |
+    When a primary LLM provider suffers a regional outage or sustained 429 throttling, **fallback
+    routing** fails over to a secondary model or provider after exhausting per-provider retries.
+    If a **circuit breaker** marks a provider open, the router skips it immediately instead of
+    waiting on timeouts. Recording an **attempt trace** (provider name and outcome) gives on-call
+    engineers instant visibility into latency spikes and fallback rates.
+- id: st11
+  type: predict
+  title: Fall back to the secondary provider after primary fails
+  code: |
+    providers = [
+        ("primary", lambda: (_ for _ in ()).throw(TimeoutError("slow"))),
+        ("secondary", lambda: "ok"),
+    ]
+    chosen = None
+    for name, fn in providers:
+        try:
+            chosen = (name, fn())
+            break
+        except TimeoutError:
+            continue
+    print(chosen[0], chosen[1])
+  answer: 3
+  choices:
+  - text: primary slow
+    why: primary raises TimeoutError, which is caught by except TimeoutError and skipped.
+  - text: primary ok
+    why: primary fails; secondary is the provider that returns 'ok'.
+  - text: None
+    why: secondary succeeds and sets chosen to ('secondary', 'ok').
+  - text: secondary ok
+    why: The loop catches TimeoutError from primary and succeeds on secondary.
+  hint_levels:
+  - 'primary raises TimeoutError, triggering the except TimeoutError: continue branch.'
+  - secondary returns "ok", sets chosen = ("secondary", "ok"), and breaks out of the loop.
+  - print(chosen[0], chosen[1]) prints secondary ok.
+- id: st12
+  type: parsons
+  title: Strip a JSON code fence and parse the payload
+  task: Strip the ```json fence from raw, parse it with json.loads, and print the status value.
+  lines:
+  - import json
+  - 'raw = "```json\n{\"status\": \"ready\"}\n```"'
+  - text = raw.strip().removeprefix("```json").removesuffix("```").strip()
+  - obj = json.loads(text)
+  - print(obj["status"])
+  expected_stdout: ready
+  hint_levels:
+  - Import json and define raw before stripping the fence.
+  - Parse text with json.loads into obj.
+  - Print obj["status"] on the final line.
+- id: st13
+  type: code
+  title: Route prompts with retries and provider fallback
+  task: |
+    Write route_with_fallback(prompt, providers, max_retries=1).
+    providers is a list of dicts {"name": str, "call": callable}.
+    Raise ValueError("invalid max_retries") if max_retries < 0.
+    Iterate through providers in order. For each provider, try calling provider["call"](prompt) up to
+    (1 + max_retries) total attempts:
+    - On success, append {"provider": name, "status": "ok"} to attempts and return
+      {"provider": name, "output": result, "attempts": attempts}.
+    - On retryable errors (TimeoutError, ConnectionError, ValueError), append
+      {"provider": name, "status": type(exc).__name__} and retry (or move to next provider once
+      attempts for this provider are exhausted).
+    - On non-retryable PermissionError, re-raise immediately (fail fast).
+    If all providers fail, raise RuntimeError("all providers failed").
+  exercise: exercises/practice.py
+  function: route_with_fallback
+  test_class: RouteWithFallback
+  hint_levels:
+  - Validate max_retries < 0 first and initialize attempts = [].
+  - 'Use a nested loop: for provider in providers, for _ in range(max_retries + 1).'
+  - Catch (TimeoutError, ConnectionError, ValueError) to record and continue, while letting PermissionError propagate.
+- id: st14
+  type: predict
+  title: Circuit breaker skips an open provider immediately
+  code: |
+    providers = ["primary", "backup"]
+    open_breakers = {"primary"}
+    tried = [p for p in providers if p not in open_breakers]
+    print(tried)
+  answer: 0
+  choices:
+  - text: "['backup']"
+    why: primary is in open_breakers, so the router skips it and tries only backup.
+  - text: "['primary', 'backup']"
+    why: The filter excludes any provider present in open_breakers.
+  - text: "['primary']"
+    why: primary is skipped because its circuit breaker is open.
+  - text: "[]"
+    why: backup is healthy (not in open_breakers), so it remains in tried.
+  hint_levels:
+  - Filter providers keeping only names not in open_breakers.
+  - '"primary" is in open_breakers and is skipped.'
+  - '"backup" remains, producing [''backup''].'
+- id: st15
+  type: terminal
+  title: Simulate structured-output retries and fallback in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain fail-fast errors vs retry-and-fallback routing
+  prompt: In two to four English sentences, explain why an LLM router retries timeouts and invalid
+    JSON with capped exponential backoff and fallback providers, while failing fast on 401/403
+    permission errors.
+  rubric:
+  - Explain that timeouts, 429s, and occasional malformed JSON are transient and often succeed on retry or a fallback model.
+  - Explain that 401/403 permission errors are deterministic configuration/auth failures where retrying wastes latency and quota.
+  model_answer: Timeouts, rate limits, and occasional malformed JSON are transient faults that often
+    succeed after a short capped backoff or when routed to a healthy fallback model. Permission
+    errors such as 401 or 403 are deterministic credential or policy failures that will not resolve
+    on retry, so failing fast avoids wasting latency and request quota.
+- id: st17
+  type: boss
+  title: Ship a resilient structured-output fallback router
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass route_with_fallback in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

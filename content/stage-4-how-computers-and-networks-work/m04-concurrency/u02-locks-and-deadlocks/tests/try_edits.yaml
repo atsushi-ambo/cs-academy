@@ -1,0 +1,2 @@
+- find: 't2_order = ("B", "A")'
+  replace: 't2_order = ("A", "B")'

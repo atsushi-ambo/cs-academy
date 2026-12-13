@@ -1,0 +1,2 @@
+- find: '"architecture": 120,'
+  replace: '"architecture": 75,'

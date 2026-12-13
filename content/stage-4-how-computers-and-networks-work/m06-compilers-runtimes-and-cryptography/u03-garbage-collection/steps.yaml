@@ -1,0 +1,360 @@
+unit: s4.m06.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Model the heap as an object graph
+  body: |
+    Automatic **garbage collection** (GC) frees heap objects a program can no longer reach.
+    We model the heap as a directed graph `{obj_id: [child_ids...]}` where each edge `u -> v` means object `u` holds a pointer to `v`.
+    Variables on the call stack, CPU registers, and global variables form the **root set**.
+    An object is *live* if there is a path from any root to it (**reachability**); everything else is garbage.
+- id: st02
+  type: read
+  title: Reference counting and cascading frees
+  body: |
+    **Reference counting** stores an integer count of incoming pointers on every object.
+    When a root or object stops pointing to `x`, decrement `refcount[x]`.
+    When `refcount[x]` hits `0`, `x` is freed immediately, which decrements the refcounts of all objects `x` pointed to — potentially triggering a cascade of frees.
+    The big flaw: a **reference cycle** (`A -> B -> A`) keeps every object in the cycle at refcount >= 1 even after no root points to it!
+- id: st03
+  type: predict
+  title: Reference counting frees an unreachable chain in a cascade
+  code: |
+    heap = {"a": ["b"], "b": ["c"], "c": []}
+    roots = []
+    rc = {k: 0 for k in heap}
+    for r in roots:
+        rc[r] += 1
+    for children in heap.values():
+        for ch in children:
+            rc[ch] += 1
+
+    freed = []
+    zero = [k for k, v in rc.items() if v == 0]
+    while zero:
+        obj = zero.pop()
+        freed.append(obj)
+        for ch in heap[obj]:
+            rc[ch] -= 1
+            if rc[ch] == 0:
+                zero.append(ch)
+    print(freed)
+  choices:
+  - text: "['a', 'b', 'c']"
+    why: "'a' starts at refcount 0; freeing 'a' drops 'b' to 0, and freeing 'b' drops 'c' to 0."
+  - text: "['a']"
+    why: Freeing 'a' decrements rc['b'] to 0 and adds 'b' to the zero worklist.
+  - text: "['c', 'b', 'a']"
+    why: Only 'a' starts with refcount 0, so it is freed first.
+  - text: '[]'
+    why: With no roots, 'a' has zero incoming pointers.
+  answer: 0
+  hint_levels:
+  - "Initial refcounts are rc = {'a': 0, 'b': 1, 'c': 1}."
+  - Popping 'a' decrements rc['b'] to 0, pushing 'b'.
+  - Popping 'b' decrements rc['c'] to 0, pushing 'c' -> ['a', 'b', 'c'].
+- id: st04
+  type: read
+  title: Why reference cycles leak under pure reference counting
+  body: |
+    If `x` points to `y` and `y` points to `x`, both have `refcount == 1` even when `roots` is empty.
+    Neither ever drops to `0`, so pure reference counting leaks both objects — plus anything reachable from them (like `y -> z`).
+    CPython uses reference counting for immediate cleanup *plus* a periodic cyclic garbage collector for cycles.
+- id: st05
+  type: predict
+  title: An unreachable cycle keeps refcounts above zero
+  code: |
+    heap = {"a": ["b"], "b": ["a"], "c": ["a"]}
+    rc = {k: 0 for k in heap}
+    for children in heap.values():
+        for ch in children:
+            rc[ch] += 1
+
+    freed = []
+    zero = [k for k, v in rc.items() if v == 0]
+    while zero:
+        obj = zero.pop()
+        freed.append(obj)
+        for ch in heap[obj]:
+            rc[ch] -= 1
+            if rc[ch] == 0:
+                zero.append(ch)
+    print(freed, rc)
+  choices:
+  - text: "['c'] {'a': 1, 'b': 1, 'c': 0}"
+    why: "'c' has refcount 0 and is freed, lowering rc['a'] from 2 to 1, but 'a' and 'b' keep each other at 1."
+  - text: "['c', 'a', 'b'] {'a': 0, 'b': 0, 'c': 0}"
+    why: "'a' still receives a pointer from 'b', so rc['a'] only drops from 2 to 1."
+  - text: "[] {'a': 2, 'b': 1, 'c': 0}"
+    why: "'c' has refcount 0 and is reclaimed immediately."
+  - text: "['c', 'a'] {'a': 0, 'b': 1, 'c': 0}"
+    why: Freeing 'c' drops rc['a'] to 1, not 0.
+  answer: 0
+  hint_levels:
+  - "Initial refcounts: 'a' gets pointers from 'b' and 'c' (2), 'b' from 'a' (1), 'c' from none (0)."
+  - Freeing 'c' decrements rc['a'] from 2 to 1.
+  - "Now no remaining object has refcount 0, so freed is ['c'] and rc is {'a': 1, 'b': 1, 'c': 0}."
+- id: st06
+  type: try
+  title: Break the cycle so reference counting frees everything
+  task: 'Change "b": ["a"] to "b": [] so all three objects are reclaimed and len(freed) prints 3.'
+  starter: |
+    heap = {"a": ["b"], "b": ["a"], "c": ["a"]}
+    rc = {k: 0 for k in heap}
+    for children in heap.values():
+        for ch in children:
+            rc[ch] += 1
+    freed = []
+    zero = [k for k, v in rc.items() if v == 0]
+    while zero:
+        obj = zero.pop()
+        freed.append(obj)
+        for ch in heap[obj]:
+            rc[ch] -= 1
+            if rc[ch] == 0:
+                zero.append(ch)
+    print(len(freed))
+  check:
+    stdout_line: '3'
+- id: st07
+  type: parsons
+  title: Mark reachable objects from roots
+  task: Perform the mark phase using a stack starting from roots and print the sorted live set.
+  lines:
+  - 'heap = {"a": ["b"], "b": ["a"], "c": ["d"], "d": []}'
+  - 'live = {"c"}'
+  - 'stack = ["c"]'
+  - 'while stack:'
+  - '    obj = stack.pop()'
+  - '    for ch in heap[obj]:'
+  - '        if ch not in live:'
+  - '            live.add(ch)'
+  - '            stack.append(ch)'
+  - 'print(sorted(live))'
+  expected_stdout: "['c', 'd']"
+- id: st08
+  type: fix
+  title: Avoid infinite loops during mark phase on cyclic graphs
+  task: 'Return the set of all objects in heap reachable from roots without hanging on reference cycles.'
+  starter: |
+    def mark(heap, roots):
+        live = set()
+        def visit(obj):
+            if obj not in heap or obj in live:
+                return
+            for ch in heap[obj]:
+                visit(ch)
+            live.add(obj)
+        for r in roots:
+            visit(r)
+        return live
+  solution: |
+    def mark(heap, roots):
+        live = set()
+        def visit(obj):
+            if obj not in heap or obj in live:
+                return
+            live.add(obj)
+            for ch in heap[obj]:
+                visit(ch)
+        for r in roots:
+            visit(r)
+        return live
+  tests: |
+    heap = {"a": ["b"], "b": ["a"], "c": ["c"], "d": []}
+    assert mark(heap, ["a"]) == {"a", "b"}
+    assert mark(heap, ["missing", "d"]) == {"d"}
+    assert mark(heap, []) == set()
+  hint_levels:
+  - What happens when "a" points to "b" and "b" points back to "a"?
+  - Calling visit(ch) before live.add(obj) causes infinite recursion on cycles.
+  - Move live.add(obj) before the for loop so each object is marked on entry.
+  explanation: Marking each object on entry prevents revisiting cyclic pointers and bounds mark time to O(V + E).
+- id: st09
+  type: code
+  title: Simulate pure reference counting
+  task: 'Given heap {obj_id: [child_ids]} and roots, return the set of object IDs freed by pure reference counting (roots each add +1 to their target; each edge u->v adds +1 to v; ignore IDs not in heap). Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: refcount_reclaim
+  test_class: RefcountReclaim
+  hint_levels:
+  - "Initialize rc = {k: 0 for k in heap}. Increment rc[r] for each r in roots if r in heap, and rc[ch] for each edge ch in heap[u] if ch in heap."
+  - Put all k with rc[k] == 0 into a stack/queue and pop them one by one into freed.
+  - For each freed obj, decrement rc[ch] for its children in heap; whenever rc[ch] reaches 0, push ch.
+- id: st10
+  type: predict
+  title: Mark-and-sweep reclaims unreachable cycles
+  code: |
+    heap = {"root": ["x"], "x": [], "cyc1": ["cyc2"], "cyc2": ["cyc1"]}
+    live = {"root"}
+    stack = ["root"]
+    while stack:
+        u = stack.pop()
+        for v in heap[u]:
+            if v not in live:
+                live.add(v)
+                stack.append(v)
+    garbage = sorted(set(heap) - live)
+    print(garbage)
+  choices:
+  - text: "['cyc1', 'cyc2']"
+    why: Neither cyc1 nor cyc2 is reachable from root, so sweep reclaims both despite their cycle.
+  - text: '[]'
+    why: Mark-and-sweep uses reachability from roots, so unreachable cycles are collected.
+  - text: "['cyc1', 'cyc2', 'x']"
+    why: "'x' is reachable from 'root', so it is marked live."
+  - text: "['root', 'x']"
+    why: "'root' and 'x' are live, not garbage."
+  answer: 0
+  hint_levels:
+  - "Start DFS from \"root\": live becomes {\"root\", \"x\"}."
+  - "set(heap) - live is {\"cyc1\", \"cyc2\"}."
+  - sorted(...) prints ['cyc1', 'cyc2'].
+- id: st11
+  type: read
+  title: Tri-color marking and generational GC
+  body: |
+    Production collectors (JVM, Go, V8, CPython) build on **mark-and-sweep** with two key ideas:
+    - **Tri-color marking** classifies objects as *white* (unvisited), *gray* (discovered, children not yet scanned), and *black* (scanned). When no gray objects remain, all white objects are garbage. This allows incremental or concurrent GC pauses.
+    - **Generational GC** exploits the weak generational hypothesis ("most objects die young"): newly allocated objects live in a small young generation collected frequently, while survivors are promoted to an old generation collected rarely.
+- id: st12
+  type: predict
+  title: Tri-color sets after scanning one gray object
+  code: |
+    heap = {"a": ["b", "c"], "b": [], "c": ["d"], "d": []}
+    white = set(heap)
+    gray = {"a"}
+    white.remove("a")
+    black = set()
+
+    u = gray.pop()
+    for v in heap[u]:
+        if v in white:
+            white.remove(v)
+            gray.add(v)
+    black.add(u)
+    print(sorted(black), sorted(gray), sorted(white))
+  choices:
+  - text: "['a'] ['b', 'c'] ['d']"
+    why: Scanning 'a' moves it to black and discovers its direct children 'b' and 'c' as gray, leaving 'd' white.
+  - text: "['a', 'b', 'c'] ['d'] []"
+    why: Only one gray node ('a') was popped, not a full while loop.
+  - text: "['a'] ['b', 'c', 'd'] []"
+    why: "'d' is a child of 'c', not a direct child of 'a'."
+  - text: "[] ['a', 'b', 'c'] ['d']"
+    why: After scanning its children, 'a' moves into black.
+  answer: 0
+  hint_levels:
+  - Only 'a' is popped and moved to black.
+  - Its children 'b' and 'c' move from white to gray.
+  - "'d' stays white -> ['a'] ['b', 'c'] ['d']."
+- id: st13
+  type: code
+  title: Implement mark-and-sweep garbage collection
+  task: 'Given heap {obj_id: [child_ids]} and roots, return (live_set, garbage_set) where live_set contains all heap objects reachable from roots and garbage_set is set(heap) - live_set. Ignore root or child IDs not in heap. Do not mutate heap.'
+  exercise: exercises/practice.py
+  function: mark_and_sweep
+  test_class: MarkAndSweep
+  hint_levels:
+  - Seed live and stack with all r in roots that exist in heap.
+  - Pop obj from stack and for each ch in heap[obj], if ch in heap and ch not in live, add ch to live and stack.
+  - Return (live, set(heap) - live).
+- id: st14
+  type: predict
+  title: Objects reachable from a cycle also leak under refcounting
+  code: |
+    # cyc1 <-> cyc2, and cyc2 -> payload (no roots)
+    # mark-and-sweep garbage: {cyc1, cyc2, payload}
+    # refcount freed: set() because cyc1(1), cyc2(1), payload(1)
+    garbage = {"cyc1", "cyc2", "payload"}
+    rc_freed = set()
+    print(sorted(garbage - rc_freed))
+  choices:
+  - text: "['cyc1', 'cyc2', 'payload']"
+    why: Because cyc2 is never freed, its outgoing edge keeps payload's refcount at 1 too.
+  - text: "['cyc1', 'cyc2']"
+    why: payload also leaks because cyc2 never drops to refcount 0 to release its reference to payload.
+  - text: "['payload']"
+    why: cyc1 and cyc2 are also leaked.
+  - text: '[]'
+    why: None of the three objects are freed by pure reference counting.
+  answer: 0
+  hint_levels:
+  - garbage has 3 items and rc_freed is empty.
+  - garbage - rc_freed is all 3 items.
+  - sorted(...) prints ['cyc1', 'cyc2', 'payload'].
+- id: st15
+  type: code
+  title: Identify objects leaked by reference cycles
+  task: 'Return the set of object IDs in heap that are unreachable from roots (true garbage) yet NOT reclaimed by pure reference counting. Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: find_leaked_cycles
+  test_class: FindLeakedCycles
+  hint_levels:
+  - Compute the true garbage set via mark-and-sweep from roots.
+  - Compute the set of objects freed by pure reference counting.
+  - Return garbage - rc_freed.
+- id: st16
+  type: explain
+  title: Compare reference counting and mark-and-sweep
+  prompt: Write 2-4 English sentences comparing reference counting and mark-and-sweep in terms of reclamation timing, cyclic garbage, and runtime pauses.
+  rubric:
+  - Note that reference counting frees non-cyclic objects immediately when their count hits 0, spreading cost out without long stop-the-world pauses.
+  - Note that reference counting cannot reclaim unreachable reference cycles on its own.
+  - Note that mark-and-sweep traces reachability from roots so it collects cycles, at the cost of periodic tracing passes/pauses.
+  model_answer: Reference counting reclaims objects immediately as soon as their count drops to zero, avoiding long stop-the-world pauses, but it cannot collect unreachable reference cycles because cycle members keep each other's counts above zero. Mark-and-sweep traces reachability from the root set, so it naturally collects unreachable cycles, at the cost of periodic tracing passes that pause or run concurrently with the program.
+- id: st17
+  type: terminal
+  title: 'Hands-on: compare refcounting and mark-and-sweep on a cyclic heap'
+  guide: handson.md
+  check: The sample script prints both the live set and the leaked cycle objects.
+- id: st18
+  type: boss
+  title: 'Mini boss: garbage collection review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Count duplicate root references accurately
+    task: 'Fix initial_refcounts so multiple root entries pointing to the same object each add +1 to its refcount (instead of deduplicating roots).'
+    starter: |
+      def initial_refcounts(heap, roots):
+          rc = {k: 0 for k in heap}
+          for r in set(roots):
+              if r in rc:
+                  rc[r] += 1
+          for children in heap.values():
+              for ch in children:
+                  if ch in rc:
+                      rc[ch] += 1
+          return rc
+    solution: |
+      def initial_refcounts(heap, roots):
+          rc = {k: 0 for k in heap}
+          for r in roots:
+              if r in rc:
+                  rc[r] += 1
+          for children in heap.values():
+              for ch in children:
+                  if ch in rc:
+                      rc[ch] += 1
+          return rc
+    tests: |
+      heap = {"a": ["b"], "b": []}
+      assert initial_refcounts(heap, ["a", "a"]) == {"a": 2, "b": 1}
+      assert initial_refcounts(heap, ["missing"]) == {"a": 0, "b": 1}
+    hint_levels:
+    - If two local variables on the stack both point to "a", roots is ["a", "a"].
+    - Wrapping roots in set(roots) drops the second reference, undercounting "a" by 1.
+    - Iterate directly over roots instead of set(roots).
+    explanation: Two separate root references to the same object must increment its refcount twice so dropping one variable does not prematurely free the object.
+review_cards:
+  from_steps: *id001
+  vocab: true

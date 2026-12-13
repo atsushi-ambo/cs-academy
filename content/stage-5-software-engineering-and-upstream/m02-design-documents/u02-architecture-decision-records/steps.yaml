@@ -1,0 +1,256 @@
+unit: s5.m02.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Capture the why behind architectural choices
+  body: |
+    An **Architecture Decision Record** (ADR) is a short, version-controlled document stored right next to the code (e.g., `docs/adr/0001-use-postgresql.md`).
+    Every ADR has five core parts: **Title**, **Status**, **Context**, **Decision**, and **Consequences**.
+    Code shows *what* the system does today; ADRs preserve the **rationale**—*why* the team chose it and what trade-offs they accepted.
+- id: st02
+  type: predict
+  title: Format a numbered ADR filename
+  code: |
+    num = 7
+    title = "Use PostgreSQL for Orders"
+    slug = title.lower().replace(" ", "-")
+    print(f"{num:04d}-{slug}.md")
+  choices:
+  - text: 0007-use-postgresql-for-orders.md
+    why: ':04d zero-pads 7 to 0007, and spaces become hyphens in lowercase.'
+  - text: 7-use-postgresql-for-orders.md
+    why: The format specifier :04d pads the integer to four digits.
+  - text: 0007-Use-PostgreSQL-for-Orders.md
+    why: .lower() converts all letters to lowercase first.
+  - text: 0007_use_postgresql_for_orders.md
+    why: .replace(" ", "-") uses hyphens, not underscores.
+  answer: 0
+  hint_levels:
+  - Check what `f"{7:04d}"` produces.
+  - Lowercase `title` and replace spaces with `-`.
+  - Combine with `.md`.
+- id: st03
+  type: read
+  title: Never delete old ADRs—supersede them
+  body: |
+    Accepted ADRs are **immutable** historical records.
+    When circumstances change (for example, moving from SQLite to PostgreSQL), do not overwrite or delete ADR-0001.
+    Instead, write a new ADR (ADR-0005), mark ADR-0001 as **Superseded** by ADR-0005, and explain the new context in ADR-0005.
+    Valid ADR statuses are `Proposed`, `Accepted`, `Deprecated`, and `Superseded`.
+- id: st04
+  type: predict
+  title: Filter currently active ADRs
+  code: |
+    adrs = [
+        {"id": 1, "status": "Superseded"},
+        {"id": 2, "status": "Accepted"},
+        {"id": 3, "status": "Proposed"},
+        {"id": 4, "status": "Accepted"},
+    ]
+    active = [a["id"] for a in adrs if a["status"] == "Accepted"]
+    print(active)
+  choices:
+  - text: '[2, 4]'
+    why: Only ADRs 2 and 4 have status "Accepted".
+  - text: '[2, 3, 4]'
+    why: ADR 3 is still "Proposed", not "Accepted".
+  - text: '[1, 2, 4]'
+    why: ADR 1 is "Superseded" and no longer active.
+  - text: '[1]'
+    why: The condition filters for status == "Accepted".
+  answer: 0
+  hint_levels:
+  - Check the `"status"` of each ADR dict.
+  - Only `"Accepted"` entries match the condition.
+  - Collect their `"id"` values in order.
+- id: st05
+  type: try
+  title: Mark an old ADR as superseded
+  starter: |
+    adr_1 = {"id": 1, "status": "Accepted", "superseded_by": None}
+    print("active:", adr_1["status"] == "Accepted" and adr_1["superseded_by"] is None)
+  task: 'Change `"status"` to `"Superseded"` and `"superseded_by"` to `5` so `active: False` is printed.'
+  check:
+    stdout_line: 'active: False'
+- id: st06
+  type: parsons
+  title: Follow a superseding chain to the current ADR
+  task: Follow `superseded_by` links from ADR 1 until reaching the current active ADR, then print its ID.
+  lines:
+  - 'superseded_by = {1: 3, 3: 5}'
+  - current = 1
+  - 'while current in superseded_by:'
+  - '    current = superseded_by[current]'
+  - print(current)
+  expected_stdout: '5'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: read
+  title: Honest consequences make ADRs trustworthy
+  body: |
+    Every architectural decision has both positive and negative **consequences**.
+    An ADR that lists only benefits is usually a sales pitch, not an engineering record.
+    Documenting downsides (such as extra latency, operational burden, or migration work) helps future maintainers understand what pain was expected versus accidental.
+- id: st08
+  type: predict
+  title: Check for valid ADR status transitions
+  code: |
+    allowed = {
+        "Proposed": {"Accepted", "Deprecated"},
+        "Accepted": {"Deprecated", "Superseded"},
+        "Deprecated": set(),
+        "Superseded": set(),
+    }
+    print("Accepted" in allowed["Proposed"], "Proposed" in allowed["Accepted"])
+  choices:
+  - text: True False
+    why: Proposed can move to Accepted, but Accepted cannot move back to Proposed.
+  - text: True True
+    why: Accepted only transitions to Deprecated or Superseded.
+  - text: False True
+    why: Proposed -> Accepted is a valid transition.
+  - text: False False
+    why: The first lookup is True.
+  answer: 0
+  hint_levels:
+  - Check whether `"Accepted"` is in `allowed["Proposed"]`.
+  - Check whether `"Proposed"` is in `allowed["Accepted"]`.
+  - Print both Booleans separated by a space.
+- id: st09
+  type: fix
+  title: Fix ADR filename slug generator
+  task: 'Fix `adr_filename(number, title)` to return a zero-padded 4-digit filename like `"0003-use-redis-cache.md"`. Lowercase the title, strip outer whitespace, and replace internal whitespace runs with single hyphens.'
+  starter: |
+    def adr_filename(number, title):
+        slug = title.replace(" ", "-")
+        return f"{number}-{slug}.md"
+  solution: |
+    def adr_filename(number, title):
+        slug = "-".join(title.strip().lower().split())
+        return f"{number:04d}-{slug}.md"
+  tests: |
+    assert adr_filename(3, "Use Redis Cache") == "0003-use-redis-cache.md"
+    assert adr_filename(12, "  Adopt   JSON Logging ") == "0012-adopt-json-logging.md"
+    assert adr_filename(1, "SQLite") == "0001-sqlite.md"
+  hint_levels:
+  - Use `:04d` to zero-pad `number` to 4 digits.
+  - Use `title.strip().lower().split()` to normalize case and collapse multiple spaces.
+  - Join the words with `"-"`.
+  explanation: Splitting on whitespace and joining with `"-"` cleanly collapses multiple spaces while `:04d` keeps filenames sorted chronologically.
+- id: st10
+  type: code
+  title: Resolve the latest active ADR in a chain
+  task: 'Write `latest_adr(adrs, start_id)`. `adrs` is a dict mapping integer ADR IDs to dicts `{"status": str, "superseded_by": int | None}`. Starting from `start_id`, follow `superseded_by` links while not None and return the final ADR ID. If a cycle is detected, raise `ValueError("cycle")`.'
+  exercise: exercises/practice.py
+  function: latest_adr
+  test_class: LatestAdrTests
+  hint_levels:
+  - Keep a `visited` set of seen ADR IDs to detect cycles.
+  - Loop while `adrs[current]["superseded_by"] is not None`.
+  - If `current` is already in `visited`, raise `ValueError("cycle")`; otherwise add it and advance.
+- id: st11
+  type: predict
+  title: Check an ADR for missing required fields
+  code: |
+    required = ("title", "status", "context", "decision", "consequences")
+    adr = {"title": "Use SQLite", "status": "Accepted", "context": "Local app", "decision": "SQLite"}
+    missing = [k for k in required if not adr.get(k, "").strip()]
+    print(missing)
+  choices:
+  - text: "['consequences']"
+    why: The consequences key is missing from adr.
+  - text: "[]"
+    why: consequences is absent, so adr.get("consequences", "") is "".
+  - text: "['context', 'consequences']"
+    why: context is present and non-empty ("Local app").
+  - text: "['status']"
+    why: status is "Accepted".
+  answer: 0
+  hint_levels:
+  - Check each of the 5 keys in `required`.
+  - Which key is missing from `adr`?
+  - Return it in a list.
+- id: st12
+  type: code
+  title: Validate ADR metadata and lifecycle consistency
+  task: 'Write `validate_adr(adr)`. Return a sorted list of error codes: `"missing_fields"` if any of `("title", "status", "context", "decision", "consequences")` is missing or blank; `"invalid_status"` if status is not in `{"Proposed", "Accepted", "Deprecated", "Superseded"}`; `"missing_successor"` if status is `"Superseded"` and `adr.get("superseded_by")` is None; `"unexpected_successor"` if status is not `"Superseded"` and `adr.get("superseded_by")` is not None.'
+  exercise: exercises/practice.py
+  function: validate_adr
+  test_class: ValidateAdrTests
+  hint_levels:
+  - Collect error strings in a list (or set) and return `sorted(errors)`.
+  - Check required fields with `not str(adr.get(k, "")).strip()` (or checking missing/empty strings).
+  - Check `status` membership and `superseded_by` consistency separately.
+- id: st13
+  type: predict
+  title: Count ADRs by status
+  code: |
+    statuses = ["Accepted", "Superseded", "Accepted", "Proposed", "Deprecated"]
+    counts = {}
+    for s in statuses:
+        counts[s] = counts.get(s, 0) + 1
+    print(counts["Accepted"], len(counts))
+  choices:
+  - text: 2 4
+    why: '"Accepted" appears twice, and there are 4 distinct statuses in counts.'
+  - text: 2 5
+    why: len(counts) counts unique keys (4), not total items (5).
+  - text: 1 4
+    why: '"Accepted" appears twice in the list.'
+  - text: 5 4
+    why: counts["Accepted"] is 2, not 5.
+  answer: 0
+  hint_levels:
+  - Count how many times `"Accepted"` appears in `statuses`.
+  - Count how many unique status strings exist in `statuses`.
+  - Print both numbers separated by a space.
+- id: st14
+  type: code
+  title: Generate a summary index of active ADRs
+  task: 'Write `active_adr_index(adrs)`. `adrs` is a list of dicts with keys `"id"` (int), `"title"` (str), and `"status"` (str). Keep only ADRs with `status == "Accepted"`, sort by ascending `"id"`, and return a list of formatted strings `"ADR-0001: <title>"` (4-digit zero-padded ID).'
+  exercise: exercises/practice.py
+  function: active_adr_index
+  test_class: ActiveAdrIndexTests
+  hint_levels:
+  - Filter `adrs` for `a["status"] == "Accepted"`.
+  - 'Sort the filtered list by `key=lambda a: a["id"]`.'
+  - "Format each entry with `f\"ADR-{a['id']:04d}: {a['title']}\"`."
+- id: st15
+  type: explain
+  title: Explain why we supersede ADRs instead of editing them
+  prompt: 'Write 2–4 English sentences. A new teammate suggests deleting an old ADR because the team switched databases. Explain why we keep the old ADR, mark it Superseded, and create a new ADR.'
+  rubric:
+  - Explains that ADRs are an immutable history preserving the original context and rationale.
+  - Explains that superseding links the old decision to the new one so future engineers understand why the architecture changed.
+  model_answer: ADRs form an immutable decision log that preserves why the original choice made sense under earlier constraints. Deleting the old ADR erases that context and makes future engineers repeat past debates. Marking it Superseded and linking to the new ADR shows the full evolution of the architecture and what changed.
+- id: st16
+  type: terminal
+  title: Run the ADR validator locally
+  guide: handson.md
+  check: Run the unit tests and inspect the ADR superseding chain example.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

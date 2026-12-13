@@ -1,0 +1,53 @@
+id: s3.m01.u02
+title: Status codes, headers, cookies
+stage: 3
+module: How the Web Works
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s3.m01.u01
+objectives:
+- Classify HTTP status codes by family (2xx, 3xx, 4xx, 5xx) and pick the right code for common outcomes.
+- Parse case-insensitive HTTP headers and extract media types and directives.
+- Read and build Cookie and Set-Cookie headers with security attributes like HttpOnly and Secure.
+skills:
+- http.status-codes
+- http.headers
+- http.cookies
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: HTTP Semantics (RFC 9110)
+  url: https://www.rfc-editor.org/rfc/rfc9110.html
+- kind: official_doc
+  title: HTTP State Management Mechanism (RFC 6265)
+  url: https://www.rfc-editor.org/rfc/rfc6265.html
+vocab:
+- en: status class
+  ja: ステータスコードの分類（2xx〜5xx）
+- en: redirect
+  ja: リダイレクト（別URLへの転送）
+- en: Location header
+  ja: 転送先URLを示すヘッダー
+- en: media type
+  ja: メディアタイプ（例：application/json）
+- en: Cache-Control
+  ja: キャッシュの扱いを指示するヘッダー
+- en: cookie
+  ja: ブラウザに保存される小さな状態データ
+- en: Set-Cookie
+  ja: サーバーがCookieの保存を指示するヘッダー
+- en: HttpOnly
+  ja: JavaScriptからのCookie読み取りを防ぐ属性
+- en: Secure attribute
+  ja: HTTPS通信時のみCookieを送る属性
+- en: SameSite
+  ja: クロスサイト送信時のCookie挙動を制御する属性

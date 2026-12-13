@@ -1,0 +1,371 @@
+# Play sequence for Dataclasses and enums.
+unit: s1.m07.u02
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Less boilerplate with @dataclass"
+    body: |
+      Plain classes that mostly store data require writing `__init__`,
+      `__repr__`, and `__eq__` by hand. The `@dataclass` decorator generates all
+      three from annotated fields:
+
+      ```python
+      from dataclasses import dataclass
+
+      @dataclass
+      class Endpoint:
+          host: str
+          port: int = 443
+
+      a = Endpoint("web01")
+      b = Endpoint("web01", 443)
+      print(a == b)  # True
+      print(a)       # Endpoint(host='web01', port=443)
+      ```
+
+  - id: st02
+    type: try
+    title: "Create a Server dataclass"
+    starter: |
+      from dataclasses import dataclass
+
+      @dataclass
+      class Server:
+          host: str
+          port: int = 80
+
+      s = Server("api01")
+      print(f"{s.host}:{s.port}")
+    task: "Run the code. Then change the default port from 80 to 443 so it prints api01:443."
+    check: {stdout_line: "api01:443"}
+
+  - id: st03
+    type: predict
+    title: "Automatic equality in dataclasses"
+    code: |
+      from dataclasses import dataclass
+
+      @dataclass
+      class Node:
+          host: str
+          port: int = 443
+
+      a = Node("web01")
+      b = Node("web01", 443)
+      print(a == b, a is b)
+    choices:
+      - text: "True True"
+        why: "a and b are two distinct objects in memory, so `a is b` is False."
+      - text: "True False"
+        why: "Correct. @dataclass generates __eq__ comparing field values (True), while `is` checks identity (False)."
+      - text: "False False"
+        why: "@dataclass automatically generates __eq__, so equal fields compare True."
+      - text: "False True"
+        why: "a and b have equal fields and are separate instances."
+    answer: 1
+    hint_levels:
+      - "What does == compare on a @dataclass vs what does `is` compare?"
+      - "== compares field values (both have host='web01', port=443); `is` checks object identity."
+      - "Output: True False."
+
+  - id: st04
+    type: read
+    title: "Mutable fields and frozen dataclasses"
+    body: |
+      Just like function defaults, a dataclass **forbids** writing
+      `tags: list[str] = []` directly (Python raises `ValueError`). Instead, use
+      `field(default_factory=list)` so each instance gets its own fresh list:
+
+      ```python
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Server:
+          host: str
+          tags: list[str] = field(default_factory=list)
+      ```
+
+      To make a dataclass **immutable** (and hashable if its fields are
+      hashable), pass `frozen=True`:
+
+      ```python
+      @dataclass(frozen=True)
+      class Point:
+          x: int
+          y: int
+      ```
+
+  - id: st05
+    type: predict
+    title: "Independent lists with default_factory"
+    code: |
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Host:
+          name: str
+          tags: list[str] = field(default_factory=list)
+
+      a = Host("web01")
+      b = Host("web02")
+      a.tags.append("prod")
+      print(a.tags, b.tags)
+    choices:
+      - text: "['prod'] ['prod']"
+        why: "default_factory=list creates a brand-new list for each instance, so b.tags is untouched."
+      - text: "['prod'] []"
+        why: "Correct. Only a.tags was mutated; b.tags remains its own empty list."
+      - text: "[] []"
+        why: "a.tags.append('prod') modifies a's list."
+      - text: "['prod'] None"
+        why: "default_factory=list initializes b.tags to [], not None."
+    answer: 1
+    hint_levels:
+      - "Does default_factory=list share one list or create a new list per instance?"
+      - "Each instance calls list() separately."
+      - "a.tags is ['prod'] and b.tags is []."
+
+  - id: st06
+    type: predict
+    title: "Frozen dataclass immutability"
+    code: |
+      from dataclasses import dataclass, FrozenInstanceError
+
+      @dataclass(frozen=True)
+      class Check:
+          host: str
+          code: int
+
+      c = Check("api01", 200)
+      try:
+          c.code = 500
+      except FrozenInstanceError:
+          print("blocked", c.code)
+    choices:
+      - text: "blocked 500"
+        why: "The assignment raised FrozenInstanceError before modifying c.code."
+      - text: "blocked 200"
+        why: "Correct. Assigning to a frozen dataclass raises FrozenInstanceError and leaves c.code at 200."
+      - text: "200"
+        why: "The except block runs and prints 'blocked' before c.code."
+      - text: "500"
+        why: "frozen=True prevents attribute reassignment."
+    answer: 1
+    hint_levels:
+      - "What happens when you try to assign to a field of a frozen=True dataclass?"
+      - "Python raises FrozenInstanceError, entering the except block."
+      - "c.code stays 200, printing: blocked 200."
+
+  - id: st07
+    type: read
+    title: "Modeling fixed states with Enum"
+    body: |
+      Raw strings like `"up"`, `"UP"`, or `"runing"` (typo!) cause silent bugs.
+      An **Enum** defines a closed set of named constants:
+
+      ```python
+      from enum import Enum
+
+      class Status(Enum):
+          UP = "up"
+          DEGRADED = "degraded"
+          DOWN = "down"
+
+      s = Status("up")       # look up by value -> Status.UP
+      print(s.name, s.value) # UP up
+      print(s is Status.UP)  # True
+      ```
+
+      Passing an invalid value like `Status("unknown")` raises `ValueError`
+      immediately.
+
+  - id: st08
+    type: predict
+    title: "Enum name, value, and equality"
+    code: |
+      from enum import Enum
+
+      class Status(Enum):
+          UP = "up"
+          DOWN = "down"
+
+      s = Status("down")
+      print(s.name, s.value, s == "down")
+    choices:
+      - text: "DOWN down True"
+        why: "A plain Enum member is not equal to its raw string value; s == 'down' is False."
+      - text: "DOWN down False"
+        why: "Correct. s.name is 'DOWN', s.value is 'down', and Status.DOWN == 'down' is False."
+      - text: "down DOWN False"
+        why: ".name is the uppercase member name ('DOWN') and .value is the assigned value ('down')."
+      - text: "Status.DOWN down False"
+        why: "s.name returns the string 'DOWN', without the class prefix."
+    answer: 1
+    hint_levels:
+      - "What are s.name and s.value for Status.DOWN?"
+      - "In Python's Enum, is Status.DOWN == 'down' True or False?"
+      - "Plain Enum members do not equal raw strings, so output is DOWN down False."
+
+  - id: st09
+    type: predict
+    title: "Iterating over an Enum"
+    code: |
+      from enum import Enum
+
+      class Tier(Enum):
+          EDGE = 1
+          APP = 2
+          DB = 3
+
+      print([t.name for t in Tier])
+    choices:
+      - text: "[1, 2, 3]"
+        why: "t.name gives member names; t.value would give [1, 2, 3]."
+      - text: "['EDGE', 'APP', 'DB']"
+        why: "Correct. Iterating over an Enum yields members in definition order, and t.name is each member's name."
+      - text: "['APP', 'DB', 'EDGE']"
+        why: "Enum preserves definition order, not alphabetical order."
+      - text: "TypeError"
+        why: "Enum classes are directly iterable."
+    answer: 1
+    hint_levels:
+      - "Can you loop directly over an Enum class?"
+      - "Yes—it yields members in the order they were defined."
+      - "Collecting t.name produces ['EDGE', 'APP', 'DB']."
+
+  - id: st10
+    type: parsons
+    title: "Define a frozen dataclass and print it"
+    task: "Arrange the lines to define a frozen PortBinding dataclass and print an instance."
+    lines:
+      - "from dataclasses import dataclass"
+      - "@dataclass(frozen=True)"
+      - "class PortBinding:"
+      - "    host: str"
+      - "    port: int"
+      - 'print(PortBinding("web01", 443))'
+    expected_stdout: "PortBinding(host='web01', port=443)"
+    hint_levels:
+      - "Import dataclass first, then place @dataclass(frozen=True) right above class PortBinding:."
+      - "Define host: str before port: int so positional arguments match."
+      - "Print PortBinding('web01', 443) last."
+
+  - id: st11
+    type: fix
+    title: "Fix the mutable default in a dataclass"
+    task: "Fix Cluster so each instance gets its own empty list of nodes by default."
+    starter: |
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Cluster:
+          name: str
+          nodes: list = []
+    tests: |
+      a = Cluster("eu")
+      b = Cluster("jp")
+      a.nodes.append("web01")
+      assert a.nodes == ["web01"]
+      assert b.nodes == []
+    solution: |
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Cluster:
+          name: str
+          nodes: list = field(default_factory=list)
+    explanation: "Dataclasses reject mutable default values like []. Use field(default_factory=list) so each instance receives its own list."
+    hint_levels:
+      - "Why does `nodes: list = []` fail in @dataclass?"
+      - "Use field(default_factory=...) for mutable default values."
+      - "Change `nodes: list = []` to `nodes: list = field(default_factory=list)`."
+
+  - id: st12
+    type: fix
+    title: "Fix the Enum comparison bug"
+    task: "is_alerting(status) should return True when status is ServiceState.DOWN. Fix the comparison."
+    starter: |
+      from enum import Enum
+
+      class ServiceState(Enum):
+          UP = "up"
+          DOWN = "down"
+
+      def is_alerting(status):
+          return status == "down"
+    tests: |
+      assert is_alerting(ServiceState.DOWN) is True
+      assert is_alerting(ServiceState.UP) is False
+    solution: |
+      from enum import Enum
+
+      class ServiceState(Enum):
+          UP = "up"
+          DOWN = "down"
+
+      def is_alerting(status):
+          return status is ServiceState.DOWN
+    explanation: "An Enum member does not equal a plain string. Compare directly against ServiceState.DOWN using `is` or `==`."
+    hint_levels:
+      - "What does ServiceState.DOWN == 'down' evaluate to?"
+      - "It evaluates to False because an Enum member is not a plain str."
+      - "Compare `status is ServiceState.DOWN`."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: ServiceStatus enum"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: ServiceStatus
+    test_class: ServiceStatusTest
+    hint_levels:
+      - "Subclass Enum and define UP = 'up', DEGRADED = 'degraded', DOWN = 'down'."
+      - "Add a method is_healthy(self) on ServiceStatus."
+      - "Return self is ServiceStatus.UP."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: ServerNode dataclass"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: ServerNode
+    test_class: ServerNodeTest
+    hint_levels:
+      - "Decorate class ServerNode with @dataclass."
+      - "Define host: str, port: int = 443, and tags: list = field(default_factory=list)."
+      - "Add method endpoint(self) returning f'{self.host}:{self.port}'."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: frozen HealthCheck dataclass"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: HealthCheck
+    test_class: HealthCheckTest
+    hint_levels:
+      - "Decorate class HealthCheck with @dataclass(frozen=True)."
+      - "Define host: str and status_code: int."
+      - "Add method ok(self) returning 200 <= self.status_code < 300."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: typed server inventory"
+    guide: handson.md
+    check: "The commit exists and inventory.py prints the expected server status report."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why @dataclass requires field(default_factory=list) instead of = [], and why an Enum is safer than raw strings for status values."
+    rubric: [explains shared mutable default risk, explains default_factory creates a fresh object per instance, explains Enum catches typos and invalid values]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Typed Fleet Model"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st08, st09, st11, st14]
+
+review_cards:
+  from_steps: [st03, st05, st06, st08, st09]
+  vocab: true

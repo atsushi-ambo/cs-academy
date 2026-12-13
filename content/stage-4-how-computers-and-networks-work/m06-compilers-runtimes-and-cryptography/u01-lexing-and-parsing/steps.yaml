@@ -1,0 +1,376 @@
+unit: s4.m06.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Turn source text into structured trees
+  body: |
+    A compiler or interpreter does not execute raw characters directly. It runs a two-stage front end:
+    1. The **lexer** (tokenizer) scans raw text, skips whitespace, and emits a flat stream of typed **tokens** like `("NUM", 12)` and `("OP", "+")`.
+    2. The **parser** checks the token stream against a **grammar** and builds an **AST** (Abstract Syntax Tree) whose shape encodes grouping and meaning.
+- id: st02
+  type: read
+  title: Encode operator precedence in the grammar
+  body: |
+    In `1 + 2 * 3`, multiplication binds tighter than addition (**operator precedence**).
+    A **recursive descent** parser encodes precedence using one function per precedence level:
+
+    ```text
+    expr   -> term ( ('+' | '-') term )*
+    term   -> factor ( ('*' | '/') factor )*
+    factor -> NUM | '(' expr ')'
+    ```
+
+    Using a `while` loop at each level builds a left-leaning tree, which gives left-associativity (`10 - 3 - 2` parses as `(10 - 3) - 2`).
+- id: st03
+  type: predict
+  title: Scan multi-digit integers into single tokens
+  code: |
+    src = "12 + 345"
+    tokens = []
+    i = 0
+    while i < len(src):
+        if src[i].isspace():
+            i += 1
+        elif src[i].isdigit():
+            start = i
+            while i < len(src) and src[i].isdigit():
+                i += 1
+            tokens.append(("NUM", int(src[start:i])))
+        else:
+            tokens.append(("OP", src[i]))
+            i += 1
+    print(tokens)
+  choices:
+  - text: "[('NUM', 12), ('OP', '+'), ('NUM', 345)]"
+    why: The inner digit loop groups consecutive digits into 12 and 345, skipping spaces.
+  - text: "[('NUM', 1), ('NUM', 2), ('OP', '+'), ('NUM', 3), ('NUM', 4), ('NUM', 5)]"
+    why: The inner while loop consumes all consecutive digits into one NUM token.
+  - text: "[('NUM', '12'), ('OP', '+'), ('NUM', '345')]"
+    why: int(src[start:i]) converts the lexeme into an integer.
+  - text: "[('NUM', 12), ('OP', ' '), ('OP', '+'), ('OP', ' '), ('NUM', 345)]"
+    why: Spaces hit the isspace() branch and are skipped.
+  answer: 0
+  hint_levels:
+  - Spaces are skipped by the first branch.
+  - The inner while loop reads all adjacent digits and wraps them in int(...).
+  - "The result has 3 tokens: ('NUM', 12), ('OP', '+'), ('NUM', 345)."
+- id: st04
+  type: read
+  title: Peek with one-token lookahead
+  body: |
+    A recursive-descent parser keeps a cursor `pos` into `tokens`.
+    Inspecting `tokens[pos]` without advancing is called **lookahead**.
+    When `parse_expr` sees `+` or `-`, it consumes the operator, calls `parse_term()` for the right operand, and wraps both sides in `("binop", op, left, right)`.
+    Parentheses disappear from the AST because the tree shape itself captures the grouping!
+- id: st05
+  type: predict
+  title: Precedence places multiplication deeper in the AST
+  code: |
+    # AST for "1 + 2 * 3":
+    ast = ("binop", "+", ("num", 1), ("binop", "*", ("num", 2), ("num", 3)))
+    print(ast[1], ast[3][1])
+  choices:
+  - text: '+ *'
+    why: Addition is the root operator (evaluated last), while multiplication sits deeper as its right child (evaluated first).
+  - text: '* +'
+    why: Higher-precedence operators live deeper in the AST, not at the root.
+  - text: '1 2'
+    why: Index 1 of a binop tuple is the operator string, not an operand.
+  - text: '+ 3'
+    why: ast[3] is the nested binop tuple, whose index 1 is '*'.
+  answer: 0
+  hint_levels:
+  - ast[1] is the root operator "+".
+  - ast[3] is ("binop", "*", ("num", 2), ("num", 3)), so ast[3][1] is "*".
+  - Output is "+ *".
+- id: st06
+  type: try
+  title: Handle parentheses in the lexer
+  task: Add "(" and ")" to the allowed operator string "+-*/" so tokenizing "(1 + 2)" succeeds and prints 5 tokens.
+  starter: |
+    src = "(1 + 2)"
+    tokens = []
+    i = 0
+    while i < len(src):
+        if src[i].isspace():
+            i += 1
+        elif src[i].isdigit():
+            start = i
+            while i < len(src) and src[i].isdigit():
+                i += 1
+            tokens.append(("NUM", int(src[start:i])))
+        elif src[i] in "+-*/":
+            tokens.append(("OP", src[i]))
+            i += 1
+        else:
+            tokens.append(("ERR", src[i]))
+            i += 1
+    print([k for k, _ in tokens])
+  check:
+    stdout_line: "['OP', 'NUM', 'OP', 'NUM', 'OP']"
+- id: st07
+  type: parsons
+  title: Build a left-associative subtraction tree
+  task: Fold three numbers with '-' from left to right into nested binop tuples and print the AST.
+  lines:
+  - 'left = ("num", 10)'
+  - 'for val in [3, 2]:'
+  - '    right = ("num", val)'
+  - '    left = ("binop", "-", left, right)'
+  - 'print(left)'
+  expected_stdout: "('binop', '-', ('binop', '-', ('num', 10), ('num', 3)), ('num', 2))"
+- id: st08
+  type: fix
+  title: Reject trailing garbage tokens after an expression
+  task: 'Parse a single number or parenthesized number from tokens and raise ValueError if unexpected extra tokens remain.'
+  starter: |
+    def parse_atom(tokens):
+        pos = 0
+        def atom():
+            nonlocal pos
+            if pos >= len(tokens):
+                raise ValueError("unexpected end")
+            kind, val = tokens[pos]
+            if kind == "NUM":
+                pos += 1
+                return ("num", val)
+            if kind == "OP" and val == "(":
+                pos += 1
+                node = atom()
+                if pos >= len(tokens) or tokens[pos] != ("OP", ")"):
+                    raise ValueError("missing )")
+                pos += 1
+                return node
+            raise ValueError("bad token")
+
+        return atom()
+  solution: |
+    def parse_atom(tokens):
+        pos = 0
+        def atom():
+            nonlocal pos
+            if pos >= len(tokens):
+                raise ValueError("unexpected end")
+            kind, val = tokens[pos]
+            if kind == "NUM":
+                pos += 1
+                return ("num", val)
+            if kind == "OP" and val == "(":
+                pos += 1
+                node = atom()
+                if pos >= len(tokens) or tokens[pos] != ("OP", ")"):
+                    raise ValueError("missing )")
+                pos += 1
+                return node
+            raise ValueError("bad token")
+
+        node = atom()
+        if pos != len(tokens):
+            raise ValueError("trailing tokens")
+        return node
+  tests: |
+    assert parse_atom([("NUM", 7)]) == ("num", 7)
+    assert parse_atom([("OP", "("), ("NUM", 7), ("OP", ")")]) == ("num", 7)
+    try:
+        parse_atom([("NUM", 7), ("NUM", 8)])
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+  hint_levels:
+  - After atom() returns on [("NUM", 7), ("NUM", 8)], what is pos?
+  - pos is 1, while len(tokens) is 2 — a trailing token was ignored.
+  - Check if pos != len(tokens) after calling atom() and raise ValueError.
+  explanation: Verifying pos == len(tokens) at the top level ensures the entire input conforms to the grammar.
+- id: st09
+  type: code
+  title: Write an arithmetic lexer
+  task: 'Tokenize src into a list of ("NUM", int_value) and ("OP", char) tuples for non-negative integers and operators in "+-*/()". Skip whitespace. Raise ValueError on any other character.'
+  exercise: exercises/practice.py
+  function: tokenize
+  test_class: Tokenize
+  hint_levels:
+  - Loop with an index i over src, skipping characters where src[i].isspace().
+  - For digits, advance an inner while loop to consume the entire integer and append ("NUM", int(src[start:i])).
+  - For characters in "+-*/()", append ("OP", src[i]); otherwise raise ValueError.
+- id: st10
+  type: predict
+  title: Parentheses override default precedence
+  code: |
+    # "(1 + 2) * 3" produces:
+    ast = ("binop", "*", ("binop", "+", ("num", 1), ("num", 2)), ("num", 3))
+
+    def fmt(node):
+        if node[0] == "num":
+            return str(node[1])
+        return f"({node[1]} {fmt(node[2])} {fmt(node[3])})"
+
+    print(fmt(ast))
+  choices:
+  - text: '(+ 1 (* 2 3))'
+    why: Here '*' is the root and '+' is its left child because of the parentheses.
+  - text: '(* (+ 1 2) 3)'
+    why: Prefix formatting prints the root operator '*' first, then its left child (+ 1 2) and right child 3.
+  - text: '((1 + 2) * 3)'
+    why: fmt outputs prefix notation (op left right), not infix notation.
+  - text: '(* 3 (+ 1 2))'
+    why: node[2] is the left child (+ 1 2), printed before node[3] (3).
+  answer: 1
+  hint_levels:
+  - fmt prints "(" + op + " " + left + " " + right + ")".
+  - Root op is "*", left child formats to "(+ 1 2)", right child formats to "3".
+  - Combined output is (* (+ 1 2) 3).
+- id: st11
+  type: read
+  title: Left-associativity vs. right-associativity
+  body: |
+    Consider `10 - 3 - 2`.
+    - Left-associative `(10 - 3) - 2 = 5` is built by a `while` loop that updates `left = ("binop", op, left, right)`.
+    - Right-associative `10 - (3 - 2) = 9` would happen by mistake if `parse_expr` recursively called `parse_expr()` on the right-hand side of `-`.
+
+    Using `while` for left-associative binary operators keeps both associativity and stack depth clean.
+- id: st12
+  type: predict
+  title: Left-associativity matters for subtraction
+  code: |
+    def eval_ast(n):
+        if n[0] == "num":
+            return n[1]
+        a, b = eval_ast(n[2]), eval_ast(n[3])
+        return a - b
+
+    left_assoc = ("binop", "-", ("binop", "-", ("num", 10), ("num", 3)), ("num", 2))
+    right_assoc = ("binop", "-", ("num", 10), ("binop", "-", ("num", 3), ("num", 2)))
+    print(eval_ast(left_assoc), eval_ast(right_assoc))
+  choices:
+  - text: '5 9'
+    why: (10 - 3) - 2 = 5 whereas 10 - (3 - 2) = 9.
+  - text: '9 5'
+    why: left_assoc evaluates (10 - 3) - 2 first, which is 5.
+  - text: '5 5'
+    why: Subtraction is not associative, so grouping changes the answer.
+  - text: '7 1'
+    why: Both trees evaluate all three numbers, not just the inner pair.
+  answer: 0
+  hint_levels:
+  - "Evaluate left_assoc: (10 - 3) = 7, then 7 - 2 = 5."
+  - "Evaluate right_assoc: (3 - 2) = 1, then 10 - 1 = 9."
+  - Prints 5 9.
+- id: st13
+  type: code
+  title: Build a recursive-descent arithmetic parser
+  task: 'Parse tokens from tokenize() into an AST with ("num", n) and ("binop", op, left, right) nodes. Respect precedence (*,/ before +,-), left-associativity, and parentheses. Raise ValueError on invalid syntax or leftover tokens.'
+  exercise: exercises/practice.py
+  function: parse_expr
+  test_class: ParseExpr
+  hint_levels:
+  - Define nested helpers expr(), term(), and factor() sharing a nonlocal pos cursor.
+  - expr() loops while current token is ('OP', '+') or ('OP', '-'); term() loops on '*' or '/'.
+  - factor() handles NUM or '(' expr ')'; at top level verify pos == len(tokens) after expr().
+- id: st14
+  type: predict
+  title: Count AST nodes recursively
+  code: |
+    ast = ("binop", "+", ("num", 1), ("binop", "*", ("num", 2), ("num", 3)))
+
+    def count_nodes(node):
+        if node[0] == "num":
+            return 1
+        return 1 + count_nodes(node[2]) + count_nodes(node[3])
+
+    print(count_nodes(ast))
+  choices:
+  - text: '3'
+    why: That counts only leaf numbers; operator nodes also count.
+  - text: '5'
+    why: Two binop nodes (+, *) plus three num leaves (1, 2, 3) equals 5 nodes.
+  - text: '2'
+    why: That counts only the binop nodes.
+  - text: '6'
+    why: There are 2 binary operators and 3 numbers = 5 nodes total.
+  answer: 1
+  hint_levels:
+  - "Count the leaves: 1, 2, 3 -> 3 nodes."
+  - "Count the internal operator nodes: \"+\" and \"*\" -> 2 nodes."
+  - Total is 3 + 2 = 5.
+- id: st15
+  type: code
+  title: Format an AST as an S-expression
+  task: 'Format an AST node as a prefix S-expression string: ("num", n) -> str(n) and ("binop", op, left, right) -> "(op left right)". Example: ("binop", "+", ("num", 1), ("num", 2)) -> "(+ 1 2)".'
+  exercise: exercises/practice.py
+  function: format_ast
+  test_class: FormatAst
+  hint_levels:
+  - "Base case: if node[0] == \"num\", return str(node[1])."
+  - "Recursive case: format left = format_ast(node[2]) and right = format_ast(node[3])."
+  - "Return f\"({node[1]} {left} {right})\"."
+- id: st16
+  type: explain
+  title: Explain why compilers separate lexing from parsing
+  prompt: Write 2-4 English sentences explaining the division of labor between a lexer and a parser, and why recursive descent uses separate functions for expressions and terms.
+  rubric:
+  - Explain that the lexer groups raw characters into typed tokens and strips whitespace/comments.
+  - Explain that the parser checks grammatical structure and builds an AST from tokens.
+  - Explain that separate expr/term/factor levels enforce operator precedence cleanly.
+  model_answer: A lexer turns raw characters into typed tokens while discarding whitespace, keeping low-level scanning details out of the grammar. The parser then consumes tokens to validate structure and build an AST. Splitting recursive descent into expr, term, and factor functions encodes operator precedence so higher-precedence operations sit deeper in the AST.
+- id: st17
+  type: terminal
+  title: 'Hands-on: lex and parse an expression'
+  guide: handson.md
+  check: The sample script prints the token list and S-expression AST for "1 + 2 * (3 + 4)".
+- id: st18
+  type: boss
+  title: 'Mini boss: lexing and parsing review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Make subtraction left-associative instead of right-associative
+    task: 'Fix parse_sub so a sequence of additions/subtractions like 10 - 3 - 2 parses left-associatively as ((10 - 3) - 2).'
+    starter: |
+      def parse_sub(tokens):
+          pos = 0
+          def expr():
+              nonlocal pos
+              left = ("num", tokens[pos][1])
+              pos += 1
+              if pos < len(tokens) and tokens[pos][1] in "+-":
+                  op = tokens[pos][1]
+                  pos += 1
+                  right = expr()
+                  return ("binop", op, left, right)
+              return left
+          return expr()
+    solution: |
+      def parse_sub(tokens):
+          pos = 0
+          def expr():
+              nonlocal pos
+              left = ("num", tokens[pos][1])
+              pos += 1
+              while pos < len(tokens) and tokens[pos][1] in "+-":
+                  op = tokens[pos][1]
+                  pos += 1
+                  right = ("num", tokens[pos][1])
+                  pos += 1
+                  left = ("binop", op, left, right)
+              return left
+          return expr()
+    tests: |
+      toks = [("NUM", 10), ("OP", "-"), ("NUM", 3), ("OP", "-"), ("NUM", 2)]
+      assert parse_sub(toks) == ("binop", "-", ("binop", "-", ("num", 10), ("num", 3)), ("num", 2))
+      assert parse_sub([("NUM", 5)]) == ("num", 5)
+    hint_levels:
+    - Calling expr() recursively on the right produces ("binop", "-", 10, ("binop", "-", 3, 2)).
+    - Replace the recursive if with a while loop that reads the next number and updates left.
+    - Inside while, set right = ("num", tokens[pos][1]); pos += 1; left = ("binop", op, left, right).
+    explanation: Iterating with a while loop folds operators from left to right, preserving left-associativity for subtraction.
+review_cards:
+  from_steps: *id001
+  vocab: true

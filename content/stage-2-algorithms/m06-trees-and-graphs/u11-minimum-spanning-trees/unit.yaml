@@ -1,0 +1,49 @@
+id: s2.m06.u11
+title: Minimum spanning trees (Kruskal and Prim)
+stage: 2
+module: Trees and Graphs
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s2.m06.u02
+- s2.m06.u09
+objectives:
+- Explain the cut property that makes greedy MST algorithms optimal.
+- Build a minimum spanning tree by sorting edges with Kruskal's algorithm and Union-Find.
+- Grow a minimum spanning tree from a start vertex with Prim's algorithm and a min-heap.
+skills:
+- algorithms.mst
+- algorithms.greedy-graphs
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python heapq module
+  url: https://docs.python.org/3.13/library/heapq.html
+- kind: official_doc
+  title: Python Sorting HOW TO
+  url: https://docs.python.org/3.13/howto/sorting.html
+vocab:
+- en: spanning tree
+  ja: 全域木
+- en: minimum spanning tree
+  ja: 最小全域木
+- en: cut property
+  ja: カット性質
+- en: greedy choice
+  ja: 貪欲選択
+- en: Kruskal's algorithm
+  ja: クラスカル法
+- en: Prim's algorithm
+  ja: プリム法
+- en: edge weight
+  ja: 辺の重み
+- en: disconnected graph
+  ja: 非連結グラフ

@@ -1,0 +1,50 @@
+id: s7.m02.u11
+title: Linearizability, causal consistency, and total order broadcast
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u10
+objectives:
+- Contrast linearizability (single-copy recency guarantee) with causal consistency (preserving cause-and-effect).
+- Compare vector clocks to distinguish causally ordered events from concurrent events.
+- Buffer and deliver messages in causal order using vector clock readiness checks.
+- Deliver replicated log entries in strict sequence using total order broadcast.
+skills:
+- distributed.linearizability
+- distributed.causal-consistency
+- distributed.total-order-broadcast
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (dicts and sets)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: linearizability
+  ja: 線形化可能性（すべての読み書きが単一コピー上で実時間順に原子的に起きたように見える保証）
+- en: causal consistency
+  ja: 因果整合性（原因となるイベントが結果より先に全ノードで見えることを保証する整合性）
+- en: happens-before
+  ja: 先行発生関係（イベントAがイベントBの原因になり得る半順序関係）
+- en: vector clock
+  ja: ベクタークロック（各ノードのイベント回数を配列で持ち因果関係と並行性を判定する論理時計）
+- en: concurrent events
+  ja: 並行イベント（互いに因果関係がなく、どちらが先とも言えないイベント）
+- en: total order broadcast
+  ja: 全順序ブロードキャスト（全ノードが同じメッセージを厳密に同じ順序で受信するプロトコル）
+- en: state machine replication
+  ja: 状態機械レプリケーション（全レプリカが同じ順序で同じ操作を適用して同一状態を保つ方式）
+- en: CAP theorem
+  ja: CAP定理（ネットワーク分断時に線形化可能性と可用性を同時には満たせないという定理）

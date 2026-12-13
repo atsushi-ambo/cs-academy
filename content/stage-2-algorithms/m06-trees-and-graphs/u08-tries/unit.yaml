@@ -1,0 +1,48 @@
+id: s2.m06.u08
+title: Tries (prefix trees)
+stage: 2
+module: Trees and Graphs
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s2.m06.u01
+objectives:
+- Store strings in a prefix tree so shared prefixes share nodes.
+- Distinguish exact word lookups from prefix matches using an end-of-word marker.
+- Traverse a prefix subtree to generate sorted autocomplete suggestions and prefix counts.
+skills:
+- algorithms.tries
+- algorithms.prefix-search
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python dict.setdefault
+  url: https://docs.python.org/3.13/library/stdtypes.html#dict.setdefault
+- kind: official_doc
+  title: Python Data Structures
+  url: https://docs.python.org/3.13/tutorial/datastructures.html
+vocab:
+- en: trie
+  ja: トライ木
+- en: prefix
+  ja: 接頭辞
+- en: root node
+  ja: 根ノード
+- en: end-of-word marker
+  ja: 単語終端マーク
+- en: autocomplete
+  ja: オートコンプリート
+- en: branching factor
+  ja: 分岐数
+- en: radix
+  ja: 基数
+- en: lookup
+  ja: 検索

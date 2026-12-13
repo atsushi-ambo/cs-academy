@@ -1,0 +1,2 @@
+- find: n, w, r = 3, 2, 1
+  replace: n, w, r = 3, 2, 2

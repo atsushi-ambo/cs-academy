@@ -1,0 +1,282 @@
+unit: s7.m03.u13
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Splitting video into HLS segments and renditions
+  body: |
+    Streaming a single 2 GB MP4 file directly from an origin server wastes bandwidth and stalls on flaky mobile networks.
+    Instead, video platforms upload raw files via **pre-signed URLs** to object storage, then run an asynchronous **transcoding** DAG that splits each video into 4–6 second **GOP** segments encoded at multiple **renditions** (360p, 720p, 1080p, 4K).
+    An **HLS** `.m3u8` playlist lists every segment URL and duration so players fetch small cacheable chunks over plain HTTP.
+- id: st02
+  type: read
+  title: Adaptive Bitrate (ABR) and CDN edge delivery
+  body: |
+    Before fetching the next segment, the video player estimates recent download throughput and applies a safety margin (commonly `0.8x`) to avoid rebuffering.
+    **Adaptive Bitrate (ABR)** selects the highest rendition whose bitrate fits inside `bandwidth * safety_factor`, falling back to the lowest rendition when connectivity drops.
+    Because HLS segments are immutable files, **CDN edge** PoPs achieve 95%+ cache hit ratios, keeping origin load tiny even when a video goes viral.
+- id: st03
+  type: predict
+  title: Compute the ABR safe bandwidth budget
+  code: |
+    bw = 5000
+    safe = int(bw * 0.8)
+    print(safe)
+  answer: 1
+  choices:
+  - text: '5000'
+    why: Applying the 0.8 safety factor leaves 20% headroom against network jitter.
+  - text: '4000'
+    why: 5000 * 0.8 = 4000 kbps usable bitrate budget.
+  - text: '1000'
+    why: 1000 kbps is the 20% safety margin, not the 80% usable budget.
+  - text: '4500'
+    why: 0.8 of 5000 is 4000, not 4500.
+  hint_levels:
+  - Multiply 5000 by 0.8.
+  - 5000 * 0.8 = 4000.0.
+  - int(4000.0) prints 4000.
+- id: st04
+  type: try
+  title: Upgrade ABR quality when bandwidth rises
+  task: Change bw_kbps from 1200 to 3500 so the ABR check prints 1080p.
+  starter: |
+    bw_kbps = 1200
+    print("1080p" if bw_kbps * 0.8 >= 2500 else "720p")
+  check:
+    stdout_line: 1080p
+- id: st05
+  type: code
+  title: Select the best ABR rendition for current bandwidth
+  task: |
+    Write select_abr_rendition(bandwidth_kbps, renditions, safety_factor=0.8).
+    renditions is a non-empty list of dicts like {"name": "720p", "bitrate_kbps": 2500}.
+    Raise ValueError if not renditions, bandwidth_kbps < 0, or not (0 < safety_factor <= 1).
+    Compute budget = bandwidth_kbps * safety_factor.
+    Choose the rendition with the highest bitrate_kbps <= budget.
+    If no rendition fits, fall back to the rendition with the lowest bitrate_kbps.
+    Return the chosen rendition's "name" string.
+  exercise: exercises/practice.py
+  function: select_abr_rendition
+  test_class: SelectAbrRendition
+  hint_levels:
+  - Validate renditions, bandwidth_kbps, and safety_factor first.
+  - Filter eligible = [r for r in renditions if r["bitrate_kbps"] <= bandwidth_kbps * safety_factor].
+  - Return max(eligible, key=...)["name"] when eligible is non-empty, else min(renditions, key=...)["name"].
+- id: st06
+  type: predict
+  title: Calculate HLS target duration header
+  code: |
+    import math
+    durs = [4.0, 5.2, 4.8]
+    print(math.ceil(max(durs)))
+  answer: 2
+  choices:
+  - text: '5'
+    why: RFC 8216 requires EXT-X-TARGETDURATION to be an integer >= the maximum segment duration (ceil of 5.2 is 6).
+  - text: '5.2'
+    why: math.ceil returns an integer, not a float.
+  - text: '6'
+    why: max(durs) is 5.2, and math.ceil(5.2) rounds up to 6.
+  - text: '4'
+    why: Target duration is based on the longest segment, not the shortest.
+  hint_levels:
+  - Find max([4.0, 5.2, 4.8]) = 5.2.
+  - Apply math.ceil(5.2).
+  - math.ceil(5.2) returns 6.
+- id: st07
+  type: fix
+  title: Safely compute CDN cache hit ratio
+  task: |
+    Fix cdn_cache_hit_ratio(hits, misses) so it raises ValueError if hits < 0 or misses < 0,
+    returns 0.0 when hits + misses == 0, and otherwise returns round(hits / (hits + misses), 4).
+  starter: |
+    def cdn_cache_hit_ratio(hits, misses):
+        return round(hits / (hits + misses), 4)
+  solution: |
+    def cdn_cache_hit_ratio(hits, misses):
+        if hits < 0 or misses < 0:
+            raise ValueError("hits and misses must be non-negative")
+        total = hits + misses
+        if total == 0:
+            return 0.0
+        return round(hits / total, 4)
+  tests: |
+    assert cdn_cache_hit_ratio(95, 5) == 0.95
+    assert cdn_cache_hit_ratio(0, 0) == 0.0
+    assert cdn_cache_hit_ratio(0, 10) == 0.0
+    try:
+        cdn_cache_hit_ratio(-1, 5)
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+  hint_levels:
+  - Validate hits >= 0 and misses >= 0 first.
+  - Check total = hits + misses; if total == 0, return 0.0 to avoid ZeroDivisionError.
+  - Return round(hits / total, 4).
+  explanation: |-
+    A cold CDN bucket with zero requests would crash with ZeroDivisionError if hits + misses == 0 is not handled.
+    Validating non-negative inputs also catches corrupted counter telemetry.
+- id: st08
+  type: code
+  title: Generate an HLS .m3u8 media playlist
+  task: |
+    Write build_hls_playlist(segment_durations, base_url).
+    Validate that segment_durations is non-empty with all durations > 0, and base_url is a non-empty str;
+    otherwise raise ValueError.
+    Strip any trailing "/" from base_url.
+    Build lines:
+    - "#EXTM3U"
+    - "#EXT-X-VERSION:3"
+    - f"#EXT-X-TARGETDURATION:{math.ceil(max(segment_durations))}"
+    - For each 0-based index i and duration d:
+      - f"#EXTINF:{d:.3f},"
+      - f"{clean_base}/seg_{i:03d}.ts"
+    - "#EXT-X-ENDLIST"
+    Return "\n".join(lines).
+  exercise: exercises/practice.py
+  function: build_hls_playlist
+  test_class: BuildHlsPlaylist
+  hint_levels:
+  - Import math inside the function and validate segment_durations and base_url.
+  - Compute target = math.ceil(max(segment_durations)) and clean_base = base_url.rstrip("/").
+  - Format each segment with f"#EXTINF:{d:.3f}," followed by f"{clean_base}/seg_{i:03d}.ts", ending with "#EXT-X-ENDLIST".
+- id: st09
+  type: predict
+  title: Convert video bitrate from kbps to MB/s
+  code: |
+    kbps = 8000
+    mb_per_sec = kbps // (8 * 1000)
+    print(mb_per_sec)
+  answer: 0
+  choices:
+  - text: '1'
+    why: 8000 kilobits per second divided by 8 bits/byte is 1000 KB/s = 1 MB/s.
+  - text: '8'
+    why: 8000 kbps is 8 Mbps (megabits), which equals 1 MB/s (megabyte).
+  - text: '1000'
+    why: 1000 is KB/s before dividing by 1000 to get MB/s.
+  - text: '64'
+    why: You divide by 8 to convert bits to bytes, not multiply.
+  hint_levels:
+  - Remember 1 byte = 8 bits.
+  - Compute 8 * 1000 = 8000.
+  - 8000 // 8000 = 1.
+- id: st10
+  type: read
+  title: Parallel GOP transcoding and CDN cost control
+  body: |
+    Transcoding a 2-hour 4K movie sequentially on one machine takes hours.
+    By splitting the uploaded file along **GOP** boundaries into independent chunks, a worker fleet encodes all chunks and resolutions in parallel, publishing the video in minutes.
+    Because **egress bandwidth** dominates video hosting bills, platforms pair popular-video CDN edge caching with efficient codecs (H.265/AV1) and only transcode rare resolutions on demand.
+- id: st11
+  type: parsons
+  title: Pick the highest bitrate within budget
+  task: Order the lines to pick the highest bitrate <= 3200 and print 3000.
+  lines:
+  - bitrates = [500, 1500, 3000, 6000]
+  - budget = 3200
+  - fit = [b for b in bitrates if b <= budget]
+  - print(max(fit))
+  expected_stdout: '3000'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  hint_levels:
+  - Define bitrates and budget before filtering fit.
+  - Filter fit to bitrates <= budget.
+  - Print max(fit) last.
+- id: st12
+  type: predict
+  title: Count HLS segments in a 10-minute video
+  code: |
+    duration_sec = 10 * 60
+    segment_sec = 6
+    print(duration_sec // segment_sec)
+  answer: 2
+  choices:
+  - text: '60'
+    why: 10 minutes is 600 seconds, and 600 // 6 is 100.
+  - text: '600'
+    why: 600 is total seconds, not the number of 6-second chunks.
+  - text: '100'
+    why: 600 seconds divided into 6-second segments produces 100 chunks.
+  - text: '10'
+    why: 10 is the length in minutes.
+  hint_levels:
+  - Convert 10 minutes to seconds (600).
+  - Divide 600 by 6.
+  - 600 // 6 = 100.
+- id: st13
+  type: predict
+  title: Fall back to the lowest rendition on slow networks
+  code: |
+    renditions = [400, 1200, 3000]
+    fit = [r for r in renditions if r <= 200]
+    print(max(fit) if fit else min(renditions))
+  answer: 3
+  choices:
+  - text: '200'
+    why: 200 is the budget, not an available encoded rendition.
+  - text: '3000'
+    why: When nothing fits, ABR falls back to the lowest bitrate, not the highest.
+  - text: '0'
+    why: min(renditions) is 400.
+  - text: '400'
+    why: fit is empty, so the fallback selects min(renditions) = 400 kbps.
+  hint_levels:
+  - Check which items in [400, 1200, 3000] are <= 200 (none).
+  - Since fit is empty, take the else branch min(renditions).
+  - min([400, 1200, 3000]) is 400.
+- id: st14
+  type: code
+  title: Estimate CDN egress volume in GB
+  task: |
+    Write estimate_cdn_egress_gb(views, duration_sec, bitrate_kbps).
+    Raise ValueError if views < 0, duration_sec < 0, or bitrate_kbps < 0.
+    Compute total_kb = views * duration_sec * (bitrate_kbps / 8),
+    convert to decimal GB by dividing by 1_000_000 (since 1 GB = 1,000,000 KB),
+    and return round(gb, 2).
+  exercise: exercises/practice.py
+  function: estimate_cdn_egress_gb
+  test_class: EstimateCdnEgressGb
+  hint_levels:
+  - Validate that views, duration_sec, and bitrate_kbps are all >= 0.
+  - Convert kilobits/sec to kilobytes/sec by dividing bitrate_kbps by 8.
+  - Multiply by views * duration_sec, divide by 1_000_000, and round to 2 decimals.
+- id: st15
+  type: terminal
+  title: Inspect an HLS playlist and ABR switch trace
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain HLS segmentation, ABR, and CDN caching
+  prompt: In three to five English sentences, explain why video streaming services transcode uploads into short HLS segments at multiple bitrates and how ABR and CDNs work together.
+  rubric:
+  - Explain parallel transcoding into short HTTP segments across multiple bitrates/resolutions.
+  - Explain how ABR switches quality dynamically per segment using a bandwidth safety margin.
+  - Explain why immutable HLS chunks achieve high CDN edge cache hit ratios and protect the origin.
+  model_answer: Video platforms transcode uploads into short 4 to 6 second HLS segments across multiple bitrates so workers can encode chunks in parallel and players can adapt quickly to changing networks. Before downloading each segment, the player's Adaptive Bitrate algorithm picks the highest rendition that fits inside its measured bandwidth with a safety margin, preventing rebuffering stalls. Because each segment is an immutable HTTP object, CDN edge servers cache popular chunks near viewers and offload over 95% of egress traffic from origin storage.
+- id: st17
+  type: boss
+  title: Video streaming HLS and CDN challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

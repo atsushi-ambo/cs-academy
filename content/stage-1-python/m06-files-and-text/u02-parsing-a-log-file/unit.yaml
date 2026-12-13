@@ -1,0 +1,40 @@
+id: s1.m06.u02
+title: "Parsing a log file"
+stage: 1
+module: "Files and Text"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m06.u01
+objectives:
+  - Clean raw log lines with strip() and skip blank or comment lines.
+  - Split structured log entries cleanly using split(maxsplit=...) and partition().
+  - Handle malformed lines safely without crashing the parser.
+  - Aggregate counts and filter messages by severity level and host.
+skills:
+  - python.text.log-parsing
+  - python.text.split-partition
+  - python.text.aggregation
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: str.split and str.partition"
+    url: https://docs.python.org/3/library/stdtypes.html#str.partition
+  - kind: official_doc
+    title: "The Python Tutorial, 7.2 Reading and Writing Files"
+    url: https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files
+vocab:
+  - {en: parse, ja: パースする（テキストを構造化データに変換する）}
+  - {en: delimiter, ja: 区切り文字}
+  - {en: maxsplit, ja: 最大分割回数（split で区切る回数の上限）}
+  - {en: partition, ja: 最初の区切り文字で3つに分割するメソッド}
+  - {en: malformed, ja: 不正な形式の（想定フォーマットに合わない）}
+  - {en: aggregate, ja: 集計する}
+  - {en: timestamp, ja: タイムスタンプ（日時記録）}
+  - {en: severity, ja: 重要度（INFO・WARNING・ERROR など）}

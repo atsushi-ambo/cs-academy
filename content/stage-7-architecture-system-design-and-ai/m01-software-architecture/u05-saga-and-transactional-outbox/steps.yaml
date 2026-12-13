@@ -1,0 +1,387 @@
+unit: s7.m01.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Coordinate distributed workflows with sagas
+  body: |
+    When business workflows span multiple services (inventory, billing, shipping), each service owns a separate database, so a single distributed lock is impractical.
+    The **saga pattern** breaks the workflow into local ACID transactions. If step 3 fails, the saga runs **compensating transactions** for steps 2 and 1 in reverse order to restore semantic consistency.
+- id: st02
+  type: read
+  title: Fix dual-write bugs with a transactional outbox
+  body: |
+    Writing to a database and immediately publishing to a message queue outside the transaction creates a dual-write race: a crash between them loses the event or leaks an event for a rolled-back write.
+    A **transactional outbox** inserts both the domain row and an `outbox` event row in the *same* database transaction; an **outbox relay** later polls unpublished rows and forwards them to the broker.
+- id: st03
+  type: predict
+  title: Predict reverse saga compensation order
+  code: |
+    completed = []
+    for step, ok in [("reserve", True), ("charge", True), ("ship", False)]:
+        if ok:
+            completed.append(step)
+        else:
+            break
+    print(list(reversed(completed)))
+  answer: 2
+  choices:
+  - text: "['reserve', 'charge']"
+    why: Compensations unwind completed work in reverse order (charge before reserve).
+  - text: "['ship', 'charge', 'reserve']"
+    why: ship failed and never completed, so only charge and reserve are compensated.
+  - text: "['charge', 'reserve']"
+    why: reserve and charge completed, and reversing runs charge then reserve.
+  - text: "['reserve', 'charge', 'ship']"
+    why: Failed steps are not compensated, and order must be reversed.
+  hint_levels:
+  - Trace which steps append to completed before break runs.
+  - ship has ok=False, so only ["reserve", "charge"] are in completed.
+  - Reversing ["reserve", "charge"] gives ["charge", "reserve"].
+- id: st04
+  type: try
+  title: Trigger saga compensation on shipping failure
+  task: Change fail_step from "none" to "ship" so the saga rolls back completed steps and prints compensated:charge,reserve.
+  starter: |
+    fail_step = "none"
+    completed = []
+    for name in ["reserve", "charge", "ship"]:
+        if name == fail_step:
+            print("compensated:" + ",".join(reversed(completed)))
+            break
+        completed.append(name)
+    else:
+        print("committed:" + ",".join(completed))
+  check:
+    stdout_line: compensated:charge,reserve
+- id: st05
+  type: code
+  title: Implement an orchestrated saga runner
+  task: |
+    Write run_orchestrated_saga(steps).
+    steps is a list of (name, forward_fn, compensate_fn) tuples.
+    Call forward_fn() for each step in order. A step succeeds if forward_fn() returns truthy without raising.
+    If all steps succeed, return {"status": "committed", "completed": [...], "compensated": [], "failed": None}.
+    If any step returns falsy or raises an Exception, stop immediately, call compensate_fn() for all
+    previously completed steps in reverse order, and return
+    {"status": "compensated", "completed": [...], "compensated": [...], "failed": failed_step_name}.
+  exercise: exercises/practice.py
+  function: run_orchestrated_saga
+  test_class: RunOrchestratedSaga
+  hint_levels:
+  - Track each completed step's (name, compensate_fn) pair before moving to the next step.
+  - Wrap forward_fn() in try/except Exception and treat exceptions or falsy return values as failure.
+  - Iterate over reversed(completed_fns) to run compensations and collect their names.
+- id: st06
+  type: predict
+  title: Identify behavior past a pivot transaction
+  code: |
+    pivot = "capture_payment"
+    passed_pivot = False
+    actions = []
+    for step, ok in [("reserve", True), ("capture_payment", True), ("notify", False)]:
+        if ok:
+            actions.append(f"ok:{step}")
+            if step == pivot:
+                passed_pivot = True
+        elif passed_pivot:
+            actions.append(f"retry_forward:{step}")
+    print(actions)
+  answer: 1
+  choices:
+  - text: "['ok:reserve', 'ok:capture_payment', 'compensate:reserve']"
+    why: Once the pivot transaction succeeds, downstream retryable steps retry forward instead of rolling back.
+  - text: "['ok:reserve', 'ok:capture_payment', 'retry_forward:notify']"
+    why: capture_payment sets passed_pivot=True, so notify failing triggers retry_forward instead of rollback.
+  - text: "['ok:reserve', 'ok:capture_payment']"
+    why: The elif passed_pivot branch handles the failing notify step.
+  - text: "['ok:reserve', 'retry_forward:notify']"
+    why: capture_payment succeeded, so ok:capture_payment is also appended.
+  hint_levels:
+  - Watch when passed_pivot flips to True.
+  - After capture_payment succeeds, passed_pivot is True.
+  - When notify fails while passed_pivot is True, it appends retry_forward:notify.
+- id: st07
+  type: fix
+  title: Reverse completed saga steps before compensating
+  task: |
+    Fix compensate_order(completed_steps, run_comp).
+    completed_steps is a list of step names in the order they succeeded.
+    Call run_comp(step) for each step in reverse completion order and return the list of compensated names.
+  starter: |
+    def compensate_order(completed_steps, run_comp):
+        done = []
+        for step in completed_steps:
+            run_comp(step)
+            done.append(step)
+        return done
+  solution: |
+    def compensate_order(completed_steps, run_comp):
+        done = []
+        for step in reversed(completed_steps):
+            run_comp(step)
+            done.append(step)
+        return done
+  tests: |
+    seen = []
+    out = compensate_order(["reserve", "charge", "invoice"], seen.append)
+    assert out == ["invoice", "charge", "reserve"]
+    assert seen == ["invoice", "charge", "reserve"]
+    assert compensate_order([], seen.append) == []
+  hint_levels:
+  - Look at the order in which completed_steps is traversed.
+  - Sagas undo work last-in, first-out (reverse order).
+  - Wrap completed_steps with reversed(completed_steps).
+  explanation: |-
+    Compensating in reverse order ensures downstream dependencies (like refunding a charge before releasing inventory) undo cleanly without mutating the input list.
+    Iterating in reverse takes O(k) time and O(k) space for k completed steps.
+- id: st08
+  type: read
+  title: Orchestration vs choreography and outbox relays
+  body: |
+    In **choreography**, services react to each other's events without a central coordinator, which keeps coupling low for small flows but makes large workflows hard to trace. In **orchestration**, a central saga coordinator owns the sequence and reverse compensations explicitly.
+    Whichever style you pick, a **transactional outbox** ensures **eventual consistency** because an **outbox relay** polls `WHERE published = 0` and only marks rows `published = 1` after the broker acknowledges receipt.
+- id: st09
+  type: predict
+  title: Atomic SQLite outbox rollback prevents orphan events
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE orders (id TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE outbox (order_id TEXT)")
+    try:
+        with conn:
+            conn.execute("INSERT INTO orders VALUES ('o1')")
+            conn.execute("INSERT INTO outbox VALUES ('o1')")
+            raise RuntimeError("boom")
+    except RuntimeError:
+        pass
+    print(conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+          conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0])
+  answer: 0
+  choices:
+  - text: 0 0
+    why: Raising inside `with conn:` rolls back both the orders insert and the outbox insert together.
+  - text: 1 0
+    why: Because both statements run in one SQLite transaction, neither commits on exception.
+  - text: 1 1
+    why: The exception aborts the transaction before commit, leaving 0 rows in both tables.
+  - text: 0 1
+    why: Both inserts belong to the same transaction, so outbox cannot commit alone.
+  hint_levels:
+  - Recall how `with conn:` behaves in Python's sqlite3 when an exception is raised.
+  - An uncaught exception inside `with conn:` triggers an automatic ROLLBACK.
+  - Both tables return COUNT(*) = 0, printing "0 0".
+- id: st10
+  type: parsons
+  title: Write order and outbox row in one transaction
+  task: Arrange the SQLite statements so both inserts commit atomically and print the row counts.
+  lines:
+  - import sqlite3
+  - conn = sqlite3.connect(":memory:")
+  - conn.execute("CREATE TABLE orders (id TEXT PRIMARY KEY)")
+  - conn.execute("CREATE TABLE outbox (order_id TEXT, published INT)")
+  - 'with conn:'
+  - '    conn.execute("INSERT INTO orders VALUES (''ord-1'')")'
+  - '    conn.execute("INSERT INTO outbox VALUES (''ord-1'', 0)")'
+  - print(conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0], conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0])
+  expected_stdout: 1 1
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 6
+    - 5
+    - 7
+  hint_levels:
+  - Import sqlite3, open the connection, and create both tables first.
+  - Place both INSERT statements inside `with conn:` so they share one transaction.
+  - Print both SELECT COUNT(*) values after the transaction block finishes.
+- id: st11
+  type: code
+  title: Persist orders and outbox events atomically in SQLite
+  task: |
+    Write record_order_with_outbox(conn, order_id, total_cents, event_type).
+    conn has tables orders(id TEXT PRIMARY KEY, total_cents INTEGER) and
+    outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, aggregate_id TEXT, event_type TEXT, payload TEXT, published INTEGER).
+    In one transaction, insert (order_id, total_cents) into orders and insert
+    (order_id, event_type, json_payload, 0) into outbox where json_payload is JSON for
+    {"order_id": order_id, "total_cents": total_cents} with sort_keys=True.
+    Commit and return True. If inserting fails with sqlite3.IntegrityError (e.g. duplicate order_id),
+    roll back and return False so no orphan outbox row is written.
+  exercise: exercises/practice.py
+  function: record_order_with_outbox
+  test_class: RecordOrderWithOutbox
+  hint_levels:
+  - Import json and sqlite3 inside the function and build payload with json.dumps(..., sort_keys=True).
+  - Start an explicit transaction with conn.execute("BEGIN") before inserting into orders and outbox.
+  - Catch sqlite3.IntegrityError, call conn.rollback(), and return False; otherwise call conn.commit() and return True.
+- id: st12
+  type: predict
+  title: Trace outbox relay polling with published flags
+  code: |
+    outbox = [
+        {"id": 1, "published": 0},
+        {"id": 2, "published": 0},
+        {"id": 3, "published": 1},
+    ]
+    sent = []
+    for row in outbox:
+        if row["published"] == 0:
+            sent.append(row["id"])
+            row["published"] = 1
+    print(sent, [r["published"] for r in outbox])
+  answer: 3
+  choices:
+  - text: "[1, 2, 3] [1, 1, 1]"
+    why: Row 3 already has published == 1, so only rows 1 and 2 are sent.
+  - text: "[1, 2] [0, 0, 1]"
+    why: The relay updates published to 1 after sending each pending row.
+  - text: "[3] [0, 0, 1]"
+    why: The filter selects rows where published == 0, which are rows 1 and 2.
+  - text: "[1, 2] [1, 1, 1]"
+    why: Rows 1 and 2 are published and flipped to 1, while row 3 was already 1 and skipped.
+  hint_levels:
+  - Filter for rows where row["published"] == 0.
+  - Rows 1 and 2 match and get appended to sent, then flipped to 1.
+  - Row 3 is skipped, leaving all three published flags equal to 1.
+- id: st13
+  type: fix
+  title: Mark relayed outbox rows as published
+  task: |
+    Fix relay_outbox_batch(conn, publisher, limit).
+    Query up to limit rows from outbox(id, payload) WHERE published = 0 ORDER BY id.
+    For each row, call publisher(id, payload); when it returns True, update published = 1 for that row id.
+    Commit and return the list of published row IDs.
+  starter: |
+    def relay_outbox_batch(conn, publisher, limit):
+        rows = conn.execute(
+            "SELECT id, payload FROM outbox WHERE published = 0 ORDER BY id LIMIT ?",
+            (limit,),
+        ).fetchall()
+        sent = []
+        for row_id, payload in rows:
+            if publisher(row_id, payload):
+                sent.append(row_id)
+        conn.commit()
+        return sent
+  solution: |
+    def relay_outbox_batch(conn, publisher, limit):
+        rows = conn.execute(
+            "SELECT id, payload FROM outbox WHERE published = 0 ORDER BY id LIMIT ?",
+            (limit,),
+        ).fetchall()
+        sent = []
+        for row_id, payload in rows:
+            if publisher(row_id, payload):
+                conn.execute("UPDATE outbox SET published = 1 WHERE id = ?", (row_id,))
+                sent.append(row_id)
+        conn.commit()
+        return sent
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE outbox (id INTEGER PRIMARY KEY, payload TEXT, published INTEGER)")
+    conn.executemany("INSERT INTO outbox VALUES (?, ?, 0)", [(1, "a"), (2, "b")])
+    conn.commit()
+    seen = []
+    first = relay_outbox_batch(conn, lambda i, p: seen.append((i, p)) or True, 1)
+    second = relay_outbox_batch(conn, lambda i, p: seen.append((i, p)) or True, 5)
+    assert first == [1]
+    assert second == [2]
+    assert seen == [(1, "a"), (2, "b")]
+  hint_levels:
+  - Look at what happens when relay_outbox_batch runs a second time.
+  - Because published is never updated to 1, row 1 gets sent again.
+  - Execute UPDATE outbox SET published = 1 WHERE id = ? whenever publisher returns True.
+  explanation: |-
+    Updating published = 1 in the database after each successful publish prevents the relay from re-delivering the same outbox row on the next poll.
+    Each batch runs in O(limit) SQLite operations.
+- id: st14
+  type: predict
+  title: Guard compensating transactions for idempotency
+  code: |
+    refunded = set()
+    calls = 0
+    for saga_id in ["s-1", "s-1", "s-2"]:
+        if saga_id not in refunded:
+            refunded.add(saga_id)
+            calls += 1
+    print(calls)
+  answer: 1
+  choices:
+  - text: '3'
+    why: The second s-1 is skipped because s-1 is already in refunded.
+  - text: '2'
+    why: s-1 and s-2 are each compensated once; the retried s-1 compensation is a no-op.
+  - text: '1'
+    why: s-2 has a different saga_id so it is also compensated once.
+  - text: '0'
+    why: Both unique saga IDs trigger one compensation each.
+  hint_levels:
+  - Track which IDs enter the refunded set.
+  - The first s-1 and s-2 are new and increment calls.
+  - The duplicate s-1 is ignored, giving calls = 2.
+- id: st15
+  type: code
+  title: Implement an ordered outbox relay worker
+  task: |
+    Write relay_pending_outbox(conn, publish_fn, limit).
+    Validate limit >= 1 (raise ValueError("invalid limit") otherwise).
+    Select up to limit rows (id, aggregate_id, event_type, payload) from outbox WHERE published = 0 ORDER BY id.
+    For each row, pass {"id": id, "aggregate_id": aggregate_id, "event_type": event_type, "payload": payload} to publish_fn.
+    If publish_fn returns truthy without raising, update published = 1 for that row and append row_id to sent_ids.
+    If publish_fn returns falsy or raises an Exception, stop immediately (to preserve order), set failed_id = row_id,
+    commit all updates made so far, and return (sent_ids, failed_id).
+  exercise: exercises/practice.py
+  function: relay_pending_outbox
+  test_class: RelayPendingOutbox
+  hint_levels:
+  - Check limit < 1 before querying SQLite.
+  - Wrap publish_fn(event) in try/except Exception and break on failure so later rows stay unpublished.
+  - Always call conn.commit() before returning (sent_ids, failed_id).
+- id: st16
+  type: terminal
+  title: Test SQLite outbox atomicity and saga rollback
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain transactional outbox and saga compensations
+  prompt: In two to four English sentences, explain why dual-writing to a database and a message broker breaks consistency, and how the transactional outbox and saga compensations address distributed updates.
+  rubric:
+  - Explain that dual-writing can fail between the database commit and broker publish, causing missing or phantom events.
+  - Explain that a transactional outbox commits domain state and the outbox event in one local transaction before a relay publishes it.
+  - Explain that a saga uses reverse compensating transactions when a downstream service step fails.
+  model_answer: Dual-writing directly to a database and a message broker risks crashing between the two operations, leaving state committed without an event or an event published for a rolled-back write. A transactional outbox stores the domain change and outbox event in one atomic database transaction for a relay to publish reliably, while a saga coordinates multi-service steps by running compensating transactions in reverse order when a step fails.
+- id: st18
+  type: boss
+  title: Build reliable sagas and outbox relays
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st05
+  - st11
+  pass_rule: Answer at least four of five predict questions correctly and pass the saga runner and atomic SQLite outbox tasks.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

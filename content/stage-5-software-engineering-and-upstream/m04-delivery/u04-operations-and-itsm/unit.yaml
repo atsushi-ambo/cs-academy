@@ -1,0 +1,48 @@
+id: s5.m04.u04
+title: Operations and IT service management basics
+stage: 5
+module: Delivery
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m04.u03
+objectives:
+- Classify incidents using an Impact x Urgency priority matrix (P1-P4).
+- Distinguish Incident Management, Problem Management, and Change Management in ITSM/ITIL.
+- Compute MTTR, SLA breach rates, and incident escalations in Python.
+skills:
+- operations.itsm
+- operations.incident-management
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Google SRE Book: Managing Incidents'
+  url: https://sre.google/sre-book/managing-incidents/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: incident
+  ja: インシデント（サービス障害・中断）
+- en: service level agreement
+  ja: SLA（サービスレベル合意書）
+- en: priority matrix
+  ja: 優先度マトリクス（影響度×緊急度）
+- en: mean time to recover
+  ja: 平均復旧時間（MTTR）
+- en: root cause
+  ja: 根本原因
+- en: workaround
+  ja: 回避策（暫定対処）
+- en: change management
+  ja: 変更管理
+- en: postmortem
+  ja: ポストモーテム（障害振り返り報告書）

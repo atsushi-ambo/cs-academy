@@ -1,0 +1,2 @@
+- find: 'o, p = 2, 20'
+  replace: 'o, p = 2, 11'

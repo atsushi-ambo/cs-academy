@@ -1,0 +1,2 @@
+- find: "gpt-mini"
+  replace: "gemini-flash"

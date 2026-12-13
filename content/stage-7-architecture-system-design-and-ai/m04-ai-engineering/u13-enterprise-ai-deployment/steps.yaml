@@ -1,0 +1,299 @@
+unit: s7.m04.u13
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Enforce tenant isolation and RBAC before every AI action
+  body: |
+    In multi-tenant enterprise AI deployments, two checks must pass before any RAG lookup or tool
+    call executes:
+    1. **Tenant isolation**: the caller's `tenant` must strictly match the target resource's
+       `tenant`—even an org `admin` in `acme` must never read documents belonging to `globex`.
+    2. **RBAC** (Role-Based Access Control): the caller's `role` must include the requested
+       `action` (for example, `viewer` can `read`, while `admin` can `read` and `delete`).
+- id: st02
+  type: predict
+  title: Tenant isolation blocks cross-tenant access even for admins
+  code: |
+    user = {"tenant": "acme", "role": "admin"}
+    resource_tenant = "globex"
+    if user["tenant"] != resource_tenant:
+        allowed, reason = False, "tenant_mismatch"
+    else:
+        allowed, reason = True, "ok"
+    print(allowed, reason)
+  answer: 2
+  choices:
+  - text: True ok
+    why: Even though role is admin, user["tenant"] ("acme") != resource_tenant ("globex").
+  - text: False forbidden_role
+    why: The tenant check runs first and sets reason to "tenant_mismatch".
+  - text: False tenant_mismatch
+    why: Cross-tenant requests are rejected immediately with reason "tenant_mismatch".
+  - text: True tenant_mismatch
+    why: A tenant mismatch sets allowed to False, never True.
+  hint_levels:
+  - Compare user["tenant"] ("acme") with resource_tenant ("globex").
+  - They differ, so the if branch executes.
+  - Print outputs False tenant_mismatch.
+- id: st03
+  type: try
+  title: Keep availability within the 99% SLO error budget
+  task: Change errors from 20 to 5 so within_budget prints True.
+  starter: |
+    total, errors, target = 1000, 20, 0.99
+    availability = (total - errors) / total
+    within_budget = availability >= target
+    print(within_budget)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: code
+  title: Authorize multi-tenant RBAC requests
+  task: |
+    Write authorize_request(user, resource_tenant, action, role_permissions).
+    user is a dict with "tenant" and "role".
+    role_permissions maps role -> iterable of allowed actions.
+    1) If user.get("tenant") != resource_tenant, return (False, "tenant_mismatch").
+    2) If user.get("role") not in role_permissions, return (False, "unknown_role").
+    3) If action not in role_permissions[user["role"]], return (False, "forbidden_action").
+    4) Otherwise return (True, "allowed").
+  exercise: exercises/practice.py
+  function: authorize_request
+  test_class: AuthorizeRequest
+  hint_levels:
+  - Check tenant equality first so cross-tenant requests never leak whether a role exists.
+  - Next check whether user.get("role") is a key in role_permissions.
+  - Finally check action in role_permissions[user["role"]] and return (True, "allowed") on success.
+- id: st05
+  type: read
+  title: Record tamper-evident audit logs with a SHA-256 hash chain
+  body: |
+    Regulated customers require an **audit log** answering who queried what, which tool ran, and
+    whether access was allowed or denied.
+    To make tampering detectable, link each entry in a **hash chain**:
+    `hash = sha256(prev_hash + canonical_json(entry))`, starting from `prev_hash = "GENESIS"`.
+    If anyone edits or deletes an earlier record, every subsequent hash fails verification.
+- id: st06
+  type: predict
+  title: Role permissions separate read-only viewers from editors
+  code: |
+    perms = {"viewer": {"read"}, "analyst": {"read", "query_tool"}}
+    can_read = "read" in perms["viewer"]
+    can_tool = "query_tool" in perms["viewer"]
+    print(can_read, can_tool)
+  answer: 1
+  choices:
+  - text: True True
+    why: viewer only has {"read"}, not "query_tool".
+  - text: True False
+    why: '"read" is in perms["viewer"] (True), while "query_tool" is not (False).'
+  - text: False True
+    why: viewer is allowed to read, not to run query_tool.
+  - text: False False
+    why: '"read" is present in perms["viewer"].'
+  hint_levels:
+  - Look up perms["viewer"], which is {"read"}.
+  - Check "read" in {"read"} -> True.
+  - Check "query_tool" in {"read"} -> False.
+- id: st07
+  type: predict
+  title: Tampering with one audit field breaks hash-chain verification
+  code: |
+    import hashlib, json
+
+    entry = {"actor": "u1", "action": "read"}
+    raw = "GENESIS" + json.dumps(entry, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+
+    tampered = {"actor": "u1", "action": "delete"}
+    check_raw = "GENESIS" + json.dumps(tampered, sort_keys=True, separators=(",", ":"))
+    print(hashlib.sha256(check_raw.encode()).hexdigest() == digest)
+  answer: 3
+  choices:
+  - text: 'True'
+    why: Changing "read" to "delete" produces a completely different SHA-256 digest.
+  - text: GENESIS
+    why: The script prints the boolean result of comparing two hex digests.
+  - text: None
+    why: == always evaluates to a boolean (True or False).
+  - text: 'False'
+    why: Even a single-field modification breaks the SHA-256 hash match, returning False.
+  hint_levels:
+  - Compare entry ("read") and tampered ("delete").
+  - Different inputs produce different SHA-256 digests.
+  - The equality check prints False.
+- id: st08
+  type: fix
+  title: Prevent admin role from bypassing tenant isolation
+  task: |
+    Fix authorize_tenant(user_tenant, resource_tenant, role).
+    Return True only if user_tenant == resource_tenant and role in {"viewer", "analyst", "admin"}.
+    Never allow an admin from another tenant to bypass tenant isolation.
+  starter: |
+    def authorize_tenant(user_tenant, resource_tenant, role):
+        if role == "admin":
+            return True
+        return user_tenant == resource_tenant and role in {"viewer", "analyst"}
+  solution: |
+    def authorize_tenant(user_tenant, resource_tenant, role):
+        return user_tenant == resource_tenant and role in {"viewer", "analyst", "admin"}
+  tests: |
+    assert authorize_tenant("acme", "acme", "admin") is True
+    assert authorize_tenant("acme", "globex", "admin") is False
+    assert authorize_tenant("acme", "acme", "viewer") is True
+    assert authorize_tenant("acme", "acme", "guest") is False
+  hint_levels:
+  - What does the starter return when user_tenant="acme", resource_tenant="globex", role="admin"?
+  - Remove the early admin bypass branch.
+  - Check user_tenant == resource_tenant and role in {"viewer", "analyst", "admin"}.
+  explanation: |-
+    Org-scoped admin privileges must never override tenant boundaries. Enforcing
+    user_tenant == resource_tenant unconditionally prevents cross-tenant data leaks.
+- id: st09
+  type: code
+  title: Verify a hash-chained audit log
+  task: |
+    Write verify_audit_chain(log).
+    log is a list of audit records, each a dict with "entry" (dict), "prev_hash" (str), and "hash" (str).
+    Starting from expected_prev = "GENESIS", for each record:
+    - Check record.get("prev_hash") == expected_prev.
+    - Compute payload = json.dumps(record["entry"], sort_keys=True, separators=(",", ":")).
+    - Compute expected_hash = hashlib.sha256((expected_prev + payload).encode("utf-8")).hexdigest().
+    - Check record.get("hash") == expected_hash.
+    - Advance expected_prev = expected_hash.
+    Return True if every record is valid (including an empty log), otherwise False.
+  exercise: exercises/practice.py
+  function: verify_audit_chain
+  test_class: AuditChain
+  hint_levels:
+  - Initialize expected_prev = "GENESIS" before looping over log.
+  - Serialize record["entry"] with json.dumps(..., sort_keys=True, separators=(",", ":")).
+  - Return False on any prev_hash or hash mismatch, otherwise advance expected_prev and return True.
+- id: st10
+  type: read
+  title: Track availability, p95 latency, and SLO error budgets
+  body: |
+    Enterprise contracts define **SLO** targets such as `99.0%` availability and `p95 latency <=
+    1000ms`. The **error budget** is `1 - slo_target` (for 99.0%, a 1.0% error budget).
+    When `availability < slo_target` or `p95 > p95_limit_ms`, the team triggers a **release freeze**
+    on new prompt/model experiments until reliability recovers.
+- id: st11
+  type: predict
+  title: Compute nearest-rank p95 latency
+  code: |
+    import math
+
+    latencies = [i * 50 for i in range(1, 21)]
+    idx = math.ceil(0.95 * len(latencies)) - 1
+    print(latencies[idx])
+  answer: 2
+  choices:
+  - text: '1000'
+    why: 1000 is index 19 (p100 / max), not p95.
+  - text: '900'
+    why: math.ceil(0.95 * 20) - 1 = 19 - 1 = 18, and latencies[18] is 19 * 50 = 950.
+  - text: '950'
+    why: 0.95 * 20 = 19, minus 1 for 0-based indexing gives index 18, whose value is 950.
+  - text: '19'
+    why: 19 is the 1-based rank, whereas latencies[18] is 950.
+  hint_levels:
+  - 'latencies has 20 items: [50, 100, ..., 1000].'
+  - math.ceil(0.95 * 20) - 1 = 19 - 1 = 18.
+  - latencies[18] = 19 * 50 = 950.
+- id: st12
+  type: parsons
+  title: Hash an audit entry onto a chain
+  task: Compute the first 8 hex characters of SHA-256 over prev_hash + canonical JSON and print it.
+  lines:
+  - import hashlib, json
+  - prev_hash = "GENESIS"
+  - 'payload = json.dumps({"action": "read"}, sort_keys=True, separators=(",", ":"))'
+  - digest = hashlib.sha256((prev_hash + payload).encode("utf-8")).hexdigest()
+  - print(len(digest))
+  expected_stdout: '64'
+  hint_levels:
+  - Import hashlib and json, then define prev_hash and payload.
+  - Compute digest from prev_hash + payload encoded as UTF-8.
+  - SHA-256 hexdigest is always 64 hex characters long.
+- id: st13
+  type: code
+  title: Evaluate production SLO compliance and error budget
+  task: |
+    Write evaluate_slo(latencies_ms, errors, total_requests, slo_target=0.99, p95_limit_ms=1000).
+    Raise ValueError("invalid slo inputs") if total_requests <= 0, errors < 0, errors > total_requests,
+    not (0.0 < slo_target <= 1.0), or not latencies_ms.
+    Compute:
+    - availability = (total_requests - errors) / total_requests
+    - sorted_lat = sorted(latencies_ms); p95_ms = sorted_lat[math.ceil(0.95 * len(sorted_lat)) - 1]
+    - error_budget_remaining = max(0.0, availability - slo_target)
+    - within_slo = (availability >= slo_target) and (p95_ms <= p95_limit_ms)
+    Return {"availability": availability, "p95_ms": p95_ms,
+            "error_budget_remaining": error_budget_remaining, "within_slo": within_slo}.
+  exercise: exercises/practice.py
+  function: evaluate_slo
+  test_class: EvaluateSlo
+  hint_levels:
+  - Validate all five input invariants first and raise ValueError("invalid slo inputs").
+  - Sort latencies_ms without mutating the caller's list, then index with math.ceil(0.95 * len(sorted_lat)) - 1.
+  - Compute availability, error_budget_remaining = max(0.0, availability - slo_target), and within_slo.
+- id: st14
+  type: predict
+  title: Check availability against a 99% SLO target
+  code: |
+    total, errors, slo = 1000, 5, 0.99
+    avail = (total - errors) / total
+    print(avail, avail >= slo)
+  answer: 0
+  choices:
+  - text: 0.995 True
+    why: 995 / 1000 = 0.995, which meets the 0.99 SLO target (True).
+  - text: 0.995 False
+    why: 0.995 is greater than or equal to 0.99, so avail >= slo is True.
+  - text: 0.005 True
+    why: 0.005 is the error rate, while avail is (1000 - 5) / 1000 = 0.995.
+  - text: 0.95 True
+    why: 5 errors out of 1000 is 0.5%, leaving 99.5% (0.995) availability.
+  hint_levels:
+  - Compute (1000 - 5) / 1000 = 0.995.
+  - Compare 0.995 >= 0.99 -> True.
+  - Print outputs 0.995 True.
+- id: st15
+  type: terminal
+  title: Inspect RBAC, hash-chained audit logs, and SLO checks in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain why enterprise AI needs tenant isolation, audit chains, and SLOs
+  prompt: In two to four English sentences, explain why enterprise AI systems enforce tenant
+    isolation before RBAC, hash-chain audit logs, and tie feature rollouts to SLO error budgets.
+  rubric:
+  - Explain that tenant isolation prevents cross-organization data leaks regardless of role.
+  - Explain that hash-chained audit logs make post-hoc tampering detectable for compliance.
+  - Explain that SLO error budgets objectively gate risky prompt/model changes when reliability drops.
+  model_answer: Enforcing tenant isolation before role checks guarantees that even an org admin can
+    never read another customer's documents or tools. Hash-chaining audit logs lets security teams
+    verify that no access record was altered or deleted after an incident. Finally, tying releases
+    to SLO error budgets provides an objective rule to freeze risky model or prompt rollouts when
+    availability or p95 latency degrades.
+- id: st17
+  type: boss
+  title: Ship enterprise RBAC, audit logging, and SLO gates
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass evaluate_slo in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

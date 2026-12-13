@@ -1,0 +1,45 @@
+id: s0.m03.u03
+title: 'VS Code basics: open, edit, run, debug'
+stage: 0
+module: Setting Up Python
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m03.u02
+objectives:
+- Open a project folder (workspace) in VS Code and select the .venv Python interpreter.
+- Set breakpoints, inspect local variables, and step over lines in the debugger.
+- Model VS Code workspace settings precedence and breakpoint pausing in Python.
+skills:
+- tools.vscode
+- python.debugging
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: VS Code - Python Debugging
+  url: https://code.visualstudio.com/docs/python/debugging
+vocab:
+- en: workspace
+  ja: エディタで開いているプロジェクトのルートフォルダ（ワークスペース）
+- en: extension
+  ja: エディタに言語サポートなどを追加する拡張機能
+- en: command palette
+  ja: すべての操作を名前で検索して実行できる入力欄（コマンドパレット）
+- en: breakpoint
+  ja: 実行を一時停止させる行の印（ブレークポイント）
+- en: step over
+  ja: 現在の行を実行して次の行へ進むデバッグ操作
+- en: step into
+  ja: 関数呼び出しの中に入って1行ずつ追うデバッグ操作
+- en: watch
+  ja: デバッグ中に特定の変数や式の値を監視する機能
+- en: integrated terminal
+  ja: VS Codeの画面内に組み込まれたターミナル

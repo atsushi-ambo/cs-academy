@@ -1,0 +1,52 @@
+id: s7.m01.u05
+title: Saga pattern and transactional outbox
+stage: 7
+module: Software Architecture
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m01.u03
+- s3.m02.u05
+objectives:
+- Coordinate multi-service workflows using sagas and reverse compensating transactions.
+- Distinguish orchestration from choreography and identify pivot transactions.
+- Eliminate dual-write races with an atomic SQLite transactional outbox table.
+- Build an idempotent outbox relay that marks published events safely.
+skills:
+- architecture.saga-pattern
+- architecture.compensating-transactions
+- architecture.transactional-outbox
+- architecture.outbox-relay
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python sqlite3 module
+  url: https://docs.python.org/3/library/sqlite3.html
+- kind: reference
+  title: Microservices.io - Transactional Outbox Pattern
+  url: https://microservices.io/patterns/data/transactional-outbox.html
+vocab:
+- en: saga pattern
+  ja: サガパターン（複数の局所トランザクションと補償処理で整合性を保つ設計）
+- en: compensating transaction
+  ja: 補償トランザクション（完了済みの処理を取り消して意味的に元に戻す操作）
+- en: choreography
+  ja: コレオグラフィ（中央の指示役なしにイベント連鎖で連携する方式）
+- en: orchestration
+  ja: オーケストレーション（調整役が各ステップの実行と補償を順に指示する方式）
+- en: transactional outbox
+  ja: トランザクショナルアウトボックス（業務データと送信イベントを同一DBトランザクションに保存する手法）
+- en: outbox relay
+  ja: アウトボックスリレー（outboxテーブルの未送信行を読み出してブローカーへ送る仕組み）
+- en: pivot transaction
+  ja: ピボットトランザクション（成功すれば以後ロールバックせず前進のみ行う境界処理）
+- en: eventual consistency
+  ja: 結果整合性（時間経過とともに全サービスの状態が一致していく性質）

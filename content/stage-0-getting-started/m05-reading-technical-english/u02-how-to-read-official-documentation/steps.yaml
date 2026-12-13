@@ -1,0 +1,244 @@
+unit: s0.m05.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Reading a function signature
+  body: |
+    At the top of every Python documentation entry is a **signature**, such as:
+    `dict.get(key, default=None)`
+
+    - A **parameter** with no `=` (like `key`) is required.
+    - A parameter with `=` (like `default=None`) is **optional** and has a **default value**.
+    Reading the signature tells you immediately which arguments you must pass and which ones you can omit.
+- id: st02
+  type: predict
+  title: Using an optional default value
+  code: |
+    def greet(name, greeting="Hello"):
+        return greeting + ", " + name
+
+    print(greet("Ada"))
+  choices:
+  - text: 'Hello, Ada'
+    why: greeting is omitted, so Python uses its default value "Hello".
+  - text: ', Ada'
+    why: greeting defaults to "Hello", not an empty string.
+  - text: 'Ada, Hello'
+    why: greeting comes first in greeting + ", " + name.
+  - text: 'Hello, greeting'
+    why: name is bound to "Ada".
+  answer: 0
+  hint_levels:
+  - Look at the default value of greeting in the signature.
+  - greet("Ada") passes name="Ada" and uses greeting="Hello".
+  - Output is Hello, Ada.
+- id: st03
+  type: try
+  title: Respect a side-effect method that returns None
+  task: The docs say list.sort() sorts in place and returns None. Fix the second line so print(nums) outputs [1, 2, 3].
+  starter: |
+    nums = [3, 1, 2]
+    nums = nums.sort()
+    print(nums)
+  check:
+    stdout_line: '[1, 2, 3]'
+- id: st04
+  type: read
+  title: Return value vs side effect
+  body: |
+    Documentation always tells you two critical facts:
+    1. What the function **returns** (its **return value**).
+    2. Whether it mutates data in place (a **side effect**).
+
+    For example, `sorted(nums)` returns a new sorted list and leaves `nums` unchanged, while `nums.sort()` sorts `nums` in place and returns `None`.
+- id: st05
+  type: predict
+  title: sorted() vs list.sort()
+  code: |
+    nums = [3, 1, 2]
+    res = nums.sort()
+    print(res, nums)
+  choices:
+  - text: '[1, 2, 3] [1, 2, 3]'
+    why: list.sort() returns None, not the sorted list.
+  - text: 'None [1, 2, 3]'
+    why: sort() mutates nums in place and returns None.
+  - text: 'None [3, 1, 2]'
+    why: sort() changes nums in place to [1, 2, 3].
+  - text: '[1, 2, 3] [3, 1, 2]'
+    why: That describes sorted(nums), not nums.sort().
+  answer: 1
+  hint_levels:
+  - Remember what list.sort() returns according to the docs.
+  - res is None, while nums itself is sorted in place.
+  - Output is None [1, 2, 3].
+- id: st06
+  type: parsons
+  title: Extract the function name from a signature
+  task: Arrange the lines to extract and print "dict.get" from the signature.
+  lines:
+  - sig = "dict.get(key, default=None)"
+  - name = sig.split("(", 1)[0]
+  - print(name)
+  expected_stdout: |
+    dict.get
+- id: st07
+  type: fix
+  title: Count only required parameters
+  task: 'Return the number of required parameters (those without "=") in a signature like "open(file, mode=''r'')". Return 0 for empty "()".'
+  starter: |
+    def count_required(signature):
+        inner = signature.split("(", 1)[1].rsplit(")", 1)[0].strip()
+        if not inner:
+            return 0
+        return len(inner.split(","))
+  solution: |
+    def count_required(signature):
+        inner = signature.split("(", 1)[1].rsplit(")", 1)[0].strip()
+        if not inner:
+            return 0
+        return sum(1 for p in inner.split(",") if "=" not in p)
+  tests: |
+    assert count_required("dict.get(key, default=None)") == 1
+    assert count_required("str.split(sep=None, maxsplit=-1)") == 0
+    assert count_required("list.clear()") == 0
+    assert count_required("pow(base, exp, mod=None)") == 2
+  hint_levels:
+  - The starter counts every parameter, including optional ones with "=".
+  - Only parameters without "=" are required.
+  - Count only items in inner.split(",") where `"=" not in p`.
+  explanation: Parameters with a default value (`=`) are optional; only parameters without `=` are required.
+- id: st08
+  type: read
+  title: Checking docstrings right inside Python
+  body: |
+    Every built-in function carries a **docstring** (`__doc__`), which is the same text shown by `help()`.
+    You can inspect the first summary line of any function's docstring directly in Python without even opening a browser.
+- id: st09
+  type: predict
+  title: Reading a function docstring
+  code: |
+    def add(a, b):
+        """Return the sum of a and b."""
+        return a + b
+
+    print(add.__doc__)
+  choices:
+  - text: 'None'
+    why: The triple-quoted string on the first line of the function is stored in __doc__.
+  - text: 'Return the sum of a and b.'
+    why: Python attaches the docstring to add.__doc__.
+  - text: 'add(a, b)'
+    why: __doc__ stores the docstring text, not the signature.
+  - text: 'a + b'
+    why: __doc__ holds the documentation string, not the return expression.
+  answer: 1
+  hint_levels:
+  - What does Python store in a function's `__doc__` attribute?
+  - It stores the string literal on the first line of the function body.
+  - Output is Return the sum of a and b.
+- id: st10
+  type: code
+  title: Parse a documentation signature
+  exercise: exercises/practice.py
+  function: parse_signature
+  test_class: ParseSignature
+  hint_levels:
+  - Split signature on "(" to get name and the parameter section, then remove ")".
+  - If the inner string is non-empty, split on "," and check whether "=" is in each parameter.
+  - Put names without "=" in required, and the part before "=" in optional.
+- id: st11
+  type: predict
+  title: Passing a keyword argument
+  code: |
+    text = "a:b:c"
+    print(text.split(":", maxsplit=1))
+  choices:
+  - text: "['a', 'b', 'c']"
+    why: maxsplit=1 stops after the first colon.
+  - text: "['a', 'b:c']"
+    why: Splitting once at the first ':' produces 'a' and 'b:c'.
+  - text: "['a:b', 'c']"
+    why: split() splits from the left; rsplit() splits from the right.
+  - text: "['a']"
+    why: Splitting once produces 2 parts, not 1.
+  answer: 1
+  hint_levels:
+  - maxsplit=1 tells split() to make at most 1 split from the left.
+  - The first colon separates 'a' from 'b:c'.
+  - Output is ['a', 'b:c'].
+- id: st12
+  type: read
+  title: Reading version badges (Added / Deprecated)
+  body: |
+    Official Python docs mark features with version notes:
+    - **Added in version 3.9**: won't exist on Python 3.8 or older.
+    - **Changed in version 3.12**: behavior or arguments changed.
+    - **Deprecated since version 3.12**: still works for now, but **deprecated** — avoid using it in new code because a future version may remove it.
+- id: st13
+  type: predict
+  title: Checking a version badge numerically
+  code: |
+    added = (3, 9)
+    current = (3, 13)
+    print(current >= added)
+  choices:
+  - text: 'True'
+    why: (3, 13) is greater than or equal to (3, 9), so the feature is available.
+  - text: 'False'
+    why: 13 is greater than 9, so (3, 13) >= (3, 9) is True.
+  - text: '3.13'
+    why: "The >= operator produces a boolean True or False."
+  - text: '(3, 13)'
+    why: The expression compares two tuples and prints a boolean.
+  answer: 0
+  hint_levels:
+  - Tuple comparison checks element 0 (3 == 3), then element 1 (13 >= 9).
+  - 13 >= 9 is True.
+  - Output is True.
+- id: st14
+  type: code
+  title: Check feature status from version badges
+  exercise: exercises/practice.py
+  function: feature_status
+  test_class: FeatureStatus
+  hint_levels:
+  - Write a small helper to convert "major.minor" strings to (int, int) tuples.
+  - If current < added, return "too_old".
+  - If deprecated is not None and current >= deprecated, return "deprecated"; else return "available".
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. When you look up a Python method in the official docs, what three things should you check first before copying it into your code?
+  rubric:
+  - Mention checking the signature (required vs optional parameters and defaults).
+  - Mention checking the return value and any in-place side effects.
+  - Mention checking version badges (Added in / Deprecated since) against your Python version.
+  model_answer: First, check the signature to see which parameters are required and which have default values. Second, check what the method returns and whether it mutates data in place as a side effect. Third, check the version badges to confirm the feature is available and not deprecated in your Python version.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Read built-in docs with help()'
+  guide: handson.md
+  check: Check that you found the default value in dict.get and saw that list.sort returns None.
+- id: st17
+  type: boss
+  title: 'Unit challenge: How to read official documentation'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

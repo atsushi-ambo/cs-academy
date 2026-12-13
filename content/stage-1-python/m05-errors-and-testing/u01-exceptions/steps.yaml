@@ -473,3 +473,19 @@ review_cards:
   - st16
   - st19
   vocab: true
+
+placement:
+  questions: [st03, st06, st11, st16]
+  minimum_correct: 3
+  title: "Placement: parse port safely"
+  starter: |
+    def parse_port(raw):
+        """Convert raw string to an int port in 1..65535, or return None on invalid input."""
+        raise NotImplementedError
+  tests: |
+    assert parse_port("443") == 443
+    assert parse_port("1") == 1
+    assert parse_port("65535") == 65535
+    assert parse_port("0") is None
+    assert parse_port("70000") is None
+    assert parse_port("abc") is None

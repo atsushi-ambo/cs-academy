@@ -134,6 +134,40 @@ class HTTPTest(AcademyCase):
         self.assertFalse(self.api.get("/api/today")["unit"]["skipped"])
         self.assertIsNone(self.api.get(f"/api/placement?unit={LISTS}")["result"])
 
+    def test_tailscale_allowed_hosts_pwa_and_calendar(self):
+        ts_host = "macbook.tail1234.ts.net"
+        ts_api = socketpair_api(self.learning, extra_hosts=(ts_host,))
+        status, manifest, headers = ts_api.request("/manifest.webmanifest", host=ts_host)
+        self.assertEqual(status, 200)
+        self.assertIn(b'"CS Academy"', manifest)
+        self.assertIn("manifest-src 'self'", headers["Content-Security-Policy"])
+        self.assertEqual(ts_api.request("/icon.svg", host=ts_host)[0], 200)
+        self.assertEqual(ts_api.request("/api/today", host="other.tail9999.ts.net")[0], 403)
+
+        action = {"unit": LISTS, "step": f"{LISTS}/st01", "action": "continue"}
+        self.assertEqual(
+            ts_api.request("/api/play", method="POST", body=action,
+                           host=ts_host, origin="https://evil.example")[0], 403,
+        )
+        status, payload, _ = ts_api.request(
+            "/api/play", method="POST", body=action, host=ts_host, origin=f"https://{ts_host}",
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["complete"])
+
+        # Tailscale Serve reverse proxy may rewrite Host to 127.0.0.1:PORT while preserving browser Origin.
+        status, _, _ = ts_api.request(
+            "/api/play", method="POST", body={"unit": LISTS, "action": "start"},
+            host=f"127.0.0.1:{TEST_PORT}", origin=f"https://{ts_host}",
+        )
+        self.assertEqual(status, 200)
+
+        today = ts_api.get("/api/today")
+        self.assertEqual(len(today["calendar"]), 35)
+        self.assertEqual(today["calendar"][-1]["date"], self.date.isoformat())
+        vocab = ts_api.get("/api/vocab")
+        self.assertGreater(len(vocab["terms"]), 0)
+
     def test_loopback_lists_journey_on_port_4356(self):
         with tcp_api(self) as api:
             play_lists(self, api)
@@ -178,6 +212,10 @@ class MultiUnitHTTPTest(AcademyCase):
 
     def test_unit_validation_and_prerequisites(self):
         outline = "s1.m04.u03"
+        if outline in self.store.catalog.play:
+            self.store.catalog.play.pop(outline)
+            self.store.catalog.units[outline]["status"] = "outline"
+            self.store.catalog.units[outline]["prerequisites"] = ()
         units = {unit["id"]: unit for unit in self.units()}
         self.assertEqual(units[outline]["status"], "outline")
         self.assertEqual([blocker["id"] for blocker in units[FOR]["blockers"]], [CONDITIONALS])

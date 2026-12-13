@@ -1,0 +1,47 @@
+id: s4.m05.u02
+title: "IP addresses, subnets, routing (netns lab in a Linux VM)"
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s4.m05.u01
+objectives:
+- Interpret IPv4 CIDR notation, subnet masks, network addresses, and broadcast addresses.
+- Determine whether two IPv4 hosts share a subnet or require a router.
+- Implement longest-prefix-match (LPM) routing table lookup and practice Linux network namespaces.
+skills:
+- networking.ip-subnets-routing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python ipaddress — IPv4/IPv6 manipulation library
+  url: https://docs.python.org/3/library/ipaddress.html
+- kind: official_doc
+  title: Linux ip-netns(8) manual page
+  url: https://man7.org/linux/man-pages/man8/ip-netns.8.html
+vocab:
+- en: CIDR
+  ja: プレフィックス長でサブネットを表す表記法
+- en: subnet mask
+  ja: ネットワーク部とホスト部を分けるビットマスク
+- en: network address
+  ja: サブネットの先頭アドレス
+- en: broadcast address
+  ja: サブネット内の全ホスト宛てアドレス
+- en: routing table
+  ja: 宛先に応じた次ホップを決める経路表
+- en: longest prefix match
+  ja: 最もプレフィックス長の長い経路を選ぶ規則
+- en: default gateway
+  ja: 他の経路に一致しないパケットを送る既定ルータ
+- en: network namespace
+  ja: Linuxで独立したネットワーク空間を作る機能(netns)

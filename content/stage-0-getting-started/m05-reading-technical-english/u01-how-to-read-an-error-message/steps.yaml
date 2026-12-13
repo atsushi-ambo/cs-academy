@@ -1,0 +1,243 @@
+unit: s0.m05.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Read Python tracebacks from the bottom up
+  body: |
+    A Python **traceback** prints the **call stack** with the most recent call at the bottom.
+    Always start reading at the **last line**: it tells you the **exception** type (like `KeyError` or `TypeError`) and a short English message explaining what went wrong.
+
+    A **syntax error** happens before your code runs (for example, a missing colon or quote).
+    A **runtime error** happens while a line is executing (for example, dividing by zero or looking up a missing key).
+- id: st02
+  type: predict
+  title: Getting the last line of a traceback
+  code: |
+    tb = "Traceback (most recent call last):\n  File \"a.py\", line 2\nKeyError: 'port'"
+    lines = tb.splitlines()
+    print(lines[-1])
+  choices:
+  - text: 'Traceback (most recent call last):'
+    why: lines[-1] selects the last line, not lines[0].
+  - text: "KeyError: 'port'"
+    why: Negative index -1 reads the bottom line containing the exception.
+  - text: '  File "a.py", line 2'
+    why: That is lines[1], the middle line.
+  - text: KeyError
+    why: "lines[-1] is the whole last line, including ': port'."
+  answer: 1
+  hint_levels:
+  - splitlines() splits tb into three lines.
+  - Index -1 in Python selects the last element of a list.
+  - "The last line is KeyError: 'port'."
+- id: st03
+  type: try
+  title: Print the error line at the bottom
+  task: 'Change lines[0] to lines[-1] so the script prints ZeroDivisionError: division by zero.'
+  starter: |
+    tb = "Traceback (most recent call last):\n  File \"calc.py\", line 4\nZeroDivisionError: division by zero"
+    lines = tb.splitlines()
+    print(lines[0])
+  check:
+    stdout_line: 'ZeroDivisionError: division by zero'
+- id: st04
+  type: read
+  title: Common Python exception names in plain English
+  body: |
+    Knowing a few common exception names speeds up debugging immediately:
+    - `NameError`: you used a variable name that was never defined (often a typo).
+    - `TypeError`: you combined incompatible types (like `"3" + 1`).
+    - `ValueError`: the type is right, but the value is invalid (like `int("abc")`).
+    - `KeyError` / `IndexError`: a dictionary key or list index does not exist.
+    - `FileNotFoundError`: the path you tried to open does not exist.
+- id: st05
+  type: predict
+  title: Splitting an error line into type and message
+  code: |
+    line = "ValueError: invalid literal: 'abc'"
+    err_type, msg = line.split(":", 1)
+    print(err_type, "|", msg.strip())
+  choices:
+  - text: "ValueError | invalid literal"
+    why: 'split(":", 1) splits only on the first colon, keeping ": abc".'
+  - text: "ValueError | invalid literal: 'abc'"
+    why: err_type is "ValueError" and msg.strip() keeps the full message.
+  - text: "ValueError: | invalid literal: 'abc'"
+    why: The delimiter ':' is removed by split().
+  - text: "invalid literal | 'abc'"
+    why: split(":", 1) splits from the left at the first colon.
+  answer: 1
+  hint_levels:
+  - 'ValueError: bad literal: abc is split once at the first colon.'
+  - 'err_type is "ValueError" and msg.strip() is "invalid literal: abc".'
+  - 'Printing with "|" between them outputs ValueError | invalid literal: abc.'
+- id: st06
+  type: parsons
+  title: Extract the exception type
+  task: Arrange the lines to read the last line of tb, split on ":", and print "TypeError".
+  lines:
+  - 'tb = "Traceback (most recent call last):\nTypeError: bad operand"'
+  - last = tb.splitlines()[-1]
+  - err_type = last.split(":", 1)[0]
+  - print(err_type)
+  expected_stdout: |
+    TypeError
+- id: st07
+  type: fix
+  title: Read the bottom line instead of the top line
+  task: 'Return the exception name from the last non-empty line of traceback_text. Example: extract_error_type("Traceback...\\nNameError: x not defined\\n") returns "NameError".'
+  starter: |
+    def extract_error_type(traceback_text):
+        lines = [ln.strip() for ln in traceback_text.splitlines() if ln.strip()]
+        return lines[0].split(":", 1)[0]
+  solution: |
+    def extract_error_type(traceback_text):
+        lines = [ln.strip() for ln in traceback_text.splitlines() if ln.strip()]
+        return lines[-1].split(":", 1)[0]
+  tests: |
+    tb = "Traceback (most recent call last):\n  File \"a.py\", line 1\nNameError: name 'x' is not defined\n"
+    assert extract_error_type(tb) == "NameError"
+    assert extract_error_type("Traceback...\nKeyError: 'k'") == "KeyError"
+  hint_levels:
+  - Where does Python print the exception type in a traceback?
+  - It is on the LAST non-empty line, not lines[0].
+  - Change lines[0] to lines[-1].
+  explanation: Python puts the exception type and message on the last non-empty line of the traceback.
+- id: st08
+  type: read
+  title: Finding your own code in the stack frames
+  body: |
+    Above the error line, Python lists **stack frames** like:
+    `  File "/app/jobs.py", line 8, in run_job`
+
+    Often the very last frame is inside Python's standard library or a third-party package.
+    To find the **root cause** in your own code, scan upward from the bottom until you hit the **last frame** whose file path is inside your project folder.
+- id: st09
+  type: predict
+  title: Extracting path and line number from a frame
+  code: |
+    frame = '  File "/app/jobs.py", line 8, in run_job'.strip()
+    path, rest = frame[6:].split('", line ', 1)
+    line_no = int(rest.split(",", 1)[0])
+    print(path, line_no)
+  choices:
+  - text: /app/jobs.py 8
+    why: frame[6:] skips 'File "' so path is "/app/jobs.py" and line_no is 8.
+  - text: '"/app/jobs.py" 8'
+    why: frame[6:] starts right after the opening quote.
+  - text: /app/jobs.py run_job
+    why: rest.split(",", 1)[0] is "8", converted to int.
+  - text: File 8
+    why: frame[6:] skips 'File "'.
+  answer: 0
+  hint_levels:
+  - 'File " has 6 characters, so frame[6:] begins with /app/jobs.py.'
+  - Splitting on '", line ' gives path = "/app/jobs.py" and rest = "8, in run_job".
+  - Splitting rest on "," takes "8", so output is /app/jobs.py 8.
+- id: st10
+  type: code
+  title: Parse the error summary line
+  exercise: exercises/practice.py
+  function: parse_error_summary
+  test_class: ParseErrorSummary
+  hint_levels:
+  - Filter out blank lines from traceback_text.splitlines() and pick lines[-1].
+  - If ":" is not in last, return (last, "").
+  - Otherwise split once on ":" and return (err_type.strip(), msg.strip()).
+- id: st11
+  type: predict
+  title: Catching an error to inspect its type
+  code: |
+    try:
+        int("abc")
+    except ValueError as err:
+        print(type(err).__name__)
+  choices:
+  - text: TypeError
+    why: Converting a string with non-digit characters raises ValueError.
+  - text: ValueError
+    why: int("abc") raises ValueError, and type(err).__name__ is "ValueError".
+  - text: NameError
+    why: int is a built-in function, so no NameError occurs.
+  - text: SyntaxError
+    why: int("abc") is valid Python syntax; it fails at runtime.
+  answer: 1
+  hint_levels:
+  - 'In int("abc"), "abc" is a string (valid type) but not a valid integer value.'
+  - That triggers ValueError, caught by `except ValueError as err:`.
+  - type(err).__name__ is "ValueError".
+- id: st12
+  type: read
+  title: Filtering library frames from project frames
+  body: |
+    When a traceback has frames from `/app/cli.py`, `/app/jobs.py`, and `/usr/lib/python3.13/json/__init__.py`, checking `path.startswith("/app/")` lets you ignore standard-library frames and pinpoint `/app/jobs.py` line 8 as the last line of your own code that ran.
+- id: st13
+  type: predict
+  title: Keeping the last matching project frame
+  code: |
+    frames = [("/app/cli.py", 20), ("/app/jobs.py", 8), ("/usr/lib/json.py", 346)]
+    user_frame = None
+    for path, num in frames:
+        if path.startswith("/app/"):
+            user_frame = (path, num)
+    print(user_frame)
+  choices:
+  - text: "('/app/cli.py', 20)"
+    why: The loop continues and overwrites user_frame with the later /app/jobs.py frame.
+  - text: "('/app/jobs.py', 8)"
+    why: /app/jobs.py is the last frame starting with /app/.
+  - text: "('/usr/lib/json.py', 346)"
+    why: /usr/lib/json.py does not start with /app/.
+  - text: 'None'
+    why: Two frames match /app/, so user_frame is updated.
+  answer: 1
+  hint_levels:
+  - First /app/cli.py matches, setting user_frame to ('/app/cli.py', 20).
+  - Next /app/jobs.py also matches, updating user_frame to ('/app/jobs.py', 8).
+  - /usr/lib/json.py does not match, so ('/app/jobs.py', 8) is printed.
+- id: st14
+  type: code
+  title: Find the last user frame in a traceback
+  exercise: exercises/practice.py
+  function: find_user_frame
+  test_class: FindUserFrame
+  hint_levels:
+  - Loop through traceback_text.splitlines(), strip each line, and check `line.startswith('File "')`.
+  - Extract path and line_no (as int) by splitting on '", line ' and ','.
+  - Whenever path.startswith(project_prefix), update found = (path, line_no), and return found at the end.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. In what order should you read a Python traceback, and how do you find the right line to inspect when the bottom frame is inside a third-party library?
+  rubric:
+  - State to read the bottom line first for the exception type and message.
+  - Explain how to scan upward to the last frame in your own project files.
+  - Mention checking the file path and line number from that frame.
+  model_answer: Start at the bottom line of the traceback to read the exception type and message. If the bottom stack frame is inside a third-party or standard library, scan upward until you find the last frame from your own project folder. Open that file at the reported line number to see what input you passed into the library.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Read a real Python traceback'
+  guide: handson.md
+  check: Check that you identified KeyError, missing key 'port', and line 2 in buggy.py.
+- id: st17
+  type: boss
+  title: 'Unit challenge: How to read an error message'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

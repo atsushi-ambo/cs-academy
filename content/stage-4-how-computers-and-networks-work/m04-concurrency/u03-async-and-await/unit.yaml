@@ -1,0 +1,47 @@
+id: s4.m04.u03
+title: "async and await in Python"
+stage: 4
+module: Concurrency
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s4.m04.u01
+objectives:
+- Explain how Python's single-threaded event loop switches between coroutines at await points.
+- Run multiple coroutines concurrently with asyncio.gather and bound concurrency with asyncio.Semaphore.
+- Identify why blocking synchronous calls stall an event loop and when to use async vs threads.
+skills:
+- concurrency.async-and-await
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python asyncio — Asynchronous I/O
+  url: https://docs.python.org/3/library/asyncio.html
+- kind: official_doc
+  title: Python Coroutines and Tasks
+  url: https://docs.python.org/3/library/asyncio-task.html
+vocab:
+- en: coroutine
+  ja: 途中で中断・再開できる非同期関数オブジェクト
+- en: event loop
+  ja: 準備できたタスクを順に実行するイベントループ
+- en: await
+  ja: 完了を待ちつつイベントループへ制御を返すキーワード
+- en: cooperative multitasking
+  ja: タスクが自発的に制御を譲る協調的マルチタスク
+- en: asyncio.gather
+  ja: 複数のコルーチンを並行実行して結果をまとめる関数
+- en: task
+  ja: イベントループに登録された実行中のコルーチン
+- en: semaphore
+  ja: 同時実行数を上限で制御するセマフォ
+- en: blocking call
+  ja: イベントループ全体を止めてしまう同期呼び出し

@@ -1,0 +1,48 @@
+id: s5.m02.u02
+title: Architecture Decision Records (ADR)
+stage: 5
+module: Design Documents
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m02.u01
+objectives:
+- Write concise Architecture Decision Records (Title, Status, Context, Decision, Consequences).
+- Manage immutable ADR history using Proposed, Accepted, Deprecated, and Superseded statuses.
+- Validate ADR completeness and trace superseding chains in Python.
+skills:
+- design.adr
+- design.decision-log
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Michael Nygard: Documenting Architecture Decisions'
+  url: https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: architecture decision record
+  ja: アーキテクチャ決定記録（ADR）
+- en: context
+  ja: 背景・文脈
+- en: decision
+  ja: 決定事項
+- en: consequences
+  ja: 結果・影響（利点と欠点）
+- en: superseded
+  ja: 後続の決定で置き換えられた
+- en: deprecated
+  ja: 非推奨となった
+- en: immutable
+  ja: 不変（後から書き換えない）
+- en: rationale
+  ja: 判断の根拠

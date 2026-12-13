@@ -1,0 +1,317 @@
+# Play sequence for Prefix sums.
+unit: s2.m08.u03
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Precompute once, query in O(1)"
+    body: |
+      If you have `q` range-sum queries on an array of length `n`, calling
+      `sum(nums[l:r+1])` each time costs `O(n * q)`.
+
+      Instead, build a **prefix sum** array of length `n + 1` with `prefix[0] = 0`:
+
+      ```python
+      prefix = [0]
+      for x in nums:
+          prefix.append(prefix[-1] + x)
+      ```
+
+      Then the inclusive sum `nums[left] + ... + nums[right]` is simply:
+
+      ```python
+      prefix[right + 1] - prefix[left]
+      ```
+
+      That works even when `left == 0`, with zero special cases and `O(1)` per
+      query!
+
+  - id: st02
+    type: try
+    title: "Query a range sum in O(1)"
+    starter: |
+      nums = [3, 1, 4, 1, 5]
+      prefix = [0]
+      for x in nums:
+          prefix.append(prefix[-1] + x)
+      left, right = 0, 2
+      print(prefix[right + 1] - prefix[left])
+    task: "Run the code for [0, 2]. Then change left, right to 1, 4 so it prints the sum of [1, 4, 1, 5], which is 11."
+    check: {stdout_line: "11"}
+
+  - id: st03
+    type: predict
+    title: "Building a 1-padded prefix array"
+    code: |
+      nums = [2, 5, -1, 4]
+      prefix = [0]
+      for x in nums:
+          prefix.append(prefix[-1] + x)
+      print(prefix)
+    choices:
+      - text: "[2, 7, 6, 10]"
+        why: "prefix starts with [0], so it has length len(nums) + 1."
+      - text: "[0, 2, 7, 6, 10]"
+        why: "Correct. Starting at 0: 0 -> 2 -> 7 -> 6 -> 10."
+      - text: "[0, 2, 7, 8, 12]"
+        why: "Adding -1 to 7 gives 6, not 8."
+      - text: "[0, 2, 5, -1, 4]"
+        why: "Each entry is the cumulative sum so far, not the raw element."
+    answer: 1
+    hint_levels:
+      - "Start with [0] and add each element to the previous total."
+      - "0, 0+2=2, 2+5=7, 7+(-1)=6, 6+4=10."
+      - "It prints: [0, 2, 7, 6, 10]."
+
+  - id: st04
+    type: read
+    title: "Pivot index without a prefix array"
+    body: |
+      Sometimes you only need the sum to the left and right of the current
+      index `i`. Since `total = sum(nums)` is fixed, as you scan left-to-right:
+
+      - `left_sum` is the running sum before index `i`.
+      - `right_sum = total - left_sum - nums[i]`.
+
+      That finds a **pivot index** (`left_sum == right_sum`) in `O(n)` time and
+      `O(1)` extra space.
+
+  - id: st05
+    type: predict
+    title: "Range query with inclusive endpoints"
+    code: |
+      prefix = [0, 3, 5, 9, 10, 16]
+      print(prefix[4] - prefix[1], prefix[5] - prefix[0])
+    choices:
+      - text: "7 16"
+        why: "Correct. prefix[4] - prefix[1] = 10 - 3 = 7 (indices 1..3), and prefix[5] - prefix[0] = 16 - 0 = 16 (all elements)."
+      - text: "6 16"
+        why: "prefix[4] is 10 and prefix[1] is 3, so 10 - 3 = 7."
+      - text: "7 13"
+        why: "prefix[0] is 0, so 16 - 0 = 16."
+      - text: "5 16"
+        why: "prefix[4] is index 4 (value 10), not index 3 (value 9)."
+    answer: 0
+    hint_levels:
+      - "Look up prefix[4] = 10, prefix[1] = 3, prefix[5] = 16, prefix[0] = 0."
+      - "Compute 10 - 3 and 16 - 0."
+      - "It prints: 7 16."
+
+  - id: st06
+    type: parsons
+    title: "Build prefix sums and answer a query"
+    task: "Arrange the lines to compute the prefix sum array for [4, 2, 6, 3] and print the sum of indices 1 through 3 inclusive."
+    lines:
+      - "nums = [4, 2, 6, 3]"
+      - "prefix = [0]"
+      - "for x in nums:"
+      - "    prefix.append(prefix[-1] + x)"
+      - "print(prefix[4] - prefix[1])"
+    expected_stdout: "11"
+    hint_levels:
+      - "Define nums and prefix = [0] first."
+      - "Fill prefix in a loop by appending prefix[-1] + x."
+      - "Print prefix[4] - prefix[1] last (2 + 6 + 3 = 11)."
+
+  - id: st07
+    type: read
+    title: "Prefix sums + hash map for subarray sum = k"
+    body: |
+      A subarray `nums[i..j]` has sum `k` if and only if:
+
+      ```python
+      prefix[j + 1] - prefix[i] == k   <=>   prefix[i] == prefix[j + 1] - k
+      ```
+
+      As you walk `nums` maintaining a running `total`, keep a dictionary
+      `seen = {0: 1}` counting how many times each earlier prefix sum appeared.
+      At each step, add `seen.get(total - k, 0)` to your answer, then increment
+      `seen[total]`.
+
+      Unlike sliding window, this works even with **negative numbers and zeros**!
+
+  - id: st08
+    type: predict
+    title: "Counting subarrays with sum k = 3"
+    code: |
+      nums = [1, 2, 1, 2]
+      k = 3
+      seen = {0: 1}
+      total = count = 0
+      for x in nums:
+          total += x
+          count += seen.get(total - k, 0)
+          seen[total] = seen.get(total, 0) + 1
+      print(count)
+    choices:
+      - text: "2"
+        why: "There are three contiguous subarrays summing to 3: [1, 2], [2, 1], and [1, 2]."
+      - text: "3"
+        why: "Correct. [1, 2] (0..1), [2, 1] (1..2), and [1, 2] (2..3) all sum to 3."
+      - text: "4"
+        why: "No other contiguous slice sums to 3."
+      - text: "1"
+        why: "Each matching previous prefix sum adds to count."
+    answer: 1
+    hint_levels:
+      - "Running totals are 1, 3, 4, 6."
+      - "Check total - 3 in seen: 1-3=-2 (0), 3-3=0 (1), 4-3=1 (1), 6-3=3 (1)."
+      - "count = 0 + 1 + 1 + 1 = 3."
+
+  - id: st09
+    type: predict
+    title: "Prefix sums with negative numbers"
+    code: |
+      nums = [2, -2, 2]
+      k = 2
+      seen = {0: 1}
+      total = count = 0
+      for x in nums:
+          total += x
+          count += seen.get(total - k, 0)
+          seen[total] = seen.get(total, 0) + 1
+      print(count)
+    choices:
+      - text: "2"
+        why: "Don't forget the full array [2, -2, 2], which also sums to 2!"
+      - text: "3"
+        why: "Correct. [2] (index 0), [2, -2, 2] (0..2), and [2] (index 2) all sum to 2."
+      - text: "1"
+        why: "seen[0] grows to 2 after processing [2, -2], so the final 2 matches both prefix 0s."
+      - text: "4"
+        why: "Only 3 contiguous subarrays sum to 2."
+    answer: 1
+    hint_levels:
+      - "Trace running totals: 2 -> 0 -> 2."
+      - "At x=2: total-2=0 (seen[0]=1 -> +1). At x=-2: total=0 (seen[0] becomes 2). At x=2: total-2=0 (seen[0]=2 -> +2)."
+      - "Total count is 1 + 2 = 3."
+
+  - id: st10
+    type: fix
+    title: "Fix the missing {0: 1} seed"
+    task: "subarray_sum_count(nums, k) should count all contiguous subarrays summing to k, including ones starting at index 0. Fix the initialization of seen."
+    starter: |
+      def subarray_sum_count(nums, k):
+          seen = {}
+          total = 0
+          count = 0
+          for x in nums:
+              total += x
+              count += seen.get(total - k, 0)
+              seen[total] = seen.get(total, 0) + 1
+          return count
+    tests: |
+      assert subarray_sum_count([3], 3) == 1
+      assert subarray_sum_count([1, 2, 3], 3) == 2
+      assert subarray_sum_count([0, 0], 0) == 3
+      assert subarray_sum_count([1, -1, 1], 1) == 3
+    solution: |
+      def subarray_sum_count(nums, k):
+          seen = {0: 1}
+          total = 0
+          count = 0
+          for x in nums:
+              total += x
+              count += seen.get(total - k, 0)
+              seen[total] = seen.get(total, 0) + 1
+          return count
+    explanation: "Seeding seen = {0: 1} represents the empty prefix before index 0 (prefix[0] = 0), so any subarray starting at index 0 with sum k finds total - k == 0 in seen."
+    hint_levels:
+      - "What happens on [3] with k = 3 when seen starts empty?"
+      - "The empty prefix has sum 0 and occurs once before the loop starts."
+      - "Initialize seen = {0: 1}."
+
+  - id: st11
+    type: read
+    title: "Why seen = {0: 1} is essential"
+    body: |
+      Every subarray starting at index `0` has `prefix[0] = 0` as its left
+      boundary. Putting `{0: 1}` in `seen` before the loop starts ensures that
+      whenever `total == k`, `total - k == 0` is already found once.
+
+  - id: st12
+    type: predict
+    title: "Finding the pivot index"
+    code: |
+      nums = [1, 7, 3, 6, 5, 6]
+      total = sum(nums)
+      left = 0
+      ans = -1
+      for i, x in enumerate(nums):
+          if left == total - left - x:
+              ans = i
+              break
+          left += x
+      print(ans)
+    choices:
+      - text: "2"
+        why: "At index 2 (value 3), left is 8 and right is 17."
+      - text: "3"
+        why: "Correct. At index 3 (value 6), left is 1+7+3 = 11 and right is 5+6 = 11."
+      - text: "4"
+        why: "At index 4 (value 5), left is 17 and right is 6."
+      - text: "-1"
+        why: "Index 3 balances left (11) and right (11)."
+    answer: 1
+    hint_levels:
+      - "total is 1 + 7 + 3 + 6 + 5 + 6 = 28."
+      - "At i = 3, x = 6, left = 11, and total - left - x = 28 - 11 - 6 = 11."
+      - "It prints: 3."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: batch range sum queries"
+    exercise: exercises/practice.py
+    function: range_sums
+    test_class: RangeSums
+    hint_levels:
+      - "Build prefix = [0] and append prefix[-1] + x for each x in nums."
+      - "For each (left, right) in queries, the inclusive sum is prefix[right + 1] - prefix[left]."
+      - "Return [prefix[r + 1] - prefix[l] for l, r in queries]."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: pivot index"
+    exercise: exercises/practice.py
+    function: pivot_index
+    test_class: PivotIndex
+    hint_levels:
+      - "Compute total = sum(nums) and initialize left = 0."
+      - "For each index i and value x, check if left == total - left - x."
+      - "Return i on the first match, update left += x otherwise, and return -1 if no index matches."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: count subarrays with sum k"
+    exercise: exercises/practice.py
+    function: count_subarrays_with_sum
+    test_class: CountSubarraysWithSum
+    hint_levels:
+      - "Initialize seen = {0: 1}, total = 0, count = 0."
+      - "For each x in nums, add x to total, add seen.get(total - k, 0) to count, then increment seen[total]."
+      - "Return count."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: daily revenue range queries"
+    guide: handson.md
+    check: "revenue_ranges.py runs and prints the O(1) range totals."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why prefix sums + a hash map can solve subarray-sum-equals-k with negative numbers, and why seen must start as {0: 1}."
+    rubric:
+      - "derives prefix[j+1] - prefix[i] == k <=> prefix[i] == prefix[j+1] - k"
+      - "explains that hash lookup does not require non-negative monotonicity"
+      - "explains that {0: 1} accounts for subarrays starting at index 0"
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Prefix Sums"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st13, st15]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

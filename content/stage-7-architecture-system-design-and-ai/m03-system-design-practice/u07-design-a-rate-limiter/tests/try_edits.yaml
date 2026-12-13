@@ -1,0 +1,2 @@
+- find: cost = 5
+  replace: cost = 2

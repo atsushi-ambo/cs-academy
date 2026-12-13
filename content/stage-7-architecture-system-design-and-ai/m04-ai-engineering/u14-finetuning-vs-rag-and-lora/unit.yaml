@@ -1,0 +1,55 @@
+id: s7.m04.u14
+title: Finetuning vs RAG and LoRA
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u08
+- s7.m04.u09
+objectives:
+- Choose systematically between prompting, RAG, LoRA finetuning, and hybrid designs using data freshness and behavioral criteria.
+- Compute trainable parameter counts and reduction ratios for LoRA low-rank matrices A and B.
+- Estimate VRAM footprints for base weights, LoRA adapters, optimizer states, and activations in FP16 and 4-bit QLoRA setups.
+- Detect overfitting and catastrophic forgetting by tracking task loss alongside held-out general evaluations.
+skills:
+- ai.rag-vs-finetuning
+- ai.lora-adapters
+- ai.qlora-memory
+- ai.catastrophic-forgetting
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python dataclasses module
+  url: https://docs.python.org/3/library/dataclasses.html
+- kind: official_doc
+  title: Python built-in round and numeric types
+  url: https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex
+vocab:
+- en: retrieval-augmented generation
+  ja: 検索拡張生成（外部知識を検索してプロンプトに注入する手法）
+- en: low-rank adaptation
+  ja: 低ランク適応（凍結した重みに小さな低ランク行列を加えて学習する手法）
+- en: QLoRA
+  ja: QLoRA（4ビット量子化ベースモデル上でLoRAアダプタを学習する省メモリ手法）
+- en: adapter rank
+  ja: アダプタランク（低ランク分解の中間次元数rで表現力とパラメータ数を決める値）
+- en: catastrophic forgetting
+  ja: 破滅的忘却（追加学習によって元の汎用能力や既存知識が失われる現象）
+- en: knowledge freshness
+  ja: 知識の鮮度（頻繁に更新される最新情報をモデルが反映できる度合い）
+- en: trainable parameters
+  ja: 学習可能パラメータ（逆伝播で勾配更新される重みの総数）
+- en: scaling factor
+  ja: スケーリング係数（LoRA更新量をalpha/rで調整し学習安定性を保つ倍率）

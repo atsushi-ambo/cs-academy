@@ -1,0 +1,364 @@
+unit: s3.m02.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Sargable predicates keep indexes usable
+  body: |
+    Wrapping an indexed column in a function such as `substr(created_at, 1, 7) = '2026-03'` or searching with a leading wildcard (`LIKE '%alex'`) creates a **non-sargable predicate** that forces a full table scan.
+    Rewriting the filter as an explicit range (`created_at >= '2026-03-01' AND created_at < '2026-04-01'`) or a prefix pattern (`LIKE 'alex%'` on a matching collation) lets the engine seek directly into the B-tree index.
+- id: st02
+  type: read
+  title: Leftmost prefix rule and covering indexes
+  body: |
+    A **composite index** on `(org_id, status, total_cents)` obeys the **leftmost prefix rule**: queries filtering `org_id` or `(org_id, status)` can use the index, whereas filtering `status` alone cannot.
+    When every column referenced in `SELECT` and `WHERE` is inside the index, it acts as a **covering index**, answering the query without fetching rows from the base table.
+- id: st03
+  type: predict
+  title: Spot SCAN vs SEARCH in EXPLAIN QUERY PLAN
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, created_at TEXT)")
+    conn.execute("CREATE INDEX idx_created ON orders(created_at)")
+    bad = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM orders WHERE substr(created_at, 1, 7) = '2026-03'").fetchone()[3]
+    good = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM orders WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'").fetchone()[3]
+    print(bad.split()[0], good.split()[0])
+  answer: 2
+  choices:
+  - text: SEARCH SEARCH
+    why: substr(created_at, 1, 7) hides the raw column from the B-tree, forcing SCAN.
+  - text: SCAN SCAN
+    why: The half-open range >= / < on created_at lets SQLite perform an index SEARCH.
+  - text: SCAN SEARCH
+    why: substr() forces a full SCAN, whereas the sargable range query uses an index SEARCH.
+  - text: SEARCH SCAN
+    why: It is the non-sargable substr() predicate that scans, and the range predicate that searches.
+  hint_levels:
+  - Check which query wraps created_at inside a function call (substr).
+  - Non-sargable predicates start their EXPLAIN QUERY PLAN detail with SCAN.
+  - Sargable range comparisons (>= and <) start with SEARCH, giving "SCAN SEARCH".
+- id: st04
+  type: try
+  title: Turn a leading-wildcard LIKE into an index SEARCH
+  task: Change LIKE '%alex' to LIKE 'alex%' so EXPLAIN QUERY PLAN prints SEARCH.
+  starter: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE)")
+    conn.execute("CREATE INDEX idx_users_name ON users(name)")
+    plan = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM users WHERE name LIKE '%alex'").fetchone()[3]
+    print(plan.split()[0])
+  check:
+    stdout_line: SEARCH
+- id: st05
+  type: code
+  title: Query monthly orders with a sargable range
+  task: |
+    Write find_orders_in_month_sargable(conn, year_month).
+    Validate year_month is "YYYY-MM" with month in 1..12 (raise ValueError otherwise).
+    Compute [start, end) ISO bounds (e.g. "2026-12" -> ["2026-12-01", "2027-01-01"]).
+    Query SELECT id, total_cents FROM orders WHERE created_at >= ? AND created_at < ? ORDER BY id
+    and return the fetched list of tuples.
+  exercise: exercises/practice.py
+  function: find_orders_in_month_sargable
+  test_class: FindOrdersInMonthSargable
+  hint_levels:
+  - Parse year and month from year_month and validate 1 <= month <= 12.
+  - Handle month == 12 rollover to f"{year + 1:04d}-01-01" for the exclusive upper bound.
+  - Use parameterized `created_at >= ? AND created_at < ?` rather than `substr()` or `LIKE`.
+- id: st06
+  type: predict
+  title: Test the leftmost prefix rule on a composite index
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, org_id INT, created_at TEXT)")
+    conn.execute("CREATE INDEX idx_org_ts ON events(org_id, created_at)")
+    p1 = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM events WHERE org_id = 1 AND created_at >= '2026-01-01'").fetchone()[3]
+    p2 = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM events WHERE created_at >= '2026-01-01'").fetchone()[3]
+    print(p1.split()[0], p2.split()[0])
+  answer: 1
+  choices:
+  - text: SEARCH SEARCH
+    why: Query p2 omits the leading index column org_id, so idx_org_ts cannot seek on created_at alone.
+  - text: SEARCH SCAN
+    why: p1 supplies the leftmost column org_id (SEARCH), while p2 skips org_id and falls back to SCAN.
+  - text: SCAN SCAN
+    why: p1 matches the full leftmost prefix (org_id, created_at), so it performs an index SEARCH.
+  - text: SCAN SEARCH
+    why: Leftmost prefix allows p1 (starting with org_id) to SEARCH, while p2 must SCAN.
+  hint_levels:
+  - Check whether each query filters on the leftmost column (org_id) of idx_org_ts(org_id, created_at).
+  - p1 includes org_id = 1, so it uses SEARCH.
+  - p2 filters only on the second column created_at, so it falls back to SCAN.
+- id: st07
+  type: fix
+  title: Turn an index into a covering index for order totals
+  task: |
+    Fix create_covering_order_index(conn).
+    Create an index named idx_orders_org_status_total on orders(org_id, status, total_cents)
+    so SELECT total_cents FROM orders WHERE org_id = ? AND status = ? runs as a covering index search.
+  starter: |
+    def create_covering_order_index(conn):
+        conn.execute("CREATE INDEX idx_orders_org ON orders(org_id)")
+  solution: |
+    def create_covering_order_index(conn):
+        conn.execute("CREATE INDEX idx_orders_org_status_total ON orders(org_id, status, total_cents)")
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, org_id INT, status TEXT, total_cents INT)")
+    create_covering_order_index(conn)
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT total_cents FROM orders WHERE org_id = ? AND status = ?",
+        (1, "paid"),
+    ).fetchone()[3]
+    assert plan.startswith("SEARCH")
+    assert "USING COVERING INDEX" in plan
+  hint_levels:
+  - An index on (org_id) alone still has to look up status and total_cents in the base table.
+  - Put the equality filter columns (org_id, status) first, followed by the selected column total_cents.
+  - Create INDEX idx_orders_org_status_total ON orders(org_id, status, total_cents).
+  explanation: |-
+    Including total_cents as the trailing column in (org_id, status, total_cents) satisfies both the WHERE filters via the leftmost prefix and the SELECT list without a heap lookup.
+    Index creation reads existing rows once, and point lookups run in O(log n).
+- id: st08
+  type: read
+  title: Eliminate N+1 loops and EAV antipatterns
+  body: |
+    Running one query for `N` parent records and then `N` separate child queries inside a loop (**N+1 queries**) wastes round trips and connection pool slots; a single `IN (...)` + `GROUP BY` or `LEFT JOIN` query replaces them all.
+    Similarly, the **EAV antipattern** stores attributes as `(entity_id, attr_name, attr_value)` text rows, sacrificing SQL data types, `NOT NULL`, and `CHECK` constraints that belong in typed columns.
+- id: st09
+  type: predict
+  title: Order composite index columns by equality and selectivity
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE logs (id INTEGER PRIMARY KEY, tenant_id INT, created_at TEXT)")
+    conn.execute("CREATE INDEX idx_tenant_ts ON logs(tenant_id, created_at)")
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT id FROM logs WHERE tenant_id = 42 AND created_at >= '2026-01-01'"
+    ).fetchone()[3]
+    print("SEARCH" if plan.startswith("SEARCH") else "SCAN", "COVERING" if "COVERING" in plan else "TABLE")
+  answer: 0
+  choices:
+  - text: SEARCH COVERING
+    why: Filtering equality tenant_id = 42 before range created_at >= ... uses SEARCH, and id is stored in the index leaf so it is COVERING.
+  - text: SEARCH TABLE
+    why: SQLite B-tree indexes include the rowid primary key (id), making SELECT id covered by the index.
+  - text: SCAN COVERING
+    why: Both tenant_id (equality) and created_at (range) match idx_tenant_ts in leftmost order, enabling SEARCH.
+  - text: SCAN TABLE
+    why: The index satisfies both predicates via SEARCH and covers id without touching the table.
+  hint_levels:
+  - Check whether tenant_id = 42 and created_at >= ... match (tenant_id, created_at) in order.
+  - Because they match in order, plan starts with SEARCH.
+  - Because id is the INTEGER PRIMARY KEY (stored in every SQLite index leaf), "COVERING" is in plan.
+- id: st10
+  type: parsons
+  title: Replace an N+1 loop with a single GROUP BY query
+  task: Order the lines to count employees per department (including empty departments) in one SQLite query.
+  lines:
+  - import sqlite3
+  - conn = sqlite3.connect(":memory:")
+  - conn.execute("CREATE TABLE depts (id INT PRIMARY KEY, name TEXT)")
+  - conn.execute("CREATE TABLE emps (id INT PRIMARY KEY, dept_id INT)")
+  - conn.executemany("INSERT INTO depts VALUES (?, ?)", [(1, "eng"), (2, "qa")])
+  - conn.execute("INSERT INTO emps VALUES (1, 1)")
+  - rows = conn.execute("SELECT d.name, COUNT(e.id) FROM depts d LEFT JOIN emps e ON e.dept_id = d.id GROUP BY d.id, d.name ORDER BY d.name").fetchall()
+  - print(rows)
+  expected_stdout: "[('eng', 1), ('qa', 0)]"
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 5
+    - 4
+    - 6
+    - 7
+  hint_levels:
+  - Import sqlite3, connect, create both tables, and seed the rows first.
+  - Run the LEFT JOIN + GROUP BY query after the tables are populated.
+  - Print rows at the end.
+- id: st11
+  type: code
+  title: Batch customer order totals to eliminate N+1 queries
+  task: |
+    Write batch_customer_totals(conn, customer_ids).
+    orders has columns (id, customer_id, total_cents).
+    If customer_ids is empty, return {} without running an invalid `IN ()` query.
+    Otherwise issue a single parameterized SELECT ... WHERE customer_id IN (...) GROUP BY customer_id query
+    and return a dict mapping every ID in customer_ids to its integer sum (0 if the customer has no orders).
+  exercise: exercises/practice.py
+  function: batch_customer_totals
+  test_class: BatchCustomerTotals
+  hint_levels:
+  - Return {} immediately when customer_ids is empty.
+  - "Pre-seed `totals = {cid: 0 for cid in customer_ids}` so customers with zero orders default to 0."
+  - Build `", ".join("?" for _ in unique_ids)` placeholders and run one GROUP BY query.
+- id: st12
+  type: predict
+  title: Spot EAV type coercion risk vs typed columns
+  code: |
+    eav_prices = ["100", "25", "9"]
+    print(sorted(eav_prices))
+  answer: 3
+  choices:
+  - text: "['9', '25', '100']"
+    why: Because EAV stores every attribute value as TEXT, sorting compares lexicographically ('100' < '25' < '9').
+  - text: "[9, 25, 100]"
+    why: The list contains strings, not integers, so SQLite/Python sorts alphabetically.
+  - text: "['100', '9', '25']"
+    why: "Lexicographic order compares the first character: '1' < '2' < '9'."
+  - text: "['100', '25', '9']"
+    why: Text storage in EAV sorts '100' before '25' and '9' because '1' < '2' < '9'.
+  hint_levels:
+  - All elements in eav_prices are strings, not ints.
+  - String sorting compares character by character from left to right.
+  - "Characters compare as '1' < '2' < '9', so sorted(eav_prices) yields ['100', '25', '9']."
+- id: st13
+  type: fix
+  title: Fix EAV-to-typed migration for optional columns and integer casts
+  task: |
+    Fix pivot_eav_products_to_typed(conn).
+    Read from product_eav(entity_id, attr_name, attr_value) and insert into
+    products_typed(id, sku, price_cents, weight_grams) ordered by entity_id.
+    price_cents must be stored as an int, and missing weight_grams should be stored as None (SQL NULL)
+    rather than skipping the product.
+  starter: |
+    def pivot_eav_products_to_typed(conn):
+        rows = conn.execute("SELECT entity_id, attr_name, attr_value FROM product_eav").fetchall()
+        by_id = {}
+        for eid, k, v in rows:
+            by_id.setdefault(eid, {})[k] = v
+        for eid in sorted(by_id):
+            attrs = by_id[eid]
+            if "weight_grams" not in attrs:
+                continue
+            conn.execute(
+                "INSERT INTO products_typed VALUES (?, ?, ?, ?)",
+                (eid, attrs["sku"], attrs["price_cents"], int(attrs["weight_grams"])),
+            )
+  solution: |
+    def pivot_eav_products_to_typed(conn):
+        rows = conn.execute("SELECT entity_id, attr_name, attr_value FROM product_eav").fetchall()
+        by_id = {}
+        for eid, k, v in rows:
+            by_id.setdefault(eid, {})[k] = v
+        for eid in sorted(by_id):
+            attrs = by_id[eid]
+            weight = int(attrs["weight_grams"]) if "weight_grams" in attrs else None
+            conn.execute(
+                "INSERT INTO products_typed VALUES (?, ?, ?, ?)",
+                (eid, attrs["sku"], int(attrs["price_cents"]), weight),
+            )
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE product_eav (entity_id INT, attr_name TEXT, attr_value TEXT)")
+    conn.execute("CREATE TABLE products_typed (id INT PRIMARY KEY, sku TEXT, price_cents INT, weight_grams INT)")
+    conn.executemany(
+        "INSERT INTO product_eav VALUES (?, ?, ?)",
+        [(1, "sku", "A1"), (1, "price_cents", "250"), (2, "sku", "B2"), (2, "price_cents", "100"), (2, "weight_grams", "50")],
+    )
+    pivot_eav_products_to_typed(conn)
+    assert conn.execute("SELECT id, sku, price_cents, weight_grams FROM products_typed ORDER BY id").fetchall() == [
+        (1, "A1", 250, None),
+        (2, "B2", 100, 50),
+    ]
+  hint_levels:
+  - "Notice two bugs: skipping rows missing optional weight_grams, and inserting price_cents as text."
+  - Convert attrs["price_cents"] with int(...) and compute weight = int(attrs["weight_grams"]) if present else None.
+  - 'Remove the `if "weight_grams" not in attrs: continue` skip.'
+  explanation: |-
+    Casting price_cents to int and allowing optional weight_grams to default to SQL NULL preserves every product while restoring strong numeric types.
+    Grouping r EAV rows runs in O(r log r) time (for sorting IDs) and O(r) space.
+- id: st14
+  type: predict
+  title: Verify covering index eliminates table lookup
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, org INT, code TEXT, price INT)")
+    conn.execute("CREATE INDEX idx_org_code_price ON items(org, code, price)")
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT price FROM items WHERE org = 1 AND code = 'x'"
+    ).fetchone()[3]
+    print("USING COVERING INDEX" in plan)
+  answer: 1
+  choices:
+  - text: 'False'
+    why: All three referenced columns (org, code, price) sit inside idx_org_code_price, so it is a covering index.
+  - text: 'True'
+    why: Because org, code, and price are all in idx_org_code_price in leftmost order, SQLite reports USING COVERING INDEX.
+  - text: None
+    why: Membership check `"USING COVERING INDEX" in plan` evaluates to a boolean True.
+  - text: '1'
+    why: Printing a boolean outputs True.
+  hint_levels:
+  - "Check which columns appear in the query: WHERE org = 1 AND code = 'x', SELECT price."
+  - "Check the index definition: (org, code, price) contains all of them in order."
+  - Thus `"USING COVERING INDEX" in plan` evaluates to True.
+- id: st15
+  type: code
+  title: Validate and migrate an EAV table into typed columns
+  task: |
+    Write migrate_eav_to_typed(conn).
+    Read (entity_id, attr_name, attr_value) from product_eav and group by entity_id.
+    For each entity_id in ascending order:
+    - Validate "sku" is a non-empty string (after strip()), and "price_cents" parses as an int >= 0 (raise ValueError otherwise).
+    - Parse optional "in_stock" (default "0"): "1"/"true" -> 1, "0"/"false" -> 0 (case-insensitive; raise ValueError otherwise).
+    Insert (entity_id, sku.strip(), price_cents, in_stock) into products(id, sku, price_cents, in_stock),
+    commit, and return the count of migrated products.
+  exercise: exercises/practice.py
+  function: migrate_eav_to_typed
+  test_class: MigrateEavToTyped
+  hint_levels:
+  - "Group rows into a dict `{entity_id: {attr_name: attr_value}}` first."
+  - Validate sku, int(price_cents) >= 0, and normalize in_stock before inserting.
+  - Call conn.commit() and return the integer count of migrated entities.
+- id: st16
+  type: terminal
+  title: Inspect EXPLAIN QUERY PLAN and GROUP BY in SQLite
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain sargability, leftmost prefixes, and fixing SQL antipatterns
+  prompt: In two to four English sentences, explain what makes a SQL predicate non-sargable, how the leftmost prefix rule governs composite indexes, and why fixing N+1 queries and EAV schemas matters.
+  rubric:
+  - Explain that wrapping indexed columns in functions or leading wildcards prevents index searches (non-sargable).
+  - Explain that composite indexes require filtering from the leftmost column onward.
+  - Explain that batching N+1 loops reduces round trips and refactoring EAV restores relational types and constraints.
+  model_answer: A predicate is non-sargable when it wraps an indexed column in a function or leading wildcard (such as substr(created_at, 1, 7) = '2026-03' or LIKE '%alex'), forcing a full table scan instead of an index search. Composite indexes follow the leftmost prefix rule so leading equality columns must appear before range columns, while replacing N+1 query loops with batched GROUP BY queries and refactoring EAV string tables into typed columns improves both performance and schema constraints.
+- id: st18
+  type: boss
+  title: Tune SQL plans and eliminate antipatterns
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st05
+  - st11
+  pass_rule: Answer at least four of five predict questions correctly and pass the sargable range query and batched totals tasks.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

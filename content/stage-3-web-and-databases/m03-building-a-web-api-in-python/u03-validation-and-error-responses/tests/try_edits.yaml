@@ -1,0 +1,2 @@
+- find: status = 200
+  replace: status = 422

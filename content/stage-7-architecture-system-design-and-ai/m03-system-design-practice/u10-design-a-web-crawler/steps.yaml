@@ -1,0 +1,274 @@
+unit: s7.m03.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Architecture of a polite web crawler
+  body: |
+    A web crawler starts from seed URLs, downloads HTML, parses links, and enqueues newly discovered URLs into a **URL frontier**.
+    Two rules keep a crawler from acting like a denial-of-service attack:
+    - **Politeness**: respect `robots.txt` and space out requests to the same hostname using per-host queues and a minimum delay.
+    - **Robustness**: normalize URLs, cap path depth to escape **spider traps**, and skip already-seen URLs and duplicate page bodies.
+- id: st02
+  type: read
+  title: Billion-URL deduplication with Bloom filters
+  body: |
+    Storing billions of full URL strings in a RAM hash set requires hundreds of gigabytes.
+    A **Bloom filter** uses a compact bit array of length `m` and `k` independent hash functions:
+    - To add a URL, set `bits[h_i(url) % m] = 1` for all `i in 0..k-1`.
+    - To check membership, test whether **all** `k` bit positions are `1`.
+    If any bit is `0`, the URL was **definitely never seen** (zero false negatives). If all bits are `1`, it was **probably seen** (small **false positive** rate that shrinks as `m` grows).
+- id: st03
+  type: predict
+  title: Check a Bloom filter positive lookup
+  code: |
+    bits = [0, 1, 0, 1, 1]
+    query_idx = [1, 3]
+    print(all(bits[i] == 1 for i in query_idx))
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Both bits[1] and bits[3] are 1, so the Bloom filter reports the item as probably seen.
+  - text: 'False'
+    why: Every queried bit position is 1.
+  - text: '2'
+    why: all() returns a boolean, not the count of set bits.
+  - text: '1'
+    why: Python prints True for boolean truth, not 1.
+  hint_levels:
+  - Inspect bits[1] and bits[3] in [0, 1, 0, 1, 1].
+  - Both entries equal 1.
+  - all([True, True]) prints True.
+- id: st04
+  type: try
+  title: Wait for the per-host politeness delay
+  task: Change elapsed from 2 to 5 so the politeness check prints fetch.
+  starter: |
+    elapsed = 2
+    delay = 5
+    print("fetch" if elapsed >= delay else "wait")
+  check:
+    stdout_line: fetch
+- id: st05
+  type: code
+  title: Compute k Bloom filter bit positions
+  task: |
+    Write bloom_positions(item, size, num_hashes).
+    Validate that item is a non-empty str, size is an int > 0, and num_hashes is an int >= 1;
+    otherwise raise ValueError.
+    For each i in range(num_hashes), hash f"{i}:{item}" using hashlib.sha256,
+    convert the hex digest to an int with int(..., 16), and take % size.
+    Return the list of num_hashes integers.
+  exercise: exercises/practice.py
+  function: bloom_positions
+  test_class: BloomPositions
+  hint_levels:
+  - Validate item, size, and num_hashes first (reject booleans with type(...) is not int).
+  - Import hashlib inside the function and hash f"{i}:{item}".encode("utf-8") for each i.
+  - Convert each digest with int(digest, 16) % size and return the list.
+- id: st06
+  type: predict
+  title: Confirm zero false negatives in a Bloom filter
+  code: |
+    bits = [1, 0, 1, 1]
+    query_idx = [0, 1]
+    print(all(bits[i] == 1 for i in query_idx))
+  answer: 1
+  choices:
+  - text: 'True'
+    why: bits[1] is 0, so the item could never have been added.
+  - text: 'False'
+    why: Because bit 1 is 0, the Bloom filter guarantees this URL was never seen.
+  - text: '0'
+    why: all() returns a boolean.
+  - text: 'None'
+    why: all() always returns True or False.
+  hint_levels:
+  - Check bits[0] (1) and bits[1] (0).
+  - Since one bit is 0, all() short-circuits to False.
+  - Zero bits guarantee the item was never inserted.
+- id: st07
+  type: fix
+  title: Normalize URLs to avoid duplicate crawls
+  task: |
+    Fix normalize_url(url) so it strips any "#..." fragment, lowercases the scheme and host
+    (using urllib.parse.urlsplit and urlunsplit), and strips a single trailing "/" from the path
+    when the path is longer than "/".
+  starter: |
+    from urllib.parse import urlsplit, urlunsplit
+
+    def normalize_url(url):
+        parts = urlsplit(url)
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, parts.fragment))
+  solution: |
+    from urllib.parse import urlsplit, urlunsplit
+
+    def normalize_url(url):
+        parts = urlsplit(url)
+        path = parts.path.rstrip("/") if len(parts.path) > 1 else parts.path
+        return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+  tests: |
+    assert normalize_url("HTTPS://Example.COM/Docs/#intro") == "https://example.com/Docs"
+    assert normalize_url("http://SITE.org/a/b/") == "http://site.org/a/b"
+    assert normalize_url("https://example.com/") == "https://example.com/"
+    assert normalize_url("https://example.com/p?x=1#sec") == "https://example.com/p?x=1"
+  hint_levels:
+  - Lowercase parts.scheme and parts.netloc (do not lowercase case-sensitive paths).
+  - Pass an empty string "" for the fragment slot in urlunsplit.
+  - Strip trailing "/" from parts.path when len(parts.path) > 1.
+  explanation: |-
+    Fragments (#section) are client-side only and never change the server response, while scheme and hostnames are case-insensitive.
+    Normalizing them prevents crawling the same page repeatedly under cosmetic URL variants.
+- id: st08
+  type: code
+  title: Check and insert into a Bloom filter
+  task: |
+    Write bloom_add_and_check(bits, item, num_hashes).
+    bits is a non-empty list of 0/1 ints (mutated in place).
+    Validate len(bits) > 0, item is a non-empty str, and num_hashes is an int >= 1; else raise ValueError.
+    Compute positions for i in range(num_hashes) using int(sha256(f"{i}:{item}").hexdigest(), 16) % len(bits).
+    If all bits[p] == 1, return True (probably seen).
+    Otherwise set bits[p] = 1 for every p in positions and return False (newly added).
+  exercise: exercises/practice.py
+  function: bloom_add_and_check
+  test_class: BloomAddAndCheck
+  hint_levels:
+  - Import hashlib inside the function and validate bits, item, and num_hashes.
+  - Compute all positions first and check seen = all(bits[p] == 1 for p in positions).
+  - If not seen, set bits[p] = 1 for each p and return False; otherwise return True.
+- id: st09
+  type: predict
+  title: Enforce per-host politeness delay
+  code: |
+    last_fetch = {"a.com": 10}
+    now = 13
+    delay = 5
+    print(now - last_fetch["a.com"] >= delay)
+  answer: 2
+  choices:
+  - text: 'True'
+    why: Only 3 seconds have elapsed since t=10, which is less than the 5-second delay.
+  - text: '3'
+    why: The expression prints a boolean comparison, not the elapsed time.
+  - text: 'False'
+    why: 13 - 10 = 3 < 5, so the crawler must wait before hitting a.com again.
+  - text: '5'
+    why: The comparison evaluates to False.
+  hint_levels:
+  - Subtract last_fetch["a.com"] (10) from now (13).
+  - Compare 3 >= 5.
+  - 3 >= 5 is False.
+- id: st10
+  type: read
+  title: Frontier queues, spider traps, and content dedup
+  body: |
+    Inside a **URL frontier**, a front queue assigns priority (news homepages before deep archives), while a back queue router assigns each hostname to a dedicated per-host FIFO queue so only one worker fetches from a given host at a time.
+    To avoid **spider traps** (such as infinite calendar links `/cal/2026/01/02/...`), crawlers cap maximum URL length and path depth.
+    Finally, hashing downloaded page bodies (SHA-256 or SimHash for near-duplicates) prevents indexing mirrors and boilerplate copies.
+- id: st11
+  type: parsons
+  title: Strip URL fragment and trailing slash
+  task: Order the lines to remove the fragment and trailing slash and print https://example.com/docs.
+  lines:
+  - url = "https://example.com/docs/#top"
+  - no_frag = url.split("#", 1)[0]
+  - clean = no_frag.rstrip("/")
+  - print(clean)
+  expected_stdout: https://example.com/docs
+  hint_levels:
+  - Define url first.
+  - Remove the #top fragment before stripping the trailing slash.
+  - Print clean last.
+- id: st12
+  type: predict
+  title: Flag an overly deep spider-trap path
+  code: |
+    path = "/a/b/c/d/e"
+    depth = len([p for p in path.split("/") if p])
+    print(depth > 4)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: The path has 5 segments (a, b, c, d, e), which exceeds the depth cap of 4.
+  - text: 'False'
+    why: Filtering empty strings leaves 5 segments, and 5 > 4 is True.
+  - text: '5'
+    why: The expression prints depth > 4 (a boolean), not depth.
+  - text: '6'
+    why: Empty leading segment is filtered out by if p, and the comparison returns a boolean.
+  hint_levels:
+  - Split "/a/b/c/d/e" on "/" and drop empty strings.
+  - Count the remaining segments (5).
+  - Evaluate 5 > 4 -> True.
+- id: st13
+  type: predict
+  title: Skip a page with a duplicate content hash
+  code: |
+    seen_hashes = {"abc", "def"}
+    page_hash = "abc"
+    print(page_hash in seen_hashes)
+  answer: 3
+  choices:
+  - text: 'False'
+    why: The hash "abc" is already present in seen_hashes.
+  - text: abc
+    why: The membership test returns a boolean.
+  - text: '1'
+    why: Python prints True, not 1.
+  - text: 'True'
+    why: Exact content hashes match even when two different URLs serve identical HTML.
+  hint_levels:
+  - Check whether "abc" is an element of {"abc", "def"}.
+  - Membership tests return True or False.
+  - '"abc" is in seen_hashes, so it prints True.'
+- id: st14
+  type: code
+  title: Select the next polite URL from host queues
+  task: |
+    Write pick_polite_url(host_queues, last_fetch, now, delay_sec).
+    host_queues is a dict mapping hostname -> list of pending URLs (mutated in place by popping index 0).
+    last_fetch is a dict mapping hostname -> last fetch timestamp (mutated in place).
+    Iterate hosts in sorted(host_queues) order and pick the first host that has at least one pending URL
+    AND satisfies (host not in last_fetch or now - last_fetch[host] >= delay_sec).
+    Pop and remove the first URL from that host's queue, set last_fetch[host] = now, and return (host, url).
+    If no host is eligible, return None without mutating anything.
+  exercise: exercises/practice.py
+  function: pick_polite_url
+  test_class: PickPoliteUrl
+  hint_levels:
+  - Loop over sorted(host_queues) for deterministic host selection.
+  - Skip hosts with empty queues or where host in last_fetch and now - last_fetch[host] < delay_sec.
+  - Pop host_queues[host].pop(0), record last_fetch[host] = now, and return (host, url).
+- id: st15
+  type: terminal
+  title: Measure Bloom filter false positive rate
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain URL frontier politeness and Bloom filter trade-offs
+  prompt: In three to five English sentences, explain how a URL frontier enforces politeness and why crawlers use Bloom filters for URL deduplication despite false positives.
+  rubric:
+  - Explain per-host back queues and crawl delays for politeness.
+  - Explain that Bloom filters use orders of magnitude less RAM than storing raw URLs, have zero false negatives, and tolerate a tiny false positive rate.
+  model_answer: A URL frontier separates URLs into per-host back queues and tracks each host's last fetch time so workers respect robots.txt crawl delays and never overwhelm a single site. To avoid recrawling billions of URLs without exhausting RAM, crawlers use a Bloom filter bit array with multiple hash functions. A Bloom filter never produces false negatives, and a tiny false positive rate simply means skipping an occasional unseen URL, which is an acceptable trade-off for massive memory savings.
+- id: st17
+  type: boss
+  title: Web crawler frontier and Bloom filter challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

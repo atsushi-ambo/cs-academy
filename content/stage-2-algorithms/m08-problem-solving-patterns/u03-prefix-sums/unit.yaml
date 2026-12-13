@@ -1,0 +1,38 @@
+id: s2.m08.u03
+title: "Prefix sums"
+stage: 2
+module: "Problem-Solving Patterns"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s2.m03.u03
+objectives:
+  - Precompute a 1-padded prefix sum array in O(n) time to answer range sum queries in O(1).
+  - Avoid off-by-one bugs with inclusive index ranges [left, right] using prefix[right + 1] - prefix[left].
+  - Combine running prefix sums with a hash map to count subarrays summing to k, including negative numbers.
+  - Find equilibrium/pivot indices in a single linear pass with O(1) extra space.
+skills:
+  - algo.patterns.prefix-sums
+  - algo.patterns.prefix-hash
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75: Prefix Sum"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: prefix sum, ja: 累積和（先頭からその位置までの合計）}
+  - {en: range query, ja: 区間クエリ（指定範囲の集計）}
+  - {en: precomputation, ja: 前計算（クエリ前に配列を作っておくこと）}
+  - {en: running total, ja: 累計（走査しながら加算する合計）}
+  - {en: pivot index, ja: ピボット位置（左右の合計が等しくなるインデックス）}
+  - {en: padding zero, ja: "先頭の0パディング（prefix[0] = 0）"}
+  - {en: inclusive range, ja: "両端を含む区間（[left, right]）"}
+  - {en: subarray sum, ja: 連続部分配列の和}

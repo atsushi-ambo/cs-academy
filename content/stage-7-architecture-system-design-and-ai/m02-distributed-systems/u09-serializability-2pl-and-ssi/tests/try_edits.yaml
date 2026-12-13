@@ -1,0 +1,2 @@
+- find: can_grant_x = len(holders) == 0
+  replace: can_grant_x = all(tx == tx_id for tx in holders)

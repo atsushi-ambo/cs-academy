@@ -1,0 +1,248 @@
+unit: s0.m03.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Opening a workspace and picking the interpreter
+  body: |
+    In VS Code, always open the project folder as a **workspace** (not just one file).
+    Install the official Python **extension**, then open the **command palette** (`Cmd+Shift+P` on macOS, `Ctrl+Shift+P` on Windows/Linux) and run `Python: Select Interpreter` to choose your `.venv` Python.
+
+    You can also open the **integrated terminal** inside VS Code (`Ctrl+\``) so your terminal starts right in the workspace root.
+- id: st02
+  type: predict
+  title: Workspace settings override user settings
+  code: |
+    user = {"tabSize": 4, "fontSize": 14}
+    workspace = {"tabSize": 2}
+    effective = {**user, **workspace}
+    print(effective["tabSize"], effective["fontSize"])
+  choices:
+  - text: 4 14
+    why: workspace overrides tabSize from 4 to 2.
+  - text: 2 14
+    why: tabSize comes from workspace (2) and fontSize stays from user (14).
+  - text: 2 2
+    why: workspace does not define fontSize, so 14 is kept.
+  - text: 4 2
+    why: tabSize is overridden to 2 and fontSize remains 14.
+  answer: 1
+  hint_levels:
+  - In `{**user, **workspace}`, later dictionaries override earlier ones for matching keys.
+  - tabSize is in both, so workspace's value (2) wins.
+  - fontSize is only in user, so it stays 14.
+- id: st03
+  type: try
+  title: Override tabSize in workspace settings
+  task: Change ws tabSize to 2 so the effective tabSize prints 2.
+  starter: |
+    user = {"tabSize": 4}
+    ws = {"tabSize": 4}
+    effective = {**user, **ws}
+    print(effective["tabSize"])
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: Breakpoints pause BEFORE a line runs
+  body: |
+    A **breakpoint** is a red dot you click in the left gutter next to a line number.
+    When you start debugging (`F5`), Python runs until it hits a breakpoint and pauses **before** that line executes.
+
+    While paused, you can inspect every local variable in the Variables pane or add expressions to **Watch**.
+- id: st05
+  type: predict
+  title: Value at a breakpoint
+  code: |
+    lines = ["SET x 10", "ADD x 5", "ADD x 2"]
+    x = 0
+    for line_no, cmd in enumerate(lines, start=1):
+        if line_no == 2:
+            print(x)
+            break
+        parts = cmd.split()
+        x = int(parts[2]) if parts[0] == "SET" else x + int(parts[2])
+  choices:
+  - text: '0'
+    why: Line 1 ("SET x 10") already ran before pausing at line 2.
+  - text: '10'
+    why: Line 1 set x to 10, and the debugger paused before line 2 executed.
+  - text: '15'
+    why: Line 2 has not executed yet when paused on line 2.
+  - text: '17'
+    why: Neither line 2 nor line 3 has run yet.
+  answer: 1
+  hint_levels:
+  - Line 1 runs and sets x = 10.
+  - On line 2, `if line_no == 2:` prints x and breaks BEFORE executing ADD x 5.
+  - So print(x) outputs 10.
+- id: st06
+  type: parsons
+  title: Step through lines with enumerate
+  task: 'Arrange the lines so line numbers start at 1 and print "1: a" and "2: b".'
+  lines:
+  - lines = ["a", "b"]
+  - 'for num, text in enumerate(lines, start=1):'
+  - '    print(f"{num}: {text}")'
+  expected_stdout: |
+    1: a
+    2: b
+- id: st07
+  type: fix
+  title: Find the next breakpoint after the current line
+  task: 'Return the smallest breakpoint line strictly greater than current_line, or None if there are none. Example: next_breakpoint(5, [2, 5, 9]) returns 9.'
+  starter: |
+    def next_breakpoint(current_line, breakpoints):
+        later = [bp for bp in breakpoints if bp >= current_line]
+        return min(later) if later else None
+  solution: |
+    def next_breakpoint(current_line, breakpoints):
+        later = [bp for bp in breakpoints if bp > current_line]
+        return min(later) if later else None
+  tests: |
+    assert next_breakpoint(5, [2, 5, 9]) == 9
+    assert next_breakpoint(9, [2, 5, 9]) is None
+    assert next_breakpoint(1, [4, 2]) == 2
+  hint_levels:
+  - What happens when current_line itself is in breakpoints?
+  - Using `>=` returns current_line again instead of advancing to the next breakpoint.
+  - Change `bp >= current_line` to `bp > current_line`.
+  explanation: Continuing past the current breakpoint must search strictly greater line numbers (`>`), otherwise the debugger would stay stuck on the same line.
+- id: st08
+  type: read
+  title: Step Over vs Step Into
+  body: |
+    Once paused at a breakpoint, you control execution with three buttons:
+    - **Step Over** (`F10`): runs the current line as a single step (if it calls a function, it runs the whole function and stops on the next line).
+    - **Step Into** (`F11`): jumps inside a function call on the current line to inspect it line by line.
+    - **Continue** (`F5`): resumes normal speed until the next breakpoint or the end of the program.
+- id: st09
+  type: predict
+  title: Stepping over a helper function
+  code: |
+    def double(n):
+        return n * 2
+
+    val = 3
+    val = double(val)
+    print(val)
+  choices:
+  - text: '3'
+    why: double(val) returns 6 and assigns it back to val.
+  - text: '6'
+    why: Stepping over val = double(val) executes the function and sets val to 6.
+  - text: '9'
+    why: double multiplies by 2, not 3.
+  - text: '33'
+    why: val is an integer, so 3 * 2 is 6.
+  answer: 1
+  hint_levels:
+  - double(3) computes 3 * 2.
+  - val is updated to 6.
+  - print(val) outputs 6.
+- id: st10
+  type: code
+  title: Merge User and Workspace settings
+  exercise: exercises/practice.py
+  function: merge_settings
+  test_class: MergeSettings
+  hint_levels:
+  - Copy user_settings into a new dictionary first so you do not mutate it.
+  - Call merged.update(workspace_settings) to apply workspace overrides.
+  - Return merged.
+- id: st11
+  type: predict
+  title: Inspecting multiple local variables
+  code: |
+    locals_view = {"i": 2, "total": 5}
+    locals_view["total"] += locals_view["i"]
+    print(locals_view["i"], locals_view["total"])
+  choices:
+  - text: 2 5
+    why: total is increased by i (2) before printing.
+  - text: 2 7
+    why: i stays 2 and total becomes 5 + 2 = 7.
+  - text: 7 7
+    why: Only total is updated; i remains 2.
+  - text: 3 7
+    why: i is never incremented.
+  answer: 1
+  hint_levels:
+  - locals_view["total"] starts at 5 and adds locals_view["i"] (2).
+  - locals_view["i"] is unchanged (2).
+  - Output is 2 7.
+- id: st12
+  type: read
+  title: Modeling a breakpoint trace
+  body: |
+    To check your understanding of breakpoints, let's build a small function `trace_until_breakpoint(lines, breakpoint_line)`.
+    It runs 1-based lines (`SET` and `ADD`) and breaks right before `breakpoint_line` executes, returning the dictionary of local variables at that pause.
+- id: st13
+  type: predict
+  title: Breakpoint at line 1 pauses with empty state
+  code: |
+    state = {}
+    for line_no, line in enumerate(["SET a 1", "ADD a 2"], start=1):
+        if line_no == 1:
+            break
+        state["ran"] = True
+    print(state)
+  choices:
+  - text: "{'ran': True}"
+    why: Because the breakpoint is on line 1, the loop breaks before setting state["ran"].
+  - text: "{}"
+    why: Pausing at line 1 happens before line 1 executes, so state is still empty.
+  - text: "{'a': 1}"
+    why: The loop breaks immediately on line 1.
+  - text: '1'
+    why: print(state) prints the dictionary, not line_no.
+  answer: 1
+  hint_levels:
+  - enumerate(..., start=1) starts with line_no == 1.
+  - 'The `if line_no == 1: break` runs immediately before state is modified.'
+  - state is still {}.
+- id: st14
+  type: code
+  title: Trace variables until a breakpoint
+  exercise: exercises/practice.py
+  function: trace_until_breakpoint
+  test_class: TraceUntilBreakpoint
+  hint_levels:
+  - Use enumerate(lines, start=1) to track 1-based line numbers.
+  - If line_no == breakpoint_line, break before executing that line.
+  - Otherwise split the line and update state for SET or ADD, then return state.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. When VS Code pauses at a breakpoint on line 10, has line 10 run yet? When should you use Step Over vs Step Into?
+  rubric:
+  - State clearly that a breakpoint pauses BEFORE line 10 executes.
+  - Explain that Step Over runs the current line (including any function call) in one step.
+  - Explain that Step Into enters the function call on the current line to debug inside it.
+  model_answer: When VS Code pauses at a breakpoint on line 10, line 10 has not executed yet—only lines before it have run. Use Step Over when you want to execute the current line and move to the next line without entering helper functions. Use Step Into when the bug might be inside a function called on that line.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Pause at a breakpoint and inspect variables'
+  guide: handson.md
+  check: Check that the first p total prints 10 (before line 2 runs) and the second prints 15 (after step over).
+- id: st17
+  type: boss
+  title: 'Unit challenge: VS Code basics'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

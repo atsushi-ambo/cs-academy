@@ -1,0 +1,51 @@
+id: s7.m03.u19
+title: Design a geospatial proximity service (Geohash and Quadtree)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s2.m06.u01
+objectives:
+- Encode latitude and longitude pairs into base-32 Geohash strings via alternating bit bisection.
+- Compare Geohash prefix indexing with adaptive Quadtree partitioning for skewed spatial densities.
+- Query neighbor Geohash cells and filter candidates with Haversine distance to avoid boundary misses.
+- Separate read-heavy proximity search indexes from low-frequency business metadata writes.
+skills:
+- sysdesign.geospatial-proximity
+- sysdesign.geohash
+- sysdesign.quadtree
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Wikipedia - Geohash
+  url: https://en.wikipedia.org/wiki/Geohash
+vocab:
+- en: Geohash
+  ja: 緯度・経度のビットを交互に並べてbase32文字列へ符号化する空間インデックス手法
+- en: Quadtree
+  ja: 空間を4象限へ再帰的に分割し、密度が高い領域だけ細分化する木構造
+- en: Haversine formula
+  ja: 球面上の2地点の緯度・経度から大圏距離を計算する数式
+- en: boundary problem
+  ja: 物理的に近くても異なるグリッド区画の境界をまたぐと見落とされる問題
+- en: spatial index
+  ja: 2次元座標や近傍探索を高速化するための専用インデックス構造
+- en: bounding box
+  ja: 対象領域を囲む最小・最大の緯度経度による矩形範囲
+- en: read-heavy workload
+  ja: 書き込みに比べて参照クエリが圧倒的に多いトラフィック特性
+- en: prefix query
+  ja: 同じ先頭文字列を共有する空間セルを高速に絞り込む前方一致検索

@@ -1,0 +1,54 @@
+id: s7.m04.u16
+title: 'Inference optimization: KV cache, quantization, and batching'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u06
+objectives:
+- Calculate Transformer KV cache memory across batch size, sequence length, layers, and GQA KV heads.
+- Distinguish compute-bound prefill latency (TTFT) from memory-bandwidth-bound decode latency (TPOT).
+- Compute quantized weight footprints and remaining GPU VRAM headroom for concurrent sequences.
+- Model iteration-level continuous batching and quantify its utilization advantage over static batching.
+skills:
+- ai.kv-cache
+- ai.quantization
+- ai.continuous-batching
+- ai.inference-latency
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python collections.deque
+  url: https://docs.python.org/3/library/collections.html#collections.deque
+- kind: official_doc
+  title: Python built-in numeric types
+  url: https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex
+vocab:
+- en: KV cache
+  ja: KVキャッシュ（自己回帰生成で過去のKeyとValueテンソルを再計算せず保持するメモリ）
+- en: grouped-query attention
+  ja: グループ化クエリアテンション（複数Queryヘッドで少数のKVヘッドを共有しKVメモリを削減する構造）
+- en: prefill phase
+  ja: プリフィル段階（入力プロンプト全トークンを並列処理して最初の1トークンを出す段階）
+- en: decode phase
+  ja: デコード段階（出力トークンを1つずつ逐次生成するメモリ帯域律速の段階）
+- en: TTFT
+  ja: "TTFT（最初のトークンが返るまでの待ち時間: Time To First Token）"
+- en: TPOT
+  ja: "TPOT（生成トークン1個あたりの平均生成時間: Time Per Output Token）"
+- en: weight quantization
+  ja: 重み量子化（FP16の重みをINT8やINT4に圧縮してVRAMと帯域消費を減らす技術）
+- en: continuous batching
+  ja: 連続バッチング（完了したリクエストを即座に入れ替えGPU遊休時間を減らす手法）

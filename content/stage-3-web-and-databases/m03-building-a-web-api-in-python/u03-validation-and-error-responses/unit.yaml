@@ -1,0 +1,49 @@
+id: s3.m03.u03
+title: Validation and error responses
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s3.m03.u02
+objectives:
+- Validate incoming API payloads for required fields, exact types, and bounds before touching business logic.
+- Distinguish 400 Bad Request, 422 Unprocessable Entity, 404 Not Found, and 409 Conflict.
+- Return consistent, structured JSON error responses without leaking internal stack traces.
+skills:
+- api.validation
+- api.error-responses
+- python.type-checking
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: RFC 9457 — Problem Details for HTTP APIs
+  url: https://www.rfc-editor.org/rfc/rfc9457.html
+- kind: official_doc
+  title: FastAPI Handling Errors
+  url: https://fastapi.tiangolo.com/tutorial/handling-errors/
+vocab:
+- en: input validation
+  ja: 受信データが仕様・型・範囲を満たすか検証すること
+- en: schema
+  ja: データの構造・型・制約を定義した仕様
+- en: error envelope
+  ja: エラーコードや詳細を統一形式で包むJSON構造
+- en: 400 Bad Request
+  ja: 構文不正（壊れたJSONなど）を示すステータスコード
+- en: 422 Unprocessable Entity
+  ja: 構文は正しいが検証ルールに違反した入力を示すコード
+- en: 409 Conflict
+  ja: 重複や状態競合により処理できないことを示すコード
+- en: information leakage
+  ja: スタックトレース等の内部情報が応答に漏れる問題
+- en: field error
+  ja: どの入力項目がなぜ不正かを示す項目別エラー情報

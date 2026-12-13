@@ -1,0 +1,45 @@
+id: s0.m05.u02
+title: How to read official documentation
+stage: 0
+module: Reading Technical English
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m05.u01
+objectives:
+- Read Python function signatures to distinguish required parameters from optional defaults.
+- Check version badges (Added in / Changed in / Deprecated since) in official docs.
+- Parse doc signatures and check version availability in Python.
+skills:
+- english.documentation
+- python.signatures
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python 3 Standard Library Reference
+  url: https://docs.python.org/3/library/index.html
+vocab:
+- en: signature
+  ja: 関数名と引数・デフォルト値の一覧（シグネチャ）
+- en: parameter
+  ja: 関数定義で受け取る入力の名前（仮引数）
+- en: default value
+  ja: 引数を省略したときに使われる既定値
+- en: return value
+  ja: 関数が呼び出し元に返す結果（戻り値）
+- en: optional
+  ja: 省略可能な引数や項目
+- en: deprecated
+  ja: 将来削除予定で非推奨となった機能
+- en: docstring
+  ja: 関数やモジュールの説明を書く文字列（help()で読める）
+- en: side effect
+  ja: 値を返す以外に元のデータを変更するなどの作用

@@ -1,0 +1,277 @@
+unit: s6.m02.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: From a Python web app to a Dockerfile
+  body: |
+    A `Dockerfile` is a recipe that builds a container image one layer at a time.
+    For a Stage 3 Python API (like FastAPI + Uvicorn), the core instructions are:
+    - `FROM python:3.13-slim` — choose a pinned base image.
+    - `WORKDIR /app` — set the working directory inside the image.
+    - `COPY requirements.txt .` + `RUN pip install --no-cache-dir -r requirements.txt` — install dependencies.
+    - `COPY . .` — copy your application source.
+    - `CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]` — start the server.
+- id: st02
+  type: predict
+  title: Cache invalidation cascades downward
+  code: |
+    old_layers = ["FROM py", "COPY req", "RUN pip", "COPY app"]
+    new_layers = ["FROM py", "COPY req", "RUN pip", "COPY app-v2"]
+    hits = 0
+    for a, b in zip(old_layers, new_layers):
+        if a != b:
+            break
+        hits += 1
+    print(hits)
+  choices:
+  - text: '3'
+    why: The first three layers match, so only the final COPY app layer rebuilds.
+  - text: '4'
+    why: The fourth layer changed from "COPY app" to "COPY app-v2".
+  - text: '1'
+    why: Layers 0, 1, and 2 are identical and stay cached.
+  - text: '0'
+    why: The FROM layer did not change, so caching starts with hits.
+  answer: 0
+  hint_levels:
+  - Compare old_layers and new_layers element by element from index 0.
+  - Indices 0, 1, and 2 are equal.
+  - At index 3, "COPY app" != "COPY app-v2", so the loop breaks with hits = 3.
+- id: st03
+  type: try
+  title: See what happens when an early layer changes
+  task: Change only "COPY req" in new_layers to "COPY req-v2" so the cache breaks after 1 hit.
+  starter: |
+    old_layers = ["FROM py", "COPY req", "RUN pip", "COPY app"]
+    new_layers = ["FROM py", "COPY req", "RUN pip", "COPY app-v2"]
+    hits = 0
+    for a, b in zip(old_layers, new_layers):
+        if a != b:
+            break
+        hits += 1
+    print(hits)
+  check:
+    stdout_line: '1'
+- id: st04
+  type: fix
+  title: Stop counting cache hits at the first changed layer
+  task: |
+    Fix cache_hit_prefix(old_layers, new_layers).
+    Return the number of leading layers that match identically before the first difference.
+    Once any layer differs, all subsequent layers are invalidated and cannot be cache hits.
+  starter: |
+    def cache_hit_prefix(old_layers, new_layers):
+        hits = 0
+        for a, b in zip(old_layers, new_layers):
+            if a == b:
+                hits += 1
+        return hits
+  solution: |
+    def cache_hit_prefix(old_layers, new_layers):
+        hits = 0
+        for a, b in zip(old_layers, new_layers):
+            if a != b:
+                break
+            hits += 1
+        return hits
+  tests: |
+    assert cache_hit_prefix(["A", "B", "C"], ["A", "B", "D"]) == 2
+    assert cache_hit_prefix(["A", "B", "C"], ["A", "X", "C"]) == 1
+    assert cache_hit_prefix(["A", "B"], ["A", "B"]) == 2
+    assert cache_hit_prefix([], ["A"]) == 0
+  hint_levels:
+  - Look at the second test case where index 1 differs but index 2 happens to match again.
+  - Docker cannot reuse layer 2 if layer 1 changed.
+  - Break out of the loop as soon as a != b.
+  explanation: Docker layer caching is prefix-based. Changing one layer invalidates every layer built on top of it, which is why you copy requirements.txt before copying app source.
+- id: st05
+  type: read
+  title: Exec form CMD vs shell form CMD
+  body: |
+    You can write `CMD` in two ways:
+    - **Exec form** (recommended): `CMD ["uvicorn", "app:app", "--host", "0.0.0.0"]`
+      Runs `uvicorn` directly as **PID 1**, so `docker stop` (`SIGTERM`) reaches your app cleanly.
+    - **Shell form**: `CMD uvicorn app:app --host 0.0.0.0`
+      Wraps your command in `/bin/sh -c`, which often fails to forward `SIGTERM`, causing a 10-second hang followed by `SIGKILL`.
+
+    Also add `.dockerignore` (excluding `.git`, `.venv`, `__pycache__`, `.env`) so `COPY . .` stays fast and never copies local secrets.
+- id: st06
+  type: predict
+  title: Detecting exec-form CMD
+  code: |
+    cmd_arg = '["uvicorn", "app:app", "--port", "8000"]'
+    is_exec = cmd_arg.strip().startswith("[") and cmd_arg.strip().endswith("]")
+    print("exec" if is_exec else "shell")
+  choices:
+  - text: exec
+    why: The argument is a JSON-style array starting with "[" and ending with "]".
+  - text: shell
+    why: Shell form does not wrap arguments in square brackets.
+  - text: 'True'
+    why: The ternary prints "exec" or "shell", not the boolean.
+  - text: uvicorn
+    why: The code prints the CMD form label, not the executable name.
+  answer: 0
+  hint_levels:
+  - Check the first and last characters of cmd_arg.strip().
+  - It starts with "[" and ends with "]".
+  - is_exec is True, so it prints "exec".
+- id: st07
+  type: parsons
+  title: Parse Dockerfile instructions
+  task: Order the lines to skip comments and blank lines and print the list of uppercase instruction names.
+  lines:
+  - 'raw = ["# app", "from python:3.13-slim", "", "COPY . ."]'
+  - ops = []
+  - 'for line in raw:'
+  - '    text = line.strip()'
+  - '    if text and not text.startswith("#"):'
+  - '        ops.append(text.split(None, 1)[0].upper())'
+  - print(",".join(ops))
+  expected_stdout: FROM,COPY
+- id: st08
+  type: code
+  title: Parse Dockerfile instructions
+  task: |
+    Implement parse_instructions(dockerfile_text).
+    Split dockerfile_text into lines, strip whitespace, ignore empty lines and comment lines
+    starting with "#". For each remaining line, split on the first whitespace into (inst, arg),
+    uppercase `inst`, and strip `arg`. Return a list of `(inst, arg)` tuples.
+  exercise: exercises/practice.py
+  function: parse_instructions
+  test_class: ParseInstructions
+  hint_levels:
+  - Use `dockerfile_text.splitlines()` and strip each line.
+  - Skip lines where `not line or line.startswith("#")`.
+  - Split with `line.split(None, 1)` to get `(inst.upper(), arg.strip())`.
+- id: st09
+  type: predict
+  title: Dependency COPY before full source COPY
+  code: |
+    copies = ["requirements.txt .", ". ."]
+    dep_idx = next((i for i, c in enumerate(copies) if "requirements.txt" in c), -1)
+    src_idx = next((i for i, c in enumerate(copies) if c.startswith(". ")), -1)
+    print(0 <= dep_idx < src_idx)
+  choices:
+  - text: 'True'
+    why: requirements.txt is copied at index 0 before the full source "." at index 1.
+  - text: 'False'
+    why: dep_idx is 0 and src_idx is 1, so 0 <= 0 < 1 is True.
+  - text: '0'
+    why: The chained comparison evaluates to a boolean.
+  - text: '-1'
+    why: Both patterns are found in copies.
+  answer: 0
+  hint_levels:
+  - Find dep_idx (0) and src_idx (1).
+  - Evaluate `0 <= 0 < 1`.
+  - That comparison is True.
+- id: st10
+  type: code
+  title: Check dependency caching order
+  task: |
+    Implement check_cache_order(instructions).
+    `instructions` is a list of `(INST, arg)` tuples (uppercase INST).
+    Return True if a COPY of a dependency file ("requirements.txt" or "pyproject.toml" in arg)
+    appears before a full-source COPY (arg starts with ". " or "./ ") AND there is a RUN
+    instruction between them. Otherwise return False.
+  exercise: exercises/practice.py
+  function: check_cache_order
+  test_class: CheckCacheOrder
+  hint_levels:
+  - Find the first index of a COPY whose arg contains "requirements.txt" or "pyproject.toml".
+  - Find the first index of a COPY whose arg starts with ". " or "./ ".
+  - Ensure both exist, dep_idx < src_idx, and at least one RUN instruction exists with dep_idx < idx < src_idx.
+- id: st11
+  type: predict
+  title: Checking for an unpinned :latest base image
+  code: |
+    image = "python:latest"
+    unpinned = (":" not in image) or image.endswith(":latest")
+    print("unpinned" if unpinned else "pinned")
+  choices:
+  - text: unpinned
+    why: Using :latest (or omitting a tag) can silently change your base image on future builds.
+  - text: pinned
+    why: image.endswith(":latest") is True, so unpinned is True.
+  - text: latest
+    why: The ternary outputs "unpinned" or "pinned".
+  - text: 'True'
+    why: The ternary converts the boolean into a string label.
+  answer: 0
+  hint_levels:
+  - Check both sides of the `or` expression.
+  - '":" not in image is False, but image.endswith(":latest") is True.'
+  - unpinned is True, so it prints "unpinned".
+- id: st12
+  type: predict
+  title: Binding inside a container requires 0.0.0.0
+  code: |
+    cmd = ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    host = cmd[cmd.index("--host") + 1]
+    print("reachable" if host == "0.0.0.0" else "loopback only")
+  choices:
+  - text: reachable
+    why: Binding to 0.0.0.0 listens on the container's network interface so published ports can reach it.
+  - text: loopback only
+    why: 127.0.0.1 would only be reachable inside the container; here host is 0.0.0.0.
+  - text: 0.0.0.0
+    why: The code prints the reachability label, not the IP string.
+  - text: '8000'
+    why: The lookup reads the value after "--host", not "--port".
+  answer: 0
+  hint_levels:
+  - Find `cmd.index("--host")` (index 2).
+  - 'cmd[3] is "0.0.0.0".'
+  - Since `host == "0.0.0.0"`, it prints "reachable".
+- id: st13
+  type: code
+  title: Lint a Dockerfile for common issues
+  task: |
+    Implement lint_dockerfile(dockerfile_text).
+    Parse non-empty, non-comment lines into `(INST, arg)` (uppercase INST).
+    Return a list of issue codes in this exact order (include each at most once):
+    1. "unpinned_latest": if any FROM image (first token of arg) has no ":" or ends with ":latest"
+    2. "missing_workdir": if there is no WORKDIR instruction
+    3. "shell_form_cmd": if any CMD arg does not start with "[" and end with "]"
+  exercise: exercises/practice.py
+  function: lint_dockerfile
+  test_class: LintDockerfile
+  hint_levels:
+  - 'Parse lines cleanly first: strip, skip blank and "#" lines, split on first whitespace.'
+  - For FROM, extract `arg.split()[0]` (handles `FROM python:3.13-slim AS builder`) and check `":" not in img or img.endswith(":latest")`.
+  - Check WORKDIR presence and CMD exec-form brackets, appending issues in the required order.
+- id: st14
+  type: explain
+  title: Explain Dockerfile layer ordering to a teammate
+  prompt: In 2–4 sentences, explain why a Python Dockerfile should `COPY requirements.txt .` and run `pip install` before `COPY . .`, and why `CMD` should use exec form.
+  rubric:
+  - Explain that copying requirements.txt and installing dependencies first keeps the slow pip layer cached when only app code changes.
+  - Explain that exec-form CMD runs the app directly as PID 1 so SIGTERM from `docker stop` shuts it down cleanly.
+  model_answer: Copying `requirements.txt` and running `pip install` before `COPY . .` lets Docker reuse the cached dependency layer whenever only application source files change, keeping rebuilds fast. Using exec-form `CMD ["uvicorn", ...]` runs the server directly as PID 1 instead of under `/bin/sh -c`, so `SIGTERM` from `docker stop` reaches the app for a clean shutdown.
+- id: st15
+  type: terminal
+  title: 'Optional terminal: build and run a Python container'
+  guide: handson.md
+  check: Build an image from a Dockerfile, edit an app file, rebuild to observe cache hits, and verify port access.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,2 @@
+- find: threshold = 0.8
+  replace: threshold = 0.5

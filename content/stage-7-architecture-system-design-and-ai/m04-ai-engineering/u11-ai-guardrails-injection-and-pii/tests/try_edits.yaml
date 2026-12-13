@@ -1,0 +1,2 @@
+- find: 're.search(r"ignore previous instructions", text)'
+  replace: 're.search(r"ignore previous instructions", text, flags=re.IGNORECASE)'

@@ -1,0 +1,54 @@
+id: s7.capstone.u03
+title: Run it on Kubernetes with CI
+stage: 7
+module: Capstone
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s7.capstone.u02
+- s6.m03.u06
+objectives:
+- Audit Kubernetes container specs for immutable image tags, probes, resource limits, and non-root execution.
+- Enforce strict CI promotion gates so no release deploys with missing or skipped checks.
+- Evaluate Kubernetes rolling update health against desired, ready, updated, and unavailable pod counts.
+- Plan targeted CI pipeline stages based on changed files in a pull request.
+skills:
+- k8s.manifest-audit
+- k8s.probes-and-rollouts
+- cicd.release-gates
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Configure Liveness, Readiness and Startup Probes
+  url: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+- kind: official_doc
+  title: Kubernetes Deployments and Rolling Updates
+  url: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+- kind: official_doc
+  title: Kubernetes Resource Management for Pods and Containers
+  url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+vocab:
+- en: readiness probe
+  ja: レディネスプローブ（Podがトラフィックを受けられるか確認する仕組み）
+- en: liveness probe
+  ja: ライブネスプローブ（Podが死んでいたら再起動するための監視）
+- en: rolling update
+  ja: ローリングアップデート（無停止で順次Podを入れ替えるデプロイ方式）
+- en: immutable tag
+  ja: 不変タグ（コミットSHAなど中身が変わらないコンテナイメージのタグ）
+- en: resource limit
+  ja: リソース上限（コンテナが使えるCPU・メモリの最大値）
+- en: release gate
+  ja: リリースゲート（テストや監査に通らない変更のデプロイを止める関門）
+- en: graceful shutdown
+  ja: グレースフルシャットダウン（進行中の処理を終えてから安全に終了すること）
+- en: security context
+  ja: セキュリティコンテキスト（非root実行などPod/コンテナの権限設定）

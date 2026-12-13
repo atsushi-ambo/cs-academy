@@ -1,0 +1,48 @@
+id: s5.m01.u03
+title: Use cases and non-functional requirements
+stage: 5
+module: From Idea to Requirements
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m01.u02
+objectives:
+- Distinguish functional use cases from non-functional requirements (NFRs).
+- Specify main and alternate flows for a use case.
+- Check latency, availability, and error-budget NFR targets in Python.
+skills:
+- design.use-cases
+- design.nfr
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Google SRE Book: Service Level Objectives'
+  url: https://sre.google/sre-book/service-level-objectives/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: use case
+  ja: ユースケース
+- en: actor
+  ja: アクター（利用者や外部システム）
+- en: alternate flow
+  ja: 代替フロー（例外・分岐手順）
+- en: non-functional requirement
+  ja: 非機能要件
+- en: availability
+  ja: 可用性
+- en: latency
+  ja: レイテンシ（応答遅延）
+- en: throughput
+  ja: スループット（処理能力）
+- en: error budget
+  ja: エラーバジェット（許容障害枠）

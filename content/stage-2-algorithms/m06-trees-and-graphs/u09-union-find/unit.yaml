@@ -1,0 +1,45 @@
+id: s2.m06.u09
+title: Union-Find (disjoint set union)
+stage: 2
+module: Trees and Graphs
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s2.m06.u03
+objectives:
+- Maintain dynamic connected components with find and union operations.
+- Flatten parent chains with path compression and keep trees shallow with union by rank.
+- Detect cycles and redundant links as edges arrive in an undirected graph.
+skills:
+- algorithms.union-find
+- algorithms.connectivity
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python lists
+  url: https://docs.python.org/3.13/tutorial/datastructures.html
+vocab:
+- en: disjoint set
+  ja: 互いに素な集合
+- en: representative
+  ja: 代表元
+- en: union by rank
+  ja: ランクによる併合
+- en: path compression
+  ja: 経路圧縮
+- en: equivalence class
+  ja: 同値類
+- en: amortized time
+  ja: 償却時間
+- en: inverse Ackermann
+  ja: 逆アッカーマン関数
+- en: redundant edge
+  ja: 冗長な辺

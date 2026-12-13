@@ -1,0 +1,2 @@
+- find: failures = 1
+  replace: failures = 3

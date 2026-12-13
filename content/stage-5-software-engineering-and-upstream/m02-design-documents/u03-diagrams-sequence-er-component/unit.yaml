@@ -1,0 +1,48 @@
+id: s5.m02.u03
+title: 'Diagrams: sequence, ER, component'
+stage: 5
+module: Design Documents
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m02.u01
+objectives:
+- Choose the right diagram type (sequence, ER, or component) for time flow, data structure, or system boundaries.
+- Validate sequence participants, ER foreign-key references, and acyclic component dependencies in Python.
+- Express diagrams as plain-text Mermaid definitions stored in Git.
+skills:
+- design.diagrams
+- design.mermaid
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Mermaid Diagramming Documentation
+  url: https://mermaid.js.org/intro/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: sequence diagram
+  ja: シーケンス図
+- en: participant
+  ja: 参加者（ライフライン）
+- en: entity-relationship diagram
+  ja: ER図（実体関連図）
+- en: cardinality
+  ja: 多重度（1対多など）
+- en: component diagram
+  ja: コンポーネント図
+- en: dependency cycle
+  ja: 循環依存
+- en: foreign key
+  ja: 外部キー
+- en: diagrams as code
+  ja: コードとしての図（テキスト定義）

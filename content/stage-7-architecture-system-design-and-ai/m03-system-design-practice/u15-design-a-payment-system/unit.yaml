@@ -1,0 +1,51 @@
+id: s7.m03.u15
+title: Design a payment system and double-entry ledger
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s3.m02.u05
+objectives:
+- Represent monetary amounts as exact integer minor units (cents) instead of binary floats.
+- Model every payment as balanced debit and credit entries in an append-only double-entry ledger.
+- Prevent double-charging on network retries using idempotency keys with payload mismatch checks.
+- Explain how payment gateways (PSPs), async webhooks, and nightly reconciliation keep balances accurate.
+skills:
+- sysdesign.payment-system
+- sysdesign.double-entry-ledger
+- sysdesign.idempotency
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python decimal module
+  url: https://docs.python.org/3/library/decimal.html
+- kind: official_doc
+  title: IETF Idempotency-Key HTTP Header Field
+  url: https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
+vocab:
+- en: double-entry ledger
+  ja: すべての取引を借方・貸方の対（合計ゼロ）で追記記録する会計台帳
+- en: idempotency key
+  ja: リトライ時の二重課金を防ぐためクライアントが付与する一意なリクエスト識別子
+- en: minor unit
+  ja: ドルに対するセントなど、小数点を避けて整数で扱う最小通貨単位
+- en: Payment Service Provider (PSP)
+  ja: クレジットカード網や銀行との決済処理を仲介する外部決済代行サービス
+- en: reconciliation
+  ja: 自社台帳と外部PSPの精算ファイルを突き合わせて不整合を検知する照合処理
+- en: append-only
+  ja: 既存レコードを上書き・削除せず新しい行の追記のみで履歴を保つ設計
+- en: debit
+  ja: 口座残高から引き落とすマイナス側の仕訳エントリ
+- en: credit
+  ja: 口座残高へ入金するプラス側の仕訳エントリ

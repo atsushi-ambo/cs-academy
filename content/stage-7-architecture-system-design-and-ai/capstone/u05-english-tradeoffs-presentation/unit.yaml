@@ -1,0 +1,50 @@
+id: s7.capstone.u05
+title: Five-minute English presentation of the trade-offs
+stage: 7
+module: Capstone
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s7.capstone.u04
+objectives:
+- Time-box a 5-minute (300-second) English technical talk with dedicated room for trade-offs.
+- Estimate speaking duration from word count and target pace (words per minute).
+- Present architectural decisions with explicit benefit, cost, and mitigation in clear English.
+- Audit slide density and answer staff-level Q&A directly with evidence first.
+skills:
+- english.architecture-presentation
+- english.tradeoff-framing
+- english.qa-direct-answer
+- communication.time-boxing
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Google Technical Writing Courses
+  url: https://developers.google.com/tech-writing
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+vocab:
+- en: time-box
+  ja: タイムボックス（発表や作業に厳密な時間枠を設けること）
+- en: words per minute (WPM)
+  ja: 1分あたりの語数（英語プレゼンの話す速さの指標）
+- en: trade-off framing
+  ja: トレードオフの説明構造（選択・利点・代償・緩和策を明確に示すこと）
+- en: mitigation
+  ja: 緩和策（選んだ設計の弱点を補うための対策）
+- en: revisit trigger
+  ja: 見直し条件（将来の設計変更を判断する定量的な基準）
+- en: direct answer first
+  ja: 結論ファースト（質問に対して最初に明確な答えを述べる構成）
+- en: slide density
+  ja: スライド密度（1枚あたりの箇条書き数や語数の多さ）
+- en: Q&A buffer
+  ja: 質疑応答の余白時間（発表後に質問へ答えるために確保する時間）

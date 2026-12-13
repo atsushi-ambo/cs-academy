@@ -1,0 +1,50 @@
+id: s7.m02.u10
+title: Unreliable networks, clocks, and fencing tokens
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u03
+objectives:
+- Explain why asynchronous networks, GC pauses, and partial failures make timeouts ambiguous.
+- Distinguish time-of-day (wall) clocks from monotonic clocks and check leases with safety margins.
+- Enforce monotonic fencing tokens on a storage server to defeat zombie leaders after process pauses.
+- Update a Hybrid Logical Clock (HLC) to preserve causal ordering despite physical clock skew.
+skills:
+- distributed.partial-failure
+- distributed.clocks-and-leases
+- distributed.fencing-tokens
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python time — time access and conversions (monotonic vs wall clock)
+  url: https://docs.python.org/3/library/time.html
+- kind: official_doc
+  title: Python standard types (dicts and tuples)
+  url: https://docs.python.org/3/library/stdtypes.html
+vocab:
+- en: partial failure
+  ja: 部分障害（分散システムの一部だけが壊れたり遅延したりする非決定的な障害）
+- en: network partition
+  ja: ネットワーク分断（ノード間の通信が切れてグループが孤立する障害）
+- en: time-of-day clock (wall clock)
+  ja: 壁時計／時刻クロック（NTP同期で前後にジャンプし得る現在時刻）
+- en: monotonic clock
+  ja: 単調増加クロック（経過時間測定用の、決して逆行しない時計）
+- en: clock skew
+  ja: クロックスキュー（複数マシン間の物理時計のずれ）
+- en: fencing token
+  ja: フェンシングトークン（ロック取得ごとに単調増加し、古いリーダーの書き込みを拒否する番号）
+- en: process pause (GC pause)
+  ja: プロセス停止（GCやOSスケジューリングでプロセスが一時的に完全に止まる現象）
+- en: Hybrid Logical Clock (HLC)
+  ja: ハイブリッド論理クロック（物理時刻と論理カウンタを組み合わせて因果順序を保つ時計）

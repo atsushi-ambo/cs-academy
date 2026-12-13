@@ -1,0 +1,2 @@
+- find: 'new_layers = ["FROM py", "COPY req", "RUN pip", "COPY app-v2"]'
+  replace: 'new_layers = ["FROM py", "COPY req-v2", "RUN pip", "COPY app-v2"]'

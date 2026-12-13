@@ -1,0 +1,254 @@
+unit: s0.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Source code is plain text
+  body: |
+    **Source code** is the human-readable text you write in a file, such as `hello.py`.
+    On its own, a source file does nothing. It just sits on disk like a recipe on paper.
+
+    A **statement** is one instruction in source code, like `x = 1` or `print(x)`.
+    A **comment** starts with `#`. Comments are notes for people, and the computer ignores them.
+- id: st02
+  type: predict
+  title: Comments do not run
+  code: |
+    x = 3
+    # x = 99
+    print(x)
+  choices:
+  - text: '99'
+    why: The second line starts with #, so Python skips it.
+  - text: '3'
+    why: Only the first assignment runs; the comment line is ignored.
+  - text: '# x = 99'
+    why: Comments are never printed unless inside quotes.
+  - text: '102'
+    why: Neither line adds numbers together.
+  answer: 1
+  hint_levels:
+  - Look at the first character on line 2.
+  - Lines starting with # are comments and do not execute.
+  - Only x = 3 runs, so print(x) outputs 3.
+- id: st03
+  type: try
+  title: Report a successful exit code
+  task: Change exit_code to 0 so the script prints ok.
+  starter: |
+    exit_code = 1
+    if exit_code == 0:
+        print("ok")
+    else:
+        print("error")
+  check:
+    stdout_line: ok
+- id: st04
+  type: read
+  title: The interpreter runs your code top to bottom
+  body: |
+    An **interpreter** (like `python3`) is a program that reads your source code and runs it step by step.
+    As it runs, it stores variables in **memory** (RAM).
+
+    When a later line assigns a new value to the same variable name, the old value in memory is replaced.
+    Execution flows from top to bottom unless a loop, condition, or function changes the order.
+- id: st05
+  type: predict
+  title: Memory updates line by line
+  code: |
+    count = 1
+    count = count + 4
+    print(count)
+  choices:
+  - text: '1'
+    why: Line 2 updates count before print runs.
+  - text: '4'
+    why: Line 2 adds 4 to the previous value 1.
+  - text: '5'
+    why: count starts at 1, becomes 5, and then prints 5.
+  - text: '14'
+    why: These are integers, not strings, so + adds them numerically.
+  answer: 2
+  hint_levels:
+  - Trace count after each line from top to bottom.
+  - After line 1, count is 1. Line 2 computes 1 + 4.
+  - count becomes 5, so print(count) outputs 5.
+- id: st06
+  type: parsons
+  title: Run steps in order
+  task: Arrange the lines so the interpreter sets score, adds 2, and prints 7.
+  lines:
+  - score = 5
+  - score = score + 2
+  - print(score)
+  expected_stdout: |
+    7
+- id: st07
+  type: fix
+  title: Check the exit code correctly
+  task: 'Return "ok" when exit_code is 0, and "failed" for any other integer. Example: status_label(0) returns "ok".'
+  starter: |
+    def status_label(exit_code):
+        if exit_code == 1:
+            return "ok"
+        return "failed"
+  solution: |
+    def status_label(exit_code):
+        if exit_code == 0:
+            return "ok"
+        return "failed"
+  tests: |
+    assert status_label(0) == "ok"
+    assert status_label(1) == "failed"
+    assert status_label(127) == "failed"
+  hint_levels:
+  - Remember which exit code means success on macOS and Linux.
+  - Exit code 0 means success; non-zero means failure.
+  - Change exit_code == 1 to exit_code == 0.
+  explanation: By convention, exit code 0 means a process finished without errors, while any non-zero code signals an error.
+- id: st08
+  type: read
+  title: What a process is
+  body: |
+    When you run `python3 app.py`, the operating system creates a **process**.
+    A process is one live run of a program. It has:
+    - a unique **PID** (process ID),
+    - its own **memory** for variables,
+    - an **exit code** when it finishes (`0` for success, non-zero for an error).
+
+    If you run `python3 app.py` twice, you get two separate processes with different PIDs and separate memory.
+- id: st09
+  type: predict
+  title: Two runs have separate memory
+  code: |
+    def run_once(start):
+        total = start + 1
+        return total
+
+    print(run_once(10), run_once(10))
+  choices:
+  - text: 11 12
+    why: Each call starts fresh with its own local variable total.
+  - text: 11 11
+    why: Both runs start from 10 and do not share local memory.
+  - text: 10 10
+    why: Each call adds 1 before returning.
+  - text: 10 11
+    why: The first call also adds 1 to 10.
+  answer: 1
+  hint_levels:
+  - Does the first call change what the second call receives?
+  - Each call creates a fresh local variable total = start + 1.
+  - Both calls return 11, so print outputs 11 11.
+- id: st10
+  type: code
+  title: Count executable statements
+  exercise: exercises/practice.py
+  function: count_statements
+  test_class: CountStatements
+  hint_levels:
+  - Split the source string into lines with source.splitlines().
+  - Strip spaces from each line and check if it is non-empty and does not start with '#'.
+  - Increment a counter for each matching line and return the counter.
+- id: st11
+  type: predict
+  title: Check a process table
+  code: |
+    processes = {101: "running", 102: "exited"}
+    print(processes[101], len(processes))
+  choices:
+  - text: running 2
+    why: Key 101 maps to "running", and the dictionary has 2 entries.
+  - text: exited 2
+    why: Key 101 is "running", not "exited".
+  - text: running 1
+    why: len(processes) counts all entries in the dictionary.
+  - text: 101 2
+    why: processes[101] returns the value, not the key.
+  answer: 0
+  hint_levels:
+  - Look up key 101 in the dictionary.
+  - Count how many key-value pairs are in processes.
+  - processes[101] is "running" and len(processes) is 2.
+- id: st12
+  type: read
+  title: Building a tiny interpreter in Python
+  body: |
+    An interpreter does three simple steps for each line:
+    1. Read the next line of source code.
+    2. Split the line into a command and its arguments.
+    3. Update memory or produce output.
+
+    Next you will trace and build a tiny interpreter for `SET`, `ADD`, and `PRINT` commands using a Python dictionary as memory.
+- id: st13
+  type: predict
+  title: Trace a tiny interpreter
+  code: |
+    mem = {}
+    for line in ["SET x 3", "ADD x 4", "PRINT x"]:
+        parts = line.split()
+        if parts[0] == "SET":
+            mem[parts[1]] = int(parts[2])
+        elif parts[0] == "ADD":
+            mem[parts[1]] += int(parts[2])
+        elif parts[0] == "PRINT":
+            print(mem[parts[1]])
+  choices:
+  - text: '3'
+    why: ADD x 4 updates x before PRINT x runs.
+  - text: '4'
+    why: ADD adds 4 to 3 rather than replacing it.
+  - text: '7'
+    why: x is set to 3, increased by 4 to 7, and then printed.
+  - text: '34'
+    why: int() converts the strings to integers before adding.
+  answer: 2
+  hint_levels:
+  - Follow mem['x'] after each of the three commands.
+  - SET x 3 stores 3; ADD x 4 adds 4 to make 7.
+  - PRINT x prints 7.
+- id: st14
+  type: code
+  title: Run a mini interpreter
+  exercise: exercises/practice.py
+  function: run_mini_program
+  test_class: RunMiniProgram
+  hint_levels:
+  - Use a dictionary for memory and a list for collected print outputs.
+  - Skip blank lines and lines starting with '#', then split each line into parts.
+  - Handle SET, ADD, and PRINT by updating memory or appending str(memory[name]) to outputs.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. What is the difference between a Python source file on disk and a running Python process? What happens if you edit the file while the process is already running?
+  rubric:
+  - Define source code as text stored on disk.
+  - Define a process as a live run with its own memory and PID.
+  - State that editing the file does not change an already-running process.
+  model_answer: Source code is just text saved in a file on disk. A process is a running instance of that program in memory with its own PID. Editing the file does not update a process that is already running; you need to restart it to run the new code.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Inspect PID and exit code'
+  guide: handson.md
+  check: 'Check that two runs print different PIDs and Exit code: 0.'
+- id: st17
+  type: boss
+  title: 'Unit challenge: What a program is'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

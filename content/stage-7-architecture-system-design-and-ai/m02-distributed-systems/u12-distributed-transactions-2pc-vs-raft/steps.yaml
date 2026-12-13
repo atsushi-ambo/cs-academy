@@ -1,0 +1,338 @@
+unit: s7.m02.u12
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Atomic commit with Two-Phase Commit (2PC)
+  body: |
+    When a transaction spans multiple independent databases or shards, either **every** participant commits or **every** participant aborts (**atomic commit**).
+    **Two-Phase Commit (2PC)** uses a **coordinator**:
+    - **Phase 1 (Prepare)**: the coordinator asks every participant, "Can you commit?" Each participant writes its undo/redo log to disk, holds locks, and replies `"YES"` or `"NO"`.
+    - **Phase 2 (Commit / Abort)**: if *every* participant replied `"YES"`, the coordinator writes `"COMMIT"` to its own log and tells all participants to commit; otherwise it tells all participants to abort.
+- id: st02
+  type: read
+  title: Why 2PC is a blocking protocol
+  body: |
+    Once a participant replies `"YES"` in Phase 1, it has promised to obey whatever the coordinator decides—it cannot unilaterally commit or abort.
+    If the coordinator crashes right after collecting `"YES"` votes and before broadcasting Phase 2, every participant becomes **in doubt**, holding row locks indefinitely until the coordinator recovers.
+    Because a single coordinator failure stalls the whole transaction, 2PC is **blocking** and not fault-tolerant on its own.
+- id: st03
+  type: predict
+  title: Coordinator decision when one participant times out
+  code: |
+    votes = {"shard-a": "YES", "shard-b": "YES", "shard-c": "TIMEOUT"}
+    decision = "COMMIT" if votes and all(v == "YES" for v in votes.values()) else "ABORT"
+    print(decision)
+  answer: 1
+  choices:
+  - text: COMMIT
+    why: 2PC requires unanimous YES votes; a single TIMEOUT forces an ABORT.
+  - text: ABORT
+    why: shard-c timed out instead of voting YES, so the coordinator must abort the transaction.
+  - text: TIMEOUT
+    why: The coordinator always decides either COMMIT or ABORT.
+  - text: 'False'
+    why: decision is a string ("COMMIT" or "ABORT"), not a boolean.
+  hint_levels:
+  - Check all(v == "YES" for v in votes.values()) when shard-c is "TIMEOUT".
+  - Because "TIMEOUT" != "YES", the condition is False.
+  - The ternary expression evaluates to "ABORT".
+- id: st04
+  type: try
+  title: Require unanimous YES votes in 2PC
+  task: Change any(...) to all(...) so the coordinator aborts when shard-b votes "NO" and prints ABORT.
+  starter: |
+    votes = {"shard-a": "YES", "shard-b": "NO"}
+    decision = "COMMIT" if votes and any(v == "YES" for v in votes.values()) else "ABORT"
+    print(decision)
+  check:
+    stdout_line: ABORT
+- id: st05
+  type: code
+  title: Implement the 2PC coordinator decision rule
+  task: |
+    Write two_pc_decide(votes).
+    votes is a dict mapping participant_id -> vote string ("YES", "NO", or "TIMEOUT").
+    Return "COMMIT" if votes is non-empty and every participant voted "YES".
+    Otherwise return "ABORT". Keep votes unchanged.
+  exercise: exercises/practice.py
+  function: two_pc_decide
+  test_class: TwoPcDecide
+  hint_levels:
+  - Handle an empty votes dict by returning "ABORT".
+  - Check all(vote == "YES" for vote in votes.values()).
+  - Return "COMMIT" if both hold, else "ABORT".
+- id: st06
+  type: predict
+  title: Raft leader election and log up-to-date check
+  code: |
+    # Voter has (last_log_term=3, last_log_index=5)
+    voter_log = (3, 5)
+    cand_a_log = (4, 2)
+    cand_b_log = (3, 4)
+    print(cand_a_log >= voter_log, cand_b_log >= voter_log)
+  answer: 0
+  choices:
+  - text: True False
+    why: In Raft, higher last_log_term (4 > 3) wins even with a shorter log (2 < 5); (3, 4) < (3, 5) is stale.
+  - text: False False
+    why: "Tuple comparison checks term first: 4 > 3 makes (4, 2) >= (3, 5) True!"
+  - text: True True
+    why: cand_b has the same term 3 but shorter index 4 < 5, so it is not up-to-date.
+  - text: False True
+    why: Term takes priority over index in Raft's log freshness comparison.
+  hint_levels:
+  - "Python compares tuples lexicographically: first element (term), then second element (index)."
+  - (4, 2) >= (3, 5) is True because 4 > 3.
+  - (3, 4) >= (3, 5) is False because 3 == 3 and 4 < 5, printing True False.
+- id: st07
+  type: fix
+  title: Enforce strict majority quorum in Raft
+  task: |
+    Fix has_quorum(votes_received, cluster_size).
+    Return True if votes_received is a strict majority of cluster_size (more than half), and False otherwise.
+  starter: |
+    def has_quorum(votes_received, cluster_size):
+        return votes_received >= cluster_size // 2
+  solution: |
+    def has_quorum(votes_received, cluster_size):
+        return votes_received > cluster_size // 2
+  tests: |
+    assert has_quorum(3, 5) is True
+    assert has_quorum(2, 5) is False
+    assert has_quorum(2, 4) is False
+    assert has_quorum(3, 4) is True
+  hint_levels:
+  - "Test cluster_size = 4 and votes_received = 2: 2 out of 4 is a tie, NOT a majority!"
+  - In a 5-node cluster, 5 // 2 is 2, which is also NOT a majority (need 3).
+  - Change >= to > so votes_received must be strictly greater than cluster_size // 2.
+  explanation: |-
+    Any two strict majorities (> N // 2) are guaranteed to overlap in at least one node, preventing split-brain leaders in the same term.
+    Runs in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: How Raft achieves fault-tolerant consensus
+  body: |
+    Unlike 2PC (which blocks if the coordinator crashes), **Raft** tolerates up to `f` node failures in a `2f + 1` cluster by requiring only a **majority quorum** (`> N // 2`).
+    Time is divided into monotonically increasing **terms**. When a follower receives a `RequestVote` from `candidate_id` in `req_term`:
+    1. If `req_term < current_term`: reject immediately (stale term).
+    2. If `req_term > current_term`: update `current_term = req_term` and reset `voted_for = None`.
+    3. Grant the vote only if `voted_for in (None, candidate_id)` AND `(req_last_log_term, req_last_log_index) >= (last_log_term, last_log_index)`.
+    If granted, record `voted_for = candidate_id`.
+- id: st09
+  type: predict
+  title: Rejecting a second candidate in the same Raft term
+  code: |
+    current_term = 5
+    voted_for = "node-a"
+    req_term, candidate_id = 5, "node-b"
+    if req_term < current_term:
+        granted = False
+    else:
+        if req_term > current_term:
+            current_term = req_term
+            voted_for = None
+        granted = voted_for in (None, candidate_id)
+    print(granted, voted_for)
+  answer: 2
+  choices:
+  - text: True node-b
+    why: The voter already voted for node-a in term 5, so it must refuse node-b.
+  - text: False None
+    why: req_term == current_term (5 == 5), so voted_for is NOT reset.
+  - text: False node-a
+    why: Each Raft node votes for at most one candidate per term, keeping voted_for = "node-a".
+  - text: True node-a
+    why: '"node-a" is not in (None, "node-b"), so granted is False.'
+  hint_levels:
+  - req_term (5) equals current_term (5), so neither < nor > triggers.
+  - Check voted_for in (None, "node-b") -> "node-a" in (None, "node-b") is False.
+  - The script prints False node-a.
+- id: st10
+  type: parsons
+  title: Find the highest majority-replicated log index
+  task: Arrange the lines to compute the highest index replicated on a strict majority of nodes and print it.
+  lines:
+  - 'match_indices = [5, 5, 3, 2, 5]'
+  - 'sorted_desc = sorted(match_indices, reverse=True)'
+  - 'quorum_pos = len(match_indices) // 2'
+  - 'majority_index = sorted_desc[quorum_pos]'
+  - 'print(majority_index)'
+  expected_stdout: '5'
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define match_indices first, then sort descending and compute quorum_pos = len(match_indices) // 2.
+  - Index sorted_desc[quorum_pos] gives the largest value held by at least N // 2 + 1 nodes.
+  - Print majority_index (which is 5, held by 3 of 5 nodes).
+- id: st11
+  type: code
+  title: Implement Raft RequestVote decision logic
+  task: |
+    Write raft_handle_vote_request(current_term, voted_for, last_log_term, last_log_index, req_term, candidate_id, req_last_log_term, req_last_log_index).
+    Follow Raft's RequestVote rules:
+    - If req_term < current_term: return (False, current_term, voted_for).
+    - If req_term > current_term: update term = req_term and reset voted = None; else keep term = current_term and voted = voted_for.
+    - Check log up-to-date: (req_last_log_term, req_last_log_index) >= (last_log_term, last_log_index).
+    - If voted in (None, candidate_id) and log is up-to-date: return (True, term, candidate_id).
+    - Otherwise return (False, term, voted).
+  exercise: exercises/practice.py
+  function: raft_handle_vote_request
+  test_class: RaftHandleVoteRequest
+  hint_levels:
+  - Handle req_term < current_term first by returning (False, current_term, voted_for).
+  - If req_term > current_term, advance term = req_term and clear voted = None.
+  - Compare tuples (req_last_log_term, req_last_log_index) >= (last_log_term, last_log_index) and check voted in (None, candidate_id).
+- id: st12
+  type: read
+  title: Raft's current-term commit rule
+  body: |
+    Once a Raft leader replicates log entries to followers, when can it safely advance `commit_index`?
+    Two conditions must hold for a candidate index `N > current_commit`:
+    1. A **strict majority** of cluster nodes have `match_index >= N`.
+    2. The entry at index `N` was created in the **leader's current term** (`log_terms[N] == current_term`).
+    Why rule 2? Committing an old-term entry directly by counting replicas can be overwritten by a future leader in subtle crash scenarios; committing any entry from `current_term` safely commits all earlier entries indirectly!
+- id: st13
+  type: predict
+  title: Applying Raft's current-term commit rule
+  code: |
+    # 1-indexed log_terms: index 0 is dummy term 0
+    log_terms = [0, 1, 2, 2]
+    match_indices = [3, 3, 2]
+    current_commit = 1
+    current_term = 3
+    quorum = len(match_indices) // 2 + 1
+    new_commit = current_commit
+    for n in range(len(log_terms) - 1, current_commit, -1):
+        if log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum:
+            new_commit = n
+            break
+    print(new_commit)
+  answer: 0
+  choices:
+  - text: '1'
+    why: Neither index 2 nor index 3 belongs to current_term (3), so commit_index stays at 1 until a term-3 entry is replicated.
+  - text: '2'
+    why: Index 2 has log_terms[2] == 2 != current_term (3), so it cannot be committed directly.
+  - text: '3'
+    why: Index 3 is replicated on 2 of 3 nodes, but its term is 2 != 3.
+  - text: '0'
+    why: commit_index starts at current_commit (1) and never moves backward.
+  hint_levels:
+  - Check log_terms[3] == 3 (2 == 3 is False) and log_terms[2] == 3 (2 == 3 is False).
+  - The if condition never triggers, so new_commit stays equal to current_commit (1).
+  - The script prints 1.
+- id: st14
+  type: fix
+  title: Step down to follower when seeing a higher Raft term
+  task: |
+    Fix check_higher_term(role, current_term, incoming_term).
+    If incoming_term > current_term, step down to ("follower", incoming_term).
+    Otherwise return (role, current_term) unchanged.
+  starter: |
+    def check_higher_term(role, current_term, incoming_term):
+        if incoming_term >= current_term:
+            return "follower", incoming_term
+        return role, current_term
+  solution: |
+    def check_higher_term(role, current_term, incoming_term):
+        if incoming_term > current_term:
+            return "follower", incoming_term
+        return role, current_term
+  tests: |
+    assert check_higher_term("leader", 4, 4) == ("leader", 4)
+    assert check_higher_term("leader", 4, 5) == ("follower", 5)
+    assert check_higher_term("candidate", 4, 3) == ("candidate", 4)
+  hint_levels:
+  - What happens in the starter code when a leader in term 4 receives a message from term 4?
+  - A leader should only step down when incoming_term is STRICTLY greater than current_term.
+  - Change >= to >.
+  explanation: |-
+    Stepping down only on incoming_term > current_term ensures a valid leader does not abdicate on same-term messages.
+    Runs in O(1) time and O(1) space.
+- id: st15
+  type: predict
+  title: Advancing commit_index once a current-term entry reaches quorum
+  code: |
+    log_terms = [0, 1, 2, 3, 3]
+    match_indices = [4, 3, 3, 1, 4]
+    current_commit = 1
+    current_term = 3
+    quorum = len(match_indices) // 2 + 1
+    new_commit = current_commit
+    for n in range(len(log_terms) - 1, current_commit, -1):
+        if log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum:
+            new_commit = n
+            break
+    print(new_commit)
+  answer: 2
+  choices:
+  - text: '4'
+    why: Only 2 of 5 nodes have match_index >= 4, which is below quorum (3).
+  - text: '2'
+    why: Index 3 has term 3 and is on 4 of 5 nodes (>= 3), so new_commit advances to 3.
+  - text: '3'
+    why: Index 3 has log_terms[3] == 3 and 4 nodes have match_index >= 3 (quorum is 3), advancing commit to 3.
+  - text: '1'
+    why: Index 3 satisfies both the current-term rule and the majority quorum rule.
+  hint_levels:
+  - Compute quorum = 5 // 2 + 1 = 3.
+  - "At n = 4: only 2 nodes have m >= 4 (< 3). At n = 3: 4 nodes have m >= 3 (>= 3) and log_terms[3] == 3."
+  - The loop breaks with new_commit = 3.
+- id: st16
+  type: code
+  title: Compute the new Raft commit index
+  task: |
+    Write raft_commit_index(match_indices, current_commit, log_terms, current_term).
+    match_indices is a non-empty list of ints giving the highest replicated log index on every node in the cluster (including the leader).
+    log_terms is a 1-indexed list of entry terms where log_terms[0] is 0 and log_terms[i] is the term of log entry i.
+    Return the highest index N > current_commit such that:
+    - N < len(log_terms),
+    - log_terms[N] == current_term, AND
+    - strictly more than len(match_indices) // 2 nodes have match_index >= N.
+    If no such N exists, return current_commit unchanged. Keep all inputs unchanged.
+  exercise: exercises/practice.py
+  function: raft_commit_index
+  test_class: RaftCommitIndex
+  hint_levels:
+  - Compute quorum = len(match_indices) // 2 + 1.
+  - Scan n downward from len(log_terms) - 1 down to current_commit + 1.
+  - Return the first n where log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum; otherwise return current_commit.
+- id: st17
+  type: terminal
+  title: Compare 2PC blocking vs Raft quorum commits in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Contrast 2PC and Raft consensus for a teammate
+  prompt: In two to four English sentences, explain the difference between Two-Phase Commit (2PC) and Raft consensus, including why 2PC blocks on coordinator failure while Raft stays available with a majority quorum.
+  rubric:
+  - Explain that 2PC coordinates atomic commit across independent participants using a single coordinator and requires unanimous YES votes.
+  - Explain that if the 2PC coordinator crashes after Phase 1, participants are left in doubt holding locks until recovery.
+  - Explain that Raft achieves fault-tolerant consensus across replicas using terms and majority quorums (> N/2), so it can elect a new leader and keep committing despite minority failures.
+  model_answer: Two-Phase Commit (2PC) achieves atomic commit across multiple shards by requiring unanimous YES votes in a prepare phase before a single coordinator issues commit or abort. If the coordinator crashes after participants vote YES, those participants are stuck in doubt holding locks until the coordinator recovers. By contrast, Raft is a fault-tolerant consensus algorithm that uses monotonically increasing terms and majority quorums (> N/2) to elect a new leader and commit log entries even when a minority of nodes fail.
+- id: st19
+  type: boss
+  title: Atomic commit and Raft consensus challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the Raft commit-index code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

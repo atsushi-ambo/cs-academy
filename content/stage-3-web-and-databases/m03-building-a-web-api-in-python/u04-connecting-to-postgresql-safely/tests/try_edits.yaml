@@ -1,0 +1,2 @@
+- find: params = (email)
+  replace: params = (email,)

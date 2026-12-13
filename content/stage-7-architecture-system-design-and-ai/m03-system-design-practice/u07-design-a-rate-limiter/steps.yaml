@@ -1,0 +1,282 @@
+unit: s7.m03.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why APIs need a rate limiter
+  body: |
+    A **rate limiter** sits at the API gateway or edge proxy to stop abusive traffic, protect downstream databases from cascading overload, and enforce per-plan quotas.
+    When a client exceeds its quota, the gateway rejects the call with **HTTP 429** (Too Many Requests) and headers showing the limit, remaining quota, and reset timestamp.
+- id: st02
+  type: read
+  title: Token bucket vs fixed window vs sliding window
+  body: |
+    Three classic algorithms cover most interviews:
+    - **Token bucket**: holds up to `capacity` tokens and refills at `refill_rate` tokens/sec. Allows short bursts while capping long-term throughput with O(1) memory per client.
+    - **Fixed window counter**: increments a counter keyed by `(client, floor(now / window))`. Tiny memory, but vulnerable to a **boundary burst** of up to `2x` the limit across a window edge.
+    - **Sliding window log**: keeps timestamps of recent requests and evicts any `<= now - window`. Exact enforcement with zero boundary bursts, at the cost of O(limit) memory per client.
+- id: st03
+  type: predict
+  title: Cap refilled tokens at bucket capacity
+  code: |
+    capacity = 10
+    tokens = min(capacity, 8 + 5 * 2)
+    print(tokens)
+  answer: 1
+  choices:
+  - text: '18'
+    why: A token bucket never stores more tokens than its capacity.
+  - text: '10'
+    why: 8 + 10 = 18 is capped at capacity = 10 by min().
+  - text: '8'
+    why: Elapsed time adds 5 * 2 = 10 tokens before capping.
+  - text: '2'
+    why: Tokens are added on refill, not subtracted.
+  hint_levels:
+  - Compute 8 + 5 * 2 first.
+  - Apply min(10, 18).
+  - The bucket caps tokens at 10.
+- id: st04
+  type: try
+  title: Allow a request within available tokens
+  task: Change cost from 5 to 2 so the token bucket prints allow.
+  starter: |
+    tokens = 3
+    cost = 5
+    print("allow" if tokens >= cost else "deny")
+  check:
+    stdout_line: allow
+- id: st05
+  type: code
+  title: Implement a lazy-refill token bucket
+  task: |
+    Write token_bucket_allow(state, now, capacity, refill_rate, cost=1).
+    state is a dict with keys "tokens" (float) and "last_refill" (float/int timestamp).
+    Validate capacity > 0, refill_rate >= 0, and cost > 0; otherwise raise ValueError.
+    Compute elapsed = max(0.0, now - state["last_refill"]), refill tokens = min(capacity, state["tokens"] + elapsed * refill_rate),
+    and update state["last_refill"] = now.
+    If tokens >= cost, set state["tokens"] = tokens - cost and return True; else set state["tokens"] = tokens and return False.
+  exercise: exercises/practice.py
+  function: token_bucket_allow
+  test_class: TokenBucketAllow
+  hint_levels:
+  - Validate capacity, refill_rate, and cost first.
+  - Use max(0.0, now - state["last_refill"]) so clock jitter never subtracts tokens.
+  - Cap tokens at capacity, then deduct cost only when tokens >= cost.
+- id: st06
+  type: predict
+  title: Measure a fixed-window boundary burst
+  code: |
+    limit_per_min = 5
+    requests_at_59s = 5
+    requests_at_61s = 5
+    print(requests_at_59s + requests_at_61s)
+  answer: 2
+  choices:
+  - text: '5'
+    why: Both windows allow 5 requests independently even though they occur 2 seconds apart.
+  - text: '6'
+    why: 5 requests in the first window plus 5 in the next equals 10.
+  - text: '10'
+    why: A fixed window allows up to 2x the limit across a window boundary.
+  - text: '0'
+    why: Each window starts with a fresh counter.
+  hint_levels:
+  - 59s falls in window 0 and 61s falls in window 1.
+  - Both windows accept 5 requests.
+  - 5 + 5 = 10 requests in a 2-second span.
+- id: st07
+  type: fix
+  title: Fix fixed-window bucket keying
+  task: |
+    Fix fixed_window_allow(counts, client_id, now, window_sec, limit).
+    Bucket requests by (client_id, int(now // window_sec)) so calls in the same window share one counter.
+    If the current count is < limit, increment it and return True; otherwise return False.
+  starter: |
+    def fixed_window_allow(counts, client_id, now, window_sec, limit):
+        key = (client_id, now)
+        current = counts.get(key, 0)
+        if current < limit:
+            counts[key] = current + 1
+            return True
+        return False
+  solution: |
+    def fixed_window_allow(counts, client_id, now, window_sec, limit):
+        key = (client_id, int(now // window_sec))
+        current = counts.get(key, 0)
+        if current < limit:
+            counts[key] = current + 1
+            return True
+        return False
+  tests: |
+    counts = {}
+    assert fixed_window_allow(counts, "u1", 10.1, 10, 2) is True
+    assert fixed_window_allow(counts, "u1", 15.9, 10, 2) is True
+    assert fixed_window_allow(counts, "u1", 19.9, 10, 2) is False
+    assert fixed_window_allow(counts, "u1", 20.0, 10, 2) is True
+  hint_levels:
+  - Using raw now as the key puts 10.1 and 15.9 into different buckets.
+  - Floor-divide now by window_sec and convert to int.
+  - Use key = (client_id, int(now // window_sec)).
+  explanation: |-
+    A fixed window groups all timestamps within [k * window_sec, (k + 1) * window_sec) under bucket index int(now // window_sec).
+    Keying by the raw timestamp would give every millisecond its own counter and never throttle traffic.
+- id: st08
+  type: code
+  title: Implement a sliding window log limiter
+  task: |
+    Write sliding_window_log_allow(timestamps, now, window_sec, limit).
+    timestamps is a list of request timestamps for one client (mutated in place).
+    Raise ValueError if window_sec <= 0 or limit < 0.
+    Remove all timestamps <= now - window_sec from timestamps in place.
+    If len(timestamps) < limit, append now and return True; otherwise return False.
+  exercise: exercises/practice.py
+  function: sliding_window_log_allow
+  test_class: SlidingWindowLogAllow
+  hint_levels:
+  - Validate window_sec > 0 and limit >= 0 first.
+  - Mutate timestamps in place using slice assignment timestamps[:] = [t for t in timestamps if t > now - window_sec].
+  - Check len(timestamps) < limit before appending now.
+- id: st09
+  type: predict
+  title: Evict expired timestamps in a sliding window
+  code: |
+    logs = [1, 4, 8]
+    now = 10
+    window = 5
+    active = [t for t in logs if t > now - window]
+    print(len(active))
+  answer: 0
+  choices:
+  - text: '1'
+    why: now - window is 5, so only timestamp 8 is strictly greater than 5.
+  - text: '2'
+    why: Timestamps 1 and 4 are both <= 5 and get evicted.
+  - text: '3'
+    why: Expired timestamps outside (5, 10] are removed.
+  - text: '0'
+    why: Timestamp 8 is within the last 5 seconds.
+  hint_levels:
+  - Compute the cutoff now - window = 10 - 5 = 5.
+  - Keep timestamps strictly greater than 5.
+  - Only 8 remains, so len(active) is 1.
+- id: st10
+  type: read
+  title: Distributed Redis state and HTTP 429 headers
+  body: |
+    With multiple API gateway instances, storing counters in local RAM lets a user multiply their quota by the number of gateways.
+    Production limiters share state in **Redis** and execute the read-modify-write logic inside a single **atomic script** (Lua) so two concurrent requests cannot both read `remaining = 1` and slip through.
+    Responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` so well-behaved clients can back off cleanly.
+- id: st11
+  type: parsons
+  title: Filter expired log entries and decide
+  task: Order the lines to filter timestamps within a 5-second window and print True.
+  lines:
+  - logs = [2, 9]
+  - now = 10
+  - active = [t for t in logs if t > now - 5]
+  - allowed = len(active) < 2
+  - print(allowed)
+  expected_stdout: 'True'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Define logs and now before filtering active timestamps.
+  - Compute active before checking len(active) < 2.
+  - Print allowed last.
+- id: st12
+  type: predict
+  title: Select HTTP status when quota hits zero
+  code: |
+    remaining = 0
+    status = 200 if remaining > 0 else 429
+    print(status)
+  answer: 3
+  choices:
+  - text: '200'
+    why: remaining is 0, so the else branch runs.
+  - text: '403'
+    why: 403 is Forbidden (authorization), not rate limiting.
+  - text: '503'
+    why: 503 is Service Unavailable; rate limits return 429.
+  - text: '429'
+    why: HTTP 429 Too Many Requests signals that the client exceeded its rate limit.
+  hint_levels:
+  - Evaluate remaining > 0 when remaining is 0.
+  - Follow the else branch.
+  - The status code is 429.
+- id: st13
+  type: predict
+  title: Trace token bucket refill and deduction
+  code: |
+    tokens = min(5.0, 1.0 + 2.0 * 1.5)
+    allowed = tokens >= 3.0
+    tokens -= 3.0 if allowed else 0.0
+    print(allowed, int(tokens))
+  answer: 1
+  choices:
+  - text: False 4
+    why: Refilled tokens equal 4.0, which is >= 3.0, so the request is allowed.
+  - text: True 1
+    why: 1.0 + 3.0 = 4.0 tokens; deducting 3.0 leaves 1 token.
+  - text: True 2
+    why: 4.0 - 3.0 equals 1.0, not 2.0.
+  - text: True 5
+    why: Refill adds 3.0 to 1.0 giving 4.0, and 3.0 are consumed.
+  hint_levels:
+  - Calculate 1.0 + 2.0 * 1.5 = 4.0.
+  - Compare 4.0 >= 3.0 -> True.
+  - Subtract 3.0 from 4.0 to get 1.0.
+- id: st14
+  type: code
+  title: Build standard rate-limit HTTP headers
+  task: |
+    Write rate_limit_headers(limit, remaining, reset_epoch).
+    Raise ValueError if limit < 0 or reset_epoch < 0.
+    Clamp remaining to at least 0 (max(0, remaining)).
+    Return a dict with string values:
+    {"X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": str(clamped_remaining), "X-RateLimit-Reset": str(reset_epoch)}.
+  exercise: exercises/practice.py
+  function: rate_limit_headers
+  test_class: RateLimitHeaders
+  hint_levels:
+  - Validate limit >= 0 and reset_epoch >= 0 first.
+  - Clamp negative remaining values to 0 with max(0, remaining).
+  - Return all three header values converted to str.
+- id: st15
+  type: terminal
+  title: Simulate bursty traffic against a token bucket
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain rate limiter trade-offs and distributed state
+  prompt: In three to five English sentences, compare token bucket and sliding window log, and explain why distributed gateways use Redis with atomic scripts.
+  rubric:
+  - Contrast token bucket (O(1) memory, allows controlled bursts) with sliding window log (exact, no boundary bursts, higher memory).
+  - Explain that shared Redis state prevents per-node quota multiplication and atomic Lua scripts prevent race conditions.
+  model_answer: A token bucket tracks only two numbers per client, using O(1) memory while allowing short bursts up to bucket capacity. A sliding window log records every recent timestamp to eliminate boundary bursts completely, though it uses O(limit) memory per client. Across multiple API gateways, storing counters in a shared Redis cluster with atomic Lua scripts ensures consistent quotas and prevents concurrent read-modify-write race conditions.
+- id: st17
+  type: boss
+  title: Distributed rate limiter challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

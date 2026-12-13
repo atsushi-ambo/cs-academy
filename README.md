@@ -36,7 +36,7 @@ Covers production engineering, LLM apps (RAG/agents/MCP), evals, enterprise depl
 
 ## 🧪 Local learning app (`app/`・`web/`・`runner/`)
 
-Python・アルゴリズム・Web/SQL・OS/ネットワーク・設計・Linux・システムデザイン・AI を短いステップと復習で学ぶ、macOS 向けのローカルアプリです。教材のある 138 ユニット（全 214 ユニット中）をブラウザで進められます。各ユニットの参照シート・ハンズオン・英単語は「教材を読む」から開けます。
+Python・アルゴリズム・Web/SQL・OS/コンパイラ/ネットワーク・設計・Linux/Docker/Kubernetes・DDIA/システムデザイン・本番 AI を短いステップと復習で学ぶ、macOS 向けのローカルアプリです。全 266 ユニット（Stage 0〜7 すべて）をブラウザで進められます。各ユニットの参照シート・ハンズオン・英単語は「教材を読む」から開けます。
 
 ### 起動
 
@@ -51,13 +51,27 @@ make run
 
 ターミナルに `CS Academy is ready at http://127.0.0.1:4350` と出たら、その URL を開きます。初回起動時に `data/`（0700）と学習用 SQLite が作られます。終了はターミナルで Ctrl+C を押します。
 
+### スマホからアクセス（Tailscale Serve + PWA）
+
+Mac で動かしている CS Academy に、Tailscale 経由でスマホから安全に HTTPS アクセスできます（サーバー自体は `127.0.0.1:4350` のまま外部に公開しません）。
+
+1. Mac 側で Tailscale Serve を設定します（初回のみ）：
+   ```sh
+   tailscale serve --bg http://127.0.0.1:4350
+   ```
+2. 自分の Tailscale ホスト名（例: `my-mac.tail1234.ts.net`）を許可して起動します：
+   ```sh
+   CS_ACADEMY_ALLOWED_HOSTS=my-mac.tail1234.ts.net make run
+   ```
+3. スマホのブラウザ（Tailscale 接続済み）で `https://my-mac.tail1234.ts.net/` を開き、「ホーム画面に追加」すると PWA として全画面で使えます。下部タブバーやコード入力補助バー（`Tab`, `:`, `()`, `[]` など）が自動で有効になります。
+
 ### 学習
 
 - **Path** はカリキュラム順に Stage、Module、Unit と修了数・スキルの★（★0〜3）を表示します。教材のある前提ユニットを修了またはスキップすると、次のユニットが開きます。
 - **Today** は最後に開いた未修了ユニットの進捗と、全ユニットの累計 XP、ランク（Intern〜Staff）、Daily quest、今日の復習数、ストリークを表示します。15分モードでは、今日の復習または学習のクエストを1つ表示します。
 - **Play** の **Run** はコードに「標準入力」の内容を渡します。**Run tests** はサーバーが選んだテストで判定します。コード課題の失敗回数と合格 XP は Run tests で更新されます。ヒントを開くと合格時の XP が減り、模範解答は合格後か Run tests で3回失敗した後に開きます。**Terminal**（ハンズオン手順と確認チェック）や **Boss**（制限時間つき総合テスト：四択＋コード課題）も Play 画面で完了できます。
 - **Review Arena** は FSRS-5 による出題日にカードを表示します。1日最大10問を5分の目安で進めます。間違えたカードはラウンド終盤にもう一度出ます。正解は Good、不正解は Again で記録し、Play でヒントを使った正解は一段階ずつ下げます。
-- **Placement** は Path から開けます。for ループ、Collections（Lists / Tuples / Dictionaries / Sets / List comprehensions）、再帰の基礎の計7ユニットに、四択4問と専用のコード課題1問があります。四択3問以上とコード課題の合格でスキップを選べます。スキップしたユニットの未登録の四択は1日2枚ずつ復習に加わり、不正解になると Today にそのユニットが表示されます。
+- **Placement** は Path から開けます。for ループ、Collections（Lists / Tuples / Dictionaries / Sets / List comprehensions）、関数定義、例外処理、クラスとオブジェクト、スタックとキュー、二分探索、再帰の基礎の計12ユニットに、四択4問と専用のコード課題1問があります。四択3問以上とコード課題の合格でスキップを選べます。スキップしたユニットの未登録の四択は1日2枚ずつ復習に加わり、不正解になると Today にそのユニットが表示されます。
 - **Explain** は英文を書き、画面の評価項目に沿って自己採点します。完了と英文は SQLite に保存されます。ヘッダー右上の `A-` / `A` / `A+` で文字サイズを変更できます。
 
 Docker またはイメージが起動できない場合は、結果欄に理由が表示されます。Docker Engine が起動していることを確認し、イメージがない場合は `make runner-image` を実行します。起動失敗では、テスト失敗回数や XP は変わりません。コード実行は10秒で打ち切り、出力は stdout と stderr にそれぞれ16 KiBまで保持します。

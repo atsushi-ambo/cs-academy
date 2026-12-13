@@ -1,0 +1,282 @@
+# Play sequence for Reading a proof: induction.
+unit: s2.m01.u05
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "The domino idea: induction"
+    body: |
+      Testing a formula for `n = 1, 2, 3, ..., 100` never proves it holds for all
+      `n`. **Mathematical induction** proves a statement `P(n)` for every
+      integer `n >= 0` in two parts:
+
+      1. **Base case**: prove `P(0)` (or `P(1)`) directly.
+      2. **Inductive step**: assume the **inductive hypothesis** `P(k)`, and
+         prove `P(k + 1)` follows from it.
+
+      If the first domino falls and every domino knocks over the next, all
+      dominoes fall.
+
+  - id: st02
+    type: try
+    title: "Verify the sum formula"
+    starter: |
+      n = 5
+      loop_sum = sum(range(1, n + 1))
+      formula = n * (n + 1) // 2
+      print(loop_sum, formula)
+    task: "Run the code for n = 5. Then change n to 10 so both print 55."
+    check: {stdout_line: "55 55"}
+
+  - id: st03
+    type: predict
+    title: "Sum of the first n odd numbers"
+    code: |
+      for n in (1, 2, 3, 4):
+          odd_sum = sum(2 * i - 1 for i in range(1, n + 1))
+          print(odd_sum, end=" ")
+      print()
+    choices:
+      - text: "1 3 5 7"
+        why: "Those are the individual odd numbers, not their running sums."
+      - text: "1 4 9 16"
+        why: "Correct. The sum of the first n odd numbers is always n**2: 1, 4, 9, 16."
+      - text: "1 3 6 10"
+        why: "1, 3, 6, 10 are the sums of 1..n, not the sums of odd numbers."
+      - text: "2 6 12 20"
+        why: "2, 6, 12, 20 are the sums of the first n even numbers."
+    answer: 1
+    hint_levels:
+      - "Compute 1, 1+3, 1+3+5, 1+3+5+7."
+      - "Notice each total is a perfect square: n**2."
+      - "It prints: 1 4 9 16"
+
+  - id: st04
+    type: read
+    title: "Why both parts matter"
+    body: |
+      A valid induction proof needs **both** pieces:
+
+      - Without a **base case**, you can "prove" false claims like `2 * n == 2 * n + 1`
+        (assuming `2k == 2k + 1` lets you add 2 to both sides!).
+      - Without a valid **inductive step**, a formula can hold for dozens of
+        small values and still fail later—for example, `n^2 + n + 41` is prime
+        for `n = 0..39`, then fails at `n = 40` (`40^2 + 40 + 41 = 41 * 41`).
+
+  - id: st05
+    type: predict
+    title: "Euler's prime-like polynomial at n = 40"
+    code: |
+      n = 40
+      val = n * n + n + 41
+      print(val, val % 41)
+    choices:
+      - text: "1681 0"
+        why: "Correct. 40*40 + 40 + 41 = 1681 = 41 * 41, so val % 41 is 0 — a counterexample!"
+      - text: "1681 1"
+        why: "1681 is 41 * 41, which is evenly divisible by 41."
+      - text: "1641 0"
+        why: "40*40 is 1600, plus 40 is 1640, plus 41 is 1681."
+      - text: "1681 40"
+        why: "40*40 + 40 = 40*41, and adding 41 gives 41*41, remainder 0."
+    answer: 0
+    hint_levels:
+      - "Factor 40*40 + 40 + 41 as 40*(40 + 1) + 41 = 41*41."
+      - "41 * 41 = 1681."
+      - "Since 1681 is divisible by 41, val % 41 is 0."
+
+  - id: st06
+    type: parsons
+    title: "Check geometric sum 2^0 + ... + 2^(n-1) == 2^n - 1"
+    task: "Arrange the lines to verify the power-of-two sum identity for n = 5 and print True."
+    lines:
+      - "n = 5"
+      - "lhs = sum(2 ** k for k in range(n))"
+      - "rhs = 2 ** n - 1"
+      - "print(lhs == rhs)"
+    expected_stdout: "True"
+    hint_levels:
+      - "Set n = 5 first."
+      - "Compute lhs and rhs next."
+      - "Print lhs == rhs last."
+
+  - id: st07
+    type: read
+    title: "Loop invariants are induction in code"
+    body: |
+      A **loop invariant** is a property that:
+
+      1. Holds before the loop starts (**base case**).
+      2. If it holds before an iteration, it still holds after (**inductive step**).
+      3. When the loop terminates, the invariant implies the return value is correct.
+
+      Similarly, **strong induction** (assuming `P(0), P(1), ..., P(k)` to prove
+      `P(k + 1)`) is the proof tool behind recursive algorithms like merge sort
+      and binary search.
+
+  - id: st08
+    type: predict
+    title: "Checking a loop invariant"
+    code: |
+      nums = [4, 7, 2, 9]
+      best = nums[0]
+      checks = []
+      for i in range(1, len(nums)):
+          if nums[i] > best:
+              best = nums[i]
+          checks.append(best == max(nums[:i + 1]))
+      print(best, all(checks))
+    choices:
+      - text: "9 True"
+        why: "Correct. After every iteration i, best equals max(nums[:i + 1]), and at the end best is 9."
+      - text: "9 False"
+        why: "The invariant best == max(nums[:i + 1]) holds at every single step."
+      - text: "4 True"
+        why: "best is updated whenever nums[i] > best, reaching 7 and then 9."
+      - text: "7 True"
+        why: "The final element 9 is larger than 7, so best becomes 9."
+    answer: 0
+    hint_levels:
+      - "Trace best after each element: 4 -> 7 -> 7 -> 9."
+      - "Compare best with max(nums[:i + 1]) at each step."
+      - "best ends at 9 and all(checks) is True."
+
+  - id: st09
+    type: predict
+    title: "Inductive step for powers of two"
+    code: |
+      total = 0
+      for k in range(4):
+          total += 2 ** k
+      print(total, 2 ** 4 - 1)
+    choices:
+      - text: "15 15"
+        why: "Correct. 1 + 2 + 4 + 8 = 15, which matches 2**4 - 1 = 15."
+      - text: "16 15"
+        why: "range(4) runs for k = 0, 1, 2, 3, summing 1 + 2 + 4 + 8 = 15."
+      - text: "15 16"
+        why: "2 ** 4 - 1 is 16 - 1 = 15."
+      - text: "31 31"
+        why: "k stops at 3, not 4, so 2**4 = 16 is not added."
+    answer: 0
+    hint_levels:
+      - "range(4) yields k = 0, 1, 2, 3."
+      - "1 + 2 + 4 + 8 = 15."
+      - "2 ** 4 - 1 is also 15."
+
+  - id: st10
+    type: fix
+    title: "Fix the inductive recurrence"
+    task: "tri(n) should return 1 + 2 + ... + n using recursion (base case n == 0 returns 0). Fix the base case and inductive step."
+    starter: |
+      def tri(n):
+          if n == 0:
+              return 1
+          return tri(n - 1) + 1
+    tests: |
+      assert tri(0) == 0
+      assert tri(1) == 1
+      assert tri(5) == 15
+      assert tri(10) == 55
+    solution: |
+      def tri(n):
+          if n == 0:
+              return 0
+          return tri(n - 1) + n
+    explanation: "The base case sum of zero terms is 0, and moving from n - 1 to n adds n (not 1)."
+    hint_levels:
+      - "What is the sum of the first 0 positive integers?"
+      - "To go from tri(n - 1) to tri(n), what number must be added?"
+      - "Return 0 for n == 0, and return tri(n - 1) + n otherwise."
+
+  - id: st11
+    type: read
+    title: "Strong induction and recursion"
+    body: |
+      When a recursive function splits input `n` into `n // 2` (like binary
+      search or merge sort), `P(k)` alone is not enough to prove `P(k + 1)`.
+      **Strong induction** lets you assume `P(m)` holds for **all** `m < n` and
+      use whichever smaller subproblem(s) you need.
+
+  - id: st12
+    type: predict
+    title: "Tracing strong induction via halving"
+    code: |
+      def steps_to_one(n):
+          if n == 1:
+              return 0
+          return 1 + steps_to_one(n // 2)
+
+      print(steps_to_one(1), steps_to_one(8), steps_to_one(15))
+    choices:
+      - text: "0 3 3"
+        why: "Correct. 1 takes 0 steps; 8 -> 4 -> 2 -> 1 takes 3 steps; 15 -> 7 -> 3 -> 1 takes 3 steps."
+      - text: "0 3 4"
+        why: "15 // 2 is 7, 7 // 2 is 3, 3 // 2 is 1 — only 3 steps."
+      - text: "1 4 4"
+        why: "The base case n == 1 returns 0, not 1."
+      - text: "0 4 4"
+        why: "8 -> 4 -> 2 -> 1 is 3 divisions, not 4."
+    answer: 0
+    hint_levels:
+      - "Trace 8: 8 -> 4 -> 2 -> 1."
+      - "Trace 15: 15 -> 7 -> 3 -> 1."
+      - "Both 8 and 15 take 3 steps, and 1 takes 0."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: closed-form sum 1..n"
+    exercise: exercises/practice.py
+    function: sum_first_n
+    test_class: SumFirstN
+    hint_levels:
+      - "Use Gauss's closed form instead of looping up to n."
+      - "The sum 1 + 2 + ... + n equals n * (n + 1) // 2."
+      - "return n * (n + 1) // 2"
+
+  - id: st14
+    type: code
+    title: "Exercise 2: sum of first n odd numbers"
+    exercise: exercises/practice.py
+    function: sum_first_odds
+    test_class: SumFirstOdds
+    hint_levels:
+      - "By induction, 1 + 3 + ... + (2n - 1) has a simple closed form."
+      - "Base case n=0 gives 0; n=1 gives 1; n=2 gives 4; n=3 gives 9."
+      - "return n * n"
+
+  - id: st15
+    type: code
+    title: "Exercise 3: find a counterexample"
+    exercise: exercises/practice.py
+    function: first_counterexample
+    test_class: FirstCounterexample
+    hint_levels:
+      - "Write a small helper inside the function to test whether an integer x >= 2 is prime by checking divisors up to int(x ** 0.5)."
+      - "Loop n from 0 to limit inclusive and compute val = n * n + n + 41."
+      - "Return the first n where val is not prime, or None if all values up to limit are prime."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: check an invariant in Python"
+    guide: handson.md
+    check: "invariant_demo.py runs and prints the verified sum and counterexample."
+
+  - id: st17
+    type: explain
+    prompt: "Explain the two parts of a proof by induction and how a loop invariant mirrors them in code."
+    rubric:
+      - defines base case and inductive step clearly
+      - explains why both parts are required
+      - maps base case to before-loop initialization and inductive step to preserving the invariant on each iteration
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Reading a Proof"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st13, st15]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

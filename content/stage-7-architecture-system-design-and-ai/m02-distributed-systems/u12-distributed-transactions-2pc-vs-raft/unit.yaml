@@ -1,0 +1,50 @@
+id: s7.m02.u12
+title: Distributed transactions (2PC) vs consensus (Raft)
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u11
+objectives:
+- Implement the Two-Phase Commit (2PC) coordinator decision rule and explain why coordinator crashes block in-doubt participants.
+- Implement Raft's RequestVote RPC decision logic (term comparison, single vote per term, log up-to-date check).
+- Advance Raft's commit index using majority quorum replication and the current-term safety rule.
+- Contrast blocking atomic commit (2PC) with fault-tolerant consensus (Raft).
+skills:
+- distributed.two-phase-commit
+- distributed.raft-consensus
+- distributed.quorum-commit
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (sequences and comparisons)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: atomic commit
+  ja: 原子的コミット（分散トランザクションの参加ノード全員がコミットかアボートで一致すること）
+- en: Two-Phase Commit (2PC)
+  ja: 2相コミット（prepare相とcommit相で複数ノードの原子的コミットを行うプロトコル）
+- en: coordinator
+  ja: コーディネータ（2PCで投票を集計し最終決定を通知する調停ノード）
+- en: in-doubt transaction
+  ja: 未確定トランザクション（prepareにYESと答えた後コーディネータ障害で待機し続ける状態）
+- en: consensus
+  ja: 合意（障害が起きても複数ノードが単一の値や順序に一致する問題・プロトコル）
+- en: Raft
+  ja: Raft（リーダー選出とログ複製により理解しやすい合意を実現するアルゴリズム）
+- en: term
+  ja: ターム（Raftでリーダーの任期を数える単調増加の論理番号）
+- en: quorum (majority)
+  ja: クォーラム／過半数（Nノード中 N//2 + 1 以上のノード集合）

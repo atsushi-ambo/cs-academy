@@ -1,0 +1,54 @@
+id: s7.m04.u08
+title: Embeddings, vector search, and hybrid retrieval (BM25 + dense)
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u03
+objectives:
+- Tokenize text and compute BM25 lexical relevance scores in pure Python.
+- Explain why dense embeddings miss exact identifiers while sparse BM25 misses paraphrases.
+- Combine sparse and dense rankings using Reciprocal Rank Fusion (RRF).
+- Filter candidate documents by metadata before returning final top-k results.
+skills:
+- ai.bm25-retrieval
+- ai.hybrid-search
+- ai.reciprocal-rank-fusion
+- ai.metadata-filtering
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python re module
+  url: https://docs.python.org/3/library/re.html
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+- kind: official_doc
+  title: Python collections.Counter
+  url: https://docs.python.org/3/library/collections.html#collections.Counter
+vocab:
+- en: sparse retrieval
+  ja: 疎検索（単語の一致や出現頻度に基づくキーワード検索）
+- en: dense retrieval
+  ja: 密検索（埋め込みベクトルの近さに基づく意味検索）
+- en: BM25
+  ja: BM25（語頻度・文書長補正・希少語重みを組み合わせた検索スコア式）
+- en: hybrid retrieval
+  ja: ハイブリッド検索（キーワード検索とベクトル検索を組み合わせる手法）
+- en: Reciprocal Rank Fusion
+  ja: 逆順位融合（複数ランキングの順位の逆数を足し合わせて統合する手法）
+- en: inverse document frequency
+  ja: 逆文書頻度（文書集合全体で珍しい語ほど高く重み付けする指標）
+- en: term saturation
+  ja: 語頻度飽和（同じ語が何度も出てもスコア増加が頭打ちになる性質）
+- en: metadata filter
+  ja: メタデータフィルタ（部署・日付・テナント等の属性で候補を絞り込む条件）

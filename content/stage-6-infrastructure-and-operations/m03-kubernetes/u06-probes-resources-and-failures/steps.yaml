@@ -1,0 +1,281 @@
+unit: s6.m03.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Readiness vs liveness probes
+  body: |
+    Kubernetes kubelet runs health probes against containers.
+    A **readiness probe** decides whether a Pod should receive Service traffic. When consecutive failures reach `failureThreshold`, Kubernetes removes the Pod's IP from Service endpoints without restarting it.
+    A **liveness probe** decides whether a container is stuck. When consecutive failures reach `failureThreshold`, kubelet restarts the container.
+- id: st02
+  type: predict
+  title: Readiness failure removes traffic without restart
+  code: |
+    probe = "readiness"
+    failures = 3
+    threshold = 3
+    if failures < threshold:
+        action = "healthy"
+    elif probe == "readiness":
+        action = "remove_from_service"
+    else:
+        action = "restart_container"
+    print(action)
+  choices:
+  - text: healthy
+    why: failures (3) has reached threshold (3).
+  - text: remove_from_service
+    why: A readiness probe reaching failureThreshold removes the Pod from Service endpoints.
+  - text: restart_container
+    why: Only liveness or startup probes restart the container.
+  - text: oom_killed
+    why: Probes do not trigger OOMKilled.
+  answer: 1
+  hint_levels:
+  - Check whether failures < threshold (3 < 3 is False).
+  - Check the elif branch for probe == "readiness".
+  - It assigns and prints "remove_from_service".
+- id: st03
+  type: try
+  title: Trigger a liveness restart
+  task: Change failures so the liveness probe reaches threshold and prints "restart_container".
+  starter: |
+    failures = 1
+    threshold = 3
+    print("restart_container" if failures >= threshold else "healthy")
+  check:
+    stdout_line: restart_container
+- id: st04
+  type: read
+  title: Resource requests vs limits
+  body: |
+    Every container can declare `requests` (minimum guaranteed CPU and memory used by the scheduler) and `limits` (maximum allowed at runtime).
+    A node can schedule a Pod only if its free CPU (millicores) and free memory (MiB) are both at least the Pod's requests.
+    Exceeding a CPU limit throttles the container; exceeding a memory limit kills it with `OOMKilled` (exit code `137`).
+- id: st05
+  type: predict
+  title: Check whether a node can fit a Pod
+  code: |
+    node_free = {"cpu_m": 500, "mem_mi": 512}
+    pod_req = {"cpu_m": 250, "mem_mi": 768}
+    fits = node_free["cpu_m"] >= pod_req["cpu_m"] and node_free["mem_mi"] >= pod_req["mem_mi"]
+    print(fits)
+  choices:
+  - text: 'True'
+    why: CPU fits (500 >= 250), but memory does not (512 < 768).
+  - text: 'False'
+    why: Both CPU and memory must fit; 512 MiB is less than 768 MiB.
+  - text: '512'
+    why: The expression uses logical and, so it prints a boolean.
+  - text: '250'
+    why: fits is a boolean, not a number.
+  answer: 1
+  hint_levels:
+  - 'Check CPU: 500 >= 250 is True.'
+  - 'Check memory: 512 >= 768 is False.'
+  - True and False evaluates to False.
+- id: st06
+  type: predict
+  title: Exit code 137 signals OOMKilled
+  code: |
+    exit_code = 137
+    oom = True
+    print("oom_killed" if oom or exit_code == 137 else "error")
+  choices:
+  - text: error
+    why: Both oom and exit_code == 137 are True.
+  - text: '137'
+    why: The ternary prints a status string, not the exit code number.
+  - text: oom_killed
+    why: The condition is True, so it prints "oom_killed".
+  - text: healthy
+    why: '"healthy" is not even a branch in the expression.'
+  answer: 2
+  hint_levels:
+  - Evaluate the condition oom or exit_code == 137.
+  - Since it is True, pick the left branch of the ternary expression.
+  - It prints "oom_killed".
+- id: st07
+  type: fix
+  title: Fix CrashLoopBackOff backoff calculation
+  task: |
+    Fix backoff_seconds(restarts). Kubernetes doubles the restart delay starting
+    at 10s (10, 20, 40, 80, 160, 300) and caps it at 300 seconds.
+    For restarts <= 0 return 0.
+  starter: |
+    def backoff_seconds(restarts):
+        if restarts <= 0:
+            return 0
+        return 10 * (2 ** (restarts - 1))
+  solution: |
+    def backoff_seconds(restarts):
+        if restarts <= 0:
+            return 0
+        return min(300, 10 * (2 ** (restarts - 1)))
+  tests: |
+    assert backoff_seconds(0) == 0
+    assert backoff_seconds(1) == 10
+    assert backoff_seconds(2) == 20
+    assert backoff_seconds(5) == 160
+    assert backoff_seconds(6) == 300
+    assert backoff_seconds(10) == 300
+  hint_levels:
+  - Look at what happens when restarts is 6 or larger.
+  - 10 * 2**5 is 320, which exceeds the 300-second cap.
+  - Wrap the result with min(300, ...).
+  explanation: CrashLoopBackOff uses exponential backoff capped at 5 minutes (300 seconds).
+- id: st08
+  type: parsons
+  title: Order the probe failure decision
+  task: Arrange the lines so that 2 consecutive failures against a threshold of 3 prints "healthy".
+  lines:
+  - failures = 2
+  - threshold = 3
+  - failed = failures >= threshold
+  - print("restart_container" if failed else "healthy")
+  expected_stdout: healthy
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st09
+  type: code
+  title: Decide probe action
+  task: |
+    Implement probe_action(kind, consecutive_failures, threshold).
+    kind is "readiness", "liveness", or "startup".
+    If consecutive_failures < threshold, return "healthy".
+    Otherwise return "remove_from_service" for "readiness", and "restart_container" for "liveness" or "startup".
+  exercise: exercises/practice.py
+  function: probe_action
+  test_class: ProbeAction
+  hint_levels:
+  - Check consecutive_failures < threshold first and return "healthy".
+  - Distinguish "readiness" from "liveness"/"startup".
+  - Return "remove_from_service" for readiness and "restart_container" otherwise.
+- id: st10
+  type: read
+  title: Reading container failure states
+  body: |
+    When a Pod is unhealthy, `kubectl describe pod` shows the current state, last termination exit code, OOMKilled flag, and restart count.
+    Exit code `0` means normal completion; `137` with `oom_killed=True` means the container exceeded its memory limit; repeated non-zero exits with growing restarts enter `CrashLoopBackOff`.
+- id: st11
+  type: predict
+  title: CPU limit throttles instead of killing
+  code: |
+    cpu_used = 600
+    cpu_limit = 500
+    mem_used = 200
+    mem_limit = 512
+    if mem_used > mem_limit:
+        state = "oom_killed"
+    elif cpu_used > cpu_limit:
+        state = "throttled"
+    else:
+        state = "ok"
+    print(state)
+  choices:
+  - text: oom_killed
+    why: Memory usage (200) is below the memory limit (512).
+  - text: throttled
+    why: CPU usage (600) exceeds cpu_limit (500), which causes CPU throttling.
+  - text: ok
+    why: cpu_used > cpu_limit is True, so it enters the elif branch.
+  - text: crash_loop
+    why: CPU throttling slows the container rather than crashing it.
+  answer: 1
+  hint_levels:
+  - Compare mem_used (200) with mem_limit (512).
+  - Compare cpu_used (600) with cpu_limit (500).
+  - The elif branch sets state to "throttled".
+- id: st12
+  type: predict
+  title: Detect CrashLoopBackOff from restarts
+  code: |
+    exit_code = 1
+    restarts = 4
+    print("crash_loop" if exit_code != 0 and restarts >= 3 else "error")
+  choices:
+  - text: error
+    why: Both exit_code != 0 and restarts >= 3 are True.
+  - text: crash_loop
+    why: Repeated non-zero exits (restarts=4 >= 3) indicate a crash loop.
+  - text: completed
+    why: Exit code 1 is a failure, not clean completion.
+  - text: '4'
+    why: The code prints a status label, not the restart count.
+  answer: 1
+  hint_levels:
+  - Check exit_code != 0 (True) and restarts >= 3 (True).
+  - Since both are True, the left ternary branch is chosen.
+  - It prints "crash_loop".
+- id: st13
+  type: code
+  title: Check if a node can schedule a Pod
+  task: |
+    Implement can_schedule_pod(node_free, pod_requests).
+    Both arguments are dicts with integer keys "cpu_m" and "mem_mi".
+    Return True if node_free has at least pod_requests for both CPU and memory,
+    else False. Do not mutate either dict.
+  exercise: exercises/practice.py
+  function: can_schedule_pod
+  test_class: CanSchedulePod
+  hint_levels:
+  - Compare node_free["cpu_m"] >= pod_requests["cpu_m"].
+  - Also compare node_free["mem_mi"] >= pod_requests["mem_mi"].
+  - Return True only when both comparisons hold.
+- id: st14
+  type: code
+  title: Classify container status
+  task: |
+    Implement classify_container_status(exit_code, restart_count, oom_killed).
+    exit_code is None (still running) or an int.
+    Return:
+    - "running" if exit_code is None
+    - "completed" if exit_code == 0
+    - "oom_killed" if oom_killed is True or exit_code == 137
+    - "crash_loop" if restart_count >= 3
+    - "error" otherwise.
+  exercise: exercises/practice.py
+  function: classify_container_status
+  test_class: ClassifyContainerStatus
+  hint_levels:
+  - Handle exit_code is None first, then exit_code == 0.
+  - Check oom_killed or exit_code == 137 before restart_count >= 3.
+  - Fall back to "error" for a non-zero exit with fewer than 3 restarts.
+- id: st15
+  type: explain
+  title: Explain why readiness and liveness probes differ
+  prompt: In 2-4 sentences, explain why you should not put an external database ping inside a liveness probe, and what happens if a Pod exceeds its memory limit.
+  rubric:
+  - Explain that a failing liveness probe restarts the container, which will not fix a database outage and can worsen recovery.
+  - State that a readiness probe instead removes the Pod from Service endpoints without restarting it.
+  - State that exceeding a memory limit causes OOMKilled (exit code 137).
+  model_answer: A failing liveness probe causes kubelet to restart the container, so checking an external database in a liveness probe triggers unnecessary restart storms during a DB blip. Readiness probes should handle dependency availability by removing the Pod from Service endpoints without restarting it. If a container exceeds its memory limit, the kernel kills it with OOMKilled (exit code 137).
+- id: st16
+  type: terminal
+  title: 'Optional terminal: observe OOMKilled in kind'
+  guide: handson.md
+  check: Run the OOM demo Pod and verify OOMKilled and exit code 137 in kubectl describe pod.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the container status classification tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

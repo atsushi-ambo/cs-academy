@@ -1,0 +1,2 @@
+- find: 'ws = {"tabSize": 4}'
+  replace: 'ws = {"tabSize": 2}'

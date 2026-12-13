@@ -1,0 +1,281 @@
+unit: s6.m01.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why servers use systemd
+  body: |
+    A web API on a Linux server cannot stay tied to your terminal window. When you close SSH,
+    the service must keep running, start again after a reboot, and recover from unexpected crashes.
+
+    `systemd` is PID 1 on most modern Linux servers. It manages services using plain-text unit files
+    with sections like `[Unit]`, `[Service]`, and `[Install]`.
+    `ExecStart` tells systemd what command to run, `After=network.target` sets ordering, and
+    `Restart=on-failure` tells systemd to restart the process only when it exits with a non-zero code.
+- id: st02
+  type: predict
+  title: Restart policy on clean exit
+  code: |
+    policy = "on-failure"
+    exit_code = 0
+    restart = (policy == "always") or (policy == "on-failure" and exit_code != 0)
+    print("restart" if restart else "stay stopped")
+  choices:
+  - text: stay stopped
+    why: Exit code 0 is a clean stop, so on-failure does not restart the service.
+  - text: restart
+    why: on-failure only restarts on a non-zero exit code.
+  - text: 'True'
+    why: The code prints a status label, not a boolean.
+  - text: crashed
+    why: Exit code 0 means the process exited cleanly.
+  answer: 0
+  hint_levels:
+  - Check what exit_code == 0 means in Unix processes.
+  - Evaluate both sides of the `or` expression with policy = "on-failure" and exit_code = 0.
+  - Both sides are False, so the ternary prints "stay stopped".
+- id: st03
+  type: try
+  title: Trigger an on-failure restart
+  task: Change only exit_code so the service restarts under the on-failure policy.
+  starter: |
+    policy = "on-failure"
+    exit_code = 0
+    restart = (policy == "always") or (policy == "on-failure" and exit_code != 0)
+    print("restart" if restart else "stay stopped")
+  check:
+    stdout_line: restart
+- id: st04
+  type: fix
+  title: Fix the restart policy check
+  task: |
+    Fix should_restart(policy, exit_code).
+    Supported policies are "no", "on-failure", and "always".
+    Return True for "always", True for "on-failure" only when exit_code != 0, and False for "no".
+  starter: |
+    def should_restart(policy, exit_code):
+        if policy == "always":
+            return True
+        if policy == "on-failure":
+            return True
+        return False
+  solution: |
+    def should_restart(policy, exit_code):
+        if policy == "always":
+            return True
+        if policy == "on-failure":
+            return exit_code != 0
+        return False
+  tests: |
+    assert should_restart("always", 0) is True
+    assert should_restart("always", 1) is True
+    assert should_restart("on-failure", 0) is False
+    assert should_restart("on-failure", 137) is True
+    assert should_restart("no", 1) is False
+    assert should_restart("no", 0) is False
+  hint_levels:
+  - Look closely at the "on-failure" branch.
+  - A clean exit has exit_code == 0 and should not trigger an on-failure restart.
+  - Return exit_code != 0 when policy == "on-failure".
+  explanation: Under Restart=on-failure, systemd restarts a service only after an abnormal exit (non-zero status or signal), not after a clean exit 0.
+- id: st05
+  type: read
+  title: Reading systemd unit files
+  body: |
+    A `.service` unit file groups `Key=Value` pairs under `[Section]` headers.
+    Lines starting with `#` or `;` are comments, and blank lines are ignored.
+
+    Common keys in `[Service]` include `User`, `WorkingDirectory`, `ExecStart`, and `Restart`.
+    When debugging why a service failed to start, always check `[Service]` first: a wrong binary path
+    or missing working directory is one of the most frequent causes.
+- id: st06
+  type: predict
+  title: Parsing a Key=Value line with equals in the value
+  code: |
+    line = "Environment=APP_ENV=prod"
+    key, value = line.split("=", 1)
+    print(f"{key} -> {value}")
+  choices:
+  - text: Environment -> APP_ENV=prod
+    why: split("=", 1) splits only on the first "=" so APP_ENV=prod stays intact.
+  - text: Environment -> APP_ENV
+    why: The second "=" is not split because maxsplit is 1.
+  - text: APP_ENV -> prod
+    why: The first key before "=" is Environment.
+  - text: ValueError
+    why: With maxsplit=1 there are always at most two parts when "=" is present.
+  answer: 0
+  hint_levels:
+  - Notice the second argument `1` in `line.split("=", 1)`.
+  - It limits splitting to a single cut at the first equals sign.
+  - key is "Environment" and value is "APP_ENV=prod".
+- id: st07
+  type: parsons
+  title: Extract ExecStart from a unit snippet
+  task: Order the lines to read the ExecStart value from the unit lines and print it.
+  lines:
+  - 'lines = ["[Service]", "User=app", "ExecStart=/usr/bin/python3 app.py"]'
+  - settings = {}
+  - 'for line in lines:'
+  - '    if "=" in line:'
+  - '        k, v = line.split("=", 1)'
+  - '        settings[k] = v'
+  - 'print(settings["ExecStart"])'
+  expected_stdout: /usr/bin/python3 app.py
+- id: st08
+  type: code
+  title: Parse one section of a systemd unit file
+  task: |
+    Implement parse_unit_section(lines, section).
+    Given an iterable of unit file lines and a section name like "Service",
+    return a dict of key -> value pairs belonging to `[<section>]`.
+    Ignore blank lines and lines starting with "#" or ";" (after stripping whitespace).
+    Split each key/value on the first "=" and strip surrounding whitespace from both.
+  exercise: exercises/practice.py
+  function: parse_unit_section
+  test_class: ParseUnitSection
+  hint_levels:
+  - Track the current section name whenever you see a line starting with "[" and ending with "]".
+  - Skip blank lines and comment lines starting with "#" or ";".
+  - When inside the target section and "=" is in the line, split on "=" once and store stripped key and value.
+- id: st09
+  type: read
+  title: Reading logs with journalctl
+  body: |
+    `systemd` captures standard output and standard error from every managed service into `journald`.
+    You query it with `journalctl -u notes-api.service -p err -n 50`.
+
+    Syslog priorities are numbers from 0 to 7, where **smaller means more severe**:
+    0 = emerg, 1 = alert, 2 = crit, 3 = err, 4 = warning, 5 = notice, 6 = info, 7 = debug.
+    Passing `-p err` (priority 3) shows priorities 0, 1, 2, and 3—everything at least as severe as error.
+- id: st10
+  type: predict
+  title: Syslog priority direction
+  code: |
+    logs = [("err", 3), ("warning", 4), ("crit", 2), ("info", 6)]
+    severe = [name for name, prio in logs if prio <= 3]
+    print(", ".join(severe))
+  choices:
+  - text: err, crit
+    why: Priorities 3 (err) and 2 (crit) are both <= 3.
+  - text: err, warning, info
+    why: Higher numbers are less severe in syslog; 4 and 6 are excluded by <= 3.
+  - text: crit
+    why: The check is <= 3, so err (3) is included too.
+  - text: warning, info
+    why: Those have priority numbers greater than 3.
+  answer: 0
+  hint_levels:
+  - Remember that lower syslog numbers mean higher severity.
+  - Check which tuples satisfy prio <= 3.
+  - 'Entries "err" (3) and "crit" (2) match, in original list order.'
+- id: st11
+  type: code
+  title: Filter journald entries by unit and severity
+  task: |
+    Implement filter_journal(entries, unit, min_priority).
+    Each entry in entries is a dict with keys "unit", "priority" (int 0..7), and "message".
+    Return a list of messages for entries matching `unit` whose priority is at least as severe
+    as `min_priority` (i.e. entry["priority"] <= min_priority), preserving order.
+  exercise: exercises/practice.py
+  function: filter_journal
+  test_class: FilterJournal
+  hint_levels:
+  - Remember that higher severity means a smaller priority number.
+  - Check both entry["unit"] == unit and entry["priority"] <= min_priority.
+  - Return only entry["message"] for each matching entry, in order.
+- id: st12
+  type: predict
+  title: Active state vs sub-state
+  code: |
+    active = "active"
+    sub = "running"
+    restarts = 0
+    print(active == "active" and sub == "running" and restarts == 0)
+  choices:
+  - text: 'True'
+    why: The unit is active, its sub-state is running, and it has not restarted.
+  - text: 'False'
+    why: All three conditions evaluate to True.
+  - text: active
+    why: The expression combines booleans with `and`, producing a boolean.
+  - text: running
+    why: The comparison returns True, not the string sub-state.
+  answer: 0
+  hint_levels:
+  - Evaluate each of the three equality checks.
+  - active == "active" is True, sub == "running" is True, restarts == 0 is True.
+  - Combining True with `and` prints True.
+- id: st13
+  type: predict
+  title: Detecting a crash loop
+  code: |
+    active = "activating"
+    restarts = 6
+    max_restarts = 5
+    status = "crashloop" if restarts >= max_restarts else active
+    print(status)
+  choices:
+  - text: crashloop
+    why: 6 restarts meets or exceeds max_restarts (5), flagging a crash loop.
+  - text: activating
+    why: Because restarts >= max_restarts is True, the ternary selects "crashloop".
+  - text: '6'
+    why: The ternary returns a status label, not the restart count.
+  - text: healthy
+    why: A service restarting repeatedly is not healthy.
+  answer: 0
+  hint_levels:
+  - Compare restarts (6) with max_restarts (5).
+  - 6 >= 5 is True.
+  - The conditional expression evaluates to "crashloop".
+- id: st14
+  type: code
+  title: Classify systemd service health
+  task: |
+    Implement service_health(active_state, sub_state, restarts, max_restarts).
+    - Return "crashloop" if restarts >= max_restarts.
+    - Otherwise, if active_state == "active" and sub_state == "running":
+      return "healthy" if restarts == 0 else "degraded".
+    - Otherwise return "down".
+  exercise: exercises/practice.py
+  function: service_health
+  test_class: ServiceHealth
+  hint_levels:
+  - Check the crashloop condition (restarts >= max_restarts) first.
+  - Next check if active_state == "active" and sub_state == "running".
+  - Inside the running branch, distinguish 0 restarts ("healthy") from > 0 restarts ("degraded"); everything else is "down".
+- id: st15
+  type: explain
+  title: Explain a failing service to a teammate
+  prompt: In 2–4 sentences, explain how you would investigate a systemd service `notes-api.service` that shows `active (auto-restart)` with 8 restarts.
+  rubric:
+  - Mention checking `systemctl status notes-api.service` or `journalctl -u notes-api.service` for error logs and exit code.
+  - Explain that repeated restarts indicate a crash loop (often bad config, missing env var, or port conflict).
+  - Note checking the unit file's `ExecStart` or `Environment` settings before reloading and restarting.
+  model_answer: I would run `systemctl status notes-api.service` and `journalctl -u notes-api.service -p err -n 50` to see the exit code and recent error messages. Seeing 8 restarts means the service is in a crash loop, likely from a bad ExecStart command, missing environment variable, or port already in use. After fixing the root cause or unit file, I would run `systemctl daemon-reload` if the unit changed and restart the service.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: inspect systemd and journald'
+  guide: handson.md
+  check: List running services, view a unit file with systemctl cat, and filter logs by priority.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st10
+  - st12
+  - st13
+  - st14
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st10
+  - st12
+  - st13
+  vocab: true

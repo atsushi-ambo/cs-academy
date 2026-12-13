@@ -1,0 +1,284 @@
+unit: s7.m03.u18
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Limit order books and price-time priority
+  body: |
+    An exchange **order book** matches buyers (**bids**) and sellers (**asks**) for a ticker symbol.
+    A **limit order** specifies the worst price a trader will accept, whereas a **market order** executes immediately against the best available resting quotes.
+    To stay fair, the book enforces **price-time priority**: bids rank highest price first and asks rank lowest price first, with same-price ties broken by earliest arrival **sequencer** number (`seq`).
+- id: st02
+  type: read
+  title: Crossing the spread and partial fills
+  body: |
+    The gap between the highest bid and lowest ask is the **bid-ask spread**.
+    When an incoming limit buy has `buy_limit >= best_ask`, the orders cross and trade at the **resting ask's price**.
+    If the resting ask has fewer shares than the incoming buy order, the engine records a **partial fill** and keeps matching deeper price levels until filled or no qualifying ask remains.
+- id: st03
+  type: predict
+  title: Break a same-price tie with sequence numbers
+  code: |
+    asks = [
+        {"id": "s1", "price": 10050, "seq": 2},
+        {"id": "s2", "price": 10050, "seq": 1},
+    ]
+    best = min(asks, key=lambda o: (o["price"], o["seq"]))
+    print(best["id"])
+  answer: 1
+  choices:
+  - text: s1
+    why: Both asks share price 10050, so time priority picks seq 1 (s2) over seq 2 (s1).
+  - text: s2
+    why: At equal prices (10050), price-time priority selects the lower sequence number (seq 1).
+  - text: '10050'
+    why: print(best["id"]) outputs the order ID string, not its price.
+  - text: '1'
+    why: best["id"] is "s2", whereas 1 is best["seq"].
+  hint_levels:
+  - Compare the tuple keys (10050, 2) and (10050, 1).
+  - (10050, 1) is smaller, so best is s2.
+  - best["id"] prints s2.
+- id: st04
+  type: try
+  title: Cross the bid-ask spread with a limit buy
+  task: Change buy_limit from 10000 to 10100 so the buy order crosses best_ask and prints True.
+  starter: |
+    buy_limit = 10000
+    best_ask = 10100
+    print(buy_limit >= best_ask)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Sort an order book side by price-time priority
+  task: |
+    Write sort_book_side(orders, side).
+    orders is a list of dicts {"order_id": str, "price_cents": int, "qty": int, "seq": int}.
+    Validate side is "buy" or "sell"; otherwise raise ValueError.
+    Filter out inactive orders where qty <= 0, then return a new sorted list:
+    - For "buy": highest price_cents first, ties broken by lowest seq.
+    - For "sell": lowest price_cents first, ties broken by lowest seq.
+  exercise: exercises/practice.py
+  function: sort_book_side
+  test_class: SortBookSide
+  hint_levels:
+  - Raise ValueError if side not in ("buy", "sell"), and filter orders to qty > 0.
+  - 'Use key=lambda o: (-o["price_cents"], o["seq"]) for "buy".'
+  - 'Use key=lambda o: (o["price_cents"], o["seq"]) for "sell".'
+- id: st06
+  type: predict
+  title: Determine the execution price of a crossing order
+  code: |
+    resting_ask_price = 10050
+    incoming_buy_limit = 10200
+    exec_price = resting_ask_price if incoming_buy_limit >= resting_ask_price else None
+    print(exec_price)
+  answer: 0
+  choices:
+  - text: '10050'
+    why: Crossing orders execute at the resting order's price (10050), giving price improvement to the buyer.
+  - text: '10200'
+    why: 10200 is the buyer's maximum limit, not the resting ask's price on the book.
+  - text: None
+    why: Because 10200 >= 10050, the order crosses and executes.
+  - text: '150'
+    why: exec_price is the trade price (10050), not the price difference.
+  hint_levels:
+  - Check whether incoming_buy_limit (10200) >= resting_ask_price (10050).
+  - The condition is True, so exec_price gets resting_ask_price.
+  - It prints 10050.
+- id: st07
+  type: fix
+  title: Compute trading fees in exact integer basis points
+  task: |
+    Fix calculate_fee_cents(price_cents, qty, fee_bps) to compute exact floor integer trading fees in cents.
+    1 basis point (bps) is 1/100th of 1 percent (1 / 10000).
+    Validate price_cents > 0, qty > 0, and fee_bps >= 0 are all ints (not bool); otherwise raise ValueError.
+    Return (price_cents * qty * fee_bps) // 10000 without float arithmetic.
+  starter: |
+    def calculate_fee_cents(price_cents, qty, fee_bps):
+        return int(price_cents * qty * (fee_bps / 100))
+  solution: |
+    def calculate_fee_cents(price_cents, qty, fee_bps):
+        if (
+            type(price_cents) is not int
+            or price_cents <= 0
+            or type(qty) is not int
+            or qty <= 0
+            or type(fee_bps) is not int
+            or fee_bps < 0
+        ):
+            raise ValueError("Invalid fee parameters")
+        return (price_cents * qty * fee_bps) // 10000
+  tests: |
+    assert calculate_fee_cents(10000, 10, 25) == 250
+    assert calculate_fee_cents(10000, 1, 0) == 0
+    assert calculate_fee_cents(333, 3, 15) == 1
+    for bad in ((0, 1, 10), (100, 0, 10), (100, 1, -1), (True, 1, 10)):
+        try:
+            calculate_fee_cents(*bad)
+            assert False, f"expected ValueError for {bad}"
+        except ValueError:
+            pass
+  hint_levels:
+  - Dividing fee_bps by 100 treats basis points as percent (100x too large) and introduces floats.
+  - Validate that price_cents, qty, and fee_bps are ints (not bool) within valid bounds.
+  - Return (price_cents * qty * fee_bps) // 10000.
+  explanation: |-
+    Basis points represent 1/10000 of notional value, not 1/100.
+    Integer floor division avoids float rounding errors on large trade notionals.
+- id: st08
+  type: code
+  title: Calculate the bid-ask spread in cents
+  task: |
+    Write best_spread_cents(bids, asks).
+    bids and asks are lists of order dicts with keys "price_cents" and "qty".
+    Ignore orders where qty <= 0.
+    If either active bids or active asks is empty, return None.
+    Otherwise return best_ask - best_bid, where best_bid is the maximum active bid price
+    and best_ask is the minimum active ask price.
+  exercise: exercises/practice.py
+  function: best_spread_cents
+  test_class: BestSpreadCents
+  hint_levels:
+  - Filter both lists to orders with qty > 0 first.
+  - Return None if either filtered list is empty.
+  - Compute min(ask prices) - max(bid prices).
+- id: st09
+  type: predict
+  title: Track remaining quantity after a partial fill
+  code: |
+    buy_qty = 10
+    ask_qty = 4
+    fill = min(buy_qty, ask_qty)
+    print(buy_qty - fill)
+  answer: 2
+  choices:
+  - text: '4'
+    why: 4 is the filled quantity; the code prints the unfilled remainder buy_qty - fill.
+  - text: '10'
+    why: 4 shares matched against the resting ask, leaving fewer than 10.
+  - text: '6'
+    why: min(10, 4) fills 4 shares, leaving 10 - 4 = 6 shares to match deeper or rest on the book.
+  - text: '0'
+    why: The resting ask only had 4 shares, so 6 shares remain unfilled.
+  hint_levels:
+  - fill = min(10, 4) = 4.
+  - 'Subtract fill from buy_qty: 10 - 4.'
+  - Prints 6.
+- id: st10
+  type: read
+  title: Single-writer matching engine and event log recovery
+  body: |
+    High-throughput exchanges avoid distributed database locks in the matching path.
+    Instead, a **sequencer** stamps every validated order with a monotonic `seq` number and routes each ticker symbol to a dedicated single-threaded **matching engine** holding its **order book** in memory.
+    Trade executions are appended to a durable log so market data feeds and clearing ledgers update asynchronously, and a restarted engine recovers exact state by replaying the sequenced log.
+- id: st11
+  type: parsons
+  title: Select the top ask in price-time priority
+  task: Order the lines to sort two asks by (price, seq) and print the winning order ID.
+  lines:
+  - 'asks = [{"id": "a1", "p": 5020, "seq": 1}, {"id": "a2", "p": 5010, "seq": 2}]'
+  - 'asks.sort(key=lambda a: (a["p"], a["seq"]))'
+  - best = asks[0]
+  - print(best["id"])
+  expected_stdout: a2
+  hint_levels:
+  - Initialize asks before sorting.
+  - Sort by (a["p"], a["seq"]) so the lowest price comes first.
+  - Grab asks[0] and print its "id".
+- id: st12
+  type: predict
+  title: Compute the bid-ask spread
+  code: |
+    best_bid = 10010
+    best_ask = 10025
+    print(best_ask - best_bid)
+  answer: 0
+  choices:
+  - text: '15'
+    why: The bid-ask spread is best_ask - best_bid = 10025 - 10010 = 15 cents.
+  - text: '-15'
+    why: best_ask is subtracted from in the order best_ask - best_bid.
+  - text: '10025'
+    why: The code prints the difference between best_ask and best_bid.
+  - text: '10010'
+    why: The spread is the gap between the two prices, 15 cents.
+  hint_levels:
+  - Subtract best_bid (10010) from best_ask (10025).
+  - 10025 - 10010 = 15.
+  - Prints 15.
+- id: st13
+  type: predict
+  title: Rest a non-crossing limit order on the book
+  code: |
+    buy_limit = 9950
+    best_ask = 10000
+    print("match" if buy_limit >= best_ask else "rest_on_book")
+  answer: 3
+  choices:
+  - text: match
+    why: A buy limit of 9950 is below the lowest ask of 10000, so it cannot execute immediately.
+  - text: '9950'
+    why: The conditional prints a status string, not a price.
+  - text: '10000'
+    why: The expression prints "match" or "rest_on_book".
+  - text: rest_on_book
+    why: Because 9950 < 10000, the limit buy waits on the bid side until a seller meets 9950.
+  hint_levels:
+  - Evaluate 9950 >= 10000 (False).
+  - Take the else branch of the conditional.
+  - Prints rest_on_book.
+- id: st14
+  type: code
+  title: Match an incoming limit buy order against resting asks
+  task: |
+    Write match_limit_buy(asks, buy_order).
+    asks is a list of sell dicts {"order_id": str, "price_cents": int, "qty": int, "seq": int}.
+    buy_order is a dict {"order_id": str, "price_cents": int, "qty": int, "seq": int}.
+    Validate buy_order["price_cents"] and buy_order["qty"] are ints (not bool) > 0; otherwise raise ValueError.
+    Match buy_order against active asks sorted by (price_cents, seq) while remaining > 0 and ask["price_cents"] <= buy_order["price_cents"].
+    For each match, execute fill = min(remaining, ask["qty"]) at ask["price_cents"], append {"buy_id": buy_order["order_id"], "sell_id": ask["order_id"], "price_cents": ask["price_cents"], "qty": fill} to trades, and decrement both quantities.
+    Update asks in place to keep only remaining asks with qty > 0, and return {"trades": trades, "remaining_qty": remaining}.
+  exercise: exercises/practice.py
+  function: match_limit_buy
+  test_class: MatchLimitBuy
+  hint_levels:
+  - Validate buy_order["price_cents"] and buy_order["qty"] first, then sort active asks by (price_cents, seq).
+  - Loop through sorted asks, breaking when remaining == 0 or ask["price_cents"] > buy_order["price_cents"].
+  - 'Update asks[:] in place to remove filled asks (qty == 0) and return {"trades": trades, "remaining_qty": remaining}.'
+- id: st15
+  type: terminal
+  title: Trace price-time priority and partial fills
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain order book matching and single-writer partitioning
+  prompt: In three to five English sentences, explain price-time priority, how crossing limit orders execute with partial fills, and why exchanges partition matching engines by ticker symbol behind a sequencer.
+  rubric:
+  - Explain price-time priority (best price first, earliest sequence on ties).
+  - Explain execution at the resting order's price and partial fills leaving remainder on the book.
+  - Explain partitioning single-threaded matching engines by symbol behind a sequencer for low latency and replayable determinism.
+  model_answer: A trading platform achieves determinism and low latency by partitioning its in-memory matching engines by ticker symbol behind a sequencer that assigns monotonic sequence numbers. Each order book ranks bids highest-price-first and asks lowest-price-first, breaking ties by earliest sequence number under price-time priority. When an incoming limit order crosses the spread, it executes at the resting order's price, supports partial fills, and persists executions asynchronously via an append-only log.
+- id: st17
+  type: boss
+  title: Order book and matching engine challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

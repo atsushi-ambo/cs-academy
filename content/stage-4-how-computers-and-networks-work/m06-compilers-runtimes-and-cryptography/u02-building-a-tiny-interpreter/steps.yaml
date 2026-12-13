@@ -1,0 +1,368 @@
+unit: s4.m06.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Walk the AST to compute a value
+  body: |
+    Once a parser produces an AST, a **tree-walk evaluator** (the simplest kind of **interpreter**) computes the program's result by recursively dispatching on each node tag:
+    - `("num", 42)` returns `42`
+    - `("var", "x")` looks up `"x"` in the current **environment** dictionary
+    - `("binop", "+", left, right)` evaluates `left` and `right`, then adds them
+- id: st02
+  type: read
+  title: Environments, scope, and shadowing
+  body: |
+    An **environment** maps variable names to values (each entry is a **binding**).
+    A `("let", name, val_expr, body_expr)` expression introduces a local **scope**: it evaluates `body_expr` in a new dictionary `{**env, name: val}` so the outer environment is untouched.
+    If `name` already exists in the outer environment, the inner binding temporarily hides it — this is called **shadowing**.
+- id: st03
+  type: predict
+  title: Evaluate a let expression with shadowing
+  code: |
+    def ev(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            return ev(node[2], env) + ev(node[3], env)
+        if tag == "let":
+            val = ev(node[2], env)
+            return ev(node[3], {**env, node[1]: val})
+
+    outer = {"x": 10}
+    ast = ("let", "x", ("num", 3), ("binop", "+", ("var", "x"), ("num", 1)))
+    print(ev(ast, outer), outer["x"])
+  choices:
+  - text: '4 10'
+    why: Inside let, x is shadowed to 3 (so x + 1 == 4), while outer["x"] stays 10.
+  - text: '4 3'
+    why: "Creating {**env, ...} does not mutate the outer dict."
+  - text: '11 10'
+    why: The inner binding x = 3 shadows outer x = 10 while evaluating the body.
+  - text: '14 10'
+    why: Shadowing replaces x in the child scope rather than adding to it.
+  answer: 0
+  hint_levels:
+  - "In the let branch, val = 3 and the body evaluates with {\"x\": 3}."
+  - So ev(ast, outer) returns 3 + 1 = 4.
+  - "Because {**env, ...} makes a new dict, outer[\"x\"] remains 10."
+- id: st04
+  type: read
+  title: Conditionals must evaluate only one branch
+  body: |
+    A naive interpreter might evaluate both branches of `("if", cond, then_expr, else_expr)` before checking `cond`.
+    That breaks short-circuiting and crashes on guards like `if x != 0 then 10 // x else 0`.
+    Always evaluate `cond` first, then evaluate *only* `then_expr` if truthy (`!= 0`), or *only* `else_expr` otherwise.
+- id: st05
+  type: predict
+  title: Lazy branch evaluation avoids division by zero
+  code: |
+    def ev(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            a, b = ev(node[2], env), ev(node[3], env)
+            return a // b if node[1] == "//" else a + b
+        if tag == "if":
+            if ev(node[1], env) != 0:
+                return ev(node[2], env)
+            return ev(node[3], env)
+
+    ast = ("if", ("var", "x"), ("binop", "//", ("num", 10), ("var", "x")), ("num", 99))
+    print(ev(ast, {"x": 0}), ev(ast, {"x": 2}))
+  choices:
+  - text: '99 5'
+    why: When x == 0, only the else branch (99) runs; when x == 2, 10 // 2 returns 5.
+  - text: '0 5'
+    why: The else branch returns 99, not 0.
+  - text: '99 99'
+    why: When x == 2, ev(cond) is 2 != 0, so the then branch runs.
+  - text: '5 99'
+    why: The first call passes x = 0 (else branch -> 99) and the second passes x = 2 (then branch -> 5).
+  answer: 0
+  hint_levels:
+  - "First call: x = 0, condition is 0 (falsy), so else branch (\"num\", 99) runs -> 99."
+  - "Second call: x = 2, condition is 2 (truthy), so 10 // 2 runs -> 5."
+  - Prints 99 5.
+- id: st06
+  type: try
+  title: Add a let binding to shadow y
+  task: Change the value bound to "y" in the let AST from 2 to 5 so the expression prints 15.
+  starter: |
+    def ev(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            a, b = ev(node[2], env), ev(node[3], env)
+            return a * b if node[1] == "*" else a + b
+        if tag == "let":
+            return ev(node[3], {**env, node[1]: ev(node[2], env)})
+
+    ast = ("let", "y", ("num", 2), ("binop", "*", ("var", "x"), ("var", "y")))
+    print(ev(ast, {"x": 3, "y": 100}))
+  check:
+    stdout_line: '15'
+- id: st07
+  type: parsons
+  title: Evaluate a nested let without mutating outer env
+  task: Bind x = 4 in a child dict, evaluate x + y, and print the result.
+  lines:
+  - 'outer = {"x": 1, "y": 6}'
+  - 'child = {**outer, "x": 4}'
+  - 'result = child["x"] + child["y"]'
+  - 'print(result, outer["x"])'
+  expected_stdout: '10 1'
+- id: st08
+  type: fix
+  title: Keep let bindings from leaking to the outer scope
+  task: 'Fix eval_let so evaluating a let expression does not modify the caller''s env dictionary.'
+  starter: |
+    def eval_let(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            return eval_let(node[2], env) + eval_let(node[3], env)
+        if tag == "let":
+            env[node[1]] = eval_let(node[2], env)
+            return eval_let(node[3], env)
+  solution: |
+    def eval_let(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            return eval_let(node[2], env) + eval_let(node[3], env)
+        if tag == "let":
+            val = eval_let(node[2], env)
+            child = {**env, node[1]: val}
+            return eval_let(node[3], child)
+  tests: |
+    env = {"x": 10}
+    ast = ("binop", "+", ("let", "x", ("num", 2), ("var", "x")), ("var", "x"))
+    assert eval_let(ast, env) == 12
+    assert env == {"x": 10}
+  hint_levels:
+  - In ("binop", "+", let x=2 in x, x), what should the right ("var", "x") see?
+  - Mutating env[node[1]] = ... leaks x = 2 into the right sibling and caller's dict.
+  - "Create child = {**env, node[1]: val} and pass child to eval_let(node[3], child)."
+  explanation: Passing a new child dict isolates the let binding to its body and preserves the enclosing scope.
+- id: st09
+  type: code
+  title: Implement a tree-walk AST evaluator
+  task: 'Evaluate AST nodes supporting ("num", n), ("var", name), ("binop", op, l, r) for +,-,*,//, ("let", name, val_expr, body_expr), and ("if", cond, then_expr, else_expr). Raise NameError for undefined variables. Do not mutate env.'
+  exercise: exercises/practice.py
+  function: eval_ast
+  test_class: EvalAst
+  hint_levels:
+  - "Dispatch on node[0]: handle num, var (check name in env or raise NameError), binop, let, and if."
+  - For if, evaluate cond first and evaluate only one of then_expr or else_expr.
+  - "For let, compute val in env and evaluate body_expr in {**env, name: val}."
+- id: st10
+  type: predict
+  title: Execute sequential assignment statements
+  code: |
+    env = {}
+    stmts = [("assign", "a", 5), ("assign", "b", "a+3")]
+    env["a"] = 5
+    env["b"] = env["a"] + 3
+    print(env["b"], sorted(env.keys()))
+  choices:
+  - text: "8 ['a', 'b']"
+    why: Assigning a = 5 makes 'a' visible to the next statement b = a + 3 = 8.
+  - text: "3 ['a', 'b']"
+    why: env["a"] is 5, so 5 + 3 = 8.
+  - text: "8 ['b', 'a']"
+    why: sorted(env.keys()) orders 'a' before 'b'.
+  - text: "5 ['a']"
+    why: Both assignments mutate env.
+  answer: 0
+  hint_levels:
+  - env["a"] = 5, then env["b"] = 5 + 3 = 8.
+  - sorted(env.keys()) is ['a', 'b'].
+  - Prints 8 ['a', 'b'].
+- id: st11
+  type: read
+  title: Lexical scoping and closures
+  body: |
+    When a language supports first-class functions `("fn", param, body)`, which environment should `body` see when the function is called later?
+    Under **lexical scoping** (used by Python, JavaScript, Rust, and Scheme), a function remembers the environment where it was *defined*, not where it is called.
+
+    We represent that function value as a **closure**: `("closure", param, body, captured_env)`.
+    When called with `arg_val`, the evaluator runs `body` in `{**captured_env, param: arg_val}`.
+- id: st12
+  type: predict
+  title: A closure remembers its definition-time environment
+  code: |
+    def ev(node, env):
+        tag = node[0]
+        if tag == "num":
+            return node[1]
+        if tag == "var":
+            return env[node[1]]
+        if tag == "binop":
+            return ev(node[2], env) + ev(node[3], env)
+        if tag == "let":
+            return ev(node[3], {**env, node[1]: ev(node[2], env)})
+        if tag == "fn":
+            return ("closure", node[1], node[2], dict(env))
+        if tag == "call":
+            _, param, body, captured = ev(node[1], env)
+            arg = ev(node[2], env)
+            return ev(body, {**captured, param: arg})
+
+    # let x = 10 in let f = (fn y -> x + y) in let x = 99 in f(5)
+    ast = (
+        "let", "x", ("num", 10),
+        ("let", "f", ("fn", "y", ("binop", "+", ("var", "x"), ("var", "y"))),
+            ("let", "x", ("num", 99), ("call", ("var", "f"), ("num", 5))))
+    )
+    print(ev(ast, {}))
+  choices:
+  - text: '15'
+    why: Under lexical scoping, f captured x = 10 at definition time, ignoring the later x = 99.
+  - text: '104'
+    why: 99 + 5 would be dynamic scoping; lexical scoping uses the captured x = 10.
+  - text: '10'
+    why: f(5) adds y = 5 to captured x = 10, returning 15.
+  - text: '5'
+    why: x is captured as 10, not 0.
+  answer: 0
+  hint_levels:
+  - "When (\"fn\", \"y\", ...) is evaluated, env has {\"x\": 10}, so captured is {\"x\": 10}."
+  - Later x = 99 is bound in the call-site env, not in captured.
+  - "Calling f(5) evaluates x + y in {\"x\": 10, \"y\": 5} -> 15."
+- id: st13
+  type: code
+  title: Run a sequence of statements
+  task: 'Execute statements [("assign", name, expr) | ("expr", expr)] in order using a mutable env dict and return (last_value, env). For an empty list, return (None, {}). Support the same expression nodes as eval_ast.'
+  exercise: exercises/practice.py
+  function: run_program
+  test_class: RunProgram
+  hint_levels:
+  - "Start with env = {} and last = None."
+  - For ("assign", name, expr), evaluate expr in env, store env[name] = val, and set last = val.
+  - For ("expr", expr), set last = eval_expr(expr, env); return (last, env) after the loop.
+- id: st14
+  type: predict
+  title: Parameter binding shadows a captured variable of the same name
+  code: |
+    captured = {"x": 10}
+    call_env = {**captured, "x": 4}
+    print(call_env["x"] + captured["x"])
+  choices:
+  - text: '14'
+    why: call_env["x"] is 4 (shadowing captured), while captured["x"] remains 10, so 4 + 10 = 14.
+  - text: '20'
+    why: "In {**captured, \"x\": 4}, the later key \"x\": 4 overwrites 10 in call_env."
+  - text: '8'
+    why: captured is not mutated when creating call_env.
+  - text: '4'
+    why: The expression adds call_env["x"] and captured["x"].
+  answer: 0
+  hint_levels:
+  - "call_env has {\"x\": 4}, and captured still has {\"x\": 10}."
+  - 4 + 10 = 14.
+  - Output is 14.
+- id: st15
+  type: code
+  title: Evaluate ASTs with lexical closures
+  task: 'Evaluate AST nodes supporting all eval_ast nodes plus ("fn", param, body) returning ("closure", param, body, dict(env)) and ("call", fn_expr, arg_expr). Raise TypeError if calling a non-closure. Do not mutate env.'
+  exercise: exercises/practice.py
+  function: eval_with_closures
+  test_class: EvalWithClosures
+  hint_levels:
+  - On ("fn", param, body), return ("closure", param, body, dict(env)).
+  - On ("call", fn_expr, arg_expr), evaluate fn_val and arg_val in the caller's env.
+  - "Verify fn_val is a tuple starting with \"closure\" (else raise TypeError), then evaluate body in {**captured, param: arg_val}."
+- id: st16
+  type: explain
+  title: Explain lexical scoping and closures
+  prompt: Write 2-4 English sentences explaining what a closure stores and how lexical scoping differs from dynamic scoping when a function is called.
+  rubric:
+  - State that a closure bundles a function's parameter/body with the environment captured where it was defined.
+  - Explain that lexical scoping resolves free variables using that captured definition-time environment.
+  - Contrast with dynamic scoping, which would look up free variables in the caller's runtime environment instead.
+  model_answer: A closure pairs a function's parameter and body with a snapshot of the environment active when the function was defined. Under lexical scoping, calling the closure looks up free variables in that captured definition-time environment rather than the caller's environment. By contrast, dynamic scoping would resolve free variables in the caller's scope, causing outer re-bindings to change the function's behavior.
+- id: st17
+  type: terminal
+  title: 'Hands-on: run a tiny closure-capable interpreter'
+  guide: handson.md
+  check: The sample script prints 15 from a lexical closure.
+- id: st18
+  type: boss
+  title: 'Mini boss: interpreter review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Use captured environment instead of caller environment in closure call
+    task: 'Fix call_eval so closures use lexical scoping (their captured environment) instead of dynamic scoping (the caller''s env).'
+    starter: |
+      def call_eval(node, env):
+          tag = node[0]
+          if tag == "num":
+              return node[1]
+          if tag == "var":
+              return env[node[1]]
+          if tag == "binop":
+              return call_eval(node[2], env) + call_eval(node[3], env)
+          if tag == "let":
+              return call_eval(node[3], {**env, node[1]: call_eval(node[2], env)})
+          if tag == "fn":
+              return ("closure", node[1], node[2], dict(env))
+          if tag == "call":
+              _, param, body, captured = call_eval(node[1], env)
+              arg = call_eval(node[2], env)
+              return call_eval(body, {**env, param: arg})
+    solution: |
+      def call_eval(node, env):
+          tag = node[0]
+          if tag == "num":
+              return node[1]
+          if tag == "var":
+              return env[node[1]]
+          if tag == "binop":
+              return call_eval(node[2], env) + call_eval(node[3], env)
+          if tag == "let":
+              return call_eval(node[3], {**env, node[1]: call_eval(node[2], env)})
+          if tag == "fn":
+              return ("closure", node[1], node[2], dict(env))
+          if tag == "call":
+              _, param, body, captured = call_eval(node[1], env)
+              arg = call_eval(node[2], env)
+              return call_eval(body, {**captured, param: arg})
+    tests: |
+      ast = (
+          "let", "x", ("num", 10),
+          ("let", "f", ("fn", "y", ("binop", "+", ("var", "x"), ("var", "y"))),
+              ("let", "x", ("num", 99), ("call", ("var", "f"), ("num", 5))))
+      )
+      assert call_eval(ast, {}) == 15
+    hint_levels:
+    - Look at the last line of the "call" branch.
+    - "Passing {**env, param: arg} uses the caller's env (dynamic scoping) instead of captured."
+    - "Change {**env, param: arg} to {**captured, param: arg}."
+    explanation: "Evaluating the closure body in {**captured, param: arg} enforces lexical scoping."
+review_cards:
+  from_steps: *id001
+  vocab: true

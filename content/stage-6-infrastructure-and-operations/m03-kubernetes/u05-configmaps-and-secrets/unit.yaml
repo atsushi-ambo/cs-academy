@@ -1,0 +1,49 @@
+id: s6.m03.u05
+title: ConfigMaps and Secrets
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m03.u02
+objectives:
+- Separate non-sensitive configuration (ConfigMaps) from credentials (Secrets).
+- Decode base64-encoded Secret values and explain why base64 is encoding, not encryption.
+- Merge environment sources cleanly and redact secret values before logging.
+skills:
+- ops.k8s-config
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes ConfigMaps
+  url: https://kubernetes.io/docs/concepts/configuration/configmap/
+- kind: official_doc
+  title: Kubernetes Secrets
+  url: https://kubernetes.io/docs/concepts/configuration/secret/
+- kind: official_doc
+  title: Configure a Pod to Use a ConfigMap
+  url: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/
+vocab:
+- en: ConfigMap
+  ja: 機密でない設定値をキーと値で保持するKubernetesオブジェクト
+- en: Secret
+  ja: パスワードやトークンなどの機密情報を保持するKubernetesオブジェクト
+- en: base64 encoding
+  ja: バイナリデータをASCII文字列に変換する符号化方式（暗号化ではない）
+- en: environment variable
+  ja: プロセスへ渡されるキーと値の実行時設定
+- en: volume mount
+  ja: 設定やデータをファイルとしてコンテナ内のパスに配置する仕組み
+- en: redaction
+  ja: ログや出力から機密値を伏せ字に置き換える処理
+- en: encryption at rest
+  ja: 保存領域（etcdなど）に書き込むデータを暗号化して保護すること
+- en: RBAC
+  ja: 役割に基づいてリソースへのアクセス権を制限する仕組み

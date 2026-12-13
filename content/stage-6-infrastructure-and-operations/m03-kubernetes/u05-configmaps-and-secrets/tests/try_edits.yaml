@@ -1,0 +1,2 @@
+- find: 'config = {"LOG_LEVEL": "info"}'
+  replace: 'config = {"LOG_LEVEL": "debug"}'

@@ -1,0 +1,2 @@
+- find: 'print(lines[0])'
+  replace: 'print(lines[-1])'

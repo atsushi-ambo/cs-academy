@@ -1,0 +1,376 @@
+unit: s2.m06.u11
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Connect every site at minimum total cost
+  body: |
+    Suppose you need to lay fiber cable linking `n` data centers with the smallest total cost.
+    A **spanning tree** of a connected undirected graph with `n` vertices is an acyclic subgraph connecting all `n` vertices using exactly `n - 1` edges.
+
+    A **minimum spanning tree** (MST) is a spanning tree whose sum of **edge weights** is as small as possible.
+    If the graph is a **disconnected graph**, no spanning tree exists.
+- id: st02
+  type: read
+  title: Why the greedy choice works (the cut property)
+  body: |
+    Split the vertices into any two non-empty sets `S` and `V - S` (a cut).
+    The **cut property** states that the lightest edge crossing the cut is always safe to include in an MST.
+    Both **Kruskal's algorithm** and **Prim's algorithm** make this **greedy choice** repeatedly in different ways:
+    - Kruskal sorts all edges by weight and adds each edge that connects two different Union-Find components.
+    - Prim grows one tree from a starting vertex, always pulling the lightest frontier edge from a min-heap.
+- id: st03
+  type: predict
+  title: Sort edges by weight in Kruskal's algorithm
+  code: |
+    edges = [(0, 1, 4), (1, 2, 2), (0, 2, 1)]
+    ordered = sorted(edges, key=lambda e: e[2])
+    print([e[2] for e in ordered])
+  choices:
+  - text: '[4, 2, 1]'
+    why: sorted() orders in ascending order by default.
+  - text: '[1, 2, 4]'
+    why: Sorting by key e[2] orders edges from lightest weight to heaviest.
+  - text: '[0, 1, 0]'
+    why: e[2] is the weight, whereas e[0] is the first endpoint.
+  - text: '[1, 4, 2]'
+    why: All three weights are compared and placed in ascending order.
+  answer: 1
+  hint_levels:
+  - Each tuple is (u, v, weight), so e[2] is the edge weight.
+  - sorted() sorts in ascending order.
+  - The weights 4, 2, 1 sort to [1, 2, 4].
+- id: st04
+  type: read
+  title: Skip cycle-forming edges in Kruskal
+  body: |
+    After sorting edges by weight, Kruskal iterates over `(u, v, w)` and checks Union-Find:
+    if `find(u) != find(v)`, it unions them, adds `w` to the total, and increments `picked`.
+    Once `picked == n - 1`, all `n` vertices are connected and we can stop early.
+    Time complexity is O(E log E) for sorting plus O(E * alpha(V)) for Union-Find.
+- id: st05
+  type: predict
+  title: Kruskal skips the heaviest edge of a triangle
+  code: |
+    parent = [0, 1, 2]
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    edges = [(0, 1, 5), (1, 2, 2), (0, 2, 3)]
+    total = 0
+    for u, v, w in sorted(edges, key=lambda e: e[2]):
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[rv] = ru
+            total += w
+    print(total)
+  choices:
+  - text: '10'
+    why: Adding all three edges creates a cycle; an MST of 3 vertices uses only 2 edges.
+  - text: '5'
+    why: Kruskal picks (1, 2, 2) and (0, 2, 3), totaling 5, then skips (0, 1, 5).
+  - text: '7'
+    why: Weight 3 is considered before weight 5.
+  - text: '8'
+    why: Edge (0, 1, 5) is skipped because 0 and 1 are already connected through 2.
+  answer: 1
+  hint_levels:
+  - Sorted edges are (1, 2, 2), (0, 2, 3), and (0, 1, 5).
+  - After adding weights 2 and 3, all three vertices share one component.
+  - Edge (0, 1, 5) has find(0) == find(1), so it is skipped and total is 2 + 3 = 5.
+- id: st06
+  type: try
+  title: Add a cheaper bridge edge
+  task: Add edge (0, 1, 1) to edges so the MST total drops from 5 to 3.
+  starter: |
+    parent = [0, 1, 2]
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    edges = [(0, 1, 5), (1, 2, 2), (0, 2, 3)]
+    total = 0
+    for u, v, w in sorted(edges, key=lambda e: e[2]):
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[rv] = ru
+            total += w
+    print(total)
+  check:
+    stdout_line: '3'
+- id: st07
+  type: parsons
+  title: Grow one step of Prim's frontier
+  task: Pop the lightest edge from the heap, mark the new vertex visited, add its weight, and print total.
+  lines:
+  - 'import heapq'
+  - 'visited = {0}'
+  - 'heap = [(2, 1), (5, 2)]'
+  - 'heapq.heapify(heap)'
+  - 'total = 0'
+  - 'w, node = heapq.heappop(heap)'
+  - 'visited.add(node)'
+  - 'total += w'
+  - 'print(total, sorted(visited))'
+  expected_stdout: '2 [0, 1]'
+- id: st08
+  type: fix
+  title: Return None when the graph is disconnected
+  task: 'Return the total weight of the MST for n vertices (0..n-1) and undirected edges (u, v, w), or None if not all vertices can be connected.'
+  starter: |
+    def kruskal_safe(n, edges):
+        if n <= 1:
+            return 0
+        parent = list(range(n))
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        total = 0
+        for u, v, w in sorted(edges, key=lambda e: e[2]):
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                parent[rv] = ru
+                total += w
+        return total
+  solution: |
+    def kruskal_safe(n, edges):
+        if n <= 1:
+            return 0
+        parent = list(range(n))
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        total = 0
+        picked = 0
+        for u, v, w in sorted(edges, key=lambda e: e[2]):
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                parent[rv] = ru
+                total += w
+                picked += 1
+        return total if picked == n - 1 else None
+  tests: |
+    assert kruskal_safe(3, [(0, 1, 2), (1, 2, 3), (0, 2, 10)]) == 5
+    assert kruskal_safe(4, [(0, 1, 2), (2, 3, 3)]) is None
+    assert kruskal_safe(1, []) == 0
+  hint_levels:
+  - How many edges must a spanning tree of n vertices have?
+  - Count how many edges were accepted into the tree.
+  - Return total if picked == n - 1 else None.
+  explanation: A spanning tree of n vertices always has exactly n - 1 edges; fewer means the graph is disconnected.
+- id: st09
+  type: code
+  title: Compute MST weight with Kruskal's algorithm
+  task: 'Given n vertices 0..n-1 and undirected edges (u, v, w), return the total MST weight using Kruskal''s algorithm, or None if disconnected. Return 0 if n <= 1. Do not mutate edges.'
+  exercise: exercises/practice.py
+  function: kruskal_mst_weight
+  test_class: KruskalMstWeight
+  hint_levels:
+  - Sort a copy of edges by weight w and initialize Union-Find arrays parent and rank.
+  - Union endpoints when find(u) != find(v), adding w to total and incrementing picked.
+  - Stop when picked == n - 1; return total if picked == n - 1 else None.
+- id: st10
+  type: predict
+  title: Prim ignores stale heap entries for visited nodes
+  code: |
+    import heapq
+
+    adj = {0: [(1, 1), (4, 2)], 1: [(1, 0), (2, 2)], 2: [(4, 0), (2, 1)]}
+    visited = {0}
+    heap = list(adj[0])
+    heapq.heapify(heap)
+    total = 0
+    while heap and len(visited) < 3:
+        w, v = heapq.heappop(heap)
+        if v in visited:
+            continue
+        visited.add(v)
+        total += w
+        for nw, nxt in adj[v]:
+            if nxt not in visited:
+                heapq.heappush(heap, (nw, nxt))
+    print(total)
+  choices:
+  - text: '5'
+    why: Edge (4, 2) is still in the heap, but node 2 is reached earlier via (2, 2).
+  - text: '3'
+    why: Prim picks (1, 1) then (2, 2), skipping stale (4, 2) once 2 is visited.
+  - text: '7'
+    why: The if v in visited check skips already-added vertices.
+  - text: '4'
+    why: The heap pops (1, 1) before (4, 2), and then pushes (2, 2) which also pops before (4, 2).
+  answer: 1
+  hint_levels:
+  - Start at 0 with heap [(1, 1), (4, 2)].
+  - "Pop (1, 1): total becomes 1, visited={0, 1}, push (2, 2)."
+  - "Next pop is (2, 2): total becomes 3, visited={0, 1, 2}, loop ends."
+- id: st11
+  type: read
+  title: Comparing Kruskal and Prim
+  body: |
+    **Kruskal's algorithm** runs in O(E log E) time and works naturally on an edge list — ideal for sparse graphs.
+    **Prim's algorithm** with a binary heap runs in O((V + E) log V) time and grows from a single vertex over an adjacency list — ideal when the graph is already in adjacency-list form or dense.
+    Both handle negative edge weights cleanly because they only compare individual edge weights crossing a cut, never shortest-path sums.
+- id: st12
+  type: predict
+  title: Negative edge weights still work in MST
+  code: |
+    edges = [(0, 1, -3), (1, 2, 2), (0, 2, -1)]
+    chosen = sorted(edges, key=lambda e: e[2])[:2]
+    print(sum(w for _, _, w in chosen))
+  choices:
+  - text: '-4'
+    why: The two lightest edges have weights -3 and -1, which form an acyclic spanning tree of weight -4.
+  - text: '-1'
+    why: Weight -1 is smaller than weight 2, so (0, 2, -1) is picked over (1, 2, 2).
+  - text: '1'
+    why: Both negative edges are chosen first because -3 < -1 < 2.
+  - text: '-2'
+    why: Adding all three edges would create a cycle.
+  answer: 0
+  hint_levels:
+  - "Sort the three weights in ascending order: -3, -1, 2."
+  - The first two edges connect (0, 1) and (0, 2), spanning all 3 vertices without a cycle.
+  - Their sum is -3 + (-1) = -4.
+- id: st13
+  type: code
+  title: Compute MST weight with Prim's algorithm
+  task: 'Given n vertices 0..n-1 and undirected edges (u, v, w), return the total MST weight using Prim''s algorithm with heapq, or None if disconnected. Return 0 if n <= 1. Do not mutate edges.'
+  exercise: exercises/practice.py
+  function: prim_mst_weight
+  test_class: PrimMstWeight
+  hint_levels:
+  - Build an undirected adjacency list mapping u -> (w, v) and v -> (w, u).
+  - "Start visited = {0} and push all edges of 0 into a min-heap."
+  - Pop (w, v); if v not in visited, add v, add w to total, and push edges to unvisited neighbors. Return total if len(visited) == n else None.
+- id: st14
+  type: predict
+  title: MST is not the same as shortest-path tree
+  code: |
+    # Triangle: 0-1 (weight 3), 0-2 (weight 3), 1-2 (weight 1)
+    # Shortest path from 0 to 1 is 3, from 0 to 2 is 3 (sum of two edges = 6)
+    # MST picks 1-2 (weight 1) and 0-1 (weight 3) -> total weight 4
+    mst_weight = 1 + 3
+    dist_0_to_2_in_mst = 3 + 1
+    print(mst_weight, dist_0_to_2_in_mst)
+  choices:
+  - text: '4 4'
+    why: The MST minimizes total tree weight (4), even though the path from 0 to 2 inside the MST costs 4 instead of 3.
+  - text: '4 3'
+    why: Edge 0-2 (weight 3) is not in the MST, so the path from 0 to 2 goes 0 -> 1 -> 2 with cost 4.
+  - text: '6 3'
+    why: Using both 0-1 and 0-2 gives weight 6, which is heavier than the MST.
+  - text: '3 4'
+    why: The MST must connect all 3 vertices, requiring weights 1 and 3 (total 4).
+  answer: 0
+  hint_levels:
+  - mst_weight is 1 + 3 = 4.
+  - In that MST (edges 0-1 and 1-2), going from 0 to 2 traverses 0-1 (3) and 1-2 (1).
+  - Both printed values are 4 -> 4 4.
+- id: st15
+  type: code
+  title: Return the selected MST edges
+  task: 'Given n vertices 0..n-1 and undirected edges (u, v, w), return the list of edges chosen by Kruskal''s algorithm when sorted by (w, u, v), or None if disconnected. Return [] if n <= 1. Do not mutate edges.'
+  exercise: exercises/practice.py
+  function: mst_edges
+  test_class: MstEdges
+  hint_levels:
+  - "Sort edges with key=lambda e: (e[2], e[0], e[1])."
+  - Whenever find(u) != find(v), union them and append (u, v, w) to chosen.
+  - Return chosen if len(chosen) == n - 1 else None.
+- id: st16
+  type: explain
+  title: Explain Kruskal vs. Prim and the cut property
+  prompt: Write 2-4 English sentences explaining how Kruskal's and Prim's algorithms differ in how they grow an MST, and why both are guaranteed optimal.
+  rubric:
+  - State that Kruskal sorts all edges globally and merges components with Union-Find.
+  - State that Prim grows a single connected tree from a start node using a min-heap of frontier edges.
+  - Mention the cut property (always choosing the lightest edge crossing a cut) as the reason both find a minimum spanning tree.
+  model_answer: Kruskal's algorithm sorts all edges by weight and merges separate components using Union-Find, while Prim's algorithm grows one tree from a starting vertex by repeatedly picking the lightest frontier edge from a min-heap. Both are guaranteed optimal by the cut property, because every edge they add is the minimum-weight edge crossing a cut between two vertex partitions.
+- id: st17
+  type: terminal
+  title: 'Hands-on: compare Kruskal and Prim on a sample graph'
+  guide: handson.md
+  check: The sample script prints identical MST weights from both algorithms.
+- id: st18
+  type: boss
+  title: 'Mini boss: MST review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Skip already-visited vertices in Prim's loop
+    task: 'Fix prim_total so it does not add edges whose target vertex is already in visited.'
+    starter: |
+      import heapq
+
+      def prim_total(n, edges):
+          if n <= 1:
+              return 0
+          adj = {i: [] for i in range(n)}
+          for u, v, w in edges:
+              adj[u].append((w, v))
+              adj[v].append((w, u))
+          visited = {0}
+          heap = list(adj[0])
+          heapq.heapify(heap)
+          total = 0
+          while heap and len(visited) < n:
+              w, v = heapq.heappop(heap)
+              visited.add(v)
+              total += w
+              for nw, nxt in adj[v]:
+                  if nxt not in visited:
+                      heapq.heappush(heap, (nw, nxt))
+          return total if len(visited) == n else None
+    solution: |
+      import heapq
+
+      def prim_total(n, edges):
+          if n <= 1:
+              return 0
+          adj = {i: [] for i in range(n)}
+          for u, v, w in edges:
+              adj[u].append((w, v))
+              adj[v].append((w, u))
+          visited = {0}
+          heap = list(adj[0])
+          heapq.heapify(heap)
+          total = 0
+          while heap and len(visited) < n:
+              w, v = heapq.heappop(heap)
+              if v in visited:
+                  continue
+              visited.add(v)
+              total += w
+              for nw, nxt in adj[v]:
+                  if nxt not in visited:
+                      heapq.heappush(heap, (nw, nxt))
+          return total if len(visited) == n else None
+    tests: |
+      edges = [(0, 1, 1), (0, 2, 5), (1, 2, 2), (2, 3, 10), (0, 3, 6)]
+      assert prim_total(4, edges) == 9
+      assert prim_total(3, [(0, 1, 1)]) is None
+    hint_levels:
+    - Multiple edges to the same vertex v can sit in the heap at the same time.
+    - When a heavier stale edge to an already-visited v pops, total gets inflated.
+    - "Add if v in visited: continue right after heapq.heappop(heap)."
+    explanation: Checking if v in visited after popping skips stale edges and ensures each vertex is added to the MST once.
+review_cards:
+  from_steps: *id001
+  vocab: true

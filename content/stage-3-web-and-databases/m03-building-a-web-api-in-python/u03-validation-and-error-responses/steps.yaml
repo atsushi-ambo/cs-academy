@@ -1,0 +1,281 @@
+unit: s3.m03.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Validate inputs at the API boundary
+  body: |
+    **Input validation** checks incoming requests against your **schema** before touching the database.
+    Use **400 Bad Request** when the request syntax itself is broken (such as malformed JSON).
+    Use **422 Unprocessable Entity** when the JSON is valid but fields break rules (missing title, negative age).
+    Use **409 Conflict** when the data clashes with existing state, such as a duplicate email.
+- id: st02
+  type: predict
+  title: The Python bool-is-an-int trap
+  code: |
+    age = True
+    naive_ok = isinstance(age, int)
+    strict_ok = isinstance(age, int) and not isinstance(age, bool)
+    print(naive_ok, strict_ok)
+  choices:
+  - text: False False
+    why: In Python, bool is a subclass of int, so isinstance(True, int) is True.
+  - text: True False
+    why: naive_ok mistakenly accepts True as an int; excluding bool fixes it.
+  - text: True True
+    why: strict_ok explicitly rejects bool values.
+  - text: False True
+    why: isinstance(True, int) is True, not False.
+  answer: 1
+  hint_levels:
+  - Remember that in Python, bool inherits from int.
+  - Therefore isinstance(True, int) returns True.
+  - Adding `and not isinstance(age, bool)` makes strict_ok False.
+- id: st03
+  type: fix
+  title: Reject booleans in integer validation
+  task: |
+    Fix is_valid_age(value) so it returns True only for real integers between 0 and 150 (inclusive),
+    and returns False for booleans, strings, floats, or out-of-range integers.
+  starter: |
+    def is_valid_age(value):
+        return isinstance(value, int) and 0 <= value <= 150
+  solution: |
+    def is_valid_age(value):
+        return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 150
+  tests: |
+    assert is_valid_age(0) is True
+    assert is_valid_age(150) is True
+    assert is_valid_age(True) is False
+    assert is_valid_age(False) is False
+    assert is_valid_age(-1) is False
+    assert is_valid_age("25") is False
+  hint_levels:
+  - Check why True and False currently pass isinstance(value, int).
+  - Add `not isinstance(value, bool)` to the condition.
+  - Keep the 0 <= value <= 150 range check.
+  explanation: Because bool subclasses int in Python, checking `not isinstance(value, bool)` prevents JSON booleans from slipping through integer validation.
+- id: st04
+  type: predict
+  title: Collect all field errors at once
+  code: |
+    payload = {"name": "   ", "age": -5}
+    errors = {}
+    if not str(payload.get("name", "")).strip():
+        errors["name"] = "required"
+    if payload.get("age", -1) < 0:
+        errors["age"] = "must be >= 0"
+    print(sorted(errors.keys()))
+  choices:
+  - text: "['name']"
+    why: Both checks run without early return, so both fields are recorded.
+  - text: "['age', 'name']"
+    why: Both name and age fail validation, and sorted() orders keys alphabetically.
+  - text: "['age']"
+    why: "'   '.strip() is empty, so 'name' is also added to errors."
+  - text: '[]'
+    why: Both fields are invalid and populate the errors dict.
+  answer: 1
+  hint_levels:
+  - Check whether "   ".strip() is truthy or falsy.
+  - Check whether -5 < 0 is True.
+  - sorted(["name", "age"]) returns ["age", "name"].
+- id: st05
+  type: code
+  title: Validate a user payload
+  task: |
+    Write validate_user_payload(payload). Return a dict mapping invalid field names to error message strings (empty dict if valid).
+    Rules:
+    - "name": str, non-empty after strip(), stripped length <= 50
+    - "age": int (not bool), 0 <= age <= 150
+    - "email": str containing "@" with non-empty stripped local and domain parts
+  exercise: exercises/practice.py
+  function: validate_user_payload
+  test_class: ValidateUserPayload
+  hint_levels:
+  - Validate name, age, and email independently and add any failing key to an errors dict.
+  - Exclude bool when checking age with `isinstance(age, bool) or not isinstance(age, int)`.
+  - Split email once on "@" and verify both local.strip() and domain.strip() are non-empty.
+- id: st06
+  type: read
+  title: Structured error envelopes and avoiding leaks
+  body: |
+    Returning a consistent **error envelope** such as `{"error": {"code": "...", "message": "...", "fields": {...}}}`
+    lets clients display **field error** messages cleanly and switch on stable machine-readable codes.
+    Never put Python tracebacks, SQL statements, or file paths into HTTP 500 responses—that causes **information leakage**.
+    Log the traceback internally, and return a generic error code like `internal_error`.
+- id: st07
+  type: try
+  title: Return 422 on validation failure
+  task: Change status so an invalid payload prints 422.
+  starter: |
+    errors = {"title": "required"}
+    status = 200
+    if not errors:
+        status = 200
+    print(status)
+  check:
+    stdout_line: '422'
+- id: st08
+  type: predict
+  title: Separate 400 malformed JSON from 422 validation error
+  code: |
+    import json
+    for raw in ['{bad', '{"title": ""}']:
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            print(400)
+            continue
+        print(422 if not data.get("title") else 200)
+  choices:
+  - text: |-
+      400
+      422
+    why: The first string fails json.loads (400); the second parses but has an empty title (422).
+  - text: |-
+      422
+      422
+    why: Broken JSON syntax is caught by JSONDecodeError and maps to 400.
+  - text: |-
+      400
+      200
+    why: An empty string title is falsy, so the second payload prints 422.
+  - text: |-
+      400
+      400
+    why: "'{\"title\": \"\"}' is valid JSON, so it reaches the validation check (422)."
+  answer: 0
+  hint_levels:
+  - 'Trace "{bad" through json.loads — it raises JSONDecodeError -> prints 400.'
+  - 'Trace {"title": ""} — it parses cleanly, then not data.get("title") is True -> prints 422.'
+  - Output is 400 on line 1 and 422 on line 2.
+- id: st09
+  type: parsons
+  title: Parse JSON safely with 400 fallback
+  task: Arrange the lines so malformed JSON prints 400 instead of crashing.
+  lines:
+  - import json
+  - raw = "{broken"
+  - 'try:'
+  - '    data = json.loads(raw)'
+  - '    print(200)'
+  - 'except json.JSONDecodeError:'
+  - '    print(400)'
+  expected_stdout: '400'
+- id: st10
+  type: predict
+  title: Omit empty fields key from error envelope
+  code: |
+    def build_err(code, fields=None):
+        err = {"code": code}
+        if fields:
+            err["fields"] = fields
+        return err
+
+    print("fields" in build_err("not_found"), "fields" in build_err("validation_error", {"age": "bad"}))
+  choices:
+  - text: False True
+    why: None is falsy so "fields" is omitted for not_found, and included for validation_error.
+  - text: True True
+    why: The if fields guard skips adding "fields" when fields is None or empty.
+  - text: False False
+    why: '{"age": "bad"} is truthy, so "fields" is added in the second call.'
+  - text: True False
+    why: The first call omits "fields" and the second call includes it.
+  answer: 0
+  hint_levels:
+  - In the first call, fields is None, so `if fields:` is False.
+  - In the second call, fields is a non-empty dict, so `if fields:` is True.
+  - The printed pair is False True.
+- id: st11
+  type: predict
+  title: Safe 500 handler hides internal details
+  code: |
+    def handle_unexpected(exc):
+        # Log exc internally; return generic client payload
+        return 500, {"error": {"code": "internal_error", "message": "Unexpected server error"}}
+
+    status, body = handle_unexpected(RuntimeError("db password=secret"))
+    print(status, "secret" in str(body))
+  choices:
+  - text: 500 True
+    why: The exception message is never copied into the returned body.
+  - text: 500 False
+    why: The client gets status 500 and a generic message with no leaked secrets.
+  - text: 400 False
+    why: Unexpected server exceptions return 500, not 400.
+  - text: 200 False
+    why: handle_unexpected returns status 500.
+  answer: 1
+  hint_levels:
+  - Check what handle_unexpected returns as status and body.
+  - Check whether the string "secret" appears anywhere in body.
+  - It prints 500 False.
+- id: st12
+  type: code
+  title: Build a consistent error envelope
+  task: |
+    Write error_response(status, code, message, fields=None).
+    Return (status, {"error": {"code": code, "message": message}}) when fields is None or empty.
+    When fields is non-empty, include "fields": dict(fields) inside the "error" dict.
+  exercise: exercises/practice.py
+  function: error_response
+  test_class: ErrorResponse
+  hint_levels:
+  - 'Create err = {"code": code, "message": message}.'
+  - If fields is truthy, set err["fields"] = dict(fields).
+  - 'Return (status, {"error": err}).'
+- id: st13
+  type: code
+  title: Parse and validate a JSON request body
+  task: |
+    Write parse_and_validate_json(raw_body, validator).
+    Parse raw_body with json.loads. If parsing fails or the result is not a dict, return
+    (400, {"error": {"code": "invalid_json", "message": "Request body must be a JSON object"}}).
+    Otherwise call errors = validator(data). If errors is non-empty, return
+    (422, {"error": {"code": "validation_error", "message": "Invalid input", "fields": errors}}).
+    Otherwise return (200, data).
+  exercise: exercises/practice.py
+  function: parse_and_validate_json
+  test_class: ParseAndValidateJson
+  hint_levels:
+  - Import json inside parse_and_validate_json and catch (json.JSONDecodeError, TypeError).
+  - Check `not isinstance(data, dict)` and return the 400 invalid_json tuple.
+  - Run validator(data); return 422 with fields if errors is non-empty, else (200, data).
+- id: st14
+  type: explain
+  title: Explain 400 vs 422 and safe 500 responses
+  prompt: In 2-4 English sentences, explain when an API should return 400 vs 422, and why 500 responses should never include raw exception tracebacks.
+  rubric:
+  - Explain 400 is for malformed syntax (e.g., invalid JSON) while 422 is for valid JSON failing field validation.
+  - Explain that raw tracebacks can leak internal paths, SQL queries, or secrets.
+  - State that full errors should be logged server-side while returning a generic message to clients.
+  model_answer: Return 400 Bad Request when the client sends malformed syntax such as broken JSON, and return 422 Unprocessable Entity when the JSON parses cleanly but violates schema or field rules. Raw exception tracebacks must never be sent in 500 responses because they can leak internal file paths, SQL queries, or secrets. Instead, log the traceback on the server and return a generic error envelope to the client.
+- id: st15
+  type: terminal
+  title: Send 400, 422, and 201 requests with curl
+  guide: handson.md
+  check: Verify broken JSON returns 400, empty title returns 422, and valid JSON returns 201.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st10
+  - st11
+  - st05
+  - st12
+  - st13
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st10
+  - st11
+  vocab: true

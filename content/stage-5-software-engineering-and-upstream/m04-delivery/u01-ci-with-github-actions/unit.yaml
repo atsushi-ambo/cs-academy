@@ -1,0 +1,48 @@
+id: s5.m04.u01
+title: CI with GitHub Actions
+stage: 5
+module: Delivery
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m03.u02
+objectives:
+- Explain how Continuous Integration workflows use triggers, jobs, steps, and runners.
+- Expand build matrices and schedule dependent CI jobs via topological ordering.
+- Gate pull requests using required status checks in Python.
+skills:
+- delivery.ci
+- delivery.github-actions
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: GitHub Actions Documentation
+  url: https://docs.github.com/en/actions
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: continuous integration
+  ja: 継続的インテグレーション（CI）
+- en: workflow
+  ja: ワークフロー（自動化パイプライン）
+- en: trigger
+  ja: トリガー（実行契機）
+- en: runner
+  ja: ランナー（実行環境）
+- en: matrix build
+  ja: マトリックスビルド（複数環境の並列検証）
+- en: status check
+  ja: ステータスチェック（合否判定）
+- en: artifact
+  ja: アーティファクト（ビルド成果物）
+- en: branch protection
+  ja: ブランチ保護ルール

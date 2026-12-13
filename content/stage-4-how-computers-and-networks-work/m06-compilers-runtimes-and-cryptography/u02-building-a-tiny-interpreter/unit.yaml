@@ -1,0 +1,45 @@
+id: s4.m06.u02
+title: Building a tiny interpreter
+stage: 4
+module: Compilers, Runtimes, and Cryptography
+version: 1
+status: draft
+estimated_minutes: 105
+prerequisites:
+- s4.m06.u01
+objectives:
+- Evaluate an AST recursively with a tree-walk evaluator and an environment mapping names to values.
+- Implement lexical scoping, variable shadowing, and short-circuiting conditionals without leaking inner bindings.
+- Represent first-class functions as closures that capture their defining lexical environment.
+skills:
+- compilers.interpreter
+- compilers.closures
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python Execution Model (Naming and Binding)
+  url: https://docs.python.org/3.13/reference/executionmodel.html
+vocab:
+- en: interpreter
+  ja: インタプリタ
+- en: environment
+  ja: 環境
+- en: scope
+  ja: スコープ
+- en: lexical scoping
+  ja: 静的スコープ
+- en: shadowing
+  ja: シャドーイング
+- en: closure
+  ja: クロージャ
+- en: tree-walk evaluator
+  ja: 構文木走査評価器
+- en: binding
+  ja: 束縛

@@ -1,0 +1,51 @@
+id: s7.m03.u07
+title: Design a distributed rate limiter
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s7.m02.u04
+objectives:
+- Compare token bucket, fixed window counter, and sliding window log algorithms.
+- Implement a token bucket limiter that refills lazily on each request.
+- Prevent fixed-window boundary bursts with a sliding window log.
+- Emit standard HTTP 429 rate-limit headers and explain Redis Lua atomicity.
+skills:
+- sysdesign.rate-limiting
+- sysdesign.token-bucket
+- sysdesign.sliding-window
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MDN HTTP 429 Too Many Requests
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429
+- kind: official_doc
+  title: IETF RateLimit Header Fields for HTTP
+  url: https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/
+vocab:
+- en: rate limiter
+  ja: 単位時間あたりのリクエスト数を制限してシステムを保護する仕組み
+- en: token bucket
+  ja: 一定速度でトークンを補充し、バーストも許容するレート制限アルゴリズム
+- en: fixed window counter
+  ja: 固定時間枠ごとにリクエスト数を数える単純なレート制限方式
+- en: sliding window log
+  ja: 各リクエストのタイムスタンプを記録し直近ウィンドウ内を厳密に数える方式
+- en: HTTP 429
+  ja: リクエスト過多を示すHTTPステータスコード（Too Many Requests）
+- en: boundary burst
+  ja: 固定ウィンドウの境界をまたいで上限の2倍近いトラフィックが通過する現象
+- en: atomic script
+  ja: 競合状態を防ぐためRedis等で一括実行される不可分なスクリプト
+- en: burst capacity
+  ja: バケットが瞬間的に許容できる最大リクエスト数

@@ -1,0 +1,51 @@
+id: s7.m03.u13
+title: Design a video streaming service (HLS and CDN)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m02.u04
+- s7.m03.u01
+objectives:
+- Explain the upload-to-transcoding DAG pipeline that splits raw video into multi-bitrate HLS segments.
+- Select the optimal Adaptive Bitrate (ABR) rendition given measured client bandwidth and a safety margin.
+- Generate valid HLS media playlists (.m3u8) with target durations and segment URLs.
+- Size CDN egress bandwidth and cache hit ratios for read-heavy video streaming.
+skills:
+- sysdesign.video-streaming
+- sysdesign.adaptive-bitrate
+- sysdesign.cdn-caching
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: RFC 8216 HTTP Live Streaming (HLS)
+  url: https://www.rfc-editor.org/rfc/rfc8216
+- kind: official_doc
+  title: Python math module
+  url: https://docs.python.org/3/library/math.html
+vocab:
+- en: transcoding
+  ja: 動画ファイルを複数の解像度・ビットレート・コーデックへ変換する処理
+- en: HLS
+  ja: 動画を数秒ごとのチャンクと.m3u8プレイリストに分割してHTTP配信する規格
+- en: Adaptive Bitrate (ABR)
+  ja: クライアントの回線帯域に応じて再生中に画質を動的に切り替える仕組み
+- en: rendition
+  ja: 特定の解像度とビットレートでエンコードされた動画ストリームのバリエーション
+- en: CDN edge
+  ja: ユーザーに近い拠点で動画チャンクをキャッシュ配信するエッジサーバー
+- en: pre-signed URL
+  ja: クライアントがオブジェクトストレージへ直接アップロードするための期限付き署名URL
+- en: GOP
+  ja: 動画圧縮における独立してデコード可能なフレーム群（Group of Pictures）
+- en: egress bandwidth
+  ja: サーバーやCDNから外部クライアントへ送出される下り通信量

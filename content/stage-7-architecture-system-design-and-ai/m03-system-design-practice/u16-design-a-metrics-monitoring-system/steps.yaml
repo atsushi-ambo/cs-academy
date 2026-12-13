@@ -1,0 +1,266 @@
+unit: s7.m03.u16
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Time-series data model and pull vs push collection
+  body: |
+    A monitoring system ingests millions of `(metric_name, labels, timestamp, value)` points per second into a **time-series database (TSDB)**.
+    - **Pull model** (e.g., Prometheus): collectors scrape `/metrics` on targets discovered via service discovery. Easy to detect dead instances (`up == 0`) and control scrape rate centrally.
+    - **Push model** (e.g., StatsD / OpenTelemetry push): apps or short-lived batch jobs emit metrics to an ingestion gateway. Essential for serverless functions that exit before a scrape interval.
+    Avoid **high cardinality** labels (like raw `user_id`), which explode the number of unique series and exhaust TSDB memory.
+- id: st02
+  type: read
+  title: Downsampling and anti-flapping alert rules
+  body: |
+    Keeping 10-second raw samples forever is expensive. TSDBs run **downsampling** (rollups) — for instance, retaining 10s resolution for 7 days, 1-minute averages for 30 days, and 1-hour averages for 1 year.
+    In the alert evaluator, firing on a single noisy spike causes **alert flapping**. Requiring `min_consecutive` breaches above a threshold (Prometheus `for: 5m`) filters transient blips before paging on-call engineers.
+- id: st03
+  type: predict
+  title: Align a timestamp to a 60-second rollup bucket
+  code: |
+    ts = 125
+    bucket = (ts // 60) * 60
+    print(bucket)
+  answer: 2
+  choices:
+  - text: '125'
+    why: Integer division floors 125 // 60 to 2, then multiplies by 60 to align to the bucket start.
+  - text: '60'
+    why: 125 // 60 is 2, not 1.
+  - text: '120'
+    why: Timestamp 125 falls into the [120, 180) minute bucket, whose key is 120.
+  - text: '180'
+    why: Bucketing uses floor division to the start of the interval, not ceiling.
+  hint_levels:
+  - Compute 125 // 60 = 2.
+  - Multiply 2 * 60 = 120.
+  - Print 120.
+- id: st04
+  type: try
+  title: Fire an alert after consecutive threshold breaches
+  task: Change streak from 2 to 3 so the alert evaluator prints fire.
+  starter: |
+    streak = 2
+    required = 3
+    print("fire" if streak >= required else "pending")
+  check:
+    stdout_line: fire
+- id: st05
+  type: code
+  title: Downsample time-series points into bucket averages
+  task: |
+    Write downsample_avg(points, bucket_sec).
+    points is a list of (ts, value) pairs. Raise ValueError if type(bucket_sec) is not int or bucket_sec <= 0.
+    Group each point into bucket_ts = (ts // bucket_sec) * bucket_sec.
+    Return a list of (bucket_ts, round(avg_value, 2)) sorted by bucket_ts ascending.
+    For empty points [], return [].
+  exercise: exercises/practice.py
+  function: downsample_avg
+  test_class: DownsampleAvg
+  hint_levels:
+  - Validate bucket_sec is a positive int first.
+  - Group values in a dict keyed by (ts // bucket_sec) * bucket_sec.
+  - Iterate sorted(buckets) and append (b_ts, round(sum(vals) / len(vals), 2)).
+- id: st06
+  type: predict
+  title: Spot a non-consecutive spike that should not page
+  code: |
+    vals = [95, 50, 96]
+    breaches = [v > 90 for v in vals]
+    print(breaches)
+  answer: 0
+  choices:
+  - text: '[True, False, True]'
+    why: The drop to 50 resets the consecutive streak to 0, preventing a 2-in-a-row alert from flapping.
+  - text: '[True, True, True]'
+    why: 50 > 90 is False.
+  - text: '[False, True, False]'
+    why: 95 and 96 exceed 90 while 50 does not.
+  - text: '2'
+    why: The list comprehension produces booleans, not a count.
+  hint_levels:
+  - Evaluate v > 90 for 95, 50, and 96.
+  - 95 > 90 is True, 50 > 90 is False, 96 > 90 is True.
+  - Print [True, False, True].
+- id: st07
+  type: fix
+  title: Compute counter rate safely across process restarts
+  task: |
+    Fix calculate_rate(prev_ts, prev_val, curr_ts, curr_val).
+    Raise ValueError if curr_ts <= prev_ts or prev_val < 0 or curr_val < 0.
+    Monotonic counters reset to 0 when a process restarts (curr_val < prev_val);
+    in that case treat delta = curr_val instead of computing a negative rate.
+    Return round(delta / (curr_ts - prev_ts), 2).
+  starter: |
+    def calculate_rate(prev_ts, prev_val, curr_ts, curr_val):
+        return round((curr_val - prev_val) / (curr_ts - prev_ts), 2)
+  solution: |
+    def calculate_rate(prev_ts, prev_val, curr_ts, curr_val):
+        if curr_ts <= prev_ts or prev_val < 0 or curr_val < 0:
+            raise ValueError("Invalid timestamps or negative counter values")
+        delta = curr_val - prev_val if curr_val >= prev_val else curr_val
+        return round(delta / (curr_ts - prev_ts), 2)
+  tests: |
+    assert calculate_rate(100, 50, 110, 150) == 10.0
+    assert calculate_rate(100, 500, 110, 30) == 3.0
+    for bad in ((100, 10, 100, 20), (110, 10, 100, 20), (100, -1, 110, 20)):
+        try:
+            calculate_rate(*bad)
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+  hint_levels:
+  - Validate curr_ts > prev_ts and non-negative counter values first.
+  - When curr_val < prev_val, a counter reset happened so delta is curr_val.
+  - Divide delta by (curr_ts - prev_ts) and round to 2 decimal places.
+  explanation: |-
+    Monotonic counters (like http_requests_total) reset to 0 whenever a container restarts.
+    Subtracting prev_val blindly yields a bogus negative QPS spike; detecting curr_val < prev_val keeps dashboards and alerts accurate.
+- id: st08
+  type: code
+  title: Evaluate a threshold alert with consecutive breaches
+  task: |
+    Write evaluate_threshold_alert(points, threshold, min_consecutive).
+    points is a sequence of (ts, value) pairs (may be unsorted; sort by ts ascending first).
+    Raise ValueError if type(min_consecutive) is not int or min_consecutive < 1.
+    Return True if at least min_consecutive consecutive points (in timestamp order) have value > threshold;
+    otherwise return False.
+  exercise: exercises/practice.py
+  function: evaluate_threshold_alert
+  test_class: EvaluateThresholdAlert
+  hint_levels:
+  - Validate min_consecutive is an int >= 1.
+  - 'Sort points by timestamp key=lambda p: p[0] before scanning.'
+  - Track streak; increment on value > threshold, reset to 0 otherwise, and return True as soon as streak >= min_consecutive.
+- id: st09
+  type: predict
+  title: Handle a monotonic counter reset
+  code: |
+    prev_val, curr_val = 500, 30
+    delta = curr_val - prev_val if curr_val >= prev_val else curr_val
+    print(delta)
+  answer: 1
+  choices:
+  - text: '-470'
+    why: Because curr_val < prev_val indicates a restart, the else branch returns curr_val (30) instead of -470.
+  - text: '30'
+    why: After a counter reset, 30 new increments occurred since the restart.
+  - text: '500'
+    why: 500 was the pre-restart counter value.
+  - text: '0'
+    why: The counter reached 30 after resetting to 0.
+  hint_levels:
+  - Compare curr_val >= prev_val (30 >= 500 -> False).
+  - Take the else branch, which evaluates to curr_val.
+  - Print 30.
+- id: st10
+  type: read
+  title: Alert grouping, silencing, and notification routing
+  body: |
+    If a database rack loses power, 50 microservices might fire latency alerts simultaneously.
+    An alert manager applies **alert grouping** by shared labels (such as `("cluster", "service")`) so the on-call engineer receives **one** actionable summary page instead of 50 separate phone calls.
+    Alert managers also support deduplication, inhibition (suppressing downstream symptom alerts when a root-cause alert is firing), and maintenance silences.
+- id: st11
+  type: parsons
+  title: Compute a rolled-up bucket average
+  task: Order the lines to average three metric samples and print 90.0.
+  lines:
+  - vals = [80, 90, 100]
+  - avg = sum(vals) / len(vals)
+  - print(round(avg, 1))
+  expected_stdout: '90.0'
+  hint_levels:
+  - Define vals first.
+  - Compute avg = sum(vals) / len(vals).
+  - Print round(avg, 1) last.
+- id: st12
+  type: predict
+  title: Count grouped pages across firing alerts
+  code: |
+    alerts = [("api", "HighCPU"), ("api", "HighMem"), ("db", "DiskFull")]
+    print(len({svc for svc, _ in alerts}))
+  answer: 2
+  choices:
+  - text: '3'
+    why: Three raw alerts group by service into only 2 notifications (api and db).
+  - text: '1'
+    why: There are two distinct services, api and db.
+  - text: '2'
+    why: Grouping by service merges HighCPU and HighMem for "api" into one page, plus one for "db".
+  - text: '0'
+    why: Both "api" and "db" are in the set.
+  hint_levels:
+  - Extract the set of service names {"api", "db"}.
+  - Count the elements in the set.
+  - len({"api", "db"}) is 2.
+- id: st13
+  type: predict
+  title: Compute storage compression ratio from 10s to 60s rollups
+  code: |
+    print(60 // 10)
+  answer: 3
+  choices:
+  - text: '10'
+    why: 10 seconds is the raw scrape interval, not the compression ratio.
+  - text: '60'
+    why: 60 seconds is the rollup bucket width.
+  - text: '5'
+    why: 60 divided by 10 is 6.
+  - text: '6'
+    why: Rolling six 10-second samples into one 60-second bucket reduces point count by 6x.
+  hint_levels:
+  - Divide 60 by 10.
+  - 60 // 10 = 6.
+  - Print 6.
+- id: st14
+  type: code
+  title: Group firing alerts by label keys
+  task: |
+    Write group_alerts(alerts, group_by_keys).
+    alerts is a list of dicts like {"name": "HighCPU", "labels": {"service": "api", "env": "prod"}}.
+    group_by_keys is a sequence of label key strings (e.g., ["service", "env"]).
+    For each alert, form the tuple key = tuple(alert.get("labels", {}).get(k, "") for k in group_by_keys)
+    and append alert["name"] to groups[key] (preserving input order).
+    Return the resulting dict mapping key tuple -> list of alert names.
+  exercise: exercises/practice.py
+  function: group_alerts
+  test_class: GroupAlerts
+  hint_levels:
+  - Initialize an empty dict groups = {}.
+  - Build key = tuple(alert.get("labels", {}).get(k, "") for k in group_by_keys) for each alert.
+  - Append alert["name"] into groups.setdefault(key, []) and return groups.
+- id: st15
+  type: terminal
+  title: Downsample raw CPU samples and check an alert rule
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain TSDB downsampling, anti-flapping, and alert grouping
+  prompt: In three to five English sentences, explain why metrics systems downsample old data, require consecutive breaches before firing alerts, and group firing alerts by labels.
+  rubric:
+  - Explain that downsampling/rollups cut long-term TSDB storage costs while keeping historical trends queryable.
+  - Explain that requiring consecutive breaches (for-duration) prevents alert flapping on single noisy spikes.
+  - Explain that grouping alerts by labels (e.g., service/cluster) reduces on-call alert fatigue during cascading incidents.
+  model_answer: Downsampling rolls up high-frequency raw points into coarser 1-minute or 1-hour buckets so the TSDB can retain months of trends without unbounded storage growth. Requiring multiple consecutive breaches above a threshold filters out transient single-point spikes and stops alert flapping. Finally, grouping related firing alerts by shared labels like service and cluster consolidates cascading symptoms into a single actionable notification, preventing on-call alert fatigue.
+- id: st17
+  type: boss
+  title: Metrics monitoring and alerting challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

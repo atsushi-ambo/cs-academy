@@ -1,0 +1,264 @@
+unit: s6.m03.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Keep configuration out of container images
+  body: |
+    Hardcoding hostnames, log levels, or passwords inside a container image forces you to rebuild the image for every environment and risks leaking credentials.
+    Kubernetes solves this with two objects: **ConfigMaps** for non-sensitive settings and **Secrets** for credentials.
+    Both can be injected into a Pod as environment variables or mounted as files.
+- id: st02
+  type: predict
+  title: Read a ConfigMap value with a default
+  code: |
+    config = {"LOG_LEVEL": "info", "APP_PORT": "8080"}
+    print(config.get("APP_ENV", "dev"))
+  choices:
+  - text: info
+    why: info is the value of LOG_LEVEL, not APP_ENV.
+  - text: dev
+    why: APP_ENV is not in config, so .get returns the default "dev".
+  - text: None
+    why: A default value "dev" was passed to .get.
+  - text: KeyError
+    why: dict.get does not raise KeyError for missing keys.
+  answer: 1
+  hint_levels:
+  - Check whether "APP_ENV" is a key in config.
+  - dict.get(key, default) returns default when key is absent.
+  - The default argument is "dev".
+- id: st03
+  type: try
+  title: Update the ConfigMap log level
+  task: Change LOG_LEVEL in config so the script prints "debug".
+  starter: |
+    config = {"LOG_LEVEL": "info"}
+    print(config["LOG_LEVEL"])
+  check:
+    stdout_line: debug
+- id: st04
+  type: read
+  title: Secrets use base64 encoding, not encryption
+  body: |
+    In a Kubernetes Secret manifest, values under `data:` are base64-encoded strings.
+    Base64 turns any bytes into safe ASCII characters, but it uses no key—anyone with read access can decode it.
+    Real protection comes from RBAC (limiting who can read Secrets) and encryption at rest in etcd.
+- id: st05
+  type: predict
+  title: Decode a base64 Secret value
+  code: |
+    import base64
+    raw = "YWRtaW4="
+    print(base64.b64decode(raw).decode("utf-8"))
+  choices:
+  - text: YWRtaW4=
+    why: b64decode converts the base64 string back to its original bytes.
+  - text: admin
+    why: Base64 "YWRtaW4=" decodes to the UTF-8 string "admin".
+  - text: b'admin'
+    why: Calling .decode("utf-8") converts bytes into a str before printing.
+  - text: secret
+    why: '"secret" encodes to "c2VjcmV0", not "YWRtaW4=".'
+  answer: 1
+  hint_levels:
+  - Base64 is reversible with base64.b64decode.
+  - '"YWRtaW4=" represents 5 ASCII letters starting with a.'
+  - Decoded to UTF-8 text, it prints "admin".
+- id: st06
+  type: predict
+  title: Merging environment layers
+  code: |
+    config = {"MODE": "prod", "PORT": "8080"}
+    overrides = {"PORT": "9090"}
+    merged = {**config, **overrides}
+    print(merged["PORT"])
+  choices:
+  - text: '8080'
+    why: Later mappings in {**a, **b} overwrite keys from earlier mappings.
+  - text: '9090'
+    why: overrides appears second, so PORT becomes "9090".
+  - text: prod
+    why: The code prints merged["PORT"], not merged["MODE"].
+  - text: KeyError
+    why: PORT exists in both dictionaries.
+  answer: 1
+  hint_levels:
+  - Dictionary unpacking merges keys from left to right.
+  - When a key appears in both dicts, the rightmost value wins.
+  - overrides sets PORT to "9090".
+- id: st07
+  type: fix
+  title: Fix Secret decoding without mutating the input
+  task: |
+    Fix decode_value(secret_map, key). It should base64-decode secret_map[key]
+    to a UTF-8 string and return it, or return None if key is missing.
+    Do not mutate secret_map.
+  starter: |
+    import base64
+
+    def decode_value(secret_map, key):
+        return base64.b64decode(secret_map[key])
+  solution: |
+    import base64
+
+    def decode_value(secret_map, key):
+        raw = secret_map.get(key)
+        if raw is None:
+            return None
+        return base64.b64decode(raw).decode("utf-8")
+  tests: |
+    data = {"TOKEN": "YWJj"}
+    assert decode_value(data, "TOKEN") == "abc"
+    assert decode_value(data, "MISSING") is None
+    assert data == {"TOKEN": "YWJj"}
+  hint_levels:
+  - Check both missing keys and the return type (bytes vs str).
+  - Use secret_map.get(key) and return None when it is None.
+  - Call .decode("utf-8") on the result of base64.b64decode(raw).
+  explanation: Using .get avoids KeyError on missing keys, and .decode("utf-8") returns a text string instead of bytes.
+- id: st08
+  type: parsons
+  title: Redact a secret before logging
+  task: Arrange the lines so that DB_PASS is replaced with "[REDACTED]" and printed.
+  lines:
+  - 'env = {"LOG_LEVEL": "info", "DB_PASS": "s3cr3t"}'
+  - secret_keys = {"DB_PASS"}
+  - 'safe = {k: ("[REDACTED]" if k in secret_keys else v) for k, v in env.items()}'
+  - print(safe["DB_PASS"])
+  expected_stdout: '[REDACTED]'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st09
+  type: code
+  title: Decode an entire Secret data mapping
+  task: |
+    Implement decode_secret_data(encoded).
+    encoded is a dict mapping string keys to base64-encoded UTF-8 strings.
+    Return a new dict with the same keys and decoded UTF-8 string values.
+    Do not mutate encoded.
+  exercise: exercises/practice.py
+  function: decode_secret_data
+  test_class: DecodeSecretData
+  hint_levels:
+  - Import base64 inside the function.
+  - Decode each value with base64.b64decode(val).decode("utf-8").
+  - Build and return a new dictionary using a dict comprehension.
+- id: st10
+  type: read
+  title: Safe logging and precedence rules
+  body: |
+    When a Pod pulls variables from a ConfigMap, a Secret, and explicit `env:` overrides, later sources overwrite earlier ones if key names collide.
+    Before printing startup configuration to logs, always mask any key that came from a Secret so tokens never end up in log aggregators.
+- id: st11
+  type: predict
+  title: Explicit override wins over ConfigMap and Secret
+  code: |
+    cm = {"HOST": "db.local", "PORT": "5432"}
+    sec = {"PASS": "p1"}
+    over = {"HOST": "db.prod"}
+    env = {**cm, **sec, **over}
+    print(env["HOST"], env["PASS"])
+  choices:
+  - text: db.local p1
+    why: over appears last and overwrites HOST.
+  - text: db.prod p1
+    why: HOST comes from over and PASS comes from sec.
+  - text: db.prod 5432
+    why: The second value printed is env["PASS"], not env["PORT"].
+  - text: db.local 5432
+    why: Both values are wrong for this expression.
+  answer: 1
+  hint_levels:
+  - Merge cm, then sec, then over.
+  - over replaces HOST with "db.prod".
+  - PASS remains "p1".
+- id: st12
+  type: predict
+  title: Redacting only secret keys
+  code: |
+    env = {"APP": "api", "TOKEN": "xyz"}
+    secrets = {"TOKEN"}
+    out = [f"{k}={'***' if k in secrets else v}" for k, v in sorted(env.items())]
+    print(", ".join(out))
+  choices:
+  - text: APP=api, TOKEN=xyz
+    why: TOKEN is in secrets so its value is replaced with ***.
+  - text: APP=***, TOKEN=***
+    why: APP is not in secrets, so its value stays api.
+  - text: APP=api, TOKEN=***
+    why: Sorted keys are APP then TOKEN, and only TOKEN is masked.
+  - text: TOKEN=***, APP=api
+    why: sorted(env.items()) orders APP before TOKEN alphabetically.
+  answer: 2
+  hint_levels:
+  - Check the alphabetical order of keys ("APP" vs "TOKEN").
+  - Only keys present in secrets get replaced with "***".
+  - Join the two formatted items with ", ".
+- id: st13
+  type: code
+  title: Merge ConfigMap, Secret, and override layers
+  task: |
+    Implement merge_env_sources(configmap, secret_decoded, overrides).
+    Return a new dict combining all three dicts in precedence order:
+    configmap < secret_decoded < overrides.
+    Do not mutate any of the input dicts.
+  exercise: exercises/practice.py
+  function: merge_env_sources
+  test_class: MergeEnvSources
+  hint_levels:
+  - Create a new dict rather than calling .update() on configmap.
+  - 'Unpack the three dictionaries in order: configmap, secret_decoded, overrides.'
+  - Return {**configmap, **secret_decoded, **overrides}.
+- id: st14
+  type: code
+  title: Redact secret keys for logging
+  task: |
+    Implement redact_env(env, secret_keys).
+    Return a new dict with the same keys as env, where any key present in
+    secret_keys has its value replaced with "[REDACTED]" and all other values
+    are unchanged. Do not mutate env.
+  exercise: exercises/practice.py
+  function: redact_env
+  test_class: RedactEnv
+  hint_levels:
+  - Convert secret_keys to a set for fast lookup.
+  - Iterate over env.items() and build a new dict.
+  - Use "[REDACTED]" if key in secret_set else value.
+- id: st15
+  type: explain
+  title: Explain why base64 is not encryption
+  prompt: In 2-4 sentences, explain to a teammate why committing a Kubernetes Secret YAML file to Git is unsafe even though its values are base64-encoded, and name two real protections.
+  rubric:
+  - State that base64 is reversible encoding with no secret key, not encryption.
+  - Explain that anyone with repo access can decode the credentials.
+  - Name at least two protections (such as RBAC, encryption at rest in etcd, or external secret managers).
+  model_answer: Base64 only encodes bytes into ASCII text without a key, so anyone who sees the YAML in Git can decode the passwords immediately. Secrets should never be committed in plain base64 manifests. Instead, protect Secrets in Kubernetes with RBAC and encryption at rest in etcd (or use an external secret manager).
+- id: st16
+  type: terminal
+  title: 'Optional terminal: inspect a ConfigMap and Secret in kind'
+  guide: handson.md
+  check: Create a ConfigMap and Secret, inspect YAML output, and decode the base64 Secret value.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the redaction tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,308 @@
+unit: s6.m04.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Triage from Kubernetes signals
+  body: |
+    During an incident, check concrete signals instead of guessing:
+    - `waiting_reason` of `"ImagePullBackOff"` or `"ErrImagePull"` points to a bad image tag or registry auth (`"bad_image"`).
+    - `waiting_reason` of `"CreateContainerConfigError"` points to a missing ConfigMap or Secret (`"missing_config"`).
+    - `oom_killed=True` points to memory exhaustion (`"oom_killed"`).
+    - A running container with `ready=False` points to a failing readiness probe (`"probe_failing"`).
+- id: st02
+  type: predict
+  title: Identify a missing Secret from waiting_reason
+  code: |
+    pod = {"waiting_reason": "CreateContainerConfigError", "oom_killed": False, "ready": False}
+    if pod["waiting_reason"] in ("ImagePullBackOff", "ErrImagePull"):
+        cause = "bad_image"
+    elif pod["waiting_reason"] == "CreateContainerConfigError":
+        cause = "missing_config"
+    else:
+        cause = "other"
+    print(cause)
+  choices:
+  - text: bad_image
+    why: waiting_reason is CreateContainerConfigError, not ImagePullBackOff.
+  - text: missing_config
+    why: CreateContainerConfigError indicates a missing ConfigMap or Secret.
+  - text: other
+    why: The elif branch matches CreateContainerConfigError.
+  - text: oom_killed
+    why: oom_killed is False.
+  answer: 1
+  hint_levels:
+  - Check pod["waiting_reason"].
+  - It matches the elif branch for "CreateContainerConfigError".
+  - cause is set to "missing_config".
+- id: st03
+  type: try
+  title: Verify the Pod is healthy after mitigation
+  task: Change ready to True so the script prints "healthy".
+  starter: |
+    waiting_reason = None
+    oom_killed = False
+    ready = False
+    print("healthy" if waiting_reason is None and not oom_killed and ready else "unhealthy")
+  check:
+    stdout_line: healthy
+- id: st04
+  type: read
+  title: Mitigate first, debug second
+  body: |
+    Your first job during a live outage is **mitigation**—stopping user impact quickly.
+    If a recent rollout broke the service and the previous revision was healthy, rolling back (`"rollback"`) restores traffic in seconds while you investigate the bug safely offline.
+    If the previous revision was not healthy (for example, traffic grew and caused OOMs across versions), apply the targeted fix such as `"increase_memory_limit"` or `"fix_config_and_redeploy"`.
+- id: st05
+  type: predict
+  title: Roll back immediately when the previous revision was healthy
+  code: |
+    root_cause = "bad_image"
+    prev_healthy = True
+    if root_cause == "healthy":
+        action = "monitor"
+    elif prev_healthy:
+        action = "rollback"
+    else:
+        action = "fix_config_and_redeploy"
+    print(action)
+  choices:
+  - text: monitor
+    why: root_cause is "bad_image", not "healthy".
+  - text: rollback
+    why: Since prev_healthy is True, rolling back restores service fastest.
+  - text: fix_config_and_redeploy
+    why: prev_healthy is True, so the elif branch runs first.
+  - text: bad_image
+    why: The code prints the mitigation action, not the root cause.
+  answer: 1
+  hint_levels:
+  - root_cause == "healthy" is False.
+  - prev_healthy is True, so the elif branch runs.
+  - It prints "rollback".
+- id: st06
+  type: predict
+  title: Targeted fix when rollback is not available
+  code: |
+    root_cause = "oom_killed"
+    prev_healthy = False
+    if root_cause == "healthy":
+        action = "monitor"
+    elif prev_healthy:
+        action = "rollback"
+    elif root_cause == "oom_killed":
+        action = "increase_memory_limit"
+    else:
+        action = "fix_config_and_redeploy"
+    print(action)
+  choices:
+  - text: rollback
+    why: prev_healthy is False, so rolling back will not help.
+  - text: increase_memory_limit
+    why: Without a healthy previous revision, OOMKilled calls for increasing the memory limit.
+  - text: fix_config_and_redeploy
+    why: The oom_killed branch matches before else.
+  - text: monitor
+    why: The deployment is unhealthy (oom_killed).
+  answer: 1
+  hint_levels:
+  - root_cause == "healthy" is False and prev_healthy is False.
+  - Check root_cause == "oom_killed" (True).
+  - It prints "increase_memory_limit".
+- id: st07
+  type: fix
+  title: Fix incident duration calculation
+  task: |
+    Fix incident_duration(events). events is a list of (minute, kind, message) tuples
+    ordered by minute. Return the integer minutes elapsed between the FIRST "alert"
+    event and the LAST "resolved" event, or None if either is missing.
+  starter: |
+    def incident_duration(events):
+        start = None
+        end = None
+        for minute, kind, _ in events:
+            if kind == "alert":
+                start = minute
+            elif kind == "resolved":
+                end = minute
+        if start is None or end is None:
+            return None
+        return end - start
+  solution: |
+    def incident_duration(events):
+        start = None
+        end = None
+        for minute, kind, _ in events:
+            if kind == "alert" and start is None:
+                start = minute
+            elif kind == "resolved":
+                end = minute
+        if start is None or end is None:
+            return None
+        return end - start
+  tests: |
+    ev = [(10, "alert", "5xx high"), (15, "alert", "p99 high"), (22, "resolved", "rollback ok")]
+    assert incident_duration(ev) == 12
+    assert incident_duration([(5, "alert", "down")]) is None
+    assert incident_duration([]) is None
+  hint_levels:
+  - Look at what happens when two "alert" events appear before "resolved".
+  - The starter overwrites start on the second alert instead of keeping the first.
+  - Set start only when kind == "alert" and start is None.
+  explanation: Recording the first alert timestamp ensures MTTR reflects total customer impact time.
+- id: st08
+  type: parsons
+  title: Count alerts in an incident timeline
+  task: Arrange the lines so they count how many "alert" events occurred and print "2".
+  lines:
+  - events = [(0, "alert", "5xx"), (3, "alert", "oom"), (8, "resolved", "ok")]
+  - alerts = sum(1 for _, kind, _ in events if kind == "alert")
+  - print(alerts)
+  expected_stdout: '2'
+- id: st09
+  type: code
+  title: Diagnose a broken Pod from status fields
+  task: |
+    Implement diagnose_pod(pod_status).
+    pod_status is a dict with keys "waiting_reason" (str or None), "oom_killed" (bool),
+    and "ready" (bool).
+    Check in this priority order and return:
+    - "bad_image" if waiting_reason in ("ImagePullBackOff", "ErrImagePull")
+    - "missing_config" if waiting_reason == "CreateContainerConfigError"
+    - "oom_killed" if oom_killed is True
+    - "probe_failing" if ready is False
+    - "healthy" otherwise.
+    Do not mutate pod_status.
+  exercise: exercises/practice.py
+  function: diagnose_pod
+  test_class: DiagnosePod
+  hint_levels:
+  - Check waiting_reason for image pull errors and CreateContainerConfigError first.
+  - Next check oom_killed, then ready is False.
+  - If none of those failure conditions hold, return "healthy".
+- id: st10
+  type: read
+  title: Timelines and blameless postmortems
+  body: |
+    After service is restored and verified, write a **blameless postmortem**.
+    Focus on:
+    1. **Timeline**: exact timestamps from first alert to resolution (which gives your recovery duration / MTTR).
+    2. **Root cause**: the system gap that allowed the failure, not a person's mistake.
+    3. **Action items**: concrete engineering guardrails (tests, CI checks, alerts, memory limits) that prevent recurrence.
+- id: st11
+  type: predict
+  title: Compute recovery duration from a timeline
+  code: |
+    events = [
+        (100, "alert", "high 5xx"),
+        (104, "action", "kubectl rollout undo"),
+        (107, "resolved", "error rate 0%"),
+    ]
+    start = next(t for t, k, _ in events if k == "alert")
+    end = next(t for t, k, _ in reversed(events) if k == "resolved")
+    print(end - start)
+  choices:
+  - text: '4'
+    why: 104 is when the rollback ran, not when the incident resolved (107).
+  - text: '7'
+    why: Resolved at 107 minus first alert at 100 equals 7 minutes.
+  - text: '3'
+    why: 3 is the time from action to resolved, not from alert to resolved.
+  - text: '107'
+    why: The expression prints the difference end - start.
+  answer: 1
+  hint_levels:
+  - Find the first alert minute (100).
+  - Find the last resolved minute (107).
+  - Subtract 100 from 107 to get 7.
+- id: st12
+  type: predict
+  title: Check whether an incident is resolved
+  code: |
+    events = [(0, "alert", "5xx"), (5, "action", "redeploy")]
+    resolved = any(kind == "resolved" for _, kind, _ in events)
+    print(resolved)
+  choices:
+  - text: 'True'
+    why: No event in events has kind == "resolved".
+  - text: 'False'
+    why: Only "alert" and "action" exist, so the incident is not yet resolved.
+  - text: action
+    why: any(...) returns a boolean.
+  - text: None
+    why: any(...) always returns True or False.
+  answer: 1
+  hint_levels:
+  - Inspect the kind field of each tuple ("alert", "action").
+  - Neither equals "resolved".
+  - any(...) returns False.
+- id: st13
+  type: code
+  title: Choose the fastest safe mitigation
+  task: |
+    Implement choose_mitigation(root_cause, previous_revision_healthy).
+    Return:
+    - "monitor" if root_cause == "healthy"
+    - "rollback" if previous_revision_healthy is True
+    - "increase_memory_limit" if root_cause == "oom_killed"
+    - "fix_config_and_redeploy" otherwise.
+  exercise: exercises/practice.py
+  function: choose_mitigation
+  test_class: ChooseMitigation
+  hint_levels:
+  - Check root_cause == "healthy" first so a healthy service is never rolled back.
+  - If unhealthy and previous_revision_healthy is True, return "rollback".
+  - Otherwise return "increase_memory_limit" for "oom_killed" and "fix_config_and_redeploy" for all other causes.
+- id: st14
+  type: code
+  title: Summarize an incident timeline
+  task: |
+    Implement summarize_incident(events).
+    events is a list of (minute, kind, message) tuples ordered by minute.
+    Return a dict with:
+    - "duration_min": last "resolved" minute minus first "alert" minute, or None if either is missing
+    - "alert_count": total number of events with kind == "alert"
+    - "mitigated": True if at least one event has kind == "resolved", else False.
+    Do not mutate events.
+  exercise: exercises/practice.py
+  function: summarize_incident
+  test_class: SummarizeIncident
+  hint_levels:
+  - Track first_alert (set only on first "alert"), last_resolved (updated on every "resolved"), and alert_count.
+  - Compute duration_min as (last_resolved - first_alert) if both are not None else None.
+  - Set mitigated to last_resolved is not None and return the 3-key dict.
+- id: st15
+  type: explain
+  title: Write a short blameless incident summary
+  prompt: In 2-4 sentences, explain how you respond when a fresh deploy fails with ImagePullBackOff and what makes the follow-up postmortem blameless.
+  rubric:
+  - State that you mitigate first by rolling back to the previous healthy revision and verifying recovery.
+  - Mention checking Pod events/status to confirm ImagePullBackOff.
+  - Explain that a blameless postmortem focuses on system/process guardrails (like CI image checks) rather than blaming an individual.
+  model_answer: First I confirm ImagePullBackOff from kubectl describe pod and mitigate user impact immediately by running kubectl rollout undo to return to the previous healthy revision, then verify metrics and readiness recover. Afterward, I write a blameless postmortem that focuses on systemic guardrails—such as validating image tags in CI and testing in staging—instead of blaming the engineer who ran the deploy.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: run the broken deployment drill in kind'
+  guide: handson.md
+  check: Trigger ImagePullBackOff on a test Deployment, inspect events, and restore it with kubectl rollout undo.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the incident summary tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,2 @@
+- find: "asyncio.gather(fetch(1), fetch(2))"
+  replace: "asyncio.gather(fetch(1), fetch(2), fetch(3))"

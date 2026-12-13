@@ -1,0 +1,51 @@
+id: s7.m03.u16
+title: Design a metrics monitoring and alerting system
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s6.m04.u03
+objectives:
+- Compare pull-based scraping (Prometheus) against push-based ingestion for metrics collection.
+- Downsample high-resolution time-series points into rolled-up buckets for long-term TSDB retention.
+- Evaluate alert rules with consecutive-breach durations and counter-reset handling to avoid flapping.
+- Group and deduplicate firing alerts by labels to reduce on-call alert fatigue.
+skills:
+- sysdesign.metrics-monitoring
+- sysdesign.time-series-downsampling
+- sysdesign.alerting
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Prometheus Data Model
+  url: https://prometheus.io/docs/concepts/data_model/
+- kind: official_doc
+  title: Prometheus Alertmanager Grouping
+  url: https://prometheus.io/docs/alerting/latest/alertmanager/#grouping
+vocab:
+- en: time-series database (TSDB)
+  ja: タイムスタンプ付きの数値メトリクスを高圧縮・高速に格納する時系列DB
+- en: downsampling
+  ja: 古い高頻度データを一定時間枠の平均・最大値などに集約して容量を削減する処理
+- en: pull model
+  ja: 監視サーバーが各サービスの/metricsエンドポイントを定期スクレイプする収集方式
+- en: push model
+  ja: 各サービスや短命ジョブが能動的にメトリクスをコレクタへ送信する収集方式
+- en: alert flapping
+  ja: しきい値付近のノイズでアラートが発報と復旧を頻繁に繰り返す現象
+- en: counter reset
+  ja: プロセス再起動により単調増加カウンタが0に戻る現象
+- en: alert grouping
+  ja: 同一サービスやクラスタに起因する複数アラートを1通の通知にまとめる機能
+- en: high cardinality
+  ja: ユーザーIDなど取り得る値の種類が膨大で時系列数が爆発するラベル設計

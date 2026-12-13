@@ -1,0 +1,291 @@
+unit: s7.m03.u17
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Concurrency control and preventing overselling
+  body: |
+    Reservation systems fail catastrophically when two buyers read `available = 1` simultaneously and both decrement it to `0`, causing **overselling**.
+    In low-to-moderate contention workloads (like hotel room types), **optimistic locking** stores a `version` integer on each **inventory pool** row and updates only when `version == expected_version` and `available >= quantity`.
+    In extreme contention bursts (like concert ticket drops), **pessimistic locking** (`SELECT ... FOR UPDATE`) serializes writes at the row level so queued buyers wait briefly rather than spinning in retry loops.
+- id: st02
+  type: read
+  title: Soft holds, TTL expiry, and idempotent booking
+  body: |
+    To protect buyers while they enter card details, checkout places a **soft hold** with a **TTL (time to live)** (for example, 10 minutes).
+    Once `expires_at <= now_ts`, the hold automatically releases its seats back to the pool without needing a brittle background delete to be instant.
+    Hotels may allow a small **overbooking** buffer for expected no-shows, whereas assigned concert seats strictly forbid exceeding capacity.
+    On confirmation, an **idempotency key** ensures network retries return the existing reservation instead of creating a duplicate booking.
+- id: st03
+  type: predict
+  title: Predict an optimistic locking version conflict
+  code: |
+    room_version = 7
+    buyer_a_expected = 7
+    buyer_b_expected = 7
+    if room_version == buyer_a_expected:
+        room_version += 1
+    print("booked" if room_version == buyer_b_expected else "conflict")
+  answer: 1
+  choices:
+  - text: booked
+    why: Buyer A incremented room_version to 8, so Buyer B's expected version 7 is now stale.
+  - text: conflict
+    why: Optimistic locking detects that room_version changed from 7 to 8 and rejects Buyer B with a conflict.
+  - text: '7'
+    why: The print statement outputs either "booked" or "conflict".
+  - text: '8'
+    why: The ternary expression prints a status string, not the version integer.
+  hint_levels:
+  - Buyer A runs first and increments room_version from 7 to 8.
+  - Now compare room_version (8) == buyer_b_expected (7).
+  - Because the check is False, it prints conflict.
+- id: st04
+  type: try
+  title: Match the expected version for an optimistic update
+  task: Change client_version from 3 to 4 so the optimistic lock check succeeds and prints True.
+  starter: |
+    db_version = 4
+    client_version = 3
+    print(db_version == client_version)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Reserve rooms using optimistic locking
+  task: |
+    Write book_with_optimistic_lock(room_state, quantity, expected_version).
+    room_state is a dict {"available": int, "version": int}.
+    Validate quantity is an int (not bool) > 0 and expected_version is an int (not bool) >= 0; otherwise raise ValueError.
+    - If room_state["version"] != expected_version, return {"status": "conflict", "available": room_state["available"], "version": room_state["version"]} without mutating room_state.
+    - If room_state["available"] < quantity, return {"status": "sold_out", "available": room_state["available"], "version": room_state["version"]} without mutating room_state.
+    - Otherwise decrement room_state["available"] by quantity, increment room_state["version"] by 1, and return {"status": "booked", "available": room_state["available"], "version": room_state["version"]}.
+  exercise: exercises/practice.py
+  function: book_with_optimistic_lock
+  test_class: BookWithOptimisticLock
+  hint_levels:
+  - Validate quantity and expected_version with type(x) is int first.
+  - Check version mismatch before checking available < quantity so stale readers always get "conflict".
+  - 'Mutate room_state in place only when both checks pass, then return the updated state dict with "status": "booked".'
+- id: st06
+  type: predict
+  title: Compute remaining capacity with a hotel overbooking buffer
+  code: |
+    physical_rooms = 100
+    overbook_buffer = 5
+    booked = 102
+    print(physical_rooms + overbook_buffer - booked)
+  answer: 2
+  choices:
+  - text: '-2'
+    why: The overbooking buffer raises sellable capacity from 100 to 105.
+  - text: '5'
+    why: 102 rooms are already booked against the 105-room cap.
+  - text: '3'
+    why: Total sellable capacity is 100 + 5 = 105, leaving 105 - 102 = 3 rooms available.
+  - text: '0'
+    why: With a 5-room overbooking buffer, 3 sellable slots still remain.
+  hint_levels:
+  - Add physical_rooms and overbook_buffer to get total sellable capacity (105).
+  - Subtract booked (102) from 105.
+  - 105 - 102 prints 3.
+- id: st07
+  type: fix
+  title: Exclude expired and cancelled holds from available rooms
+  task: |
+    Fix available_after_holds(total_rooms, holds, now_ts) so it returns the remaining available rooms (at least 0).
+    Each item in holds has keys "count", "expires_at", and "status" ("held", "confirmed", or "cancelled").
+    Only "confirmed" holds and "held" holds with expires_at > now_ts block rooms.
+  starter: |
+    def available_after_holds(total_rooms, holds, now_ts):
+        blocked = sum(h["count"] for h in holds)
+        return total_rooms - blocked
+  solution: |
+    def available_after_holds(total_rooms, holds, now_ts):
+        blocked = sum(
+            h["count"]
+            for h in holds
+            if h["status"] == "confirmed"
+            or (h["status"] == "held" and h["expires_at"] > now_ts)
+        )
+        return max(0, total_rooms - blocked)
+  tests: |
+    holds = [
+        {"count": 2, "expires_at": 100, "status": "held"},
+        {"count": 3, "expires_at": 150, "status": "held"},
+        {"count": 4, "expires_at": 50, "status": "confirmed"},
+        {"count": 5, "expires_at": 300, "status": "cancelled"},
+    ]
+    assert available_after_holds(10, holds, 100) == 3
+    assert available_after_holds(10, holds, 150) == 6
+    assert available_after_holds(2, holds, 100) == 0
+  hint_levels:
+  - The starter subtracts all holds, including expired and cancelled ones.
+  - Include a hold only if status == "confirmed" or (status == "held" and expires_at > now_ts).
+  - Clamp the final result with max(0, total_rooms - blocked).
+  explanation: |-
+    Expired soft holds (expires_at <= now_ts) and cancelled holds must not reduce sellable inventory.
+    Clamping with max(0, ...) also prevents negative availability if an overbooking cap was lowered.
+- id: st08
+  type: code
+  title: Count active blocking seats across holds
+  task: |
+    Write active_held_seats(holds, now_ts).
+    Validate that now_ts is an int (not bool) >= 0; otherwise raise ValueError.
+    Each hold dict has "seats" (int), "expires_at" (int), and "status" ("held", "confirmed", or "cancelled").
+    Sum and return the total seats that currently block inventory:
+    - "confirmed" holds always count regardless of expires_at.
+    - "held" holds count only when expires_at > now_ts.
+    - "cancelled" holds never count.
+  exercise: exercises/practice.py
+  function: active_held_seats
+  test_class: ActiveHeldSeats
+  hint_levels:
+  - Check type(now_ts) is int and now_ts >= 0 first.
+  - Loop through holds and handle "confirmed" separately from "held" with expires_at > now_ts.
+  - Accumulate and return the integer total.
+- id: st09
+  type: predict
+  title: Check soft hold expiration at the boundary timestamp
+  code: |
+    hold = {"seats": 2, "expires_at": 600, "status": "held"}
+    now_ts = 600
+    print(hold["status"] == "held" and hold["expires_at"] > now_ts)
+  answer: 0
+  choices:
+  - text: 'False'
+    why: Because expires_at == now_ts (600 > 600 is False), the soft hold has reached its TTL and expired.
+  - text: 'True'
+    why: Strict inequality expires_at > now_ts is False when now_ts equals 600.
+  - text: '600'
+    why: The boolean expression evaluates to False, not a timestamp.
+  - text: '2'
+    why: The expression checks whether the hold is still active, printing a boolean.
+  hint_levels:
+  - Evaluate hold["status"] == "held" (True).
+  - Evaluate hold["expires_at"] > now_ts, which is 600 > 600.
+  - True and False prints False.
+- id: st10
+  type: read
+  title: Sharding inventory and handling flash-sale traffic
+  body: |
+    At large scale, a single database row for a popular concert or hotel date becomes a write bottleneck.
+    Systems shard inventory by `(venue_id, event_date)` or `(hotel_id, room_type)` so independent events never contend on the same lock.
+    For high-demand ticket drops, a virtual waiting room queues bursts before they reach the reservation database, while read replicas serve seat availability with short-lived caching.
+- id: st11
+  type: parsons
+  title: Compute available seats after expiring stale holds
+  task: Order the lines to count only non-expired holds and print the remaining available seats.
+  lines:
+  - total_seats = 12
+  - 'holds = [{"seats": 2, "expires_at": 150}, {"seats": 3, "expires_at": 80}]'
+  - active = sum(h["seats"] for h in holds if h["expires_at"] > 100)
+  - print(total_seats - active)
+  expected_stdout: '10'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  hint_levels:
+  - Define total_seats and holds before computing active.
+  - Filter holds using expires_at > 100 in active.
+  - Print total_seats - active last.
+- id: st12
+  type: predict
+  title: Replay a confirmation when an idempotency key matches
+  code: |
+    confirmed = {"idem-42": {"hold_id": "h9", "total_cents": 15000}}
+    req_key = "idem-42"
+    print("replay" if req_key in confirmed else "create")
+  answer: 2
+  choices:
+  - text: create
+    why: '"idem-42" is already stored, so creating another reservation would double-book the user.'
+  - text: h9
+    why: The ternary expression returns "replay" or "create".
+  - text: replay
+    why: Finding the idempotency key in confirmed replays the saved confirmation safely.
+  - text: '15000'
+    why: The print statement outputs the action string "replay".
+  hint_levels:
+  - Check if "idem-42" is in confirmed.
+  - The membership test is True.
+  - The expression prints replay.
+- id: st13
+  type: predict
+  title: Compute remaining seats after filtering expired holds
+  code: |
+    capacity = 10
+    holds = [{"seats": 3, "exp": 500}, {"seats": 2, "exp": 120}]
+    now_ts = 200
+    blocked = sum(h["seats"] for h in holds if h["exp"] > now_ts)
+    print(capacity - blocked)
+  answer: 3
+  choices:
+  - text: '5'
+    why: The second hold expired at 120 <= 200, so it no longer blocks 2 seats.
+  - text: '8'
+    why: The first hold (3 seats) expires at 500 > 200 and is still active.
+  - text: '3'
+    why: 3 is the blocked count; the print statement outputs capacity - blocked.
+  - text: '7'
+    why: Only the 3-seat hold (exp 500 > 200) is active, leaving 10 - 3 = 7 seats.
+  hint_levels:
+  - Check which holds have exp > 200 (only the 3-seat hold with exp = 500).
+  - blocked is 3.
+  - capacity - blocked = 10 - 3 = 7.
+- id: st14
+  type: code
+  title: Confirm a reservation idempotently
+  task: |
+    Write confirm_reservation(reservations, idempotency_key, hold_id, total_cents).
+    Validate that idempotency_key and hold_id are non-empty strings, and total_cents is an int (not bool) > 0; otherwise raise ValueError.
+    - If idempotency_key is already in reservations:
+      - If saved["hold_id"] != hold_id or saved["total_cents"] != total_cents, raise ValueError("Idempotency key mismatch").
+      - Otherwise return {**saved, "replayed": True}.
+    - Otherwise:
+      - Create record = {"idempotency_key": idempotency_key, "hold_id": hold_id, "total_cents": total_cents, "status": "confirmed"}.
+      - Save reservations[idempotency_key] = record.
+      - Return {**record, "replayed": False}.
+  exercise: exercises/practice.py
+  function: confirm_reservation
+  test_class: ConfirmReservation
+  hint_levels:
+  - Validate string parameters and positive integer total_cents first.
+  - 'On an existing idempotency_key, check both hold_id and total_cents match before returning a copy with "replayed": True.'
+  - 'On a new key, store the confirmed record and return a copy with "replayed": False.'
+- id: st15
+  type: terminal
+  title: Simulate optimistic locking and hold expiry
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain concurrency, holds, and idempotency in reservations
+  prompt: In three to five English sentences, explain how a reservation system prevents overselling, handles abandoned checkouts, and supports safe confirmation retries.
+  rubric:
+  - Explain preventing overselling with optimistic locking (version checks) or pessimistic row locks.
+  - Explain releasing abandoned carts automatically using soft holds with a TTL.
+  - Explain preventing duplicate bookings on retries with idempotency keys and payload checks.
+  model_answer: Reservation systems prevent overselling by using optimistic locking (checking an expected version and remaining capacity atomically) or pessimistic row locks under extreme contention. During checkout, a short-lived soft hold with a TTL temporarily reserves the inventory and automatically frees it if the buyer abandons payment. Finally, confirmation endpoints require an idempotency key so retried requests replay the original booking rather than creating duplicates.
+- id: st17
+  type: boss
+  title: Reservation concurrency and idempotency challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

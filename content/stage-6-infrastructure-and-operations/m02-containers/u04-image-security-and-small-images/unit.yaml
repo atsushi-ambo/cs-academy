@@ -1,0 +1,47 @@
+id: s6.m02.u04
+title: Image security and small images
+stage: 6
+module: Containers
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m02.u02
+objectives:
+- Shrink production images with multi-stage builds and slim/minimal base images.
+- Harden containers by running as a non-root USER and keeping secrets out of image layers.
+- Triage container vulnerability scan findings (CVEs) by severity.
+skills:
+- ops.container-security
+- ops.multi-stage-builds
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Multi-stage builds
+  url: https://docs.docker.com/build/building/multi-stage/
+- kind: official_doc
+  title: Docker security best practices
+  url: https://docs.docker.com/engine/security/
+vocab:
+- en: multi-stage build
+  ja: ビルド用と実行用の段階を分けて最終イメージを小さくする手法
+- en: non-root user
+  ja: root以外の制限された権限でプロセスを動かすユーザー
+- en: attack surface
+  ja: イメージ内に含まれる攻撃対象となり得るツールやパッケージの総量
+- en: image digest
+  ja: イメージ内容を一意に特定するSHA-256ハッシュ値
+- en: CVE
+  ja: 公開された脆弱性に割り当てられる共通識別番号
+- en: distroless
+  ja: シェルやパッケージマネージャを省いた最小限の実行イメージ
+- en: build secret
+  ja: イメージ層に残さずビルド時だけ一時的に渡す機密情報
+- en: vulnerability scanner
+  ja: イメージ内のOSやライブラリの既知脆弱性を検出するツール

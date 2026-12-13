@@ -1,0 +1,50 @@
+id: s7.m02.u05
+title: 'Storage engines: LSM-trees, SSTables, and B-trees'
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u01
+objectives:
+- Trace writes through a write-ahead log, memtable, and immutable SSTables in an LSM-tree.
+- Implement LSM-tree lookups with tombstones and sorted SSTable compaction.
+- Navigate B-tree internal nodes using sorted separator keys and fixed-size pages.
+- Compare write amplification, read amplification, and crash recovery between LSM-trees and B-trees.
+skills:
+- distributed.lsm-tree
+- distributed.sstable-compaction
+- distributed.btree-indexing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python bisect — array bisection algorithm
+  url: https://docs.python.org/3/library/bisect.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: memtable
+  ja: メムテーブル（LSMツリーで書き込みを一時保持するインメモリ構造）
+- en: SSTable
+  ja: SSTable（キー順にソートされた不変のディスクファイル）
+- en: compaction
+  ja: コンパクション（複数のSSTableを統合し古い値や削除印を整理する処理）
+- en: tombstone
+  ja: トゥームストーン（削除を表す特殊なマーカーレコード）
+- en: write-ahead log (WAL)
+  ja: 先行書き込みログ（クラッシュ復旧のために変更を先に記録する追記ログ）
+- en: B-tree
+  ja: Bツリー（固定長ページを書き換えて更新する平衡木インデックス）
+- en: write amplification
+  ja: 書き込み増幅（1回の論理書き込みが複数回の物理ディスク書き込みを生む現象）
+- en: Bloom filter
+  ja: ブルームフィルタ（キーが存在しないことを高速に判定できる確率的データ構造）

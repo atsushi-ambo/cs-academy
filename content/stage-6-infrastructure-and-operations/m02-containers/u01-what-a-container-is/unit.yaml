@@ -1,0 +1,50 @@
+id: s6.m02.u01
+title: What a container is
+stage: 6
+module: Containers
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m01.u01
+objectives:
+- Explain how containers differ from virtual machines by sharing the host Linux kernel.
+- Describe the roles of Linux namespaces, cgroups, and layered filesystems (OverlayFS).
+- Distinguish ephemeral container filesystem writes from persistent volumes.
+skills:
+- ops.container-internals
+- ops.isolation-model
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Docker overview
+  url: https://docs.docker.com/get-started/docker-overview/
+- kind: official_doc
+  title: Linux namespaces(7) manual
+  url: https://man7.org/linux/man-pages/man7/namespaces.7.html
+- kind: official_doc
+  title: Linux cgroups(7) manual
+  url: https://man7.org/linux/man-pages/man7/cgroups.7.html
+vocab:
+- en: container
+  ja: ホストカーネルを共有しつつ隔離されたプロセス群
+- en: namespace
+  ja: プロセスから見えるPIDやネットワークなどの視界を分離する仕組み
+- en: cgroup
+  ja: プロセス群のCPUやメモリ使用量を制限する仕組み
+- en: container image
+  ja: 実行に必要なファイル群を層状にまとめた読み取り専用テンプレート
+- en: image layer
+  ja: コンテナイメージを構成する不変の差分ファイル層
+- en: OverlayFS
+  ja: 読み取り専用層と書き込み可能層を重ね合わせるファイルシステム
+- en: ephemeral filesystem
+  ja: コンテナ削除とともに消える一時的な書き込み層
+- en: volume
+  ja: コンテナのライフサイクルを超えてデータを保持する永続領域

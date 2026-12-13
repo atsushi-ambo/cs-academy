@@ -1,0 +1,299 @@
+unit: s4.m04.u01
+steps:
+- id: st01
+  type: read
+  title: Shared heap, private stacks
+  body: |
+    Unlike separate processes, **threads** inside the same process share the heap and global variables, while each thread has its own call stack and CPU registers.
+    Sharing memory makes communication fast—but if two threads read and write the same variable without coordination, their steps can **interleave** unpredictably.
+- id: st02
+  type: predict
+  title: A lost update from interleaving
+  code: |
+    shared = 0
+    # Thread A loads, Thread B loads, A writes, B writes
+    a_reg = shared
+    b_reg = shared
+    shared = a_reg + 1
+    shared = b_reg + 1
+    print(shared)
+  choices:
+  - text: "1"
+    why: Both threads read 0 before either wrote, so both wrote 1 and one increment was lost.
+  - text: "2"
+    why: Two increments would give 2 only if Thread B loaded after Thread A wrote.
+  - text: "0"
+    why: Both threads wrote 1 to shared.
+  - text: "3"
+    why: Each thread only adds 1 to its stale register value 0.
+  answer: 0
+  hint_levels:
+  - What values do `a_reg` and `b_reg` hold?
+  - Both equal `0`, so both writes store `0 + 1 = 1`.
+  - Final `shared` is `1`.
+- id: st03
+  type: read
+  title: Why counter += 1 is not atomic
+  body: |
+    A single line like `counter += 1` compiles into three separate steps: **load** from memory into a register, **add** 1, and **store** back to memory.
+    The OS scheduler can preempt a thread right between load and store.
+    When correctness depends on lucky scheduling order, you have a **race condition**.
+- id: st04
+  type: predict
+  title: Check-then-act race on a bank balance
+  code: |
+    balance = 100
+    # Two threads both check balance >= 80 before either subtracts
+    a_ok = balance >= 80
+    b_ok = balance >= 80
+    if a_ok:
+        balance -= 80
+    if b_ok:
+        balance -= 80
+    print(a_ok, b_ok, balance)
+  choices:
+  - text: True True -60
+    why: Both threads saw balance 100 >= 80 and both withdrew 80, overdrawing the account to -60.
+  - text: True False 20
+    why: b_ok was evaluated while balance was still 100, before Thread A subtracted 80.
+  - text: True True 20
+    why: Both if blocks ran, subtracting 80 twice (100 - 80 - 80 = -60).
+  - text: False False 100
+    why: 100 >= 80 is True for both threads.
+  answer: 0
+  hint_levels:
+  - Evaluate `a_ok` and `b_ok` when `balance` is 100.
+  - Both are True, so `balance -= 80` executes twice.
+  - "`100 - 80 - 80 = -60`, printing `True True -60`."
+- id: st05
+  type: try
+  title: Make the two increments serialize cleanly
+  task: Reorder the lines so Thread B loads `shared` after Thread A writes, printing `2`.
+  starter: |
+    shared = 0
+    a_reg = shared
+    b_reg = shared
+    shared = a_reg + 1
+    shared = b_reg + 1
+    print(shared)
+  check:
+    stdout_line: "2"
+- id: st06
+  type: fix
+  title: Merge thread-local letter counts cleanly
+  task: |
+    `merge_counts(partials)` merges a list of per-thread character-count dicts into one total dict.
+    Fix the bug where later threads overwrite earlier threads' counts instead of adding them.
+  starter: |
+    def merge_counts(partials):
+        total = {}
+        for part in partials:
+            for ch, n in part.items():
+                total[ch] = n
+        return total
+  solution: |
+    def merge_counts(partials):
+        total = {}
+        for part in partials:
+            for ch, n in part.items():
+                total[ch] = total.get(ch, 0) + n
+        return total
+  tests: |
+    assert merge_counts([{"a": 2, "b": 1}, {"a": 3, "c": 4}]) == {"a": 5, "b": 1, "c": 4}
+    assert merge_counts([{}, {"x": 1}]) == {"x": 1}
+    assert merge_counts([]) == {}
+  hint_levels:
+  - Look at `total[ch] = n` when `ch` is already in `total`.
+  - Add `n` to the existing count using `total.get(ch, 0) + n`.
+  - Replace `total[ch] = n` with `total[ch] = total.get(ch, 0) + n`.
+  explanation: Each worker builds a private dict with no contention, and a single merge pass sums every key cleanly.
+- id: st07
+  type: read
+  title: Simulating an interleaving deterministically
+  body: |
+    Race bugs are hard to reproduce because real OS thread scheduling is nondeterministic.
+    We can study them deterministically by representing each thread's instructions as a list of micro-operations (`"load"`, `"inc"`, `"store"`) and replaying a specific schedule of thread IDs.
+- id: st08
+  type: predict
+  title: Two schedules, two different results
+  code: |
+    def replay(schedule):
+        shared = 0
+        regs = {"A": 0, "B": 0}
+        pc = {"A": 0, "B": 0}
+        ops = ["load", "inc", "store"]
+        for tid in schedule:
+            op = ops[pc[tid]]
+            pc[tid] += 1
+            if op == "load":
+                regs[tid] = shared
+            elif op == "inc":
+                regs[tid] += 1
+            elif op == "store":
+                shared = regs[tid]
+        return shared
+
+    print(replay(["A", "A", "A", "B", "B", "B"]), replay(["A", "B", "A", "B", "A", "B"]))
+  choices:
+  - text: 2 1
+    why: Serial schedule (AAA BBB) yields 2; interleaved schedule (ABABAB) loses one update and yields 1.
+  - text: 2 2
+    why: In ABABAB, both A and B load 0 before either stores, so shared ends at 1.
+  - text: 1 1
+    why: In AAA BBB, A stores 1 before B loads, so B loads 1 and stores 2.
+  - text: 1 2
+    why: The first schedule is serial (2) and the second is interleaved (1).
+  answer: 0
+  hint_levels:
+  - "Trace `AAA BBB`: A finishes load/inc/store (shared=1), then B loads 1 and stores 2."
+  - "Trace `ABABAB`: A loads 0, B loads 0, both inc to 1, both store 1."
+  - Output is `2 1`.
+- id: st09
+  type: parsons
+  title: Avoid a race with private worker totals
+  task: Arrange all lines to sum two chunks independently and combine their results to print 15.
+  lines:
+  - chunks = [[1, 2, 3], [4, 5]]
+  - local_sums = [sum(c) for c in chunks]
+  - total = sum(local_sums)
+  - print(total)
+  expected_stdout: "15"
+  hint_levels:
+  - Define `chunks` first.
+  - Compute `local_sums`, then combine into `total`, then print.
+  - "Order: chunks, local_sums, total, print(total)."
+- id: st10
+  type: code
+  title: Replay an interleaved counter schedule
+  task: |
+    Write `run_interleaving(schedule, initial=0)` where `schedule` is a list of `(tid, op)` tuples and `op` is one of `"load"`, `"add1"`, `"store"`.
+    Maintain `shared = initial` and a dict `regs` (defaulting any thread's register to `0`).
+    - "`\"load\"`: `regs[tid] = shared`"
+    - "`\"add1\"`: `regs[tid] = regs.get(tid, 0) + 1`"
+    - "`\"store\"`: `shared = regs.get(tid, 0)`"
+    Return the final integer value of `shared`.
+  exercise: exercises/practice.py
+  function: run_interleaving
+  test_class: RunInterleaving
+  hint_levels:
+  - Keep `shared = initial` and `regs = {}`.
+  - Loop `for tid, op in schedule:` and handle `"load"`, `"add1"`, and `"store"`.
+  - Return `shared` after all scheduled steps run.
+  explanation: Replaying explicit `(tid, op)` schedules makes non-atomic read-modify-write races 100% reproducible in O(n) time.
+- id: st11
+  type: read
+  title: Avoiding races by design (map-reduce)
+  body: |
+    The cleanest way to prevent a race condition is to avoid sharing mutable state altogether.
+    In **parallel letter frequency**, each worker counts letters in its own slice of texts into a private dictionary, and the main thread merges the dictionaries only after all workers finish.
+- id: st12
+  type: predict
+  title: Counting letters across chunks without shared writes
+  code: |
+    texts = ["ab", "ba", "a"]
+    partials = []
+    for t in texts:
+        d = {}
+        for ch in t:
+            d[ch] = d.get(ch, 0) + 1
+        partials.append(d)
+    merged = {}
+    for d in partials:
+        for ch, n in d.items():
+            merged[ch] = merged.get(ch, 0) + n
+    print(merged["a"], merged["b"])
+  choices:
+  - text: 3 2
+    why: Across "ab", "ba", and "a", there are 3 'a's and 2 'b's.
+  - text: 2 2
+    why: The third string "a" contributes a third 'a'.
+  - text: 1 1
+    why: Merging adds counts from all three partial dicts rather than overwriting.
+  - text: 3 3
+    why: The third string has no 'b', so 'b' appears only twice.
+  answer: 0
+  hint_levels:
+  - Count `'a'` and `'b'` in `"ab"`, `"ba"`, and `"a"`.
+  - "`'a'` appears 1 + 1 + 1 = 3 times; `'b'` appears 1 + 1 + 0 = 2 times."
+  - Output is `3 2`.
+- id: st13
+  type: code
+  title: Thread-safe letter frequency via chunked merge
+  task: |
+    Write `letter_frequency(texts)` that takes a list of strings, counts alphabetic characters (`ch.isalpha()`) case-insensitively (`ch.lower()`) per string into private dicts, and merges them into a single dict mapping lowercase letter -> total count.
+    Example: `letter_frequency(["Hi!", "hi 2"])` -> `{"h": 2, "i": 2}`.
+  exercise: exercises/practice.py
+  function: letter_frequency
+  test_class: LetterFrequency
+  hint_levels:
+  - Build a local dict per string in `texts`, counting `ch.lower()` when `ch.isalpha()`.
+  - Merge all local dicts by summing counts for each letter into `total`.
+  - Return `total`.
+  explanation: Computing per-chunk private frequency maps and merging them eliminates shared writes and runs in O(total characters) time.
+- id: st14
+  type: read
+  title: Python's GIL vs real concurrency bugs
+  body: |
+    CPython's Global Interpreter Lock (GIL) prevents two Python bytecode instructions from running simultaneously on two cores, **not** race conditions!
+    The interpreter still switches threads between bytecodes (for example, between reading a dict/balance and writing it back), so check-then-act and compound updates still race without locks.
+- id: st15
+  type: predict
+  title: Detecting a data race on shared variables
+  code: |
+    accesses_a = [("read", "x"), ("write", "y")]
+    accesses_b = [("read", "x"), ("read", "y")]
+    racy = set()
+    for op_a, var_a in accesses_a:
+        for op_b, var_b in accesses_b:
+            if var_a == var_b and ("write" in (op_a, op_b)):
+                racy.add(var_a)
+    print(sorted(racy))
+  choices:
+  - text: "['y']"
+    why: Both threads read x (safe), while A writes y and B reads y (a data race on y).
+  - text: "['x', 'y']"
+    why: Concurrent reads of x without any write do not form a data race.
+  - text: "[]"
+    why: A write by thread A and a concurrent read by thread B on y is a data race.
+  - text: "['x']"
+    why: Only y has a write conflicting with another thread's access.
+  answer: 0
+  hint_levels:
+  - Two concurrent reads of the same variable are safe.
+  - A race happens when two threads access the same variable and at least one is a write.
+  - Only `'y'` has a write in A and a read in B, so `['y']`.
+- id: st16
+  type: terminal
+  title: "At home: observe a real Python thread race"
+  guide: handson.md
+  check: Run the Python threading demo to see check-then-act fail without a lock and succeed with thread-local sums.
+- id: st17
+  type: explain
+  title: Explain why counter += 1 can lose updates across threads
+  prompt: Write 2-4 English sentences explaining why two threads running `counter += 1` on a shared variable can end with `1` instead of `2`, and one way to avoid the race.
+  rubric:
+  - Explain that `counter += 1` breaks into separate load, add, and store steps.
+  - Show how interleaving lets both threads load the same old value and overwrite each other (lost update).
+  - Name a fix such as protecting the critical section with a lock or keeping thread-local counts and merging afterward.
+  model_answer: "`counter += 1` is not atomic; it performs a load, an add, and a store. If two threads both load 0 before either stores, both compute 1 and write 1 back, losing one increment. You can prevent this race by protecting the update with a lock or by accumulating counts in thread-local variables and merging them after the threads finish."
+- id: st18
+  type: boss
+  title: "Unit challenge: Threads and race conditions"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

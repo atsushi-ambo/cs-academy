@@ -1,0 +1,2 @@
+- find: '"BUF_SIZE": "32"'
+  replace: '"BUF_SIZE": "128"'

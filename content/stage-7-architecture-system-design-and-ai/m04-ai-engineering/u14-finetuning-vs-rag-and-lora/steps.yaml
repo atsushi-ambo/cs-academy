@@ -1,0 +1,322 @@
+unit: s7.m04.u14
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: RAG injects fresh facts while LoRA adapts behavior
+  body: |
+    **Retrieval-augmented generation (RAG)** pulls up-to-date documents into the prompt at inference
+    time, preserving **knowledge freshness** and source citations without modifying model weights.
+    **Low-rank adaptation (LoRA)** freezes base weights and trains lightweight adapter matrices so the
+    model follows specialized output schemas, domain phrasing, or classification rules consistently.
+    When an AI system needs *both* live enterprise facts and strict house behavior, teams combine
+    RAG and LoRA in a hybrid architecture.
+- id: st02
+  type: predict
+  title: Route tasks across prompting, RAG, LoRA, and hybrid
+  code: |
+    cases = [
+        ("live_pricing", True, False, 500),
+        ("sql_dialect", False, True, 400),
+        ("cited_sql", True, True, 400),
+    ]
+    picks = []
+    for name, live, style, examples in cases:
+        if live and style and examples >= 200:
+            picks.append("hybrid")
+        elif live:
+            picks.append("rag")
+        elif style and examples >= 200:
+            picks.append("lora")
+        else:
+            picks.append("prompting")
+    print(picks)
+  answer: 2
+  choices:
+  - text: "['lora', 'rag', 'hybrid']"
+    why: live_pricing has live=True and style=False, so it selects 'rag' rather than 'lora'.
+  - text: "['rag', 'prompting', 'hybrid']"
+    why: sql_dialect has 400 examples (>= 200) and style=True, so it qualifies for 'lora'.
+  - text: "['rag', 'lora', 'hybrid']"
+    why: Live facts alone trigger 'rag', custom style with >=200 examples triggers 'lora', and both together trigger 'hybrid'.
+  - text: "['rag', 'lora', 'rag']"
+    why: cited_sql checks live and style and examples >= 200 first, returning 'hybrid'.
+  hint_levels:
+  - Trace each tuple through the if/elif chain in order.
+  - Notice the combined condition (live and style and examples >= 200) runs before the single checks.
+  - Case 1 matches elif live, Case 2 matches elif style, and Case 3 matches the first if.
+- id: st03
+  type: try
+  title: Double the LoRA rank and check trainable parameters
+  task: Change rank from 8 to 16 so the printed parameter count becomes 131072.
+  starter: |
+    rank = 8
+    d_in, d_out = 4096, 4096
+    lora_params = rank * (d_in + d_out)
+    print(lora_params)
+  check:
+    stdout_line: '131072'
+- id: st04
+  type: code
+  title: Recommend prompting, RAG, LoRA, or hybrid
+  task: |
+    Write recommend_adaptation(needs_live_data, custom_style, labeled_examples, strict_citations).
+    Raise ValueError("invalid labeled_examples") if labeled_examples < 0.
+    Knowledge injection is required if needs_live_data or strict_citations is truthy.
+    LoRA adaptation is viable if custom_style is truthy and labeled_examples >= 200.
+    Return "hybrid" if both apply, "rag" if only knowledge injection applies, "lora" if only
+    LoRA applies, and "prompting" otherwise.
+  exercise: exercises/practice.py
+  function: recommend_adaptation
+  test_class: RecommendAdaptation
+  hint_levels:
+  - Validate labeled_examples < 0 at the top of the function.
+  - Compute two booleans, needs_rag and use_lora, before branching.
+  - Check needs_rag and use_lora first so "hybrid" is not shadowed by "rag".
+- id: st05
+  type: read
+  title: How LoRA factors weight updates into A and B
+  body: |
+    A dense linear layer `W` with shape `(d_out, d_in)` contains `d_out * d_in` weights.
+    Instead of updating all of `W`, LoRA freezes `W` and adds `(alpha / r) * (B @ A)`, where
+    `A` has shape `(r, d_in)` and `B` has shape `(d_out, r)`.
+    Because the **adapter rank** `r` is tiny (for example `8` or `16`) compared to `4096`, the
+    number of **trainable parameters** drops from `d_out * d_in` to `r * (d_in + d_out)`, while
+    the **scaling factor** `alpha / r` keeps update magnitudes steady when tuning `r`.
+- id: st06
+  type: predict
+  title: Compare LoRA adapter parameters to a dense matrix
+  code: |
+    d_in, d_out, r = 4096, 4096, 8
+    full = d_in * d_out
+    lora = r * (d_in + d_out)
+    print(lora, round(100 * lora / full, 2))
+  answer: 1
+  choices:
+  - text: '32768 0.2'
+    why: LoRA learns two matrices A and B, so it uses r * (4096 + 4096) = 65536 parameters, not r * 4096.
+  - text: '65536 0.39'
+    why: 8 * (4096 + 4096) = 65536 parameters, which is 0.39% of 16,777,216 full matrix weights.
+  - text: '65536 3.91'
+    why: 65536 / 16777216 is 0.003906, which multiplies by 100 to 0.39%, not 3.91%.
+  - text: '131072 0.78'
+    why: With r=8, 8 * 8192 = 65536; 131072 corresponds to r=16.
+  hint_levels:
+  - Sum d_in + d_out first (4096 + 4096 = 8192), then multiply by r = 8.
+  - Divide 65536 by 4096 * 4096 = 16777216.
+  - Multiply by 100 and round to two decimal places.
+- id: st07
+  type: predict
+  title: Compute the LoRA scaling factor alpha / r
+  code: |
+    alpha, r = 32, 8
+    scale = alpha / r
+    base_delta = 0.05
+    print(scale, round(scale * base_delta, 2))
+  answer: 0
+  choices:
+  - text: '4.0 0.2'
+    why: alpha / r = 32 / 8 = 4.0, and 4.0 * 0.05 = 0.2.
+  - text: '0.25 0.01'
+    why: The LoRA scaling factor is alpha / r, not r / alpha.
+  - text: '4 0.2'
+    why: True division / in Python 3 produces a float 4.0, not integer 4.
+  - text: '4.0 0.05'
+    why: scale multiplies base_delta before printing, scaling 0.05 up by 4x to 0.2.
+  hint_levels:
+  - Remember that / in Python returns a float.
+  - Compute 32 / 8 = 4.0.
+  - Multiply 4.0 * 0.05 to get 0.2.
+- id: st08
+  type: fix
+  title: Validate LoRA rank and sum parameters across all layers
+  task: |
+    Fix lora_param_count(in_dim, out_dim, rank, num_layers).
+    Raise ValueError("invalid lora configuration") if any argument is <= 0 or if rank > min(in_dim, out_dim).
+    Return num_layers * rank * (in_dim + out_dim).
+  starter: |
+    def lora_param_count(in_dim, out_dim, rank, num_layers):
+        if in_dim <= 0 or out_dim <= 0 or rank <= 0 or num_layers <= 0:
+            raise ValueError("invalid lora configuration")
+        return rank * (in_dim + out_dim)
+  solution: |
+    def lora_param_count(in_dim, out_dim, rank, num_layers):
+        if (
+            in_dim <= 0
+            or out_dim <= 0
+            or rank <= 0
+            or num_layers <= 0
+            or rank > min(in_dim, out_dim)
+        ):
+            raise ValueError("invalid lora configuration")
+        return num_layers * rank * (in_dim + out_dim)
+  tests: |
+    assert lora_param_count(4096, 4096, 8, 32) == 32 * 8 * 8192
+    assert lora_param_count(512, 256, 16, 4) == 4 * 16 * 768
+    for bad in ((0, 64, 4, 1), (64, 64, 0, 1), (64, 64, 8, 0), (64, 32, 33, 2)):
+        try:
+            lora_param_count(*bad)
+        except ValueError as exc:
+            assert str(exc) == "invalid lora configuration"
+        else:
+            raise AssertionError(f"Expected ValueError for {bad}")
+  hint_levels:
+  - "Notice two bugs in the starter: num_layers is never multiplied and rank is not capped by min(in_dim, out_dim)."
+  - A low-rank factorization cannot have rank larger than min(in_dim, out_dim).
+  - Add rank > min(in_dim, out_dim) to the guard and multiply the result by num_layers.
+  explanation: |-
+    LoRA adapters are attached to every target layer, so total adapter parameters scale with
+    num_layers. Enforcing rank <= min(in_dim, out_dim) rejects ranks that exceed the matrix's
+    maximum possible rank in O(1) time.
+- id: st09
+  type: code
+  title: Estimate LoRA parameter footprint and compression ratio
+  task: |
+    Write estimate_lora_footprint(hidden_dim, num_layers, rank, matrices_per_layer=4, bytes_per_param=2).
+    Raise ValueError("invalid lora configuration") if any argument is <= 0 or rank > hidden_dim.
+    Compute full_matrix_params = num_layers * matrices_per_layer * hidden_dim * hidden_dim and
+    adapter_params = num_layers * matrices_per_layer * rank * (hidden_dim + hidden_dim).
+    Return {"full_matrix_params": ..., "adapter_params": ..., "reduction_ratio": adapter_params / full_matrix_params, "adapter_mb": (adapter_params * bytes_per_param) / 1_000_000}.
+  exercise: exercises/practice.py
+  function: estimate_lora_footprint
+  test_class: EstimateLoraFootprint
+  hint_levels:
+  - Validate all five parameters are > 0 and rank <= hidden_dim first.
+  - Multiply num_layers * matrices_per_layer to get the total number of adapted projection matrices.
+  - Convert adapter bytes to decimal megabytes by dividing by 1_000_000.
+- id: st10
+  type: read
+  title: Why QLoRA cuts optimizer and base-weight VRAM
+  body: |
+    In full-parameter AdamW training, each trainable weight needs ~8 bytes of FP32 optimizer state
+    (first and second moments), meaning a 7B model needs `56 GB` just for optimizer states.
+    **QLoRA** quantizes the frozen base weights to 4 bits (`0.5` bytes/param), keeps only the
+    LoRA adapters in 16-bit (`2` bytes/param), and allocates AdamW optimizer states exclusively for
+    those tiny trainable adapter weights—making 7B+ finetuning fit on a single consumer GPU.
+- id: st11
+  type: predict
+  title: Contrast full-model vs LoRA optimizer memory
+  code: |
+    base_b, adapter_m = 7.0, 8.0
+    full_opt_gb = base_b * 8.0
+    lora_opt_gb = (adapter_m * 8.0) / 1000.0
+    print(full_opt_gb, round(lora_opt_gb, 3))
+  answer: 2
+  choices:
+  - text: '56.0 64.0'
+    why: adapter_m is in millions (not billions), so dividing by 1000 yields 0.064 GB, not 64.0 GB.
+  - text: '14.0 0.064'
+    why: AdamW uses 8 bytes per parameter (not 2), so 7.0 * 8.0 = 56.0 GB.
+  - text: '56.0 0.064'
+    why: Full AdamW needs 56.0 GB for 7B parameters, whereas 8M LoRA parameters need only 0.064 GB (64 MB).
+  - text: '56.0 0.64'
+    why: 8.0 * 8.0 / 1000.0 equals 0.064, not 0.64.
+  hint_levels:
+  - Remember 1 billion * 8 bytes / 1e9 = 8.0 GB per billion parameters.
+  - Multiply 7.0 * 8.0 for full_opt_gb.
+  - For 8M parameters, 8.0 * 8.0 / 1000.0 = 0.064 GB.
+- id: st12
+  type: parsons
+  title: Compute total QLoRA training VRAM in gigabytes
+  task: Calculate 4-bit base weight GB, FP16 adapter GB, and AdamW optimizer GB, then print rounded total VRAM.
+  lines:
+  - base_b, adapter_m, act_gb = 7.0, 10.0, 2.0
+  - weights_gb = base_b * 0.5
+  - adapter_gb = (adapter_m * 2.0) / 1000.0
+  - opt_gb = (adapter_m * 8.0) / 1000.0
+  - print(round(weights_gb + adapter_gb + opt_gb + act_gb, 2))
+  expected_stdout: '5.6'
+  accepted_orders:
+  - [0, 2, 1, 3, 4]
+  - [0, 3, 1, 2, 4]
+  - [0, 1, 3, 2, 4]
+  - [0, 2, 3, 1, 4]
+  - [0, 3, 2, 1, 4]
+  hint_levels:
+  - Initialize base_b, adapter_m, and act_gb on the first line.
+  - Compute weights_gb, adapter_gb, and opt_gb in any order before summing them.
+  - Print the rounded sum of all four components on the final line.
+- id: st13
+  type: code
+  title: Build a QLoRA and FP16 VRAM estimator
+  task: |
+    Write estimate_training_vram_gb(base_params_b, adapter_params_m, base_bits=4, optimizer_bytes_per_trainable=8, activation_gb=2.0).
+    Raise ValueError("invalid vram parameters") if base_params_b <= 0, adapter_params_m < 0,
+    base_bits not in (4, 8, 16, 32), optimizer_bytes_per_trainable < 0, or activation_gb < 0.
+    Compute weights_gb = base_params_b * (base_bits / 8.0),
+    adapter_gb = (adapter_params_m * 2.0) / 1000.0,
+    optimizer_gb = (adapter_params_m * optimizer_bytes_per_trainable) / 1000.0,
+    and total_gb = weights_gb + adapter_gb + optimizer_gb + activation_gb.
+    Return a dict with keys "weights_gb", "adapter_gb", "optimizer_gb", and "total_gb".
+  exercise: exercises/practice.py
+  function: estimate_training_vram_gb
+  test_class: EstimateTrainingVramGb
+  hint_levels:
+  - Validate base_bits against (4, 8, 16, 32) and check numeric bounds first.
+  - Because base_params_b is in billions and adapter_params_m is in millions, divide adapter terms by 1000.0 to get GB.
+  - Sum all four memory buckets into total_gb and return the dictionary.
+- id: st14
+  type: predict
+  title: Flag catastrophic forgetting across training epochs
+  code: |
+    epochs = [
+        (1, 0.82, 0.78),
+        (3, 0.31, 0.77),
+        (8, 0.04, 0.59),
+    ]
+    alerts = [ep for ep, train_loss, general_eval in epochs if train_loss < 0.1 and general_eval < 0.7]
+    print(alerts)
+  answer: 3
+  choices:
+  - text: '[1, 3, 8]'
+    why: Epochs 1 and 3 keep general_eval >= 0.77 and train_loss > 0.1.
+  - text: '[3, 8]'
+    why: Epoch 3 has train_loss=0.31 (not < 0.1) and general_eval=0.77 (not < 0.7).
+  - text: '[]'
+    why: Epoch 8 satisfies both conditions (0.04 < 0.1 and 0.59 < 0.7).
+  - text: '[8]'
+    why: Only epoch 8 has overfit near-zero train loss alongside a sharp drop in general capability.
+  hint_levels:
+  - Check both conditions (train_loss < 0.1 and general_eval < 0.7) for each tuple.
+  - Epoch 1 and epoch 3 fail both thresholds.
+  - Epoch 8 passes both and is collected into alerts.
+- id: st15
+  type: terminal
+  title: Compare LoRA ranks and QLoRA VRAM in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain RAG vs LoRA and QLoRA memory savings
+  prompt: In two to four English sentences, explain when to choose RAG over finetuning, when LoRA
+    adds value, and why freezing the base model with LoRA dramatically lowers training VRAM.
+  rubric:
+  - State that RAG handles volatile facts, fresh knowledge, and citations without retraining.
+  - State that LoRA adapts consistent formatting, style, or domain behavior using labeled examples.
+  - Explain that freezing base weights eliminates huge per-parameter optimizer states (and 4-bit QLoRA shrinks base weight storage further).
+  model_answer: RAG is best when answers depend on frequently changing facts, per-user permissions,
+    or explicit citations, because updating an index is cheaper and safer than retraining weights.
+    LoRA is best when you have curated examples and need consistent formatting, domain style, or
+    compact prompts without stuffing many few-shot examples. Freezing the base model with LoRA
+    shrinks trainable parameters to `r * (d_in + d_out)` per matrix, which eliminates
+    multi-gigabyte optimizer states for the base weights.
+- id: st17
+  type: boss
+  title: Design a RAG vs QLoRA adaptation plan
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass estimate_training_vram_gb in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

@@ -1,0 +1,294 @@
+unit: s7.m03.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why back-of-the-envelope math matters
+  body: |
+    Before sketching boxes on a whiteboard, estimate scale to know whether a single server is enough or you need sharding, caches, and CDNs.
+    Good estimates focus on **orders of magnitude**, not exact decimals:
+    - `1 day = 86,400 seconds` (often rounded to `10^5` in quick mental math).
+    - **Average QPS** = `(DAU * actions_per_user) / 86,400`.
+    - **Peak QPS** is typically `2x` to `3x` average QPS to absorb traffic spikes.
+- id: st02
+  type: read
+  title: Powers of two, storage, and the 80/20 cache rule
+  body: |
+    Keep binary powers handy for memory and storage sizing:
+    - `2^10 = 1,024` (1 KiB), `2^20 ≈ 10^6` (1 MiB), `2^30 ≈ 10^9` (1 GiB), `2^40 ≈ 10^12` (1 TiB).
+    For durable storage over multiple years, multiply daily bytes by `365 * years` and by your **replication factor** (often 3 across availability zones).
+    For caching, the **80/20 rule** says roughly 20% of daily accessed data accounts for 80% of traffic, giving a fast starting point for your cache **working set**.
+- id: st03
+  type: predict
+  title: Recall binary powers for KiB and MiB
+  code: |
+    print(2 ** 10, 2 ** 20)
+  answer: 1
+  choices:
+  - text: 1000 1000000
+    why: Powers of two are 1024 and 1048576, not exact powers of ten.
+  - text: 1024 1048576
+    why: 2**10 is 1024 bytes (1 KiB) and 2**20 is 1024 * 1024 = 1048576 bytes (1 MiB).
+  - text: 1024 1024000
+    why: 1024 * 1024 is 1048576, not 1024 * 1000.
+  - text: 512 1048576
+    why: 2**10 is 1024; 512 is 2**9.
+  hint_levels:
+  - Recall that 2**10 is slightly over one thousand.
+  - 2**20 equals (2**10) * (2**10).
+  - Compute 1024 * 1024 = 1048576.
+- id: st04
+  type: try
+  title: Size peak QPS for a 3x traffic spike
+  task: Change peak_factor from 1 to 3 so the script prints 3000.
+  starter: |
+    avg_qps = 1000
+    peak_factor = 1
+    print(avg_qps * peak_factor)
+  check:
+    stdout_line: '3000'
+- id: st05
+  type: code
+  title: Estimate average and peak QPS
+  task: |
+    Write estimate_qps(dau, actions_per_user, peak_multiplier=2.5).
+    Validate that dau >= 0, actions_per_user >= 0, and peak_multiplier >= 1; otherwise raise ValueError.
+    Compute avg_qps = (dau * actions_per_user) / 86400 and peak_qps = avg_qps * peak_multiplier.
+    Return {"avg_qps": round(avg_qps, 2), "peak_qps": round(peak_qps, 2)}.
+  exercise: exercises/practice.py
+  function: estimate_qps
+  test_class: EstimateQps
+  hint_levels:
+  - Check input bounds first and raise ValueError on negative dau/actions or peak_multiplier < 1.
+  - Divide total daily actions (dau * actions_per_user) by 86400 seconds.
+  - Multiply avg_qps by peak_multiplier and round both values to 2 decimal places.
+- id: st06
+  type: predict
+  title: Convert daily requests to average QPS
+  code: |
+    daily_requests = 86_400_000
+    print(daily_requests // 86_400)
+  answer: 2
+  choices:
+  - text: '100'
+    why: 86,400,000 divided by 86,400 is 1,000, not 100.
+  - text: '864'
+    why: The divisor is 86,400 seconds per day, leaving 1,000 requests per second.
+  - text: '1000'
+    why: 86,400,000 / 86,400 = 1000 QPS.
+  - text: '10000'
+    why: That is off by one order of magnitude.
+  hint_levels:
+  - There are 86,400 seconds in a day.
+  - Cancel 86,400 from 86,400,000.
+  - 86,400 * 1,000 = 86,400,000.
+- id: st07
+  type: fix
+  title: Fix binary byte unit formatting
+  task: |
+    Fix bytes_to_human(num_bytes) so it formats non-negative integers using binary units (1024):
+    - < 1024 -> "<n> B"
+    - < 1024**2 -> "<val:.1f> KiB"
+    - < 1024**3 -> "<val:.1f> MiB"
+    - otherwise -> "<val:.1f> GiB"
+    Raise ValueError if num_bytes < 0.
+  starter: |
+    def bytes_to_human(num_bytes):
+        if num_bytes < 0:
+            raise ValueError("num_bytes must be non-negative")
+        if num_bytes < 1000:
+            return f"{num_bytes} B"
+        if num_bytes < 1000 ** 2:
+            return f"{num_bytes / 1000:.1f} KiB"
+        if num_bytes < 1000 ** 3:
+            return f"{num_bytes / (1000 ** 2):.1f} MiB"
+        return f"{num_bytes / (1000 ** 3):.1f} GiB"
+  solution: |
+    def bytes_to_human(num_bytes):
+        if num_bytes < 0:
+            raise ValueError("num_bytes must be non-negative")
+        if num_bytes < 1024:
+            return f"{num_bytes} B"
+        if num_bytes < 1024 ** 2:
+            return f"{num_bytes / 1024:.1f} KiB"
+        if num_bytes < 1024 ** 3:
+            return f"{num_bytes / (1024 ** 2):.1f} MiB"
+        return f"{num_bytes / (1024 ** 3):.1f} GiB"
+  tests: |
+    assert bytes_to_human(512) == "512 B"
+    assert bytes_to_human(1024) == "1.0 KiB"
+    assert bytes_to_human(1024 ** 2) == "1.0 MiB"
+    assert bytes_to_human(2 * (1024 ** 3)) == "2.0 GiB"
+    try:
+        bytes_to_human(-1)
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+  hint_levels:
+  - Binary units (KiB, MiB, GiB) use powers of 1024, not 1000.
+  - Update both the threshold comparisons and the divisors from 1000 to 1024.
+  - Check that 1024 formats as "1.0 KiB" rather than "1024 B".
+  explanation: |-
+    Binary prefixes (KiB, MiB, GiB) are defined in powers of 1024.
+    Using 1000 mixes decimal SI prefixes with binary labels and misreports exact boundaries like 1024 bytes.
+- id: st08
+  type: code
+  title: Estimate multi-year replicated storage in GB
+  task: |
+    Write estimate_storage_gb(daily_records, bytes_per_record, years=5, replication_factor=3).
+    Raise ValueError if daily_records < 0, bytes_per_record < 0, years <= 0, or replication_factor < 1.
+    Compute total bytes = daily_records * bytes_per_record * 365 * years * replication_factor.
+    Convert to decimal GB by dividing by 1_000_000_000 and return round(gb, 2).
+  exercise: exercises/practice.py
+  function: estimate_storage_gb
+  test_class: EstimateStorageGb
+  hint_levels:
+  - Validate all four numeric parameters before computing the product.
+  - Multiply daily_records * bytes_per_record * 365 * years * replication_factor.
+  - Divide by 1_000_000_000 (10**9) and round to 2 decimal places.
+- id: st09
+  type: predict
+  title: Apply the 80/20 rule to cache memory
+  code: |
+    daily_read_gb = 500
+    cache_gb = int(daily_read_gb * 0.2)
+    print(cache_gb)
+  answer: 0
+  choices:
+  - text: '100'
+    why: Caching the hottest 20% of 500 GB requires 100 GB of RAM.
+  - text: '400'
+    why: 400 GB is 80%, whereas the 80/20 rule caches the top 20% of data.
+  - text: '250'
+    why: 250 GB is 50% of 500 GB, not 20%.
+  - text: '20'
+    why: 20% of 500 is 100, not 20.
+  hint_levels:
+  - Multiply 500 by 0.2.
+  - 0.2 is one-fifth.
+  - 500 / 5 = 100.
+- id: st10
+  type: read
+  title: Bandwidth and latency orders of magnitude
+  body: |
+    Two more numbers shape every architecture:
+    - **Bandwidth**: `QPS * average_payload_bytes`. For example, `2,000 QPS * 50 KB = 100 MB/s` (`800 Mbps`), which fits comfortably on a single 10 Gbps NIC.
+    - **Latency**: Main memory reads take ~100 nanoseconds, NVMe SSD reads ~100 microseconds (1,000x slower than RAM), and cross-continent network round trips ~100 milliseconds (1,000x slower than SSD).
+    Recognizing these 1,000x jumps tells you immediately when a cache or CDN will make a huge difference.
+- id: st11
+  type: parsons
+  title: Compute 5-year replicated storage
+  task: Order the lines to calculate 5-year storage in GB with 3x replication and print 54750.
+  lines:
+  - daily_gb = 10
+  - years = 5
+  - replicas = 3
+  - total_gb = daily_gb * 365 * years * replicas
+  - print(total_gb)
+  expected_stdout: '54750'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+  hint_levels:
+  - Define daily_gb, years, and replicas before computing total_gb.
+  - Multiply all factors together into total_gb.
+  - Print total_gb last.
+- id: st12
+  type: predict
+  title: Estimate egress bandwidth in MB/s
+  code: |
+    qps = 2000
+    payload_kb = 50
+    mb_per_sec = (qps * payload_kb) // 1000
+    print(mb_per_sec)
+  answer: 2
+  choices:
+  - text: '10'
+    why: 2000 * 50 is 100,000 KB/s, which is 100 MB/s.
+  - text: '50'
+    why: You must multiply payload size by QPS before dividing by 1000.
+  - text: '100'
+    why: 2000 * 50 KB/s = 100,000 KB/s = 100 MB/s.
+  - text: '1000'
+    why: 100,000 // 1000 equals 100, not 1000.
+  hint_levels:
+  - Multiply 2000 by 50 first.
+  - Divide 100,000 by 1000 using integer division.
+  - 100,000 // 1000 = 100.
+- id: st13
+  type: predict
+  title: Compare RAM and SSD latency ratios
+  code: |
+    ram_ns = 100
+    ssd_ns = 100_000
+    print(ssd_ns // ram_ns)
+  answer: 3
+  choices:
+  - text: '10'
+    why: SSD reads are three orders of magnitude slower than RAM, not one.
+  - text: '100'
+    why: 100,000 divided by 100 is 1,000.
+  - text: '10000'
+    why: That is one zero too many.
+  - text: '1000'
+    why: 100 microseconds (100,000 ns) is 1,000x slower than 100 ns RAM access.
+  hint_levels:
+  - Convert 100 microseconds to nanoseconds (100,000 ns).
+  - Divide 100,000 by 100.
+  - 100,000 // 100 = 1000.
+- id: st14
+  type: code
+  title: Size an 80/20 cache working set
+  task: |
+    Write estimate_cache_gb(daily_reads, payload_bytes, hot_ratio=0.2).
+    Raise ValueError if daily_reads < 0, payload_bytes < 0, or not (0 < hot_ratio <= 1).
+    Compute hot_bytes = daily_reads * payload_bytes * hot_ratio, divide by 1_000_000_000, and return round(gb, 2).
+  exercise: exercises/practice.py
+  function: estimate_cache_gb
+  test_class: EstimateCacheGb
+  hint_levels:
+  - Reject negative reads/payload or hot_ratio outside (0, 1] with ValueError.
+  - Multiply daily_reads * payload_bytes * hot_ratio to get hot working set bytes.
+  - Divide by 1_000_000_000 and round to 2 decimal places.
+- id: st15
+  type: terminal
+  title: Run a quick capacity budget script
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain why capacity estimation guides architecture
+  prompt: In three to five English sentences, explain how QPS, storage, and cache estimates influence architectural decisions in a system design interview.
+  rubric:
+  - Explain how average vs peak QPS determines whether load balancing or horizontal scaling is needed.
+  - Explain how multi-year replicated storage estimates reveal whether data fits on one DB or requires sharding/object storage.
+  - Mention how the 80/20 rule and RAM vs SSD latency justify adding a cache layer.
+  model_answer: Estimating average and peak QPS quickly shows whether a single server can handle traffic or if load balancers and horizontal scaling are required. Projecting daily bytes over several years with 3x replication reveals when a single database node will run out of disk and need sharding or object storage. Applying the 80/20 rule sizes the hot working set so we can keep frequent reads in RAM instead of hitting SSDs that are roughly 1,000x slower.
+- id: st17
+  type: boss
+  title: Back-of-the-envelope capacity check
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

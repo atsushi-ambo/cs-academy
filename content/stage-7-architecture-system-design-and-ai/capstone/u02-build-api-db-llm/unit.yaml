@@ -1,0 +1,53 @@
+id: s7.capstone.u02
+title: 'Build: API + database + LLM feature'
+stage: 7
+module: Capstone
+version: 1
+status: draft
+estimated_minutes: 110
+prerequisites:
+- s7.capstone.u01
+objectives:
+- Persist incoming API records safely in SQLite with parameterized queries and idempotency.
+- Parse and validate structured LLM JSON output with deterministic fallbacks.
+- Connect request validation, database storage, and LLM classification into one handler.
+- Measure classification accuracy with an offline evaluation harness before shipping.
+skills:
+- backend.sqlite-idempotency
+- ai.structured-output-fallback
+- ai.offline-evals
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python sqlite3 documentation
+  url: https://docs.python.org/3/library/sqlite3.html
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: OWASP LLM Prompt Injection Prevention
+  url: https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+vocab:
+- en: vertical slice
+  ja: 垂直スライス（API・DB・AIを端から端まで通す最小実装）
+- en: idempotency
+  ja: 冪等性（同じリクエストを再送しても結果が変わらない性質）
+- en: parameterized query
+  ja: パラメータ化クエリ（SQLインジェクションを防ぐバインド変数付きSQL）
+- en: structured output
+  ja: 構造化出力（JSONなど決まったスキーマで返されるLLM応答）
+- en: schema validation
+  ja: スキーマ検証（出力の型・キー・許容値を検査すること）
+- en: deterministic fallback
+  ja: 決定的フォールバック（LLM失敗時に常に安全な既定値を返す処理）
+- en: offline evaluation
+  ja: オフライン評価（本番投入前に固定データセットで精度を測ること）
+- en: prompt injection
+  ja: プロンプトインジェクション（入力テキストでシステム指示を上書きする攻撃）

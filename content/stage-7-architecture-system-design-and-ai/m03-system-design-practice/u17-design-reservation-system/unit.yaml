@@ -1,0 +1,51 @@
+id: s7.m03.u17
+title: Design a hotel and ticket reservation system
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s3.m02.u05
+objectives:
+- Prevent concurrent overselling of rooms or seats using optimistic locking with version checks.
+- Release abandoned checkout carts automatically using soft holds with TTL expiration.
+- Support safe retries during reservation confirmation using idempotency keys and payload checks.
+- Compare overbooking buffers for hotel rooms against strict capacity limits for assigned event seats.
+skills:
+- sysdesign.reservation-system
+- sysdesign.optimistic-locking
+- sysdesign.idempotency
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: PostgreSQL Explicit Locking
+  url: https://www.postgresql.org/docs/current/explicit-locking.html
+- kind: official_doc
+  title: HTTP Semantics - Idempotent Methods (RFC 9110)
+  url: https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2
+vocab:
+- en: optimistic locking
+  ja: 更新時にバージョン番号を検証し競合時のみリトライさせる楽観的排他制御
+- en: pessimistic locking
+  ja: 読み取り時から行ロックを保持して他トランザクションを待たせる悲観的排他制御
+- en: soft hold
+  ja: チェックアウト完了までの一定時間だけ在庫を一時確保する仮押さえ
+- en: overselling
+  ja: 同時予約や競合により実際の保有在庫数を超えて販売してしまう現象
+- en: overbooking
+  ja: キャンセルやノーショーを見込んで意図的に定員より多く予約を受け付ける運用
+- en: TTL (time to live)
+  ja: 仮押さえやキャッシュが自動的に期限切れ・解放されるまでの有効期間
+- en: idempotency key
+  ja: リトライ時に重複予約を防ぎ同じ予約結果を返すための一意なキー
+- en: inventory pool
+  ja: 部屋タイプや座席区分ごとに残り枠数をまとめて管理する在庫プール

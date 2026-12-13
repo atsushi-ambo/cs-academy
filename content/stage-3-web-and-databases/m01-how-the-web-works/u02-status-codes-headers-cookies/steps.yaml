@@ -1,0 +1,260 @@
+unit: s3.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Four status families you see every day
+  body: |
+    Every HTTP response starts with a three-digit status code. The first digit tells you the **status class**.
+    **2xx** means success (200 OK, 201 Created, 204 No Content).
+    **3xx** means a **redirect** (301 Moved Permanently, 302 Found), usually paired with a **Location header**.
+    **4xx** means a client error (400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found).
+    **5xx** means a server error (500 Internal Server Error, 503 Service Unavailable).
+- id: st02
+  type: predict
+  title: Classify four status codes
+  code: |
+    codes = [201, 302, 404, 503]
+    families = [f"{c // 100}xx" for c in codes]
+    print(" ".join(families))
+  choices:
+  - text: 2xx 3xx 4xx 5xx
+    why: Integer division by 100 extracts the leading digit for each status code.
+  - text: 200 300 400 500
+    why: The format string appends "xx" to the single digit c // 100.
+  - text: 2xx 3xx 4xx 4xx
+    why: 503 starts with 5, so its family is 5xx.
+  - text: 201 302 404 503
+    why: c // 100 reduces each three-digit code to its first digit.
+  answer: 0
+  hint_levels:
+  - Check what integer division c // 100 produces for 201, 302, 404, and 503.
+  - Each number turns into its first digit followed by "xx".
+  - Join ["2xx", "3xx", "4xx", "5xx"] with spaces.
+- id: st03
+  type: try
+  title: Trigger a redirect branch
+  task: Change code so the program prints redirect.
+  starter: |
+    code = 200
+    if 300 <= code <= 399:
+        print("redirect")
+    else:
+        print("not redirect")
+  check:
+    stdout_line: redirect
+- id: st04
+  type: predict
+  title: Follow a redirect header
+  code: |
+    response = {"status": 302, "headers": {"Location": "/dashboard"}}
+    if 300 <= response["status"] < 400:
+        print("GO", response["headers"]["Location"])
+    else:
+        print("STAY")
+  choices:
+  - text: STAY
+    why: 302 is between 300 and 399, so the redirect branch runs.
+  - text: GO /dashboard
+    why: Status 302 is a 3xx redirect and Location points to /dashboard.
+  - text: 302 /dashboard
+    why: The print statement outputs the literal "GO", not the status code.
+  - text: GO Location
+    why: response["headers"]["Location"] looks up the value "/dashboard".
+  answer: 1
+  hint_levels:
+  - Check whether 302 satisfies 300 <= status < 400.
+  - Look up the "Location" key inside response["headers"].
+  - Print "GO" followed by "/dashboard".
+- id: st05
+  type: parsons
+  title: Normalize HTTP headers
+  task: Build a lowercase header dictionary from raw header lines and print the content-type value.
+  lines:
+  - 'raw = ["Content-Type: application/json", "Cache-Control: no-store"]'
+  - headers = {}
+  - 'for line in raw:'
+  - '    k, v = line.split(":", 1)'
+  - '    headers[k.strip().lower()] = v.strip()'
+  - print(headers["content-type"])
+  expected_stdout: application/json
+- id: st06
+  type: code
+  title: Classify an HTTP status code
+  task: |
+    Write status_class(code). Return "2xx", "3xx", "4xx", or "5xx" for integer codes in 200..599.
+    For any other integer (such as 100 or 600), return "other".
+    Example: status_class(201) returns "2xx", status_class(404) returns "4xx".
+  exercise: exercises/practice.py
+  function: status_class
+  test_class: StatusClass
+  hint_levels:
+  - Check which hundreds range code falls into (200..299, 300..399, 400..499, 500..599).
+  - Return "2xx", "3xx", "4xx", or "5xx" for those four ranges.
+  - Return "other" for anything outside 200..599.
+- id: st07
+  type: read
+  title: Headers and media types
+  body: |
+    HTTP header names are case-insensitive: Content-Type and content-type mean the same header.
+    A Content-Type value often includes parameters after a semicolon, such as
+    application/json; charset=utf-8. The part before the semicolon is the **media type**.
+    **Cache-Control** directives (like max-age=60 or no-store) tell browsers and proxies how long to reuse a response.
+- id: st08
+  type: predict
+  title: Extract the media type
+  code: |
+    header = "Application/JSON; charset=utf-8"
+    media_type = header.split(";", 1)[0].strip().lower()
+    print(media_type)
+  choices:
+  - text: application/json
+    why: Splitting on ";" drops charset=utf-8, and lower() normalizes the case.
+  - text: Application/JSON
+    why: Calling .lower() converts uppercase letters to lowercase.
+  - text: charset=utf-8
+    why: Index [0] takes the part before the semicolon, not after it.
+  - text: application/json; charset=utf-8
+    why: split(";", 1)[0] removes everything from the semicolon onward.
+  answer: 0
+  hint_levels:
+  - Split on ";" and keep index 0.
+  - Strip whitespace and convert to lowercase.
+  - The result is "application/json".
+- id: st09
+  type: fix
+  title: Keep only the media type
+  task: |
+    Fix extract_media_type(content_type) so it returns the lowercase media type without parameters or extra spaces.
+    Example: "Text/HTML; charset=UTF-8" -> "text/html".
+  starter: |
+    def extract_media_type(content_type):
+        return content_type.strip()
+  solution: |
+    def extract_media_type(content_type):
+        return content_type.split(";", 1)[0].strip().lower()
+  tests: |
+    assert extract_media_type("Application/JSON; charset=utf-8") == "application/json"
+    assert extract_media_type("  text/plain  ") == "text/plain"
+    assert extract_media_type("Text/HTML; charset=UTF-8") == "text/html"
+  hint_levels:
+  - Parameters follow a semicolon in Content-Type headers.
+  - Split once on ";" and take the first piece.
+  - Call .strip().lower() on that piece.
+  explanation: Splitting once on ";" discards charset parameters, and strip().lower() normalizes the media type in O(n) time.
+- id: st10
+  type: read
+  title: Cookies and security flags
+  body: |
+    HTTP is stateless, so servers use a **cookie** to remember a browser across requests.
+    The server sends **Set-Cookie** in the response, for example:
+    Set-Cookie: sid=abc; Path=/; HttpOnly; Secure; SameSite=Lax.
+    **HttpOnly** stops JavaScript from reading the cookie via document.cookie.
+    The **Secure attribute** limits the cookie to HTTPS, and **SameSite** controls cross-site sending.
+    On future requests, the browser sends name=value pairs back in a single Cookie header separated by "; ".
+- id: st11
+  type: predict
+  title: Read a Cookie request header
+  code: |
+    cookie_header = "session=abc123; theme=dark"
+    pairs = dict(item.strip().split("=", 1) for item in cookie_header.split(";"))
+    print(pairs["theme"])
+  choices:
+  - text: abc123
+    why: abc123 is the value for "session", not "theme".
+  - text: dark
+    why: Splitting on ";" and "=" maps "theme" to "dark".
+  - text: theme=dark
+    why: split("=", 1) separates the key and value into a dictionary entry.
+  - text: session=abc123
+    why: pairs["theme"] looks up only the "theme" cookie value.
+  answer: 1
+  hint_levels:
+  - Split cookie_header on ";" to get two key=value items.
+  - Split each stripped item on "=" to build a dict.
+  - Look up pairs["theme"].
+- id: st12
+  type: predict
+  title: Check Set-Cookie security attributes
+  code: |
+    set_cookie = "sid=xyz; Path=/; HttpOnly; Secure"
+    attrs = {p.strip().lower() for p in set_cookie.split(";")[1:]}
+    print("httponly" in attrs, "secure" in attrs, "samesite=strict" in attrs)
+  choices:
+  - text: True True False
+    why: Both HttpOnly and Secure are present; SameSite=Strict is absent.
+  - text: True True True
+    why: SameSite=Strict is not in the header string.
+  - text: False False False
+    why: Lowercasing each attribute makes "httponly" and "secure" match.
+  - text: True False False
+    why: Secure is also included in the Set-Cookie header.
+  answer: 0
+  hint_levels:
+  - Slice [1:] skips "sid=xyz" and keeps the attribute parts.
+  - Each attribute is stripped and lowercased into a set.
+  - Check membership for httponly, secure, and samesite=strict.
+- id: st13
+  type: code
+  title: Parse a Cookie header
+  task: |
+    Write parse_cookie_header(header). Split a Cookie request header on ";" and return a dict of {name: value}.
+    Strip whitespace around names and values, split each pair once on "=", and ignore empty or malformed segments without "=".
+    Example: parse_cookie_header("session=abc; token=a=b==") returns {"session": "abc", "token": "a=b=="}.
+  exercise: exercises/practice.py
+  function: parse_cookie_header
+  test_class: ParseCookieHeader
+  hint_levels:
+  - Split header on ";" and iterate over each part.
+  - Skip parts that do not contain "=".
+  - Use split("=", 1) so values containing "=" stay intact, and strip both key and value.
+- id: st14
+  type: code
+  title: Format a Set-Cookie header value
+  task: |
+    Write build_set_cookie(name, value, http_only=True, secure=True, max_age=None).
+    Start with "{name}={value}". Append "Max-Age={max_age}" if max_age is not None,
+    "HttpOnly" if http_only is True, and "Secure" if secure is True. Join parts with "; ".
+    Example: build_set_cookie("sid", "xyz") returns "sid=xyz; HttpOnly; Secure".
+  exercise: exercises/practice.py
+  function: build_set_cookie
+  test_class: BuildSetCookie
+  hint_levels:
+  - Start a list with f"{name}={value}".
+  - Conditionally append Max-Age, HttpOnly, and Secure in that order.
+  - Return "; ".join(parts).
+- id: st15
+  type: explain
+  title: Explain status codes and HttpOnly cookies
+  prompt: In 2-4 English sentences, explain the difference between 401 and 403, and why a session cookie should set HttpOnly.
+  rubric:
+  - Distinguish 401 (unauthenticated) from 403 (authenticated but forbidden).
+  - Explain that HttpOnly prevents JavaScript from reading the cookie.
+  - Mention that this limits session theft if an XSS bug occurs.
+  model_answer: Status 401 means the client has not proved who it is, while 403 means the server knows the user but denies permission. Setting HttpOnly on a session cookie stops browser JavaScript from reading it via document.cookie. That protects the session identifier from being stolen through cross-site scripting.
+- id: st16
+  type: terminal
+  title: Inspect redirects and cookies with curl
+  guide: handson.md
+  check: Verify 302 Location redirect with curl -i -L and cookie round-trip with curl -c and -b.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st12
+  - st13
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,275 @@
+unit: s4.m01.u03
+steps:
+- id: st01
+  type: read
+  title: A pointer holds a memory address
+  body: |
+    Every variable in C lives at a numeric **memory address**.
+    A **pointer** is a variable whose value is the address of another value.
+    - "`&x` gets the address of `x`."
+    - "`*p` **dereferences** `p`, reading or writing the value stored at that address."
+    In Python, we can model RAM as a dictionary mapping `address -> value`.
+- id: st02
+  type: predict
+  title: Reading and writing through a pointer
+  code: |
+    mem = {100: 10, 104: 20}
+    p = 100
+    mem[p] = mem[p] + 5
+    print(p, mem[100], mem[104])
+  choices:
+  - text: 100 15 20
+    why: p still holds address 100, while writing through p updates mem[100] to 15.
+  - text: 105 15 20
+    why: Writing to *p modifies the value at address 100, not the pointer p itself.
+  - text: 100 10 25
+    why: p points to 100, so mem[104] is untouched.
+  - text: 105 10 20
+    why: mem[p] = ... changes the pointed-to value, leaving p equal to 100.
+  answer: 0
+  hint_levels:
+  - Does `mem[p] = ...` change `p` or `mem[100]`?
+  - "`p` stays 100 while `mem[100]` becomes 10 + 5."
+  - Output is `100 15 20`.
+- id: st03
+  type: read
+  title: Aliasing and pass-by-pointer
+  body: |
+    C passes function arguments by value (making a copy).
+    To let a function modify a caller's variable—like `swap(&a, &b)`—you pass pointers to those variables.
+    When two pointers hold the same address, they **alias** the same memory cell: writing through one immediately changes what the other reads.
+- id: st04
+  type: predict
+  title: Two pointers aliasing one address
+  code: |
+    mem = {200: 7}
+    p = 200
+    q = p
+    mem[q] = 99
+    print(mem[p], mem[q])
+  choices:
+  - text: 99 99
+    why: Both p and q store address 200, so writing via q updates what p reads.
+  - text: 7 99
+    why: Copying a pointer copies the address, not a separate copy of the data.
+  - text: 7 7
+    why: mem[q] = 99 overwrites address 200.
+  - text: 200 99
+    why: mem[p] dereferences address 200, returning 99 rather than 200.
+  answer: 0
+  hint_levels:
+  - What address does q hold after `q = p`?
+  - Both p and q refer to key 200 in `mem`.
+  - After setting `mem[200] = 99`, both `mem[p]` and `mem[q]` are 99.
+- id: st05
+  type: try
+  title: Swap two values through pointers
+  task: Edit the code so it prints `20 10` by swapping `mem[pa]` and `mem[pb]`.
+  starter: |
+    mem = {300: 10, 304: 20}
+    pa, pb = 300, 304
+    tmp = mem[pa]
+    mem[pa] = mem[pa]
+    mem[pb] = tmp
+    print(mem[300], mem[304])
+  check:
+    stdout_line: "20 10"
+- id: st06
+  type: fix
+  title: Guard against NULL before dereferencing
+  task: |
+    `safe_deref(mem, ptr, default)` returns `mem[ptr]` when `ptr` is not `None` (modeling C `NULL`) and exists in `mem`; otherwise return `default`.
+    Fix the bug that crashes or misbehaves when `ptr` is `None` or missing.
+  starter: |
+    def safe_deref(mem, ptr, default):
+        return mem[ptr]
+  solution: |
+    def safe_deref(mem, ptr, default):
+        if ptr is None or ptr not in mem:
+            return default
+        return mem[ptr]
+  tests: |
+    assert safe_deref({100: 42}, 100, -1) == 42
+    assert safe_deref({100: 0}, 100, -1) == 0
+    assert safe_deref({100: 42}, None, -1) == -1
+    assert safe_deref({100: 42}, 104, -1) == -1
+  hint_levels:
+  - Dereferencing a NULL pointer (`None`) in C causes a segmentation fault.
+  - Check `ptr is None` and `ptr not in mem` before indexing `mem[ptr]`.
+  - Return `default` when `ptr is None or ptr not in mem`.
+  explanation: Always check for `NULL` before dereferencing a pointer. Note that `mem[ptr]` can legitimately be `0`, so use membership check rather than truthiness.
+- id: st07
+  type: read
+  title: Typed pointer arithmetic
+  body: |
+    In C, adding `1` to a pointer does **not** always add `1` byte.
+    If `p` is an `int32_t *` (pointing to 4-byte integers), then `p + k` equals `address(p) + k * 4`.
+    That is why `*(arr + i)` is identical to `arr[i]`.
+- id: st08
+  type: predict
+  title: Stepping an int32_t pointer
+  code: |
+    base = 400
+    elem_size = 4
+    mem = {400: 11, 404: 22, 408: 33}
+    p = base + 2 * elem_size
+    print(p, mem[p])
+  choices:
+  - text: 408 33
+    why: Advancing by 2 elements of 4 bytes reaches address 408, which holds 33.
+  - text: 402 33
+    why: Typed pointer arithmetic multiplies by elem_size (4), not 1.
+  - text: 404 22
+    why: 404 is base + 1 * elem_size; base + 2 * elem_size is 408.
+  - text: 408 22
+    why: mem[408] holds 33, not 22.
+  answer: 0
+  hint_levels:
+  - Compute 400 + 2 * 4.
+  - Look up that address in `mem`.
+  - Address is 408 and `mem[408]` is 33.
+- id: st09
+  type: parsons
+  title: Walk an array with a pointer
+  task: Arrange all lines to sum 3 contiguous 4-byte integers starting at address 500 and print 60.
+  lines:
+  - "mem = {500: 10, 504: 20, 508: 30}"
+  - ptr = 500
+  - total = mem[ptr] + mem[ptr + 4] + mem[ptr + 8]
+  - print(total)
+  expected_stdout: "60"
+  hint_levels:
+  - Initialize `mem` and `ptr` before computing `total`.
+  - Compute `total` by reading `ptr`, `ptr + 4`, and `ptr + 8`.
+  - Print `total` last.
+- id: st10
+  type: code
+  title: Pointer arithmetic array reader
+  task: |
+    Write `read_via_pointer(mem, base, elem_size, count)` that models walking a C array of `count` elements starting at address `base`, where each element occupies `elem_size` bytes.
+    Return a list of the `count` values at addresses `base + i * elem_size` for `i` in `0..count-1`.
+    If any address is missing from `mem`, raise `KeyError`.
+  exercise: exercises/practice.py
+  function: read_via_pointer
+  test_class: ReadViaPointer
+  hint_levels:
+  - Loop `i` from `0` to `count - 1`.
+  - Compute `addr = base + i * elem_size` and read `mem[addr]`.
+  - Return `[mem[base + i * elem_size] for i in range(count)]`.
+  explanation: Typed pointer arithmetic scales each index by `elem_size`, visiting `count` addresses in O(count) time.
+- id: st11
+  type: read
+  title: Pointer to a pointer
+  body: |
+    Because a pointer is itself a variable in memory, it has its own address.
+    A pointer-to-pointer (`int **pp`) stores the address of an `int *`.
+    Dereferencing once (`*pp`) gives the inner pointer; dereferencing twice (`**pp`) gives the `int`.
+- id: st12
+  type: predict
+  title: Double dereference
+  code: |
+    mem = {100: 42, 200: 100}
+    pp = 200
+    p = mem[pp]
+    val = mem[p]
+    print(p, val)
+  choices:
+  - text: 100 42
+    why: First dereference mem[200] yields address 100; second dereference mem[100] yields 42.
+  - text: 200 100
+    why: p is mem[200] (100), not 200.
+  - text: 42 42
+    why: p holds the intermediate address 100, not 42.
+  - text: 200 42
+    why: p is the result of dereferencing pp once, which is 100.
+  answer: 0
+  hint_levels:
+  - Evaluate `p = mem[200]`.
+  - Evaluate `val = mem[p]`.
+  - "`p` is 100 and `val` is 42."
+- id: st13
+  type: code
+  title: Follow a pointer chain
+  task: |
+    Write `follow_chain(mem, start_ptr, hops)` that dereferences `start_ptr` exactly `hops` times (`hops >= 0`).
+    At each hop, replace `ptr` with `mem[ptr]`.
+    If `ptr` is `None` or not in `mem` when a hop is needed, return `None`.
+    Example: `follow_chain({100: 42, 200: 100}, 200, 2)` -> `42`.
+  exercise: exercises/practice.py
+  function: follow_chain
+  test_class: FollowChain
+  hint_levels:
+  - Start with `curr = start_ptr`.
+  - "Loop `hops` times: if `curr is None or curr not in mem`, return `None`, else `curr = mem[curr]`."
+  - Return `curr` after the loop finishes.
+  explanation: Following `hops` indirections checks for `None` and missing addresses before every dereference, taking O(hops) time and O(1) space.
+- id: st14
+  type: read
+  title: Hamming distance via pointer traversal
+  body: |
+    Classic C string algorithms advance two pointers in lockstep (`p++`, `q++`) until reaching `'\0'`.
+    Comparing `*p != *q` at each step avoids repeated index arithmetic and works cleanly on contiguous buffers.
+- id: st15
+  type: predict
+  title: Two pointers walking parallel buffers
+  code: |
+    a = [65, 67, 71, 84, 0]
+    b = [65, 71, 71, 65, 0]
+    pa = 0
+    pb = 0
+    diff = 0
+    while a[pa] != 0 and b[pb] != 0:
+        if a[pa] != b[pb]:
+            diff += 1
+        pa += 1
+        pb += 1
+    print(diff, pa)
+  choices:
+  - text: 2 4
+    why: Positions 1 (67 vs 71) and 3 (84 vs 65) differ, and both pointers stop at index 4 (the 0 byte).
+  - text: 2 5
+    why: The loop stops as soon as a[pa] == 0 at index 4.
+  - text: 1 4
+    why: "Two indices differ: index 1 and index 3."
+  - text: 3 4
+    why: Indices 0 (65) and 2 (71) match, leaving 2 differences.
+  answer: 0
+  hint_levels:
+  - Compare a[i] and b[i] for i = 0, 1, 2, 3.
+  - Count how many pairs differ and note where the loop terminates.
+  - Indices 1 and 3 differ (diff = 2), and pa stops at 4.
+- id: st16
+  type: terminal
+  title: "At home: print addresses and swap via pointers"
+  guide: handson.md
+  check: Compile and run pointers.c, verify that swap exchanges x and y, and observe pointer spacing.
+- id: st17
+  type: explain
+  title: Explain why swap needs pointers in C
+  prompt: Write 2-4 English sentences explaining why `void swap(int a, int b)` cannot swap the caller's variables in C, and how `void swap(int *a, int *b)` fixes it.
+  rubric:
+  - State that C passes arguments by value, so `swap(int a, int b)` only modifies local copies.
+  - Explain that passing `&x` and `&y` gives `swap` the addresses of the caller's variables.
+  - Explain that dereferencing `*a` and `*b` writes directly into the caller's memory locations.
+  model_answer: C passes function arguments by value, so `swap(int a, int b)` only swaps local copies and leaves the caller's variables unchanged. Passing `&x` and `&y` to `swap(int *a, int *b)` gives the function their memory addresses. Dereferencing `*a` and `*b` lets `swap` read and overwrite the caller's original variables directly.
+- id: st18
+  type: boss
+  title: "Unit challenge: Pointers"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

@@ -1,0 +1,322 @@
+unit: s6.m01.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Contrast the USE and RED methodologies
+  body: |
+    The **USE method** examines *resources* (CPU, memory, disk, network): **U**tilization (how busy), **S**aturation (queued work waiting), and **E**rrors.
+    The **RED method** examines *services* handling requests: **R**ate (requests/sec), **E**rrors (failed requests), and **D**uration (latency distribution, especially p95/p99).
+- id: st02
+  type: read
+  title: Tail latency and parallel fan-out amplification
+  body: |
+    A **percentile** such as p99 marks the latency threshold below which 99% of requests finish; **tail latency** reveals the slowest 1%–5% that averages hide.
+    Under **tail amplification**, a top-level request fanning out in parallel to `N` backend calls waits for the slowest response, so the chance of hitting at least one slow tail becomes `1 - (1 - p)^N`.
+- id: st03
+  type: predict
+  title: Calculate tail amplification across parallel backends
+  code: |
+    per_call_tail = 0.05
+    fanout = 10
+    overall_tail = round(1.0 - ((1.0 - per_call_tail) ** fanout), 3)
+    print(overall_tail)
+  answer: 2
+  choices:
+  - text: '0.5'
+    why: Probabilities combine multiplicatively as 1 - (0.95 ** 10), not linearly as 0.05 * 10.
+  - text: '0.05'
+    why: Parallel fan-out across 10 independent calls raises overall tail risk well above 0.05.
+  - text: '0.401'
+    why: 0.95 ** 10 is ~0.599, so 1 - 0.599 = 0.401 (over 40% of user requests hit the slow tail).
+  - text: '0.599'
+    why: 0.599 is the probability all 10 calls stay fast; subtracting from 1 gives 0.401.
+  hint_levels:
+  - "First compute the probability that a single call does NOT hit the tail: 1 - 0.05 = 0.95."
+  - All 10 independent calls stay fast with probability 0.95 ** 10 (~0.5987).
+  - Subtract from 1.0 and round to 3 decimal places to get 0.401.
+- id: st04
+  type: try
+  title: Watch 20-way fan-out amplify a 1% tail
+  task: Change fanout from 1 to 20 so tail_pct jumps to 18.2%.
+  starter: |
+    fanout = 1
+    p_tail = 0.01
+    tail_pct = round((1.0 - ((1.0 - p_tail) ** fanout)) * 100, 1)
+    print(f"tail_pct={tail_pct}")
+  check:
+    stdout_line: tail_pct=18.2
+- id: st05
+  type: code
+  title: Triage USE resource metrics by symptom severity
+  task: |
+    Write triage_use_metrics(resources).
+    resources is a dict mapping resource names to {"utilization": float, "saturation": float, "errors": int}.
+    For each resource, collect triggered reasons in order:
+    - "errors" if errors > 0
+    - "saturated" if saturation > 0
+    - "high_utilization" if utilization >= 0.85
+    Skip healthy resources with no triggered reasons.
+    Return a list of (resource_name, tuple_of_reasons) sorted by descending number of reasons, then alphabetically by resource_name.
+  exercise: exercises/practice.py
+  function: triage_use_metrics
+  test_class: TriageUseMetrics
+  hint_levels:
+  - Check errors > 0, saturation > 0, and utilization >= 0.85 in that exact order for each resource.
+  - Only append resources whose reasons list is non-empty.
+  - "Sort with key=lambda item: (-len(item[1]), item[0])."
+- id: st06
+  type: predict
+  title: Compare mean latency against p99 tail latency
+  code: |
+    import math
+    samples = [10] * 98 + [1000, 1000]
+    mean_ms = round(sum(samples) / len(samples), 1)
+    p99 = sorted(samples)[math.ceil(0.99 * len(samples)) - 1]
+    print(mean_ms, p99)
+  answer: 3
+  choices:
+  - text: 29.8 10
+    why: The 99th rank (index 98) lands inside the slowest 2% (1000 ms), not 10 ms.
+  - text: 505.0 1000
+    why: Mean divides total latency (2980 ms) by 100 samples, giving 29.8 ms.
+  - text: 10.0 1000
+    why: The two 1000 ms outliers pull the mean up from 10.0 to 29.8 ms.
+  - text: 29.8 1000
+    why: Mean is (980 + 2000) / 100 = 29.8 ms, while p99 at index 98 exposes the 1000 ms tail.
+  hint_levels:
+  - Sum 98 * 10 + 2 * 1000 = 2980, then divide by 100 to get mean_ms = 29.8.
+  - Compute math.ceil(0.99 * 100) - 1 = 98.
+  - Index 98 of [10]*98 + [1000, 1000] is 1000, so it prints "29.8 1000".
+- id: st07
+  type: fix
+  title: Sort samples and clamp bounds in percentile calculation
+  task: |
+    Fix percentile(samples, p).
+    samples is a non-empty list of numbers and p is between 0 and 100 (e.g. 95 or 99).
+    Sort samples first and return the nearest-rank percentile using math.ceil((p / 100) * n) - 1 clamped to [0, n - 1].
+  starter: |
+    import math
+
+    def percentile(samples, p):
+        idx = math.ceil((p / 100.0) * len(samples)) - 1
+        return samples[idx]
+  solution: |
+    import math
+
+    def percentile(samples, p):
+        ordered = sorted(samples)
+        idx = max(0, min(len(ordered) - 1, math.ceil((p / 100.0) * len(ordered)) - 1))
+        return ordered[idx]
+  tests: |
+    assert percentile([500, 10, 20, 30, 40], 80) == 40
+    assert percentile([10, 20, 30], 0) == 10
+    assert percentile([10, 20, 30], 100) == 30
+  hint_levels:
+  - Unsorted inputs pick an arbitrary position instead of the rank in sorted order.
+  - When p == 0, math.ceil(0) - 1 is -1, which indexes the largest element in Python unless clamped to 0.
+  - Sort with sorted(samples) and clamp idx with max(0, min(len(ordered) - 1, idx)).
+  explanation: |-
+    Nearest-rank percentiles require sorting the distribution first and clamping the 0-based index to [0, len(ordered) - 1] so edge percentiles like p=0 do not wrap around via negative indexing.
+    Sorting n samples runs in O(n log n) time and O(n) space.
+- id: st08
+  type: read
+  title: Little's Law and queueing delay
+  body: |
+    **Little's Law** states `L = lambda * W`: average concurrency `L` equals arrival rate `lambda` multiplied by average time in system `W`.
+    When traffic bursts or downstream latency rises, **queueing delay** grows non-linearly and **head-of-line blocking** stalls queued requests even if worker capacity looks adequate on average.
+- id: st09
+  type: predict
+  title: Apply Little's Law when latency increases
+  code: |
+    rate_rps = 200
+    w_fast = 0.05
+    w_slow = 0.25
+    print(int(rate_rps * w_fast), int(rate_rps * w_slow))
+  answer: 0
+  choices:
+  - text: 10 50
+    why: L = lambda * W gives 200 * 0.05 = 10 active requests, jumping to 200 * 0.25 = 50 when latency rises 5x.
+  - text: 4000 800
+    why: Little's Law multiplies arrival rate by duration (lambda * W), rather than dividing.
+  - text: 10 10
+    why: Holding arrival rate constant while latency grows 5x increases active concurrency 5x to 50.
+  - text: 50 10
+    why: Fast latency (0.05s) yields 10 concurrent requests and slow latency (0.25s) yields 50.
+  hint_levels:
+  - Use Little's Law L = rate_rps * W.
+  - Multiply 200 * 0.05 = 10 for the fast case.
+  - Multiply 200 * 0.25 = 50 for the slow case.
+- id: st10
+  type: parsons
+  title: Summarize RED error rate and p95 duration
+  task: Order the lines to compute RED error_rate and p95 latency from a list of (ok, ms) tuples.
+  lines:
+  - import math
+  - reqs = [(True, 10), (True, 20), (True, 30), (False, 400)]
+  - errs = sum(1 for ok, _ in reqs if not ok)
+  - durs = sorted(ms for _, ms in reqs)
+  - p95 = durs[math.ceil(0.95 * len(durs)) - 1]
+  - print(round(errs / len(reqs), 2), p95)
+  expected_stdout: 0.25 400
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+    - 5
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  hint_levels:
+  - Import math and define reqs before computing errs and sorted durs.
+  - Compute p95 from durs using math.ceil(0.95 * len(durs)) - 1.
+  - Print the rounded error rate and p95 last.
+- id: st11
+  type: code
+  title: Summarize a RED metrics window
+  task: |
+    Write summarize_red_window(requests).
+    requests is a list of (ok, latency_ms) tuples. Raise ValueError("empty requests") if empty.
+    Return a dict with:
+    - "count": total number of requests
+    - "error_rate": round(failed_count / count, 4)
+    - "mean_ms": round(sum(latencies) / count, 2)
+    - "p95_ms": nearest-rank 95th percentile from sorted latencies
+    - "p99_ms": nearest-rank 99th percentile from sorted latencies
+  exercise: exercises/practice.py
+  function: summarize_red_window
+  test_class: SummarizeRedWindow
+  hint_levels:
+  - 'Validate `if not requests: raise ValueError("empty requests")` first.'
+  - Sort all latencies once and use math.ceil((pct / 100.0) * count) - 1 clamped to [0, count - 1].
+  - Return the dictionary with exact keys count, error_rate, mean_ms, p95_ms, p99_ms.
+- id: st12
+  type: predict
+  title: Classify metrics under USE vs RED
+  code: |
+    signals = {
+        "cpu_run_queue": "USE:saturation",
+        "http_p99_ms": "RED:duration",
+        "nic_rx_drops": "USE:errors",
+    }
+    print(signals["cpu_run_queue"], signals["http_p99_ms"])
+  answer: 3
+  choices:
+  - text: RED:duration USE:saturation
+    why: cpu_run_queue is a resource saturation signal (USE), and http_p99_ms is request duration (RED).
+  - text: USE:utilization RED:rate
+    why: Run-queue depth measures queued saturation, and p99 latency measures duration.
+  - text: USE:errors RED:errors
+    why: Only nic_rx_drops is an error counter; cpu_run_queue is saturation and http_p99_ms is duration.
+  - text: USE:saturation RED:duration
+    why: CPU run-queue tracks queued threads waiting for a core (USE saturation), while p99 HTTP latency is RED duration.
+  hint_levels:
+  - Look up "cpu_run_queue" in signals ("USE:saturation").
+  - Look up "http_p99_ms" in signals ("RED:duration").
+  - Print both values separated by a space.
+- id: st13
+  type: fix
+  title: Fix tail amplification probability formula
+  task: |
+    Fix tail_amplification_prob(per_call_tail_prob, fanout).
+    Return the exact probability 1.0 - ((1.0 - per_call_tail_prob) ** fanout) that at least one
+    of fanout independent calls hits the slow tail.
+  starter: |
+    def tail_amplification_prob(per_call_tail_prob, fanout):
+        return per_call_tail_prob * fanout
+  solution: |
+    def tail_amplification_prob(per_call_tail_prob, fanout):
+        return 1.0 - ((1.0 - per_call_tail_prob) ** fanout)
+  tests: |
+    assert round(tail_amplification_prob(0.01, 1), 6) == 0.01
+    assert round(tail_amplification_prob(0.05, 10), 4) == 0.4013
+    assert round(tail_amplification_prob(0.1, 20), 4) == 0.8784
+  hint_levels:
+  - Check what per_call_tail_prob * fanout returns when per_call_tail_prob=0.1 and fanout=20 (2.0 > 1.0!).
+  - "Independent probabilities combine via the complement: 1 - P(all calls fast)."
+  - Return 1.0 - ((1.0 - per_call_tail_prob) ** fanout).
+  explanation: |-
+    Adding per-call probabilities overcounts overlaps and can exceed 1.0; using the complement rule 1 - (1 - p)^N accurately computes the union probability in O(1) time and space.
+- id: st14
+  type: predict
+  title: Trace queue backlog accumulation across bursts
+  code: |
+    backlog = 0
+    capacity = 10
+    for arrivals in [12, 12, 8]:
+        total = backlog + arrivals
+        served = min(total, capacity)
+        backlog = total - served
+    print(backlog)
+  answer: 2
+  choices:
+  - text: '0'
+    why: The first two ticks leave backlog 2 then 4, and tick 3 (8 arrivals) only drains 2 down to 2.
+  - text: '4'
+    why: Tick 3 receives 8 arrivals against capacity 10, draining 2 from backlog 4 down to 2.
+  - text: '2'
+    why: Tick 1 leaves 2, tick 2 leaves 2 + 12 - 10 = 4, and tick 3 leaves 4 + 8 - 10 = 2.
+  - text: '6'
+    why: Tick 3 drains 2 items from the backlog because capacity is 10 and arrivals is 8.
+  hint_levels:
+  - "Tick 1: total=12, served=10, backlog=2."
+  - "Tick 2: total=2+12=14, served=10, backlog=4."
+  - "Tick 3: total=4+8=12, served=10, backlog=2."
+- id: st15
+  type: code
+  title: Simulate discrete-time queueing backlog
+  task: |
+    Write simulate_mm_queue_backlog(arrivals_per_tick, service_capacity).
+    Validate service_capacity >= 1 and every arrival count >= 0 (raise ValueError otherwise).
+    Start with backlog = 0. For each tick's arrivals a:
+    - available = backlog + a
+    - served = min(available, service_capacity)
+    - backlog = available - served
+    Record (backlog, served) in history and track max_backlog seen across all ticks.
+    Return (history, max_backlog).
+  exercise: exercises/practice.py
+  function: simulate_mm_queue_backlog
+  test_class: SimulateMmQueueBacklog
+  hint_levels:
+  - Check service_capacity < 1 before iterating, and arrivals < 0 inside the loop.
+  - Update served = min(backlog + arrivals, service_capacity) and backlog = backlog + arrivals - served.
+  - Track max_backlog = max(max_backlog, backlog) and return (history, max_backlog).
+- id: st16
+  type: terminal
+  title: Measure percentiles and tail amplification in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain USE, RED, and tail amplification
+  prompt: In two to four English sentences, contrast the USE and RED methods and explain why tail latency worsens rapidly under parallel fan-out.
+  rubric:
+  - Explain that USE focuses on resource Utilization, Saturation, and Errors, while RED tracks service Rate, Errors, and Duration.
+  - Explain that under N-way parallel fan-out, the slowest backend dominates response time via 1 - (1 - p)^N.
+  model_answer: The USE method inspects Utilization, Saturation, and Errors for physical or kernel resources (CPU, memory, disk, network), whereas the RED method tracks Rate, Errors, and Duration (including p95/p99 percentiles) for request-handling services. Under parallel fan-out to N backends, the slowest backend dictates total response time, so even a tiny per-call tail probability compounds via 1 - (1 - p)^N into frequent p99 slowdowns for users.
+- id: st18
+  type: boss
+  title: Diagnose bottlenecks with USE, RED, and tail math
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st05
+  - st11
+  pass_rule: Answer at least four of five predict questions correctly and pass the USE triage and RED summary tasks.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

@@ -1,0 +1,2 @@
+- find: 'counts[word] = counts.get(word, 0) + 1'
+  replace: 'counts[word.lower()] = counts.get(word.lower(), 0) + 1'

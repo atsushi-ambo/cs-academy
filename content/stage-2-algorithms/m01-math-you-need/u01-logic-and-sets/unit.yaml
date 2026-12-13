@@ -1,0 +1,44 @@
+id: s2.m01.u01
+title: "Logic and sets"
+stage: 2
+module: "Math You Need"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+  - s1.m03.u04
+objectives:
+  - Evaluate compound boolean expressions, implications, and contrapositives.
+  - Rewrite negated conditions accurately using De Morgan's laws.
+  - Model membership, unions, intersections, differences, and subsets with Python sets.
+  - Translate universal ("for all") and existential ("there exists") statements into Python's all() and any().
+skills:
+  - math.logic.propositions
+  - math.logic.de-morgan
+  - math.sets.operations
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: Set Types (set, frozenset)"
+    url: https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset
+  - kind: official_doc
+    title: "Python Built-in Functions: all() and any()"
+    url: https://docs.python.org/3/library/functions.html#all
+vocab:
+  - {en: proposition, ja: 命題（真偽が定まる文）}
+  - {en: implication, ja: 含意（pならばq）}
+  - {en: contrapositive, ja: 対偶（not q ならば not p）}
+  - {en: De Morgan's laws, ja: ド・モルガンの法則}
+  - {en: union, ja: 和集合}
+  - {en: intersection, ja: 積集合（共通部分）}
+  - {en: set difference, ja: 差集合}
+  - {en: subset, ja: 部分集合}
+  - {en: quantifier, ja: 量化子（すべての／存在する）}
+  - {en: vacuous truth, ja: 空虚な真（前提が偽のとき含意が真になること）}

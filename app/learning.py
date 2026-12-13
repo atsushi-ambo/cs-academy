@@ -69,6 +69,24 @@ def streak(db, today):
     return count
 
 
+def calendar_days(db, today, span=35):
+    start = today - timedelta(days=span - 1)
+    totals = {
+        row[0]: row[1] for row in db.execute(
+            "SELECT day, COALESCE(SUM(points), 0) FROM xp_events "
+            "WHERE day >= ? AND day <= ? GROUP BY day",
+            (start.isoformat(), today.isoformat()),
+        )
+    }
+    days = []
+    for offset in range(span):
+        day = (start + timedelta(days=offset)).isoformat()
+        points = totals.get(day, 0)
+        level = 0 if points <= 0 else 1 if points < 15 else 2 if points < 40 else 3
+        days.append({"date": day, "xp": points, "level": level})
+    return days
+
+
 class Learning:
     def __init__(self, store, *, clock=date.today, runner=run_problem):
         self.store = store
@@ -188,6 +206,22 @@ class Learning:
         self.require_open(db, uid, self.completed(db))
         return {"title": unit["title"], **self.catalog.resources[uid]}
 
+    def vocab(self, db):
+        entries = []
+        stages = [{"number": num, "title": title} for num, title in self.catalog.stages.items()]
+        for uid in self.catalog.play:
+            unit = self.catalog.units[uid]
+            stage_num = self.catalog.modules[unit["module_id"]]["stage"]
+            for term in self.catalog.resources.get(uid, {}).get("vocab", []):
+                entries.append({
+                    "stage": stage_num,
+                    "unit_id": uid,
+                    "unit_title": unit["title"],
+                    "en": term["en"],
+                    "ja": term["ja"],
+                })
+        return {"stages": stages, "terms": entries}
+
     def rank_for(self, units):
         by_stage = {}
         for uid, unit in units.items():
@@ -232,6 +266,7 @@ class Learning:
             "rank": self.rank_for(units),
             "completed_units": completed_units, "playable_units": len(units),
             "streak": streak(db, today), "due": due, "date": day,
+            "calendar": calendar_days(db, today),
             "quests": {
                 "step": {"progress": steps, "target": min(3, steps + len(remaining))},
                 "code": {"progress": code, "target": min(1, code + code_remaining)},
@@ -252,8 +287,23 @@ class Learning:
         expect(selected is None or (selected in sequence and selected in done),
                "This step is not completed", 404)
         key = current if selected is None else selected
-        result = {"step": None, "unit": unit["title"], "completed_steps": completed,
-                  "total": len(sequence)}
+        steps_overview = [
+            {
+                "id": sid,
+                "index": idx,
+                "type": self.catalog.steps[sid]["type"],
+                "title": self.step_title(sid),
+                "complete": sid in done,
+                "current": sid == current,
+            }
+            for idx, sid in enumerate(sequence, 1)
+        ]
+        res = self.catalog.resources.get(uid, {})
+        result = {
+            "step": None, "unit": unit["title"], "completed_steps": completed,
+            "steps": steps_overview, "total": len(sequence),
+            "resources": {"lesson": res.get("lesson", ""), "vocab": res.get("vocab", [])},
+        }
         if key is None:
             return result
         raw = self.catalog.steps[key]

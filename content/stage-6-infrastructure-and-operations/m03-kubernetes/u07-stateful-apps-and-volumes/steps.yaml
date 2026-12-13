@@ -1,0 +1,279 @@
+unit: s6.m03.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why container filesystems are ephemeral
+  body: |
+    Files written inside a container's writable layer vanish whenever the Pod is recreated or moved to another node.
+    To persist data across Pod restarts, Kubernetes separates storage into **PersistentVolumes (PVs)** and **PersistentVolumeClaims (PVCs)**.
+    A PVC binds to an Available PV only when the StorageClass matches, the access mode is supported, and the PV capacity is at least the requested size.
+- id: st02
+  type: predict
+  title: Check whether a PV can satisfy a PVC
+  code: |
+    pv = {"status": "Available", "storage_class": "ssd", "capacity_gi": 20}
+    pvc = {"storage_class": "ssd", "request_gi": 10}
+    ok = (
+        pv["status"] == "Available"
+        and pv["storage_class"] == pvc["storage_class"]
+        and pv["capacity_gi"] >= pvc["request_gi"]
+    )
+    print(ok)
+  choices:
+  - text: 'False'
+    why: All three checks (Available, ssd, and 20 >= 10) are True.
+  - text: 'True'
+    why: The PV is Available, matches storage_class "ssd", and has 20Gi >= 10Gi.
+  - text: '20'
+    why: The expression combines boolean checks with and, producing a boolean.
+  - text: Available
+    why: ok is a boolean, not the status string.
+  answer: 1
+  hint_levels:
+  - Check each of the three conditions in ok.
+  - status is "Available", storage_class matches "ssd", and 20 >= 10.
+  - True and True and True prints True.
+- id: st03
+  type: try
+  title: Match the StorageClass so the PVC binds
+  task: Change the PVC storage_class to "fast" so the script prints "True".
+  starter: |
+    pv_class = "fast"
+    pvc_class = "standard"
+    print(pv_class == pvc_class)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: read
+  title: StatefulSet identities and headless DNS
+  body: |
+    A Deployment creates Pods with random suffixes like `api-6f7b9c-x2k9p`.
+    A **StatefulSet** creates Pods in order with stable names (`db-0`, `db-1`, `db-2`), pairs each with its own PVC (`data-db-0`, `data-db-1`), and uses a **headless Service** (`clusterIP: None`) so each Pod has a stable DNS record:
+    `<sts_name>-<ordinal>.<service_name>.<namespace>.svc.cluster.local`.
+- id: st05
+  type: predict
+  title: Build a StatefulSet Pod's DNS name
+  code: |
+    sts = "pg"
+    ordinal = 1
+    svc = "pg-hs"
+    ns = "data"
+    print(f"{sts}-{ordinal}.{svc}.{ns}.svc.cluster.local")
+  choices:
+  - text: pg-0.pg-hs.data.svc.cluster.local
+    why: ordinal is 1, not 0.
+  - text: pg-1.pg-hs.data.svc.cluster.local
+    why: The f-string combines sts-ordinal, svc, ns, and svc.cluster.local.
+  - text: pg-1.data.pg-hs.svc.cluster.local
+    why: Service name comes before namespace in Kubernetes DNS.
+  - text: pg-hs.data.svc.cluster.local
+    why: StatefulSet pod DNS starts with the pod name pg-1.
+  answer: 1
+  hint_levels:
+  - Substitute sts="pg" and ordinal=1 into {sts}-{ordinal}.
+  - Append .{svc}.{ns}.svc.cluster.local.
+  - That gives pg-1.pg-hs.data.svc.cluster.local.
+- id: st06
+  type: predict
+  title: Pick the smallest matching PV
+  code: |
+    candidates = [(50, "pv-a"), (20, "pv-b"), (20, "pv-a")]
+    cap, name = min(candidates)
+    print(name, cap)
+  choices:
+  - text: pv-b 20
+    why: When capacities tie at 20, tuple comparison breaks ties by name ("pv-a" < "pv-b").
+  - text: pv-a 50
+    why: 20 is smaller than 50, so min picks a 20Gi volume.
+  - text: pv-a 20
+    why: min compares capacity first (20) and then name ("pv-a" < "pv-b").
+  - text: 20 pv-a
+    why: print(name, cap) prints name before cap.
+  answer: 2
+  hint_levels:
+  - Python compares tuples element by element.
+  - The minimum capacity is 20, tied between (20, "pv-b") and (20, "pv-a").
+  - '"pv-a" < "pv-b", and print outputs name then cap.'
+- id: st07
+  type: fix
+  title: Fix PVC capacity check for PV matching
+  task: |
+    Fix pv_matches(pv, pvc). A PV matches a PVC if pv["status"] == "Available",
+    pv["storage_class"] == pvc["storage_class"], pvc["access_mode"] in pv["access_modes"],
+    and pv["capacity_gi"] >= pvc["request_gi"].
+  starter: |
+    def pv_matches(pv, pvc):
+        return (
+            pv["status"] == "Available"
+            and pv["storage_class"] == pvc["storage_class"]
+            and pvc["access_mode"] in pv["access_modes"]
+            and pv["capacity_gi"] == pvc["request_gi"]
+        )
+  solution: |
+    def pv_matches(pv, pvc):
+        return (
+            pv["status"] == "Available"
+            and pv["storage_class"] == pvc["storage_class"]
+            and pvc["access_mode"] in pv["access_modes"]
+            and pv["capacity_gi"] >= pvc["request_gi"]
+        )
+  tests: |
+    pv = {"status": "Available", "storage_class": "ssd", "access_modes": ["ReadWriteOnce"], "capacity_gi": 20}
+    assert pv_matches(pv, {"storage_class": "ssd", "access_mode": "ReadWriteOnce", "request_gi": 10}) is True
+    assert pv_matches(pv, {"storage_class": "ssd", "access_mode": "ReadWriteOnce", "request_gi": 20}) is True
+    assert pv_matches(pv, {"storage_class": "ssd", "access_mode": "ReadWriteOnce", "request_gi": 30}) is False
+    assert pv_matches(pv, {"storage_class": "ssd", "access_mode": "ReadWriteMany", "request_gi": 10}) is False
+  hint_levels:
+  - A PV larger than the PVC request is still valid in Kubernetes.
+  - Check the capacity comparison operator.
+  - Change == to >= for capacity_gi vs request_gi.
+  explanation: Kubernetes binds a PVC to a PV whose capacity is greater than or equal to the requested size.
+- id: st08
+  type: parsons
+  title: Generate StatefulSet PVC names in order
+  task: Arrange the lines so they build PVC names for 2 replicas of "db" and print them comma-separated.
+  lines:
+  - replicas = 2
+  - names = [f"data-db-{i}" for i in range(replicas)]
+  - print(", ".join(names))
+  expected_stdout: data-db-0, data-db-1
+- id: st09
+  type: code
+  title: Select the best PersistentVolume for a PVC
+  task: |
+    Implement select_pv_for_pvc(pvs, pvc).
+    pvs is a list of dicts with keys "name", "status", "storage_class", "access_modes" (list), and "capacity_gi".
+    pvc is a dict with keys "storage_class", "access_mode", and "request_gi".
+    Return the "name" of the matching Available PV with the smallest capacity_gi
+    (tie-break alphabetically by "name"), or None if no PV matches.
+    Do not mutate pvs or pvc.
+  exercise: exercises/practice.py
+  function: select_pv_for_pvc
+  test_class: SelectPvForPvc
+  hint_levels:
+  - Filter pvs for status == "Available", matching storage_class, access_mode in access_modes, and capacity_gi >= request_gi.
+  - If no PVs match, return None.
+  - 'Use min(..., key=lambda pv: (pv["capacity_gi"], pv["name"])) and return its "name".'
+- id: st10
+  type: read
+  title: Reclaim policies protect data after PVC deletion
+  body: |
+    When a PVC is deleted, Kubernetes checks the bound PV's `reclaimPolicy`:
+    - `Retain` changes the PV status from `Bound` to `Released`, keeping the underlying disk and data intact until an operator manually inspects, backs up, or deletes it.
+    - `Delete` removes both the PV object and the backing cloud disk automatically.
+    If the PVC is still bound (not deleted), the PV stays `Bound`.
+- id: st11
+  type: predict
+  title: Retain policy keeps data as Released
+  code: |
+    pvc_deleted = True
+    policy = "Retain"
+    if not pvc_deleted:
+        status = "Bound"
+    elif policy == "Retain":
+        status = "Released"
+    else:
+        status = "Deleted"
+    print(status)
+  choices:
+  - text: Bound
+    why: pvc_deleted is True, so it is no longer Bound.
+  - text: Released
+    why: Under Retain, deleting the PVC moves the PV to Released while keeping its data.
+  - text: Deleted
+    why: Deleted only happens under the Delete reclaim policy.
+  - text: Available
+    why: A Retained PV is not automatically made Available to other PVCs.
+  answer: 1
+  hint_levels:
+  - Check not pvc_deleted (False).
+  - Check policy == "Retain" (True).
+  - It assigns and prints "Released".
+- id: st12
+  type: predict
+  title: Delete policy removes backing storage
+  code: |
+    pvc_deleted = True
+    policy = "Delete"
+    status = "Bound" if not pvc_deleted else ("Released" if policy == "Retain" else "Deleted")
+    print(status)
+  choices:
+  - text: Released
+    why: policy is "Delete", not "Retain".
+  - text: Bound
+    why: pvc_deleted is True.
+  - text: Deleted
+    why: When pvc_deleted is True and policy is Delete, the outcome is "Deleted".
+  - text: Retain
+    why: The expression prints a PV status, not a policy name.
+  answer: 2
+  hint_levels:
+  - not pvc_deleted is False, so evaluate the right-hand ternary.
+  - policy == "Retain" is False.
+  - Therefore status is "Deleted".
+- id: st13
+  type: code
+  title: Build StatefulSet Pod DNS name
+  task: |
+    Implement stateful_pod_dns(sts_name, ordinal, service_name, namespace).
+    Return the FQDN string:
+    "<sts_name>-<ordinal>.<service_name>.<namespace>.svc.cluster.local".
+  exercise: exercises/practice.py
+  function: stateful_pod_dns
+  test_class: StatefulPodDns
+  hint_levels:
+  - Combine sts_name and ordinal with a hyphen.
+  - Join pod name, service_name, namespace, and "svc.cluster.local" with dots.
+  - 'Use an f-string: f"{sts_name}-{ordinal}.{service_name}.{namespace}.svc.cluster.local".'
+- id: st14
+  type: code
+  title: Determine PV reclaim outcome
+  task: |
+    Implement reclaim_outcome(reclaim_policy, pvc_deleted).
+    If pvc_deleted is False, return "Bound".
+    If pvc_deleted is True:
+    - return "Released" when reclaim_policy == "Retain"
+    - return "Deleted" when reclaim_policy == "Delete"
+    - return "Available" otherwise (e.g. legacy "Recycle").
+  exercise: exercises/practice.py
+  function: reclaim_outcome
+  test_class: ReclaimOutcome
+  hint_levels:
+  - Check not pvc_deleted first and return "Bound".
+  - Check reclaim_policy == "Retain" -> "Released" and "Delete" -> "Deleted".
+  - Return "Available" for any other policy.
+- id: st15
+  type: explain
+  title: Explain why databases use StatefulSets and Retain
+  prompt: In 2-4 sentences, explain why a database on Kubernetes uses a StatefulSet with a headless Service instead of a Deployment, and why Retain is preferred over Delete for production volumes.
+  rubric:
+  - Contrast StatefulSet stable ordinal names and per-pod PVCs with Deployment pods.
+  - Mention stable per-pod DNS via a headless Service.
+  - Explain that Retain keeps data in Released state on PVC deletion instead of deleting the backing disk.
+  model_answer: A StatefulSet gives each database replica a stable ordinal name (like db-0), its own PersistentVolumeClaim, and a predictable DNS record through a headless Service so peers can reliably reconnect after restarts. A Deployment treats Pods as interchangeable and does not give each replica dedicated persistent storage. Using reclaimPolicy Retain protects production data by moving the PV to Released instead of deleting the underlying disk if a PVC is accidentally removed.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: run a StatefulSet with PVCs in kind'
+  guide: handson.md
+  check: Verify web-0 and web-1 get separate PVCs and that PVCs remain after deleting the StatefulSet.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st09
+  pass_rule: Get at least 4 of 5 predicts right and pass the PV selection tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

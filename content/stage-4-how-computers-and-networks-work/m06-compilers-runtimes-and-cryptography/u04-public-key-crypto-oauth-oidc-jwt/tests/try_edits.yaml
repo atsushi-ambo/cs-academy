@@ -1,0 +1,2 @@
+- find: 'ok = bool(code)'
+  replace: 'ok = bool(code) and hmac.compare_digest(returned_state, expected_state)'

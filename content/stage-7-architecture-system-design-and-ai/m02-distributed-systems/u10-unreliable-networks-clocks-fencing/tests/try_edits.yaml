@@ -1,0 +1,2 @@
+- find: still_valid = now_mono < lease_expiry
+  replace: still_valid = now_mono + safety_margin < lease_expiry

@@ -1,0 +1,50 @@
+id: s7.m02.u06
+title: OLTP, OLAP, and columnar storage
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u05
+objectives:
+- Contrast OLTP point lookups with OLAP analytical scans across millions of rows.
+- Transpose row-oriented records into column-oriented storage and prune unused columns.
+- Compress sorted columns with run-length encoding (RLE) and compute aggregates directly.
+- Explain star schemas, data warehouses, and vectorized columnar query execution.
+skills:
+- distributed.oltp-vs-olap
+- distributed.columnar-storage
+- distributed.rle-compression
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (dicts and sequences)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python itertools — functions creating iterators
+  url: https://docs.python.org/3/library/itertools.html
+vocab:
+- en: OLTP (Online Transaction Processing)
+  ja: OLTP（少数のレコードを低遅延で読み書きするトランザクション処理）
+- en: OLAP (Online Analytical Processing)
+  ja: OLAP（大量のレコードを集計・分析する分析処理）
+- en: columnar storage
+  ja: カラム指向ストレージ（行ではなく列ごとに値を連続配置する保存方式）
+- en: column pruning
+  ja: カラムプルーニング（クエリに必要な列だけを読み込む最適化）
+- en: run-length encoding (RLE)
+  ja: ランレングス圧縮（連続する同じ値を「値と回数」にまとめる圧縮方式）
+- en: star schema
+  ja: スタースキーマ（中央のファクト表と周辺のディメンション表で構成する分析用スキーマ）
+- en: fact table
+  ja: ファクトテーブル（売上やイベントなど大量の計測事実を格納する中心表）
+- en: dimension table
+  ja: ディメンションテーブル（商品・顧客・日付など分析軸の属性を格納する表）

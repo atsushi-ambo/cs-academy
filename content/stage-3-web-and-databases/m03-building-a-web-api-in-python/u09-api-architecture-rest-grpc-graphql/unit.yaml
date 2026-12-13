@@ -1,0 +1,52 @@
+id: s3.m03.u09
+title: "API architecture: REST, gRPC, GraphQL, gateways, and pagination"
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s3.m03.u02
+- s3.m03.u06
+objectives:
+- Compare REST, gRPC, and GraphQL tradeoffs across latency, contracts, and client flexibility.
+- Implement API gateway longest-prefix routing and sliding-window rate limiting.
+- Replace offset pagination with stable keyset/cursor pagination.
+- Enforce GraphQL query depth limits and field projection to prevent over-fetching and abuse.
+skills:
+- api.rest-grpc-graphql
+- api.gateway-routing
+- api.cursor-pagination
+- api.rate-limiting
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: gRPC Introduction
+  url: https://grpc.io/docs/what-is-grpc/introduction/
+- kind: official_doc
+  title: GraphQL Queries and Mutations
+  url: https://graphql.org/learn/queries/
+vocab:
+- en: API gateway
+  ja: APIゲートウェイ（認証・ルーティング・レート制限などを一括処理する入口）
+- en: gRPC
+  ja: gRPC（Protocol BuffersとHTTP/2を用いる高速なRPCフレームワーク）
+- en: GraphQL
+  ja: GraphQL（クライアントが必要なフィールドを指定して取得できるクエリ言語）
+- en: cursor pagination
+  ja: カーソルページネーション（前回取得位置の識別子を使って次ページを取得する方式）
+- en: offset pagination
+  ja: オフセットページネーション（先頭からの件数スキップでページを指定する方式）
+- en: over-fetching
+  ja: オーバーフェッチング（必要以上のデータ項目までまとめて返してしまう現象）
+- en: query depth
+  ja: クエリ深度（GraphQLなどでネストされた関連要求の階層の深さ）
+- en: rate limiting
+  ja: レート制限（一定時間内のリクエスト数を制限して過負荷を防ぐ仕組み）

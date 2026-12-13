@@ -1,0 +1,322 @@
+unit: s7.m04.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Standardize agent integrations with MCP and JSON-RPC 2.0
+  body: |
+    Instead of writing bespoke glue code for every LLM client, the **Model Context Protocol** (MCP)
+    exposes tools over **JSON-RPC 2.0**. A client discovers capabilities via `tools/list` and
+    invokes a tool via `tools/call`.
+    Every tool publishes a **tool contract** (`name`, `description`, `inputSchema`). Clear
+    contracts keep models from guessing parameter names or silently triggering unintended mutations.
+- id: st02
+  type: predict
+  title: Discover available tools with tools/list
+  code: |
+    response = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "tools": [
+                {"name": "get_ticket", "description": "Fetch ticket by ID"},
+                {"name": "search_docs", "description": "Search internal wiki"},
+            ]
+        },
+    }
+    print([t["name"] for t in response["result"]["tools"]])
+  answer: 0
+  choices:
+  - text: "['get_ticket', 'search_docs']"
+    why: The list comprehension extracts each tool's name from response['result']['tools'].
+  - text: "['tools/list']"
+    why: tools/list is the request method, not an entry in result['tools'].
+  - text: "['1']"
+    why: id is the JSON-RPC correlation ID, not a tool name.
+  - text: "['Fetch ticket by ID', 'Search internal wiki']"
+    why: The comprehension reads t['name'], not t['description'].
+  hint_levels:
+  - Navigate response["result"]["tools"], which is a list of two dicts.
+  - Extract t["name"] for each dict in order.
+  - The result is a list of the two tool name strings.
+- id: st03
+  type: try
+  title: Call an MCP tool with valid JSON-RPC params
+  task: Change method from "tool/run" to "tools/call" so the router prints ok.
+  starter: |
+    req = {"jsonrpc": "2.0", "id": 7, "method": "tool/run"}
+    print("ok" if req["method"] == "tools/call" else "method_not_found")
+  check:
+    stdout_line: ok
+- id: st04
+  type: code
+  title: Format canonical MCP tool results
+  task: |
+    Write format_tool_result(payload, is_error=False).
+    If payload is a str, use it directly as text; otherwise serialize it with
+    json.dumps(payload, sort_keys=True).
+    Return {"content": [{"type": "text", "text": text}], "isError": bool(is_error)}.
+  exercise: exercises/practice.py
+  function: format_tool_result
+  test_class: FormatToolResult
+  hint_levels:
+  - Check isinstance(payload, str) before calling json.dumps.
+  - Pass sort_keys=True to json.dumps so JSON output is deterministic.
+  - Wrap the text inside content as a single-element list with type "text" and include isError.
+- id: st05
+  type: read
+  title: Enforce strict input schemas on every tool call
+  body: |
+    Never assume an LLM followed your **input schema**. Before running a tool handler, validate:
+    1. Every field in `required` is present.
+    2. Every field matches its declared JSON type (`string`, `integer`, `number`, `boolean`).
+    3. Unknown keys are rejected when `additionalProperties` is `False`.
+    In Python, `bool` is a subclass of `int`, so `isinstance(True, int)` is `True`—a classic
+    schema-validation bug you must explicitly guard against!
+- id: st06
+  type: predict
+  title: Watch out for bool being a subclass of int in Python
+  code: |
+    val = True
+    naive = isinstance(val, int)
+    strict = isinstance(val, int) and not isinstance(val, bool)
+    print(naive, strict)
+  answer: 2
+  choices:
+  - text: 'False False'
+    why: In Python, bool subclasses int, so isinstance(True, int) evaluates to True.
+  - text: 'True True'
+    why: The strict check explicitly excludes bool with 'and not isinstance(val, bool)'.
+  - text: 'True False'
+    why: naive mistakenly accepts True as an integer, while strict properly rejects it.
+  - text: 'False True'
+    why: naive is True and strict is False, not the reverse.
+  hint_levels:
+  - Recall that bool inherits from int in Python.
+  - Evaluate isinstance(True, int) first -> True.
+  - Evaluate True and not True -> False.
+- id: st07
+  type: predict
+  title: Reject unexpected arguments when additionalProperties is False
+  code: |
+    allowed = {"ticket_id", "include_logs"}
+    args = {"ticket_id": "T-42", "force": True}
+    extra = sorted(k for k in args if k not in allowed)
+    print(extra)
+  answer: 1
+  choices:
+  - text: "[]"
+    why: force is not in allowed, so it is flagged as an extra key.
+  - text: "['force']"
+    why: Only 'force' is outside the allowed schema property set.
+  - text: "['ticket_id']"
+    why: ticket_id is in allowed, so it is accepted.
+  - text: "['include_logs']"
+    why: include_logs is optional and missing, not an extra key in args.
+  hint_levels:
+  - Check each key in args against allowed.
+  - ticket_id is in allowed; force is not.
+  - sorted(...) returns ['force'].
+- id: st08
+  type: fix
+  title: Reject booleans when validating integer or number types
+  task: |
+    Fix is_valid_json_type(value, expected_type).
+    Supported expected_type values: "string", "integer", "number", "boolean".
+    Return True only if value matches expected_type (booleans must NOT pass as "integer" or "number").
+    Return False for unknown expected_type.
+  starter: |
+    def is_valid_json_type(value, expected_type):
+        if expected_type == "string":
+            return isinstance(value, str)
+        if expected_type == "integer":
+            return isinstance(value, int)
+        if expected_type == "number":
+            return isinstance(value, (int, float))
+        if expected_type == "boolean":
+            return isinstance(value, bool)
+        return False
+  solution: |
+    def is_valid_json_type(value, expected_type):
+        if expected_type == "string":
+            return isinstance(value, str)
+        if expected_type == "integer":
+            return isinstance(value, int) and not isinstance(value, bool)
+        if expected_type == "number":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if expected_type == "boolean":
+            return isinstance(value, bool)
+        return False
+  tests: |
+    assert is_valid_json_type("hi", "string") is True
+    assert is_valid_json_type(42, "integer") is True
+    assert is_valid_json_type(True, "integer") is False
+    assert is_valid_json_type(False, "number") is False
+    assert is_valid_json_type(3.14, "number") is True
+    assert is_valid_json_type(True, "boolean") is True
+    assert is_valid_json_type(1, "boolean") is False
+  hint_levels:
+  - In Python, isinstance(True, int) and isinstance(False, (int, float)) are both True.
+  - Exclude bool in both the "integer" and "number" branches.
+  - Add 'and not isinstance(value, bool)' to both numeric checks.
+  explanation: |-
+    JSON distinguishes booleans from numbers, whereas Python's bool inherits from int. Checking
+    `not isinstance(value, bool)` prevents `{"limit": true}` from silently passing integer validation.
+- id: st09
+  type: code
+  title: Validate MCP tool arguments against an input schema
+  task: |
+    Write validate_tool_arguments(schema, arguments).
+    arguments must be a dict; otherwise return ["arguments must be an object"].
+    schema has optional keys: "required" (list of names), "properties" (dict of name -> {"type": ...}),
+    and "additionalProperties" (bool, default True).
+    Return a sorted list of error strings:
+    - "missing required: <key>" for each missing required key
+    - "unexpected argument: <key>" for keys not in properties when additionalProperties is False
+    - "invalid type for <key>: expected <type>" when a provided key is in properties and fails strict
+      JSON type validation ("string", "integer", "number", "boolean"; bool is not integer/number).
+    Return [] when valid.
+  exercise: exercises/practice.py
+  function: validate_tool_arguments
+  test_class: ValidateToolArguments
+  hint_levels:
+  - Check isinstance(arguments, dict) first.
+  - Check required keys, then check unexpected keys if schema.get("additionalProperties", True) is False.
+  - Validate types for keys present in both arguments and properties, then return sorted(errors).
+- id: st10
+  type: read
+  title: Separate protocol errors from tool execution errors
+  body: |
+    MCP distinguishes two failure classes:
+    - **Protocol error** (`error` object in JSON-RPC): malformed request (`-32600`), unknown method
+      (`-32601`), or invalid tool name/arguments (`-32602`).
+    - **Tool execution error** (`result` with `isError: True`): the tool ran with valid inputs but
+      failed (for example, a ticket ID was not found). Returning `isError: True` lets the LLM read
+      the message and recover instead of crashing the client connection.
+- id: st11
+  type: predict
+  title: Return JSON-RPC -32601 for an unknown method
+  code: |
+    methods = {"tools/list", "tools/call"}
+    req = {"jsonrpc": "2.0", "id": 3, "method": "tools/delete"}
+    if req["method"] not in methods:
+        resp = {"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32601, "message": "Method not found"}}
+    else:
+        resp = {"jsonrpc": "2.0", "id": req["id"], "result": {}}
+    print(resp["error"]["code"])
+  answer: 3
+  choices:
+  - text: '-32600'
+    why: -32600 is Invalid Request; unknown methods use -32601.
+  - text: '-32602'
+    why: -32602 is Invalid Params; here the method name itself is unrecognized.
+  - text: '404'
+    why: JSON-RPC 2.0 uses negative integer codes like -32601, not HTTP 404.
+  - text: '-32601'
+    why: tools/delete is not in methods, so the error branch sets code to -32601.
+  hint_levels:
+  - Check whether "tools/delete" is in {"tools/list", "tools/call"}.
+  - It is not, so the if branch builds resp["error"].
+  - Read resp["error"]["code"].
+- id: st12
+  type: parsons
+  title: Build a JSON-RPC 2.0 error response
+  task: Construct a JSON-RPC 2.0 error response for request id 5 with code -32602 and print it as JSON.
+  lines:
+  - import json
+  - req_id = 5
+  - 'err = {"code": -32602, "message": "Invalid params"}'
+  - 'resp = {"jsonrpc": "2.0", "id": req_id, "error": err}'
+  - print(json.dumps(resp, sort_keys=True))
+  expected_stdout: '{"error": {"code": -32602, "message": "Invalid params"}, "id": 5, "jsonrpc": "2.0"}'
+  hint_levels:
+  - Import json and assign req_id before building the dicts.
+  - Build err first, then embed it inside resp.
+  - Print json.dumps(resp, sort_keys=True) as the final line.
+- id: st13
+  type: code
+  title: Dispatch MCP JSON-RPC requests
+  task: |
+    Write dispatch_jsonrpc(request, tools).
+    tools is a dict mapping tool_name -> {"description": str, "inputSchema": dict, "handler": callable}.
+    If not isinstance(request, dict) or request.get("jsonrpc") != "2.0" or "method" not in request:
+      return {"jsonrpc": "2.0", "id": request.get("id") if isinstance(request, dict) else None,
+              "error": {"code": -32600, "message": "Invalid Request"}}.
+    - For method == "tools/list": return result {"tools": [...]} sorted by tool name, each with
+      {"name", "description", "inputSchema"}.
+    - For method == "tools/call": read params (dict) with "name" and "arguments" (default {}).
+      If tool name is missing or not in tools, return error code -32602 ("Unknown tool").
+      Validate arguments against the tool's inputSchema (required, properties types, additionalProperties);
+      if errors exist, return error code -32602 with "; ".join(errors) as message.
+      Otherwise call handler(arguments). If it succeeds, wrap the output in
+      {"content": [{"type": "text", "text": str_or_sorted_json}], "isError": False}.
+      If handler raises Exception as exc, wrap str(exc) with "isError": True.
+    - For any other method: return error code -32601 ("Method not found").
+  exercise: exercises/practice.py
+  function: dispatch_jsonrpc
+  test_class: DispatchJsonrpc
+  hint_levels:
+  - Write a small helper for JSON-RPC error envelopes to avoid repeating dict structure.
+  - In tools/call, validate params is a dict, look up the tool, then validate arguments before calling handler.
+  - Catch Exception around handler(arguments) and return a normal JSON-RPC result with isError=True.
+- id: st14
+  type: predict
+  title: Tool failures return isError True inside result
+  code: |
+    try:
+        raise LookupError("ticket T-99 not found")
+    except Exception as exc:
+        result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+    print(result["isError"])
+  answer: 0
+  choices:
+  - text: 'True'
+    why: The caught LookupError is converted into a structured MCP result with isError=True.
+  - text: 'False'
+    why: The handler raised an exception, so isError is set to True.
+  - text: ticket T-99 not found
+    why: The code prints result["isError"], not the text field.
+  - text: None
+    why: result["isError"] is explicitly set to the boolean True.
+  hint_levels:
+  - 'Trace the try/except block: LookupError is caught by except Exception.'
+  - result["isError"] is set to True.
+  - print(result["isError"]) outputs True.
+- id: st15
+  type: terminal
+  title: Test an in-memory MCP JSON-RPC router in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain protocol errors vs tool execution errors in MCP
+  prompt: In two to four English sentences, explain why an MCP server validates input schemas strictly
+    before running a tool and why runtime tool failures should return isError True instead of
+    crashing the server.
+  rubric:
+  - Explain that strict schema validation stops malformed or unexpected LLM arguments from causing unsafe side effects.
+  - Explain that returning isError True lets the model see the failure reason and self-correct while keeping the MCP session alive.
+  model_answer: Validating input schemas before execution stops an LLM from passing wrong types or
+    hallucinated parameters that could trigger unsafe side effects. Returning runtime tool failures
+    as a structured result with isError set to True keeps the JSON-RPC session alive and gives the
+    model clear feedback so it can retry with corrected inputs or escalate to the user.
+- id: st17
+  type: boss
+  title: Build a strict MCP JSON-RPC server router
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass dispatch_jsonrpc in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

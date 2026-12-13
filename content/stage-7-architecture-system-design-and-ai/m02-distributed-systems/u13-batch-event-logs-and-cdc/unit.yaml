@@ -1,0 +1,50 @@
+id: s7.m02.u13
+title: Batch processing, event logs, and Change Data Capture (CDC)
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u02
+objectives:
+- Implement a MapReduce-style map, shuffle, and reduce pipeline over immutable input chunks.
+- Append keyed events to a partitioned, offset-indexed log (Kafka-style) while preserving per-key order.
+- Replay Change Data Capture (CDC) create, update, and delete events to maintain a derived store without dual writes.
+- Explain why dual writes race and how log-based CDC keeps search indexes, caches, and warehouses in sync.
+skills:
+- distributed.batch-mapreduce
+- distributed.partitioned-logs
+- distributed.change-data-capture
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python collections — container datatypes
+  url: https://docs.python.org/3/library/collections.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: batch processing
+  ja: バッチ処理（有限の入力データセットをまとめて処理して出力を生成するオフライン処理）
+- en: MapReduce
+  ja: MapReduce（Map・Shuffle・Reduceの3段階で大規模データを分散集計するモデル）
+- en: shuffle
+  ja: シャッフル（Mapの出力をキーごとにグループ化してReducerへ再配分する段階）
+- en: partitioned log
+  ja: パーティション分割ログ（Kafkaのようにキーで複数パーティションに分け追記するイベントログ）
+- en: consumer offset
+  ja: コンシューマーオフセット（各コンシューマーがパーティションのどこまで読んだかを示す位置番号）
+- en: dual writes
+  ja: 二重書き込み（アプリがDBと検索エンジン等へ個別に書き込むことで不整合を招くアンチパターン）
+- en: Change Data Capture (CDC)
+  ja: 変更データキャプチャ（DBのコミットログから挿入・更新・削除イベントを抽出し下流へ配信する仕組み）
+- en: derived data
+  ja: 派生データ（一次データソースから変換・構築され再生成可能なキャッシュや検索インデックス）

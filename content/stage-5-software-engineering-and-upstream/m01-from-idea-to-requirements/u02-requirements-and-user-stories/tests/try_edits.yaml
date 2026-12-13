@@ -1,0 +1,2 @@
+- find: 'req = "The export button should be fast."'
+  replace: 'req = "The export button should complete within 2 seconds."'

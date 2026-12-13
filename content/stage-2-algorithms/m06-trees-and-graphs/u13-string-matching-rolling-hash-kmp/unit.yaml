@@ -1,0 +1,46 @@
+id: s2.m06.u13
+title: String matching (Rolling hash and KMP)
+stage: 2
+module: Trees and Graphs
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s2.m03.u08
+objectives:
+- Compute polynomial rolling hashes to slide a pattern window in O(1) per step with Rabin-Karp.
+- Build the KMP prefix function (LPS table) to capture longest proper prefix-suffix lengths.
+- Find all occurrences of a pattern in linear O(n + m) time without backtracking in the text.
+skills:
+- algorithms.string-matching
+- algorithms.kmp
+- algorithms.rolling-hash
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python Built-in Functions (ord, pow)
+  url: https://docs.python.org/3.13/library/functions.html
+vocab:
+- en: rolling hash
+  ja: ローリングハッシュ
+- en: Rabin-Karp
+  ja: ラビン・カープ法
+- en: hash collision
+  ja: ハッシュ衝突
+- en: KMP algorithm
+  ja: KMP法
+- en: prefix function
+  ja: 接頭辞関数
+- en: proper prefix
+  ja: 真接頭辞
+- en: fallback
+  ja: フォールバック
+- en: linear time
+  ja: 線形時間

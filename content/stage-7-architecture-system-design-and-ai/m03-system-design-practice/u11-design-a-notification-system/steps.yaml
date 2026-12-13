@@ -1,0 +1,266 @@
+unit: s7.m03.u11
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Decoupling channels with message queues
+  body: |
+    A notification platform fans out events across iOS Push (APNs), Android Push (FCM), SMS, and Email.
+    Because third-party providers have different latencies and outage patterns, each channel gets its own message queue (**channel isolation**) so a slow SMS gateway never stalls email or push delivery.
+    Before enqueuing, the router checks user **opt-out** settings and per-user rate limits.
+- id: st02
+  type: read
+  title: Deduplication, exponential backoff, and DLQs
+  body: |
+    Distributed queues provide **at-least-once delivery**, meaning workers can receive the same event twice.
+    Checking an event ID against a **deduplication** store (e.g., Redis with TTL) stops users from getting duplicate SMS or push pings.
+    When a provider returns a **transient error** (503 or timeout), workers retry using capped **exponential backoff** (`min(cap, base * 2**attempt)`).
+    Permanent failures (invalid device token, 400 Bad Request) or messages that exhaust `max_attempts` move to a **Dead Letter Queue (DLQ)** so **poison messages** never block the main queue.
+- id: st03
+  type: predict
+  title: Cap exponential backoff at a maximum delay
+  code: |
+    delay = min(60, 2 * (2 ** 5))
+    print(delay)
+  answer: 1
+  choices:
+  - text: '64'
+    why: 2 * 32 is 64, which min(60, 64) caps at 60 seconds.
+  - text: '60'
+    why: Capping backoff prevents wait times from growing to hours.
+  - text: '32'
+    why: 2 ** 5 is 32, multiplied by base 2 gives 64 before capping at 60.
+  - text: '10'
+    why: Backoff grows exponentially with 2 ** 5, not linearly.
+  hint_levels:
+  - Compute 2 ** 5 = 32.
+  - Multiply by 2 to get 64.
+  - Take min(60, 64) = 60.
+- id: st04
+  type: try
+  title: Route exhausted retries to the DLQ
+  task: Change attempt from 2 to 3 so the worker routes the message to dlq.
+  starter: |
+    attempt = 2
+    max_attempts = 3
+    print("dlq" if attempt >= max_attempts else "retry")
+  check:
+    stdout_line: dlq
+- id: st05
+  type: code
+  title: Deduplicate incoming notification events
+  task: |
+    Write dedupe_event(seen_ids, event_id).
+    seen_ids is a set of previously processed event IDs (mutated in place).
+    Raise ValueError if event_id is not a non-empty str.
+    If event_id is already in seen_ids, return False (duplicate).
+    Otherwise add event_id to seen_ids and return True (fresh event).
+  exercise: exercises/practice.py
+  function: dedupe_event
+  test_class: DedupeEvent
+  hint_levels:
+  - Validate isinstance(event_id, str) and bool(event_id) first.
+  - Check event_id in seen_ids; if present, return False without mutating.
+  - Otherwise call seen_ids.add(event_id) and return True.
+- id: st06
+  type: predict
+  title: Skip a redelivered duplicate event
+  code: |
+    seen = {"ev-1"}
+    ev = "ev-1"
+    print("skip" if ev in seen else "send")
+  answer: 0
+  choices:
+  - text: skip
+    why: ev-1 is already in seen, so the worker skips sending a duplicate notification.
+  - text: send
+    why: Because ev in seen is True, the if-branch runs.
+  - text: ev-1
+    why: The script prints "skip" or "send", not the event ID.
+  - text: 'True'
+    why: The conditional expression prints a string label, not a boolean.
+  hint_levels:
+  - Check whether "ev-1" is in {"ev-1"}.
+  - Follow the True branch of the ternary expression.
+  - It prints skip.
+- id: st07
+  type: fix
+  title: Route permanent and exhausted failures to the DLQ
+  task: |
+    Fix classify_delivery_failure(attempt, max_attempts, transient).
+    Return "retry" only when transient is True AND attempt < max_attempts.
+    Otherwise (permanent error or retries exhausted), return "dlq".
+  starter: |
+    def classify_delivery_failure(attempt, max_attempts, transient):
+        if attempt < max_attempts:
+            return "retry"
+        return "dlq"
+  solution: |
+    def classify_delivery_failure(attempt, max_attempts, transient):
+        if transient and attempt < max_attempts:
+            return "retry"
+        return "dlq"
+  tests: |
+    assert classify_delivery_failure(1, 3, True) == "retry"
+    assert classify_delivery_failure(3, 3, True) == "dlq"
+    assert classify_delivery_failure(1, 3, False) == "dlq"
+    assert classify_delivery_failure(0, 1, False) == "dlq"
+  hint_levels:
+  - Permanent errors (transient=False) will never succeed on retry and waste worker capacity.
+  - Require both transient and attempt < max_attempts before returning "retry".
+  - Route everything else directly to "dlq".
+  explanation: |-
+    Retrying a permanent 4xx error like an invalid phone number or expired device token wastes quota and clogs workers.
+    Only transient errors below max_attempts should be retried; permanent or exhausted failures belong in the DLQ.
+- id: st08
+  type: code
+  title: Calculate capped exponential backoff delay
+  task: |
+    Write backoff_delay(attempt, base_sec=1, cap_sec=60).
+    Validate that attempt is an int >= 0, base_sec > 0, and cap_sec >= base_sec; otherwise raise ValueError.
+    Return min(cap_sec, base_sec * (2 ** attempt)).
+  exercise: exercises/practice.py
+  function: backoff_delay
+  test_class: BackoffDelay
+  hint_levels:
+  - Reject booleans or negative attempt with type(attempt) is not int or attempt < 0.
+  - Validate base_sec > 0 and cap_sec >= base_sec.
+  - Return min(cap_sec, base_sec * (2 ** attempt)).
+- id: st09
+  type: predict
+  title: Filter channels by user opt-in preferences
+  code: |
+    requested = ["push", "email", "sms"]
+    enabled = {"push", "email"}
+    print([c for c in requested if c in enabled])
+  answer: 2
+  choices:
+  - text: "['push', 'email', 'sms']"
+    why: sms is not in enabled, so it is filtered out.
+  - text: "['sms']"
+    why: The list comprehension keeps channels that ARE in enabled.
+  - text: "['push', 'email']"
+    why: Only push and email are in the user's enabled set, preserving order.
+  - text: "[]"
+    why: Two requested channels match enabled.
+  hint_levels:
+  - Check each item in ["push", "email", "sms"] against {"push", "email"}.
+  - Keep "push" and "email"; drop "sms".
+  - The resulting list is ['push', 'email'].
+- id: st10
+  type: read
+  title: Monitoring DLQs and adding jitter
+  body: |
+    In production, a **Dead Letter Queue** is paired with alerts and a replay tool so engineers can inspect failed payloads, fix a bad template or provider credential, and re-drive messages safely.
+    Adding random **jitter** on top of exponential backoff also prevents thousands of failed workers from retrying at the exact same second when a provider comes back online.
+- id: st11
+  type: parsons
+  title: Filter notification channels by opt-in set
+  task: Order the lines to filter channels against opt_in and print ['push'].
+  lines:
+  - channels = ["push", "sms"]
+  - opt_in = {"push"}
+  - targets = [c for c in channels if c in opt_in]
+  - print(targets)
+  expected_stdout: "['push']"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  hint_levels:
+  - Define channels and opt_in before building targets.
+  - Compute targets using the list comprehension.
+  - Print targets last.
+- id: st12
+  type: predict
+  title: Verify channel isolation during an SMS backlog
+  code: |
+    queues = {"email": 0, "sms": 500}
+    print(queues["email"] == 0)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Because email and sms have separate queues, 500 queued SMS messages do not back up email.
+  - text: 'False'
+    why: queues["email"] is 0, so 0 == 0 is True.
+  - text: '500'
+    why: The expression prints a boolean comparison, not the SMS queue depth.
+  - text: '0'
+    why: 0 == 0 evaluates to True.
+  hint_levels:
+  - Read queues["email"] which is 0.
+  - Evaluate 0 == 0.
+  - Print True.
+- id: st13
+  type: predict
+  title: Trace exponential backoff progression
+  code: |
+    print([1 * (2 ** i) for i in range(4)])
+  answer: 3
+  choices:
+  - text: '[1, 2, 3, 4]'
+    why: 2 ** i doubles each step rather than incrementing by 1.
+  - text: '[2, 4, 8, 16]'
+    why: range(4) starts at i = 0, and 2 ** 0 = 1.
+  - text: '[0, 1, 2, 4]'
+    why: 2 ** 0 equals 1, never 0.
+  - text: '[1, 2, 4, 8]'
+    why: For i = 0, 1, 2, 3, powers of 2 yield 1, 2, 4, 8 seconds.
+  hint_levels:
+  - range(4) produces 0, 1, 2, 3.
+  - Compute 2**0, 2**1, 2**2, 2**3.
+  - The list is [1, 2, 4, 8].
+- id: st14
+  type: code
+  title: Route a notification with dedupe and preferences
+  task: |
+    Write route_notification(event, prefs, seen_ids).
+    event is a dict {"id": str, "user_id": str, "channels": list[str]}.
+    prefs is a dict mapping user_id -> set/list of opted-in channel names.
+    seen_ids is a set of already-processed event IDs (mutated in place).
+    1. If event["id"] is already in seen_ids, return [] immediately.
+    2. Otherwise add event["id"] to seen_ids.
+    3. Look up enabled = set(prefs.get(event["user_id"], ())).
+    4. Return [(ch, event["user_id"], event["id"]) for ch in event["channels"] if ch in enabled].
+  exercise: exercises/practice.py
+  function: route_notification
+  test_class: RouteNotification
+  hint_levels:
+  - Check event["id"] in seen_ids first and return [] if it is a duplicate.
+  - Add event["id"] to seen_ids before inspecting prefs.
+  - Filter event["channels"] against set(prefs.get(event["user_id"], ())) and build the tuple list.
+- id: st15
+  type: terminal
+  title: Trace retry backoff and DLQ routing
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain notification reliability patterns
+  prompt: In three to five English sentences, explain why a notification system uses per-channel queues, event deduplication, exponential backoff, and a Dead Letter Queue.
+  rubric:
+  - Explain channel isolation (one slow/failing provider does not block other channels).
+  - Explain deduplication under at-least-once delivery.
+  - Explain exponential backoff for transient errors and DLQs for permanent/exhausted failures.
+  model_answer: Per-channel queues isolate providers so an SMS outage or high latency cannot stall email or push deliveries. Because message queues deliver at least once, tracking event IDs in a deduplication store prevents users from receiving duplicate alerts. Workers use capped exponential backoff to give transiently overloaded providers time to recover, and route permanent errors or exhausted retries to a Dead Letter Queue so poison messages never block healthy traffic.
+- id: st17
+  type: boss
+  title: Notification routing and retry challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

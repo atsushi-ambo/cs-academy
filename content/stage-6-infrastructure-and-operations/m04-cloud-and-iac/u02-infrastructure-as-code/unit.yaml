@@ -1,0 +1,49 @@
+id: s6.m04.u02
+title: 'Infrastructure as code: the idea'
+stage: 6
+module: Cloud and Infrastructure as Code
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m04.u01
+objectives:
+- Contrast declarative desired-state tools with imperative click-ops scripts.
+- Compute a plan diff (create, update, delete, noop) between current and desired state.
+- Detect configuration drift and verify idempotency across repeated applies.
+skills:
+- ops.iac-state
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Terraform State Concepts
+  url: https://developer.hashicorp.com/terraform/language/state
+- kind: official_doc
+  title: Terraform Plan Command
+  url: https://developer.hashicorp.com/terraform/cli/commands/plan
+- kind: official_doc
+  title: Ansible Playbooks Overview
+  url: https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html
+vocab:
+- en: Infrastructure as Code
+  ja: サーバーやネットワーク構成をコードで定義・管理する手法（IaC）
+- en: declarative
+  ja: 手順ではなく「あるべき状態」を記述する方式
+- en: imperative
+  ja: 実行するコマンドや手順を順番に記述する方式
+- en: state file
+  ja: IaCツールが管理対象リソースの現在状態を記録するファイル
+- en: plan
+  ja: 適用前に作成・更新・削除の差分を確認するドライラン工程
+- en: idempotency
+  ja: 同じ適用を何度繰り返しても結果が変わらない性質
+- en: configuration drift
+  ja: 手動変更などにより実環境とコード・stateが乖離した状態
+- en: snowflake server
+  ja: 手作業で設定が積み上がり再現できなくなったサーバー

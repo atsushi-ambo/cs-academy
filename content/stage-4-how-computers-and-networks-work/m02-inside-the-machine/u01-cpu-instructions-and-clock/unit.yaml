@@ -1,0 +1,47 @@
+id: s4.m02.u01
+title: "CPU, instructions, and the clock"
+stage: 4
+module: Inside the Machine
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s0.m01.u03
+objectives:
+- Trace the fetch-decode-execute cycle using a program counter and registers.
+- Simulate a tiny register-based instruction set including branches and HALT.
+- Estimate execution time from instruction count, CPI, and clock frequency.
+skills:
+- architecture.cpu-and-clock
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Patterson & Hennessy Computer Organization Overview (UC Berkeley CS61C)
+  url: https://cs61c.org/
+- kind: official_doc
+  title: Compiler Explorer (Godbolt)
+  url: https://godbolt.org/
+vocab:
+- en: register
+  ja: CPU内部の超高速な記憶領域
+- en: program counter
+  ja: 次に実行する命令のアドレスを保持するレジスタ
+- en: instruction set
+  ja: 命令セットアーキテクチャ
+- en: fetch-decode-execute
+  ja: フェッチ・デコード・実行サイクル
+- en: ALU
+  ja: 算術論理演算装置
+- en: clock cycle
+  ja: クロックサイクル
+- en: CPI
+  ja: 1命令あたりの平均クロック数
+- en: branch
+  ja: 実行先アドレスを切り替える分岐命令

@@ -1,0 +1,45 @@
+id: s0.m05.u03
+title: Asking good questions (to people and to AI)
+stage: 0
+module: Reading Technical English
+version: 1
+status: draft
+estimated_minutes: 55
+prerequisites:
+- s0.m05.u02
+objectives:
+- Write a minimal reproducible bug report with goal, repro, expected, and actual results.
+- Redact secrets and tokens before pasting logs or configs to teammates or AI tools.
+- Validate bug report checklists and redact secret lines in Python.
+skills:
+- english.bug-reports
+- security.redaction
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Stack Overflow - How to create a Minimal, Reproducible Example
+  url: https://stackoverflow.com/help/minimal-reproducible-example
+vocab:
+- en: minimal reproducible example
+  ja: 問題を再現できる最小限のコード例（最小再現例）
+- en: expected result
+  ja: 正しく動いた場合に期待される結果
+- en: actual result
+  ja: 実際に起きた結果やエラー出力
+- en: context
+  ja: OSやPythonバージョンなど前提となる状況情報
+- en: redact
+  ja: 秘密鍵やパスワードを伏せ字に置き換えること
+- en: secret
+  ja: APIキーやパスワードなど外部に出してはいけない秘密情報
+- en: verify
+  ja: AIや他人の回答が本当に動くか自分で検証すること
+- en: assumption
+  ja: 確認せずに思い込んでいる前提

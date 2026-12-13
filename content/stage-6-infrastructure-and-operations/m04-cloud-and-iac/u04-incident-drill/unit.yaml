@@ -1,0 +1,50 @@
+id: s6.m04.u04
+title: 'Incident drill: find and fix a broken deployment'
+stage: 6
+module: Cloud and Infrastructure as Code
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s6.m03.u06
+- s6.m04.u03
+objectives:
+- Follow a calm incident workflow: detect, triage, mitigate, verify, and write a blameless postmortem.
+- Diagnose common Kubernetes deployment failures from pod status, events, and exit codes.
+- Choose fast mitigation (such as rolling back to a known-good revision) before deep root-cause fixes.
+skills:
+- ops.incident-response
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Google SRE Book - Managing Incidents
+  url: https://sre.google/sre-book/managing-incidents/
+- kind: official_doc
+  title: Google SRE Book - Postmortem Culture
+  url: https://sre.google/sre-book/postmortem-culture/
+- kind: official_doc
+  title: Troubleshooting Applications in Kubernetes
+  url: https://kubernetes.io/docs/tasks/debug/debug-application/
+vocab:
+- en: triage
+  ja: 影響範囲と原因の切り分けを行い対応優先度を決める初動作業
+- en: mitigation
+  ja: 根本修正より先にユーザー影響を止めるための迅速な復旧処置
+- en: ImagePullBackOff
+  ja: コンテナイメージの取得に失敗して再試行待機しているPod状態
+- en: CreateContainerConfigError
+  ja: 参照先のConfigMapやSecret不足などでコンテナ設定を生成できない状態
+- en: MTTR
+  ja: 障害発生から復旧までの平均時間（Mean Time To Recovery）
+- en: blameless postmortem
+  ja: 個人を責めず仕組みやプロセスの改善点を探る障害振り返り文書
+- en: timeline
+  ja: 検知・対応・復旧の経過を時系列で記録した履歴
+- en: action item
+  ja: 再発防止のために担当者・期限付きで実施する具体的な改善タスク

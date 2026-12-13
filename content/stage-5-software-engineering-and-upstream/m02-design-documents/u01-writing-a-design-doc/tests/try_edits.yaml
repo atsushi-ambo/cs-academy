@@ -1,0 +1,2 @@
+- find: 'sections = {"Context", "Goals", "Proposed Design"}'
+  replace: 'sections = {"Context", "Goals", "Non-Goals", "Proposed Design"}'

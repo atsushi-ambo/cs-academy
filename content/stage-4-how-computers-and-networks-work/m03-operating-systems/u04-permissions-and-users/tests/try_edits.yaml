@@ -1,0 +1,2 @@
+- find: "mode = 0o644"
+  replace: "mode = 0o600"

@@ -1,0 +1,2 @@
+- find: 'is_before = all(a[k] <= b[k] for k in a)'
+  replace: 'is_before = all(a[k] <= b[k] for k in a) and any(a[k] < b[k] for k in a)'

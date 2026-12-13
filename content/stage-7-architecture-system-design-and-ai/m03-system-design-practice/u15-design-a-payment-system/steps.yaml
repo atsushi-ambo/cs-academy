@@ -1,0 +1,287 @@
+unit: s7.m03.u15
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Integer minor units and the double-entry ledger
+  body: |
+    Never store money as binary `float` — in IEEE-754 floating point, `0.1 + 0.2 != 0.3` and `int(1.15 * 100) == 114`.
+    Payment systems store amounts as integer **minor units** (e.g., USD cents: `$19.99 -> 1999`).
+    Every movement of funds is recorded in an **append-only** **double-entry ledger**: one **debit** (`-amount`) on the source account and one **credit** (`+amount`) on the destination account under the same `tx_id`, so every transaction — and the entire ledger — sums to exactly `0`.
+- id: st02
+  type: read
+  title: Preventing double charges with idempotency keys
+  body: |
+    If a mobile checkout request times out after the **Payment Service Provider (PSP)** already charged the card, the client will retry.
+    To guarantee at-most-once charging, the client attaches a unique **idempotency key** (UUID) to the payment request.
+    The server stores `(key -> amount, receipt)` inside a unique-constrained DB table:
+    - Same `key` + same `amount` -> return the saved receipt without charging again.
+    - Same `key` + different `amount` -> reject with an error (buggy client reusing a key).
+- id: st03
+  type: predict
+  title: Observe why binary floats break monetary equality
+  code: |
+    print(0.1 + 0.2 == 0.3)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: 0.1 and 0.2 have repeating binary representations, so 0.1 + 0.2 is 0.30000000000000004.
+  - text: 'False'
+    why: Binary floating-point rounding causes 0.1 + 0.2 to differ slightly from 0.3.
+  - text: '0.3'
+    why: The == comparison outputs a boolean.
+  - text: TypeError
+    why: Adding and comparing floats is valid Python, just inaccurate for base-10 money.
+  hint_levels:
+  - Binary floating point cannot represent 0.1 or 0.2 exactly.
+  - 0.1 + 0.2 evaluates to 0.30000000000000004.
+  - Comparing with 0.3 prints False.
+- id: st04
+  type: try
+  title: Balance a double-entry ledger transaction
+  task: Change credit from 400 to 500 so the transaction balances and prints True.
+  starter: |
+    debit = -500
+    credit = 400
+    print(debit + credit == 0)
+  check:
+    stdout_line: 'True'
+- id: st05
+  type: code
+  title: Record a balanced double-entry transfer
+  task: |
+    Write record_transfer(ledger, tx_id, from_account, to_account, amount_cents).
+    Validate that tx_id, from_account, to_account are non-empty strings, from_account != to_account,
+    and amount_cents is an int (not bool) > 0; otherwise raise ValueError.
+    Append two dicts to ledger (mutated in place):
+    - {"tx_id": tx_id, "account": from_account, "delta_cents": -amount_cents}
+    - {"tx_id": tx_id, "account": to_account, "delta_cents": amount_cents}
+    Return the list of those two newly appended dicts.
+  exercise: exercises/practice.py
+  function: record_transfer
+  test_class: RecordTransfer
+  hint_levels:
+  - Validate string fields, distinct accounts, and type(amount_cents) is int and amount_cents > 0.
+  - Create the debit entry (-amount_cents) and credit entry (+amount_cents).
+  - Extend ledger in place and return [debit, credit].
+- id: st06
+  type: predict
+  title: Verify the double-entry zero-sum invariant
+  code: |
+    entries = [{"tx": "t1", "delta": -1500}, {"tx": "t1", "delta": 1500}]
+    print(sum(e["delta"] for e in entries))
+  answer: 0
+  choices:
+  - text: '0'
+    why: Every valid double-entry transaction pairs equal debits and credits that sum to 0.
+  - text: '1500'
+    why: The debit of -1500 cancels out the credit of +1500.
+  - text: '-1500'
+    why: Both entries are summed together.
+  - text: '3000'
+    why: One entry is negative (-1500) and the other is positive (+1500).
+  hint_levels:
+  - Add -1500 and +1500.
+  - -1500 + 1500 = 0.
+  - A balanced ledger always sums to 0.
+- id: st07
+  type: fix
+  title: Parse dollar strings into exact integer cents
+  task: |
+    Fix dollars_to_cents(amount_str) so it converts a non-negative decimal string like "1.15" or "19.99"
+    into exact integer cents (115, 1999) without float precision bugs.
+    Use decimal.Decimal and raise ValueError if negative or if it has more than 2 decimal places.
+  starter: |
+    def dollars_to_cents(amount_str):
+        return int(float(amount_str) * 100)
+  solution: |
+    from decimal import Decimal, InvalidOperation
+
+    def dollars_to_cents(amount_str):
+        if not isinstance(amount_str, str) or not amount_str.strip():
+            raise ValueError("amount_str must be a non-empty string")
+        try:
+            val = Decimal(amount_str.strip())
+        except InvalidOperation as exc:
+            raise ValueError("Invalid decimal amount") from exc
+        if val < 0:
+            raise ValueError("Amount must be non-negative")
+        scaled = val * 100
+        if scaled != int(scaled):
+            raise ValueError("At most two decimal places allowed")
+        return int(scaled)
+  tests: |
+    assert dollars_to_cents("1.15") == 115
+    assert dollars_to_cents("19.99") == 1999
+    assert dollars_to_cents("0") == 0
+    assert dollars_to_cents("10.5") == 1050
+    for bad in ("-1.00", "1.234", "abc", ""):
+        try:
+            dollars_to_cents(bad)
+            assert False, f"expected ValueError for {bad}"
+        except ValueError:
+            pass
+  hint_levels:
+  - float("1.15") * 100 is 114.99999999999999, which int() truncates to 114!
+  - Parse amount_str with decimal.Decimal instead of float.
+  - Multiply by 100, ensure val >= 0 and scaled == int(scaled), and return int(scaled).
+  explanation: |-
+    Binary floats turn "1.15" * 100 into 114.99999999999999, silently losing a cent when truncated with int().
+    Base-10 decimal.Decimal performs exact scaling to integer minor units.
+- id: st08
+  type: code
+  title: Audit a double-entry ledger for balance
+  task: |
+    Write verify_ledger_balanced(ledger).
+    ledger is a list of entry dicts with keys "tx_id" and "delta_cents".
+    Group delta_cents by tx_id.
+    Return True if EVERY tx_id's deltas sum to 0 (and the overall sum is 0);
+    return False if any tx_id has a non-zero sum.
+    An empty ledger [] is balanced and returns True.
+  exercise: exercises/practice.py
+  function: verify_ledger_balanced
+  test_class: VerifyLedgerBalanced
+  hint_levels:
+  - Accumulate totals per tx_id in a dict totals[tx_id] += entry["delta_cents"].
+  - Check all(total == 0 for total in totals.values()).
+  - Checking each tx_id individually catches unbalanced transactions even if two opposite bugs happened to cancel globally.
+- id: st09
+  type: predict
+  title: Replay a cached receipt on an idempotent retry
+  code: |
+    store = {"key-1": {"amount": 500, "status": "ok"}}
+    print("replay" if "key-1" in store else "charge")
+  answer: 2
+  choices:
+  - text: charge
+    why: '"key-1" is already in store, so the payment service must not charge a second time.'
+  - text: ok
+    why: The conditional prints "replay" or "charge".
+  - text: replay
+    why: Finding the idempotency key in store replays the original receipt safely.
+  - text: '500'
+    why: The conditional prints the string "replay".
+  hint_levels:
+  - Check whether "key-1" exists in store.
+  - Take the True branch of the ternary expression.
+  - It prints replay.
+- id: st10
+  type: read
+  title: Pay-in, pay-out, webhooks, and reconciliation
+  body: |
+    Real payment platforms separate **pay-in** (buyer pays the platform via a PSP) from **pay-out** (platform settles funds to the merchant's bank).
+    Because PSP responses can arrive asynchronously via webhooks after a client timeout, external state can temporarily drift from internal records.
+    Every night, a **reconciliation** batch job compares the PSP's settlement file against the internal **double-entry ledger** and flags any discrepancy for automated or human resolution.
+- id: st11
+  type: parsons
+  title: Record a balanced transfer and check its sum
+  task: Order the lines to record a debit and credit of 250 cents and print 0.
+  lines:
+  - ledger = []
+  - 'ledger.append({"tx": "t1", "account": "buyer", "delta": -250})'
+  - 'ledger.append({"tx": "t1", "account": "merchant", "delta": 250})'
+  - print(sum(e["delta"] for e in ledger))
+  expected_stdout: '0'
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+  hint_levels:
+  - Initialize ledger = [] first.
+  - Append both the debit (-250) and credit (+250) entries.
+  - Print the sum of deltas last.
+- id: st12
+  type: predict
+  title: Confirm integer minor-unit arithmetic is exact
+  code: |
+    print(10 + 20 == 30)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: Integer cent arithmetic has zero floating-point rounding error.
+  - text: 'False'
+    why: Exact integer addition 10 + 20 always equals 30.
+  - text: '30'
+    why: The == comparison prints a boolean.
+  - text: '0'
+    why: 10 + 20 == 30 evaluates to True.
+  hint_levels:
+  - Compute 10 + 20 = 30.
+  - Compare 30 == 30.
+  - Print True.
+- id: st13
+  type: predict
+  title: Catch an idempotency key reused with a different amount
+  code: |
+    saved_cents = 500
+    retry_cents = 700
+    print(saved_cents != retry_cents)
+  answer: 3
+  choices:
+  - text: 'False'
+    why: 500 and 700 are not equal, so != is True.
+  - text: '200'
+    why: The expression prints a boolean comparison, not the difference.
+  - text: '500'
+    why: The expression evaluates to True.
+  - text: 'True'
+    why: Reusing an idempotency key with a different payload signals a client bug and must be rejected.
+  hint_levels:
+  - Compare saved_cents (500) != retry_cents (700).
+  - 500 is not equal to 700.
+  - Print True.
+- id: st14
+  type: code
+  title: Execute an idempotent payment charge
+  task: |
+    Write execute_idempotent_payment(idempotency_store, key, amount_cents).
+    Validate that key is a non-empty str and amount_cents is an int (not bool) > 0; otherwise raise ValueError.
+    - If key is in idempotency_store:
+      - If idempotency_store[key]["amount_cents"] != amount_cents, raise ValueError("Idempotency key mismatch").
+      - Otherwise return {**idempotency_store[key], "replayed": True}.
+    - Else:
+      - Create receipt = {"key": key, "amount_cents": amount_cents, "status": "charged"}.
+      - Store idempotency_store[key] = receipt.
+      - Return {**receipt, "replayed": False}.
+  exercise: exercises/practice.py
+  function: execute_idempotent_payment
+  test_class: ExecuteIdempotentPayment
+  hint_levels:
+  - Validate key and amount_cents first.
+  - 'On an existing key, verify stored amount_cents matches before returning a copy with "replayed": True.'
+  - 'On a new key, save the receipt in idempotency_store and return a copy with "replayed": False.'
+- id: st15
+  type: terminal
+  title: Audit a multi-transaction double-entry ledger
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain double-entry ledgers and idempotency keys
+  prompt: In three to five English sentences, explain why payment systems use integer minor units, an append-only double-entry ledger, and idempotency keys.
+  rubric:
+  - Explain avoiding binary float rounding bugs by using integer minor units (cents).
+  - Explain that an append-only double-entry ledger pairs debits and credits summing to zero for full auditability and reconciliation.
+  - Explain that idempotency keys prevent double-charging on retries while rejecting mismatched payloads.
+  model_answer: Payment systems represent money in integer minor units such as cents because binary floats introduce rounding errors like 0.1 + 0.2 != 0.3. Every transfer is written to an append-only double-entry ledger as a matching debit and credit that sum to zero, giving an immutable audit trail for nightly PSP reconciliation. On the API boundary, client-supplied idempotency keys let the server safely replay the original receipt on network retries while rejecting accidental key reuse with a different amount.
+- id: st17
+  type: boss
+  title: Payment ledger and idempotency challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

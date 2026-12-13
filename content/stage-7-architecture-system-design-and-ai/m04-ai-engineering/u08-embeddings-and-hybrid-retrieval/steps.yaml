@@ -1,0 +1,306 @@
+unit: s7.m04.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why production search combines BM25 and dense vectors
+  body: |
+    **Dense retrieval** embeds meaning into vectors so a query like "cancel subscription" finds a doc
+    about "ending your plan". However, dense models often struggle with exact IDs such as `ERR-5042`,
+    SKU codes, or customer names.
+    **Sparse retrieval** such as **BM25** rewards exact term overlap, weights rare terms via
+    **inverse document frequency** (IDF), and applies **term saturation** plus length normalization.
+    Production FDE deployments run **hybrid retrieval**: execute both BM25 and dense search, then
+    merge their rankings.
+- id: st02
+  type: predict
+  title: Normalize tokens before lexical matching
+  code: |
+    import re
+
+    text = "Fix ERR-5042 in prod_db!"
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    print(tokens)
+  answer: 2
+  choices:
+  - text: "['Fix', 'ERR-5042', 'in', 'prod_db!']"
+    why: The text is lowercased and punctuation like hyphens and underscores are not matched by [a-z0-9]+.
+  - text: "['fix', 'err-5042', 'in', 'prod_db']"
+    why: Neither '-' nor '_' is in [a-z0-9]+, so those tokens split into separate pieces.
+  - text: "['fix', 'err', '5042', 'in', 'prod', 'db']"
+    why: Lowercasing and matching [a-z0-9]+ extracts each alphanumeric run cleanly.
+  - text: "['fix', 'err', 'in', 'prod', 'db']"
+    why: Digits 0-9 are included in the character class, so '5042' is kept.
+  hint_levels:
+  - Notice text.lower() runs before re.findall().
+  - The character class [a-z0-9]+ matches only ASCII letters and digits.
+  - Hyphens, underscores, spaces, and exclamation marks act as token boundaries.
+- id: st03
+  type: try
+  title: Boost an exact error code match with RRF
+  task: Change k from 60 to 10 so the top RRF score prints 0.1742.
+  starter: |
+    k = 60
+    score = 1 / (k + 1) + 1 / (k + 2)
+    print(round(score, 4))
+  check:
+    stdout_line: '0.1742'
+- id: st04
+  type: code
+  title: Tokenize text for sparse retrieval
+  task: |
+    Write tokenize_terms(text).
+    Convert text to lowercase and return a list of all contiguous ASCII alphanumeric tokens
+    matching [a-z0-9]+ in order of appearance.
+    Return [] when text has no alphanumeric characters.
+  exercise: exercises/practice.py
+  function: tokenize_terms
+  test_class: TokenizeTerms
+  hint_levels:
+  - Use the standard library re module.
+  - Call text.lower() before running re.findall.
+  - Return re.findall(r"[a-z0-9]+", text.lower()).
+- id: st05
+  type: read
+  title: How BM25 scores term frequency and document length
+  body: |
+    For each query term `t` that appears `tf` times in a document of length `dl` (with corpus
+    average length `avgdl`), BM25 computes:
+    `idf(t) * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * dl / avgdl))`.
+    The parameter `k1` (typically `1.5`) controls **term saturation** so repeating a word 20 times
+    does not score 20x higher. The parameter `b` (typically `0.75`) penalizes overly long documents
+    that match keywords merely by being verbose.
+- id: st06
+  type: predict
+  title: BM25 term saturation gives diminishing returns
+  code: |
+    k1 = 1.5
+    s1 = (1 * (k1 + 1)) / (1 + k1)
+    s5 = (5 * (k1 + 1)) / (5 + k1)
+    print(round(s1, 2), round(s5, 2))
+  answer: 1
+  choices:
+  - text: '1.0 5.0'
+    why: BM25 saturates term frequency; 5 occurrences do not score 5 times higher than 1.
+  - text: '1.0 1.92'
+    why: For tf=1, (2.5)/(2.5) = 1.0; for tf=5, (12.5)/(6.5) = 1.923 -> 1.92.
+  - text: '2.5 1.92'
+    why: For tf=1, the denominator is 1 + 1.5 = 2.5, so 2.5 / 2.5 equals 1.0.
+  - text: '0.67 1.92'
+    why: The numerator multiplies tf by (k1 + 1) = 2.5, not 1.
+  hint_levels:
+  - Compute the numerator and denominator separately for tf=1 and tf=5.
+  - For tf=1, numerator is 2.5 and denominator is 2.5.
+  - For tf=5, 5 * 2.5 = 12.5 divided by 6.5 rounds to 1.92.
+- id: st07
+  type: predict
+  title: Longer documents get a length penalty when b > 0
+  code: |
+    k1, b, avgdl = 1.5, 0.75, 10.0
+    short_norm = 1 - b + b * (10 / avgdl)
+    long_norm = 1 - b + b * (30 / avgdl)
+    print(round(short_norm, 2), round(long_norm, 2))
+  answer: 0
+  choices:
+  - text: '1.0 2.5'
+    why: At dl=avgdl the factor is 1.0; at 3x avgdl it is 0.25 + 0.75 * 3 = 2.5.
+  - text: '1.0 3.0'
+    why: Because b=0.75, 1 - b = 0.25 softens the 3x length ratio to 2.5.
+  - text: '0.75 2.25'
+    why: You must add (1 - b) = 0.25 to b * (dl / avgdl).
+  - text: '1.0 1.75'
+    why: 0.25 + 0.75 * 3 = 0.25 + 2.25 = 2.5, not 1.75.
+  hint_levels:
+  - Substitute b = 0.75 and avgdl = 10.0 into 1 - b + b * (dl / avgdl).
+  - When dl == avgdl, 1 - b + b * 1 always simplifies to 1.0.
+  - When dl == 30, 0.25 + 0.75 * 3 = 2.5.
+- id: st08
+  type: fix
+  title: Guard BM25 IDF against negative or zero values
+  task: |
+    Fix bm25_idf(total_docs, doc_freq).
+    Raise ValueError("invalid document counts") if total_docs <= 0 or doc_freq < 0 or doc_freq > total_docs.
+    Otherwise return math.log((total_docs - doc_freq + 0.5) / (doc_freq + 0.5) + 1.0).
+  starter: |
+    import math
+
+    def bm25_idf(total_docs, doc_freq):
+        if total_docs <= 0 or doc_freq < 0:
+            raise ValueError("invalid document counts")
+        return math.log((total_docs - doc_freq + 0.5) / (doc_freq + 0.5))
+  solution: |
+    import math
+
+    def bm25_idf(total_docs, doc_freq):
+        if total_docs <= 0 or doc_freq < 0 or doc_freq > total_docs:
+            raise ValueError("invalid document counts")
+        return math.log((total_docs - doc_freq + 0.5) / (doc_freq + 0.5) + 1.0)
+  tests: |
+    import math
+    assert bm25_idf(10, 10) > 0.0
+    assert math.isclose(bm25_idf(10, 2), math.log((8.5 / 2.5) + 1.0), rel_tol=1e-9)
+    for bad in ((0, 0), (-1, 0), (5, -1), (5, 6)):
+        try:
+            bm25_idf(*bad)
+        except ValueError as exc:
+            assert str(exc) == "invalid document counts"
+        else:
+            raise AssertionError(f"Expected ValueError for {bad}")
+  hint_levels:
+  - What happens in the starter when doc_freq == total_docs or doc_freq > total_docs?
+  - Adding + 1.0 inside math.log keeps IDF strictly positive even for ubiquitous terms.
+  - Add doc_freq > total_docs to the validation check and + 1.0 inside math.log(...).
+  explanation: |-
+    Classic BM25 IDF can turn negative when a term appears in over half the corpus. Adding + 1.0
+    inside the logarithm (Lucene BM25+) guarantees non-negative weights and rejects impossible
+    doc_freq > total_docs inputs in O(1) time.
+- id: st09
+  type: code
+  title: Score a document with BM25
+  task: |
+    Write bm25_score(query_terms, doc_terms, avg_doc_len, idf_map, k1=1.5, b=0.75).
+    If doc_terms is empty or avg_doc_len <= 0, return 0.0.
+    Count term frequencies in doc_terms. For each term in query_terms, look up its weight in
+    idf_map (default 0.0) and add:
+      idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * len(doc_terms) / avg_doc_len))
+    when tf > 0. Return the total float score.
+  exercise: exercises/practice.py
+  function: bm25_score
+  test_class: Bm25Score
+  hint_levels:
+  - Return 0.0 immediately if not doc_terms or avg_doc_len <= 0.
+  - Use collections.Counter(doc_terms) to look up each query term's frequency in O(1).
+  - Precompute length_norm = 1.0 - b + b * (len(doc_terms) / avg_doc_len) outside the loop.
+- id: st10
+  type: read
+  title: Merge sparse and dense rankings with Reciprocal Rank Fusion
+  body: |
+    BM25 scores are unbounded (for example `12.4`), while cosine similarity lives in `[-1.0, 1.0]`.
+    Adding raw scores lets BM25 drown out dense vectors.
+    **Reciprocal Rank Fusion** (RRF) avoids fragile score calibration by using only 1-based rank
+    positions: `rrf(d) = sum(1 / (k + rank_i(d)))` with smoothing constant `k` (commonly `60`).
+    A document ranked near the top in *both* retrievers receives two contributions and rises to #1.
+- id: st11
+  type: predict
+  title: Consensus across two retrievers beats a single #1 rank
+  code: |
+    k = 60
+    lists = [["d1", "d2", "d3"], ["d2", "d3", "d4"]]
+    scores = {}
+    for ranked in lists:
+        for rank, doc_id in enumerate(ranked, start=1):
+            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+    top = sorted(scores, key=lambda d: (-scores[d], d))[:2]
+    print(top)
+  answer: 1
+  choices:
+  - text: "['d1', 'd2']"
+    why: d1 appears in only one list (1/61), while d2 appears in both (1/62 + 1/61).
+  - text: "['d2', 'd3']"
+    why: Both d2 and d3 appear in both ranked lists, giving them higher RRF sums than d1 or d4.
+  - text: "['d2', 'd1']"
+    why: d3 gets 1/63 + 1/62 = 0.0320, beating d1's single-list 1/61 = 0.0164.
+  - text: "['d1', 'd4']"
+    why: d1 and d4 each appear in only one list, so both lose to d2 and d3.
+  hint_levels:
+  - Count how many lists each document appears in.
+  - Any document appearing in two lists around ranks 1-3 gets ~2/62, roughly double a single-list #1 (1/61).
+  - d2 (ranks 2 and 1) is first, followed by d3 (ranks 3 and 2).
+- id: st12
+  type: parsons
+  title: Accumulate RRF scores for two rankings
+  task: Compute Reciprocal Rank Fusion with k=60 across dense and bm25 lists, then print the top doc ID.
+  lines:
+  - dense, bm25 = ["a", "b"], ["b", "c"]
+  - scores = {}
+  - 'for ranked in (dense, bm25):'
+  - '    for rank, doc_id in enumerate(ranked, start=1):'
+  - '        scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (60 + rank)'
+  - 'print(max(scores, key=lambda d: (scores[d], d)))'
+  expected_stdout: b
+  hint_levels:
+  - Define the two ranked lists and initialize an empty scores dict first.
+  - Loop over each ranked list, then enumerate with start=1.
+  - Update scores[doc_id] inside the nested loop, then print the highest-scoring doc ID.
+- id: st13
+  type: code
+  title: Fuse multiple ranked lists with RRF
+  task: |
+    Write reciprocal_rank_fusion(ranked_lists, k=60, top_n=None).
+    Raise ValueError("invalid k") if k < 0.
+    Each element of ranked_lists is an ordered list of doc IDs (1-indexed ranks).
+    If the same doc ID appears twice in a single list, count only its first (best) rank in that list.
+    Sum 1.0 / (k + rank) across lists, sort by (-score, id), and return a list of
+    {"id": doc_id, "score": score} dicts. If top_n is not None, slice [:max(0, top_n)].
+  exercise: exercises/practice.py
+  function: reciprocal_rank_fusion
+  test_class: ReciprocalRankFusion
+  hint_levels:
+  - Validate k < 0 first.
+  - Track a seen set per ranked list so duplicate IDs in one list only contribute once.
+  - Sort items by (-score, doc_id) and apply top_n slicing if top_n is not None.
+- id: st14
+  type: predict
+  title: Apply metadata filters before top-k truncation
+  code: |
+    docs = [
+        {"id": "d1", "dept": "hr", "score": 0.95},
+        {"id": "d2", "dept": "eng", "score": 0.88},
+        {"id": "d3", "dept": "eng", "score": 0.72},
+    ]
+    pre = [d["id"] for d in docs if d["dept"] == "eng"][:2]
+    post = [d["id"] for d in docs[:2] if d["dept"] == "eng"]
+    print(len(pre), len(post))
+  answer: 3
+  choices:
+  - text: '2 2'
+    why: Post-filtering drops d1 after slicing to 2 items, leaving only 1 eng doc.
+  - text: '1 2'
+    why: Pre-filtering keeps both eng docs before slicing [:2].
+  - text: '1 1'
+    why: There are two eng docs in docs, so pre-filtering returns both.
+  - text: '2 1'
+    why: Pre-filtering preserves full top-2 recall (d2, d3); post-filtering starves the result to 1 item.
+  hint_levels:
+  - 'Trace pre: filter dept == "eng" first, yielding d2 and d3, then slice [:2].'
+  - 'Trace post: slice docs[:2] first (d1 and d2), then filter dept == "eng".'
+  - Compare len(pre) and len(post).
+- id: st15
+  type: terminal
+  title: Compare BM25, dense, and RRF in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain why hybrid retrieval uses RRF and pre-filtering
+  prompt: In two to four English sentences, explain why hybrid retrieval combines BM25 with dense
+    embeddings via Reciprocal Rank Fusion and why metadata filters should run before top-k slicing.
+  rubric:
+  - Explain that BM25 captures exact terms/IDs while dense vectors capture semantic meaning.
+  - Explain that RRF merges incompatible score scales using ranks instead of raw scores.
+  - Explain that pre-filtering prevents losing valid results when slicing top-k.
+  model_answer: Combining BM25 and dense search gives both exact-keyword recall for error codes or
+    identifiers and semantic recall for paraphrases. Reciprocal Rank Fusion merges those two lists
+    using rank positions so unbounded BM25 scores cannot overwhelm cosine similarities. Applying
+    metadata filters before top-k truncation ensures you still return k matching documents instead
+    of discarding most of the top-k slice afterward.
+- id: st17
+  type: boss
+  title: Ship a hybrid BM25 + RRF retriever
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass reciprocal_rank_fusion in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

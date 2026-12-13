@@ -105,6 +105,13 @@ def journey_runs(catalog, units):
             elif kind in ("fix", "code"):
                 yield key, problem.starter, None, "failed"
                 yield key, problem.solution, None, "passed"
+            elif kind == "boss":
+                for idx, _ in enumerate(catalog.steps[key].get("plus", ())):
+                    plus_key = f"{key}/plus-{idx}"
+                    plus_prob = catalog.problems[plus_key]
+                    if plus_prob.solution:
+                        yield plus_key, plus_prob.starter, None, "failed"
+                        yield plus_key, plus_prob.solution, None, "passed"
 
 
 def check_journey(case, runs, results):

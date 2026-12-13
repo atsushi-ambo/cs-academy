@@ -1,0 +1,50 @@
+id: s7.m01.u04
+title: "Resilience patterns: circuit breaker, bulkhead, and jittered retries"
+stage: 7
+module: Software Architecture
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m01.u02
+objectives:
+- Transition a circuit breaker cleanly across closed, open, and half-open states.
+- Isolate concurrent dependency pools with bulkheads to contain blast radius.
+- Space retries with capped exponential backoff, full jitter, and a retry budget.
+skills:
+- architecture.circuit-breaker
+- architecture.bulkhead
+- architecture.jittered-retries
+- architecture.retry-budget
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python random module
+  url: https://docs.python.org/3/library/random.html
+- kind: official_doc
+  title: AWS Architecture Blog - Exponential Backoff And Jitter
+  url: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
+vocab:
+- en: circuit breaker
+  ja: サーキットブレーカー（連続失敗時に呼び出しを遮断して連鎖障害を防ぐ仕組み）
+- en: half-open state
+  ja: ハーフオープン状態（復旧確認のため限定的に試行を許す状態）
+- en: bulkhead
+  ja: バルクヘッド（障害が他に波及しないよう資源やスレッドを区画分離する設計）
+- en: jitter
+  ja: ジッター（リトライ間隔に揺らぎを加えて同時集中を防ぐ手法）
+- en: thundering herd
+  ja: サンダリングハード（多数のクライアントが同時に再試行して負荷が急増する現象）
+- en: retry budget
+  ja: リトライバジェット（システム全体で許容する再試行回数の上限枠）
+- en: fail fast
+  ja: フェイルファスト（応答見込みのない処理を待たずに即座に失敗させる方針）
+- en: timeout
+  ja: タイムアウト（一定時間内に応答が得られない場合に処理を打ち切る制御）

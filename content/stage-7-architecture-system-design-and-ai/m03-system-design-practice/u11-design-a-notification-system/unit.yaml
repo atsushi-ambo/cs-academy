@@ -1,0 +1,51 @@
+id: s7.m03.u11
+title: Design a notification system (retries, DLQs, deduplication)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m01.u03
+- s7.m03.u01
+objectives:
+- Decouple notification ingestion from third-party providers (APNs, FCM, SMS, Email) using per-channel queues.
+- Prevent duplicate alerts under at-least-once delivery using event deduplication keys.
+- Implement capped exponential backoff and route permanently failing messages to a Dead Letter Queue (DLQ).
+- Enforce user opt-in preferences before dispatching across channels.
+skills:
+- sysdesign.notification-system
+- sysdesign.exponential-backoff
+- sysdesign.dead-letter-queue
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: AWS Exponential Backoff and Jitter
+  url: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
+- kind: official_doc
+  title: Python set types
+  url: https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset
+vocab:
+- en: Dead Letter Queue (DLQ)
+  ja: 最大リトライ回数や恒久エラーで処理できなかったメッセージを退避するキュー
+- en: exponential backoff
+  ja: リトライ間隔を指数関数的に伸ばして下流の過負荷を防ぐ再試行戦略
+- en: deduplication
+  ja: イベントIDなどを用いて同一通知の重複送信を防ぐ仕組み
+- en: at-least-once delivery
+  ja: メッセージが少なくとも1回は届く保証（重複の可能性がある）
+- en: poison message
+  ja: 何度再処理しても必ず失敗しワーカーを詰まらせる不正メッセージ
+- en: transient error
+  ja: タイムアウトや一時的な503など再試行で回復しうる一時的エラー
+- en: channel isolation
+  ja: メール・SMS・Pushなどチャネル別にキューを分けて障害波及を防ぐ設計
+- en: opt-out
+  ja: ユーザーが特定チャネルの通知受信を拒否する設定

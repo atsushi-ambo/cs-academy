@@ -1,0 +1,244 @@
+unit: s0.m02.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: What an environment variable is
+  body: |
+    An **environment variable** is a named string setting stored by the shell and passed to programs you run.
+    By convention, names are uppercase, like `HOME`, `USER`, or `PORT`.
+
+    In the shell, `export PORT=8080` sets `PORT` and shares it with child processes.
+    In Python, environment variables work like a dictionary of strings.
+- id: st02
+  type: predict
+  title: Reading a setting with a default
+  code: |
+    env = {"HOME": "/home/ada"}
+    print(env.get("PORT", "8000"))
+  choices:
+  - text: 'None'
+    why: A default value "8000" is passed to get().
+  - text: '8000'
+    why: PORT is not in env, so get() returns the fallback "8000".
+  - text: /home/ada
+    why: The lookup asks for "PORT", not "HOME".
+  - text: PORT
+    why: get() returns the fallback value, not the key name.
+  answer: 1
+  hint_levels:
+  - Is "PORT" a key in env?
+  - No, so dict.get("PORT", "8000") returns the second argument.
+  - The output is 8000.
+- id: st03
+  type: try
+  title: Override a default port
+  task: Change PORT in env to "4350" so the script prints 4350.
+  starter: |
+    env = {"PORT": "8000"}
+    print(env.get("PORT", "3000"))
+  check:
+    stdout_line: '4350'
+- id: st04
+  type: read
+  title: How PATH finds commands
+  body: |
+    When you type `python3` in the terminal, the shell does not search your entire disk.
+    Instead, it reads the `PATH` variable: a list of folders separated by a **colon** (`:`), such as `/opt/bin:/usr/bin:/bin`.
+
+    The shell checks each folder from left to right for an **executable** named `python3`.
+    The first match wins and **shadows** any later folder with the same command name.
+- id: st05
+  type: predict
+  title: Left-to-right PATH order
+  code: |
+    path = "/opt/py/bin:/usr/bin:/bin"
+    dirs = path.split(":")
+    print(dirs[0], len(dirs))
+  choices:
+  - text: /opt/py/bin 3
+    why: Splitting on ':' gives three folders, and /opt/py/bin is checked first.
+  - text: /bin 3
+    why: dirs[0] is the first (leftmost) directory, not the last.
+  - text: /opt/py/bin 1
+    why: There are two colons, producing three directory entries.
+  - text: /usr/bin 3
+    why: /usr/bin is at index 1, not index 0.
+  answer: 0
+  hint_levels:
+  - Split path on ":". How many pieces do you get?
+  - You get ["/opt/py/bin", "/usr/bin", "/bin"], which has length 3.
+  - dirs[0] is "/opt/py/bin", so output is /opt/py/bin 3.
+- id: st06
+  type: parsons
+  title: Prepend a folder to PATH
+  task: Arrange the lines so /my/bin is placed at the front of path and printed.
+  lines:
+  - path = "/usr/bin:/bin"
+  - path = "/my/bin:" + path
+  - print(path)
+  expected_stdout: |
+    /my/bin:/usr/bin:/bin
+- id: st07
+  type: fix
+  title: Prepend a folder to PATH so it wins first
+  task: 'Put folder at the front of path_value (colon-separated). If path_value is empty, return folder alone. Example: prepend_path("/usr/bin", "/my/bin") returns "/my/bin:/usr/bin".'
+  starter: |
+    def prepend_path(path_value, folder):
+        if not path_value:
+            return folder
+        return path_value + ":" + folder
+  solution: |
+    def prepend_path(path_value, folder):
+        if not path_value:
+            return folder
+        return folder + ":" + path_value
+  tests: |
+    assert prepend_path("/usr/bin:/bin", "/my/bin") == "/my/bin:/usr/bin:/bin"
+    assert prepend_path("", "/my/bin") == "/my/bin"
+  hint_levels:
+  - Remember that PATH is searched from left to right.
+  - Putting folder at the end appends it instead of giving it priority.
+  - Swap the order to `folder + ":" + path_value`.
+  explanation: Prepending places the new folder first in `PATH`, so its executables are found before system defaults.
+- id: st08
+  type: read
+  title: Parsing .env files safely
+  body: |
+    Projects often store local environment variables in a `.env` file, one `KEY=VALUE` per line.
+    Values themselves can contain `=` (for example, a base64 token `TOKEN=abc=123`).
+    Using `line.split("=", 1)` splits only on the first `=`, keeping the rest of the value intact.
+- id: st09
+  type: predict
+  title: Splitting on the first equals sign
+  code: |
+    line = "TOKEN=abc=123"
+    key, value = line.split("=", 1)
+    print(key, value)
+  choices:
+  - text: TOKEN abc
+    why: The second '=' is kept inside value because maxsplit is 1.
+  - text: TOKEN abc=123
+    why: split("=", 1) splits only once, leaving "abc=123" as value.
+  - text: TOKEN=abc 123
+    why: split("=", 1) splits from the left, at the first '='.
+  - text: TOKEN=abc=123
+    why: The string is split into two variables printed with a space.
+  answer: 1
+  hint_levels:
+  - What does the second argument `1` in `split("=", 1)` mean?
+  - It limits the split to at most 1 split from the left.
+  - key is "TOKEN" and value is "abc=123".
+- id: st10
+  type: code
+  title: Parse KEY=VALUE config lines
+  exercise: exercises/practice.py
+  function: parse_env_lines
+  test_class: ParseEnvLines
+  hint_levels:
+  - Loop through text.splitlines() and strip each line.
+  - Skip empty lines, lines starting with '#', and lines without '='.
+  - Use key, value = line.split("=", 1) and store env[key.strip()] = value.strip().
+- id: st11
+  type: predict
+  title: Shadowing a system command
+  code: |
+    path = "/custom/bin:/usr/bin"
+    bins = {"/custom/bin/py", "/usr/bin/py"}
+    found = None
+    for d in path.split(":"):
+        if d + "/py" in bins:
+            found = d + "/py"
+            break
+    print(found)
+  choices:
+  - text: /usr/bin/py
+    why: /custom/bin is checked first and break stops the loop immediately.
+  - text: /custom/bin/py
+    why: The first matching folder in PATH wins and shadows /usr/bin/py.
+  - text: 'None'
+    why: Both folders contain py, so found is set on the first iteration.
+  - text: /custom/bin
+    why: found stores d + "/py", not just d.
+  answer: 1
+  hint_levels:
+  - Which directory is checked first in path.split(":")?
+  - '"/custom/bin/py" is in bins, so found is set and break exits the loop.'
+  - The output is /custom/bin/py.
+- id: st12
+  type: read
+  title: Modeling which and command not found
+  body: |
+    If the shell checks every directory in `PATH` and none contains the executable, it prints `command not found` and returns exit code `127`.
+    Empty segments in `PATH` (like `":/usr/bin"`) should be skipped in our model so we only check real directories.
+- id: st13
+  type: predict
+  title: Command not found
+  code: |
+    path = "/usr/bin:/bin"
+    bins = {"/opt/bin/uv"}
+    found = None
+    for d in path.split(":"):
+        if d + "/uv" in bins:
+            found = d + "/uv"
+            break
+    print(found)
+  choices:
+  - text: /opt/bin/uv
+    why: /opt/bin is not listed in path, so the loop never checks it.
+  - text: 'None'
+    why: Neither /usr/bin/uv nor /bin/uv is in bins, so found stays None.
+  - text: uv
+    why: found starts as None and is never reassigned.
+  - text: /usr/bin/uv
+    why: /usr/bin/uv is not in bins.
+  answer: 1
+  hint_levels:
+  - Is "/opt/bin" inside path?
+  - No; the loop only checks "/usr/bin/uv" and "/bin/uv".
+  - Neither is in bins, so found remains None.
+- id: st14
+  type: code
+  title: Simulate shell PATH lookup
+  exercise: exercises/practice.py
+  function: resolve_command
+  test_class: ResolveCommand
+  hint_levels:
+  - Loop through path_value.split(":") and skip empty strings.
+  - Build candidate path (handle "/" cleanly) and check if it is in executables.
+  - Return the first matching candidate, or None after the loop finishes.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. You installed a new tool in `/opt/tools/bin`, but running it in the terminal prints `command not found`. Why did that happen, and how do you fix `PATH` without breaking `ls`?
+  rubric:
+  - Explain that the shell only searches directories listed in PATH.
+  - Explain how to add /opt/tools/bin while keeping the existing $PATH (e.g. export PATH="/opt/tools/bin:$PATH").
+  - Warn that overwriting PATH without $PATH hides standard commands like ls.
+  model_answer: The shell only looks for commands inside folders listed in `PATH`, and `/opt/tools/bin` is not in `PATH` yet. Fix it with `export PATH="/opt/tools/bin:$PATH"` so the new folder is searched first. Always include `$PATH` so you do not overwrite system folders that hold commands like `ls`.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Export a variable and inspect PATH'
+  guide: handson.md
+  check: Check that both the shell and Python print practice, and which python3 prints a full path.
+- id: st17
+  type: boss
+  title: 'Unit challenge: Environment variables and PATH'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

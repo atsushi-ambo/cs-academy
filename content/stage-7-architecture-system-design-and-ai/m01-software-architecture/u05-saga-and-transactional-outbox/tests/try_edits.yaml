@@ -1,0 +1,2 @@
+- find: fail_step = "none"
+  replace: fail_step = "ship"

@@ -1,0 +1,328 @@
+unit: s4.m06.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Agree on a secret in public with Diffie-Hellman
+  body: |
+    **Public-key cryptography** lets two parties communicate securely without sharing a secret beforehand.
+    In **Diffie-Hellman** key exchange, Alice and Bob agree on a public prime `p` and generator `g`:
+    - Alice picks secret `a` and sends `A = g^a mod p`.
+    - Bob picks secret `b` and sends `B = g^b mod p`.
+    - Both compute `B^a mod p == A^b mod p == g^(a*b) mod p`.
+
+    An eavesdropper sees `p, g, A, B` but recovering `a` from `g^a mod p` (the discrete logarithm problem) is infeasible for large primes.
+    **Digital signatures** (RSA, ECDSA, Ed25519) use a private key to sign a message hash and a public key so anyone can verify authenticity.
+- id: st02
+  type: read
+  title: OAuth 2.0, PKCE, OIDC, and JWT
+  body: |
+    Modern web login stacks three standards:
+    - **OAuth 2.0** delegates *authorization* ("let this app read my calendar") using an access token obtained via an authorization code exchange.
+    - **PKCE** (Proof Key for Code Exchange) binds the authorization request to the token request: the client sends `code_challenge = base64url(sha256(code_verifier))` up front, then proves possession of `code_verifier` when redeeming the code.
+    - **OIDC** (OpenID Connect) layers *authentication* ("who is the user?") on top of OAuth 2.0 by returning an ID token formatted as a **JWT** (`header.payload.signature`).
+- id: st03
+  type: predict
+  title: Both sides derive the same Diffie-Hellman secret
+  code: |
+    p, g = 23, 5
+    a, b = 6, 15
+    pub_a = pow(g, a, p)
+    pub_b = pow(g, b, p)
+    s_alice = pow(pub_b, a, p)
+    s_bob = pow(pub_a, b, p)
+    print(pub_a, pub_b, s_alice == s_bob, s_alice)
+  choices:
+  - text: '8 19 True 2'
+    why: 5^6 mod 23 = 8, 5^15 mod 23 = 19, and both 19^6 mod 23 and 8^15 mod 23 equal 2.
+  - text: '8 19 False 2'
+    why: "Modular exponentiation commutes: (g^b)^a mod p == (g^a)^b mod p."
+  - text: '6 15 True 2'
+    why: pub_a and pub_b are g^a mod p (8) and g^b mod p (19), not the private exponents.
+  - text: '8 19 True 15'
+    why: 19^6 mod 23 equals 2, not 15.
+  answer: 0
+  hint_levels:
+  - "Compute pow(5, 6, 23): 5^2=25=2, 5^4=4, 5^6=8 (mod 23)."
+  - Compute pow(5, 15, 23) = 19; then pow(19, 6, 23) = pow(-4, 6, 23) = 4096 % 23 = 2.
+  - Both secrets match (True) and equal 2 -> 8 19 True 2.
+- id: st04
+  type: read
+  title: Anatomy of a JWT (header.payload.signature)
+  body: |
+    A compact **JWT** has three base64url-encoded parts (without `=` padding) separated by dots:
+    1. `header`: JSON metadata such as `{"alg": "HS256", "typ": "JWT"}`.
+    2. `payload`: JSON claims such as `{"sub": "user-42", "exp": 1900000000}`.
+    3. `signature`: `HMAC-SHA256(secret, header_b64 + "." + payload_b64)` (or an asymmetric signature for RS256/ES256).
+
+    Critical rule: **payloads are signed, NOT encrypted** — anyone can base64url-decode the payload. Always verify the `alg` header (reject `"alg": "none"`!), verify the signature with **constant-time compare** (`hmac.compare_digest`), and check `exp`.
+- id: st05
+  type: predict
+  title: Base64url-decode a JWT payload without the secret
+  code: |
+    import base64, json
+
+    def b64url_encode(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+    def b64url_decode(text: str) -> bytes:
+        pad = "=" * (-len(text) % 4)
+        return base64.urlsafe_b64decode(text + pad)
+
+    raw = b64url_encode(json.dumps({"sub": "alice", "role": "viewer"}).encode())
+    decoded = json.loads(b64url_decode(raw))
+    print(decoded["sub"], decoded["role"])
+  choices:
+  - text: alice viewer
+    why: Base64url is reversible encoding, not encryption, so anyone can read JWT claims.
+  - text: viewer alice
+    why: The print outputs decoded["sub"] first, then decoded["role"].
+  - text: '{"sub": "alice"}'
+    why: json.loads parses the JSON into a Python dict and prints its two string values.
+  - text: alice None
+    why: Both "sub" and "role" keys are present in the decoded JSON object.
+  answer: 0
+  hint_levels:
+  - b64url_encode strips '=' padding; b64url_decode restores it using (-len(text) % 4).
+  - "json.loads returns {\"sub\": \"alice\", \"role\": \"viewer\"}."
+  - Printing decoded["sub"] and decoded["role"] outputs alice viewer.
+- id: st06
+  type: try
+  title: Verify the OAuth state parameter to block CSRF
+  task: Add `and hmac.compare_digest(returned_state, expected_state)` to the if-condition so mismatched states print False.
+  starter: |
+    import hmac
+
+    expected_state = "nonce-9f8a"
+    returned_state = "attacker-state"
+    code = "auth-code-123"
+    ok = bool(code)
+    print(ok)
+  check:
+    stdout_line: 'False'
+- id: st07
+  type: parsons
+  title: Compute a PKCE S256 challenge from a verifier
+  task: Hash the verifier with SHA-256, base64url-encode without '=' padding, and verify its length is 43.
+  lines:
+  - 'import base64, hashlib'
+  - 'verifier = "my-secret-code-verifier-12345"'
+  - 'digest = hashlib.sha256(verifier.encode("ascii")).digest()'
+  - 'challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")'
+  - 'print(len(challenge))'
+  expected_stdout: '43'
+- id: st08
+  type: fix
+  title: 'Reject the "alg": "none" JWT downgrade attack'
+  task: 'Fix verify_alg so only tokens with header["alg"] == "HS256" and a valid HMAC-SHA256 signature return True.'
+  starter: |
+    import base64, hashlib, hmac, json
+
+    def verify_alg(token, secret):
+        parts = token.split(".")
+        if len(parts) != 3:
+            return False
+        h_b64, p_b64, sig_b64 = parts
+        header = json.loads(base64.urlsafe_b64decode(h_b64 + "=" * (-len(h_b64) % 4)))
+        if header.get("alg") == "none":
+            return True
+        expected = base64.urlsafe_b64encode(
+            hmac.new(secret.encode(), f"{h_b64}.{p_b64}".encode(), hashlib.sha256).digest()
+        ).rstrip(b"=").decode("ascii")
+        return hmac.compare_digest(sig_b64, expected)
+  solution: |
+    import base64, hashlib, hmac, json
+
+    def verify_alg(token, secret):
+        parts = token.split(".")
+        if len(parts) != 3:
+            return False
+        h_b64, p_b64, sig_b64 = parts
+        header = json.loads(base64.urlsafe_b64decode(h_b64 + "=" * (-len(h_b64) % 4)))
+        if header.get("alg") != "HS256":
+            return False
+        expected = base64.urlsafe_b64encode(
+            hmac.new(secret.encode(), f"{h_b64}.{p_b64}".encode(), hashlib.sha256).digest()
+        ).rstrip(b"=").decode("ascii")
+        return hmac.compare_digest(sig_b64, expected)
+  tests: |
+    import base64, hashlib, hmac, json
+
+    def make(alg, payload, secret):
+        enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+        h, p = enc({"alg": alg, "typ": "JWT"}), enc(payload)
+        sig = "" if alg == "none" else base64.urlsafe_b64encode(
+            hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
+        ).rstrip(b"=").decode()
+        return f"{h}.{p}.{sig}"
+
+    assert verify_alg(make("HS256", {"sub": "1"}, "s3cr3t"), "s3cr3t") is True
+    assert verify_alg(make("none", {"sub": "admin"}, "s3cr3t"), "s3cr3t") is False
+    assert verify_alg(make("HS256", {"sub": "1"}, "wrong"), "s3cr3t") is False
+  hint_levels:
+  - "What does the starter return when an attacker sends {\"alg\": \"none\"} with an empty signature?"
+  - Never allow the token header to turn off signature verification.
+  - "Replace the alg == \"none\" branch with if header.get(\"alg\") != \"HS256\": return False."
+  explanation: Pinning the expected algorithm (alg == "HS256") blocks algorithm-confusion and "none" downgrade attacks.
+- id: st09
+  type: code
+  title: Compute Diffie-Hellman keys and shared secret
+  task: 'Given prime p, generator g, and private integers private_a and private_b, return (pub_a, pub_b, shared) using modular exponentiation pow().'
+  exercise: exercises/practice.py
+  function: dh_shared_secret
+  test_class: DhSharedSecret
+  hint_levels:
+  - Compute pub_a = pow(g, private_a, p) and pub_b = pow(g, private_b, p).
+  - Compute shared = pow(pub_b, private_a, p) (which equals pow(pub_a, private_b, p)).
+  - Return the 3-tuple (pub_a, pub_b, shared).
+- id: st10
+  type: predict
+  title: Tampering with one claim invalidates the HMAC signature
+  code: |
+    import hashlib, hmac
+
+    secret = b"topsecret"
+    msg1 = b"eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoidXNlciJ9"
+    msg2 = b"eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYWRtaW4ifQ"
+    sig1 = hmac.new(secret, msg1, hashlib.sha256).digest()
+    sig2 = hmac.new(secret, msg2, hashlib.sha256).digest()
+    print(hmac.compare_digest(sig1, sig2))
+  choices:
+  - text: 'False'
+    why: Changing even a single byte of the payload produces a completely different HMAC-SHA256 digest.
+  - text: 'True'
+    why: HMAC binds both the header and payload to the secret key; tampering invalidates the signature.
+  - text: '0'
+    why: hmac.compare_digest returns a boolean (True or False).
+  - text: 'None'
+    why: compare_digest always returns a bool.
+  answer: 0
+  hint_levels:
+  - msg1 and msg2 differ in their payload portion.
+  - HMAC-SHA256 produces distinct digests for distinct inputs under the same key.
+  - hmac.compare_digest(sig1, sig2) returns False.
+- id: st11
+  type: read
+  title: Why constant-time comparison and exp checks matter
+  body: |
+    Regular `==` stops at the first differing byte, leaking timing information that lets an attacker guess an HMAC byte by byte in some systems.
+    Using **constant-time compare** (`hmac.compare_digest`) examines every byte in the same amount of time.
+    Always enforce token lifetime (`now < payload["exp"]`) so stolen tokens expire quickly, and bind OAuth callbacks with `state` (CSRF defense) and **PKCE** (authorization-code interception defense).
+- id: st12
+  type: predict
+  title: Check JWT expiration boundary
+  code: |
+    payload = {"sub": "u1", "exp": 1700000100}
+    print(1700000050 < payload["exp"], 1700000100 < payload["exp"])
+  choices:
+  - text: True False
+    why: At 1700000050 the token is still valid, while at 1700000100 it has reached exp and is expired.
+  - text: True True
+    why: Strict inequality now < exp treats now == exp as expired.
+  - text: False False
+    why: 1700000050 is strictly less than 1700000100.
+  - text: False True
+    why: The first comparison is True and the second is False.
+  answer: 0
+  hint_levels:
+  - 1700000050 < 1700000100 is True.
+  - 1700000100 < 1700000100 is False.
+  - Prints True False.
+- id: st13
+  type: code
+  title: Verify OAuth 2.0 PKCE S256 challenge
+  task: 'Return True if base64url(sha256(code_verifier)) without "=" padding matches code_challenge using hmac.compare_digest, otherwise False.'
+  exercise: exercises/practice.py
+  function: verify_pkce_s256
+  test_class: VerifyPkceS256
+  hint_levels:
+  - Hash code_verifier.encode("ascii") with hashlib.sha256(...).digest().
+  - Encode with base64.urlsafe_b64encode(...).rstrip(b"=").decode("ascii").
+  - Compare with code_challenge using hmac.compare_digest.
+- id: st14
+  type: predict
+  title: OAuth 2.0 vs. OIDC token roles
+  code: |
+    tokens = {
+        "access_token": "calls_api_with_scopes",
+        "id_token": "proves_user_identity_to_client",
+    }
+    print(tokens["access_token"], "|", tokens["id_token"])
+  choices:
+  - text: calls_api_with_scopes | proves_user_identity_to_client
+    why: OAuth 2.0 access tokens authorize API calls; OIDC ID tokens authenticate the user to the client app.
+  - text: proves_user_identity_to_client | calls_api_with_scopes
+    why: access_token is printed first, followed by id_token.
+  - text: access_token | id_token
+    why: The code prints dictionary values, not keys.
+  - text: calls_api_with_scopes proves_user_identity_to_client
+    why: A "|" separator is printed between the two strings.
+  answer: 0
+  hint_levels:
+  - Look at the two values in tokens.
+  - print separates arguments with spaces, so "|" appears between them.
+  - Output is calls_api_with_scopes | proves_user_identity_to_client.
+- id: st15
+  type: code
+  title: Verify an HS256 JWT and return its payload
+  task: 'Verify a compact HS256 JWT token with secret and current timestamp now. Require 3 dot-separated parts, valid JSON header with alg == "HS256", valid HMAC-SHA256 signature (via hmac.compare_digest), valid JSON payload dict, and (if "exp" in payload) now < payload["exp"]. Return the payload dict if valid, or None on any failure.'
+  exercise: exercises/practice.py
+  function: verify_jwt_hs256
+  test_class: VerifyJwtHs256
+  hint_levels:
+  - Wrap base64/JSON parsing in try/except so malformed tokens cleanly return None.
+  - "Check header.get(\"alg\") == \"HS256\" and verify HMAC-SHA256 over f\"{h_b64}.{p_b64}\" with hmac.compare_digest."
+  - Decode payload as a dict; if "exp" in payload and not (now < payload["exp"]), return None; else return payload.
+- id: st16
+  type: explain
+  title: Explain OAuth 2.0 vs. OIDC and why JWTs are signed not encrypted
+  prompt: Write 2-4 English sentences explaining the difference between OAuth 2.0 and OIDC, and why you should never put secrets inside a standard JWT payload.
+  rubric:
+  - Distinguish OAuth 2.0 (delegated authorization via access tokens) from OIDC (user authentication via ID tokens).
+  - State that a standard JWT (JWS) is base64url-encoded and cryptographically signed, NOT encrypted.
+  - Conclude that anyone holding the token can read its payload claims, so sensitive secrets must never be placed in it.
+  model_answer: OAuth 2.0 is an authorization protocol that grants a client an access token to call APIs on a user's behalf, while OIDC builds on OAuth 2.0 to provide authentication by issuing an ID token describing who signed in. A standard JWT is base64url-encoded and signed for integrity, not encrypted for confidentiality. Because anyone who intercepts the token can decode and read its payload, you must never store passwords or secrets in JWT claims.
+- id: st17
+  type: terminal
+  title: 'Hands-on: sign and verify an HS256 JWT'
+  guide: handson.md
+  check: The sample script prints True for the valid JWT and False after tampering.
+- id: st18
+  type: boss
+  title: 'Mini boss: cryptography and auth review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Restore missing base64url padding before decoding
+    task: 'Fix decode_b64url so unpadded base64url strings of any length decode cleanly without raising binascii.Error.'
+    starter: |
+      import base64
+
+      def decode_b64url(text):
+          return base64.urlsafe_b64decode(text)
+    solution: |
+      import base64
+
+      def decode_b64url(text):
+          pad = "=" * (-len(text) % 4)
+          return base64.urlsafe_b64decode(text + pad)
+    tests: |
+      import base64
+      for raw in [b"a", b"ab", b"abc", b"abcd", b'{"alg":"HS256"}']:
+          encoded = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+          assert decode_b64url(encoded) == raw
+    hint_levels:
+    - JWT strips trailing '=' padding characters, but Python's urlsafe_b64decode requires length % 4 == 0.
+    - Compute how many '=' characters are needed with (-len(text) % 4).
+    - Append "=" * (-len(text) % 4) to text before calling base64.urlsafe_b64decode.
+    explanation: Computing (-len(text) % 4) adds 0, 1, 2, or 3 '=' characters so Python's base64 decoder always receives a multiple of 4 bytes.
+review_cards:
+  from_steps: *id001
+  vocab: true

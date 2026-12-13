@@ -1,0 +1,313 @@
+# Play sequence for Regular expressions (basics).
+unit: s1.m06.u04
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Patterns and raw strings"
+    body: |
+      A **regular expression** (regex) describes a text pattern so you can
+      search, validate, extract, or replace structured text in Python's `re`
+      module.
+
+      Always write regex patterns as **raw strings** (`r"..."`) so backslashes
+      like `\d` (digit), `\w` (word character), and `\s` (whitespace) reach the
+      regex engine untouched:
+
+      ```python
+      import re
+
+      m = re.search(r"\d+", "port=8080")
+      print(m.group(0))  # "8080"
+      ```
+
+      Common quantifiers: `+` (1 or more), `*` (0 or more), `?` (0 or 1), and
+      `{n,m}` (between `n` and `m` repetitions).
+
+  - id: st02
+    type: try
+    title: "Find all numbers in a log snippet"
+    starter: |
+      import re
+
+      text = "web01:443 -> 200 OK in 35ms"
+      print(re.findall(r"\d", text))
+    task: "Run the code. Notice \\d matches single digits. Change r'\\d' to r'\\d+' so it prints ['01', '443', '200', '35']."
+    check: {stdout_line: "['01', '443', '200', '35']"}
+
+  - id: st03
+    type: predict
+    title: "re.search vs re.match"
+    code: |
+      import re
+
+      text = "status=503"
+      print(bool(re.match(r"\d+", text)), bool(re.search(r"\d+", text)))
+    choices:
+      - text: "True True"
+        why: "re.match only checks the very beginning of the string, where 's' is not a digit."
+      - text: "False True"
+        why: "Correct. re.match fails at index 0 ('s'), while re.search finds '503' anywhere in text."
+      - text: "True False"
+        why: "re.search finds matches anywhere; re.match is anchored to the start."
+      - text: "False False"
+        why: "re.search scans forward and matches '503'."
+    answer: 1
+    hint_levels:
+      - "Where does re.match look compared to re.search?"
+      - "re.match only matches at the start of the string; re.search searches anywhere."
+      - "'status=503' starts with 's', not a digit, so output is False True."
+
+  - id: st04
+    type: read
+    title: "Anchors and fullmatch"
+    body: |
+      When validating an entire string (like a hostname or status code), use
+      `re.fullmatch()` so extra garbage before or after the pattern cannot sneak
+      through:
+
+      ```python
+      import re
+
+      print(bool(re.search(r"\d{3}", "code=2001")))     # True (matches "200")
+      print(bool(re.fullmatch(r"\d{3}", "200")))        # True
+      print(bool(re.fullmatch(r"\d{3}", "2001")))       # False
+      ```
+
+      You can also use `^` (start), `$` (end), and `\b` (word boundary) inside
+      patterns.
+
+  - id: st05
+    type: predict
+    title: "Validating with fullmatch"
+    code: |
+      import re
+
+      pat = r"[a-z]+\d{2}"
+      print(bool(re.fullmatch(pat, "web01")), bool(re.fullmatch(pat, "web01-extra")))
+    choices:
+      - text: "True True"
+        why: "fullmatch requires the entire string to match, so '-extra' makes the second call return None."
+      - text: "True False"
+        why: "Correct. 'web01' matches completely, while 'web01-extra' has trailing characters."
+      - text: "False False"
+        why: "'web' matches [a-z]+ and '01' matches \\d{2}."
+      - text: "False True"
+        why: "Only 'web01' matches the entire pattern."
+    answer: 1
+    hint_levels:
+      - "What does [a-z]+\\d{2} match?"
+      - "One or more lowercase letters followed by exactly two digits."
+      - "fullmatch succeeds for 'web01' and returns None (False) for 'web01-extra'."
+
+  - id: st06
+    type: read
+    title: "Capturing groups and re.sub"
+    body: |
+      Parentheses `(...)` create **capturing groups** so you can extract
+      specific fields from a match:
+
+      ```python
+      import re
+
+      m = re.search(r"host=(\w+) port=(\d+)", "host=db01 port=5432")
+      print(m.group(1), m.group(2))  # db01 5432
+      ```
+
+      To replace every match in a string (for example, masking secrets in logs),
+      use `re.sub(pattern, replacement, text)`:
+
+      ```python
+      clean = re.sub(r"key=\w+", "key=***", "user=ana key=s3cr3t")
+      # "user=ana key=***"
+      ```
+
+  - id: st07
+    type: predict
+    title: "Extracting capturing groups"
+    code: |
+      import re
+
+      line = "GET /health HTTP/1.1"
+      m = re.fullmatch(r"([A-Z]+) (/\S*) HTTP/(\d+\.\d+)", line)
+      print(m.group(1), m.group(2), m.group(3))
+    choices:
+      - text: "GET /health 1.1"
+        why: "Correct. Group 1 is 'GET', group 2 is '/health', and group 3 is '1.1'."
+      - text: "GET /health HTTP/1.1"
+        why: "'HTTP/' is outside the parentheses, so group 3 is only '1.1'."
+      - text: "GET health 1.1"
+        why: "The leading '/' is inside the second capturing group (/\\S*)."
+      - text: "('GET', '/health', '1.1')"
+        why: "print(m.group(1), m.group(2), m.group(3)) prints three space-separated strings."
+    answer: 0
+    hint_levels:
+      - "Count the pairs of parentheses from left to right."
+      - "Group 1: ([A-Z]+), Group 2: (/\\S*), Group 3: (\\d+\\.\\d+)."
+      - "It prints: GET /health 1.1."
+
+  - id: st08
+    type: predict
+    title: "Replacing secrets with re.sub"
+    code: |
+      import re
+
+      msg = "req id=99 token=abc_123 ok"
+      print(re.sub(r"token=[A-Za-z0-9_]+", "token=***", msg))
+    choices:
+      - text: "req id=99 token=***_123 ok"
+        why: "[A-Za-z0-9_]+ matches letters, digits, AND underscores, so 'abc_123' is replaced completely."
+      - text: "req id=99 token=*** ok"
+        why: "Correct. The entire 'token=abc_123' match is replaced by 'token=***'."
+      - text: "req id=*** token=*** ok"
+        why: "The pattern only matches substrings starting with 'token='."
+      - text: "token=***"
+        why: "re.sub keeps all non-matching parts of msg unchanged."
+    answer: 1
+    hint_levels:
+      - "What characters does [A-Za-z0-9_]+ match?"
+      - "It matches all of 'abc_123', leaving 'req id=99 ' and ' ok' untouched."
+      - "Output: req id=99 token=*** ok."
+
+  - id: st09
+    type: predict
+    title: "Escaping a literal dot"
+    code: |
+      import re
+
+      print(bool(re.fullmatch(r"10\.0\.0\.1", "10x0x0x1")), bool(re.fullmatch(r"10.0.0.1", "10x0x0x1")))
+    choices:
+      - text: "True True"
+        why: "In the first pattern, \\. matches only a literal dot, not 'x'."
+      - text: "False True"
+        why: "Correct. \\. requires literal dots, while an unescaped '.' matches any character (including 'x')."
+      - text: "False False"
+        why: "In regex, an unescaped '.' is a wildcard that matches 'x'."
+      - text: "True False"
+        why: "It is the opposite: \\. is literal and . is the wildcard."
+    answer: 1
+    hint_levels:
+      - "What does an unescaped '.' mean in a regular expression?"
+      - "Unescaped '.' matches any character except newline; '\\.' matches a literal dot."
+      - "Output: False True."
+
+  - id: st10
+    type: parsons
+    title: "Extract a host and port with regex"
+    task: "Arrange the lines to search for host:port in a log string and print them separated by a space."
+    lines:
+      - "import re"
+      - 'log = "connected to db01:5432"'
+      - 'm = re.search(r"([a-z0-9]+):(\d+)", log)'
+      - "host, port = m.groups()"
+      - "print(host, port)"
+    expected_stdout: "db01 5432"
+    hint_levels:
+      - "Import re and define log first."
+      - "Run re.search with two capturing groups before calling m.groups()."
+      - "Print host and port last."
+
+  - id: st11
+    type: fix
+    title: "Fix the unescaped dot in version check"
+    task: "is_semver(text) should return True only for strings like '1.2.3' (digits separated by literal dots). Fix the regex bug."
+    starter: |
+      import re
+
+      def is_semver(text):
+          return bool(re.fullmatch(r"\d+.\d+.\d+", text))
+    tests: |
+      assert is_semver("1.2.3") is True
+      assert is_semver("10.0.25") is True
+      assert is_semver("1a2b3") is False
+      assert is_semver("v1.2.3") is False
+    solution: |
+      import re
+
+      def is_semver(text):
+          return bool(re.fullmatch(r"\d+\.\d+\.\d+", text))
+    explanation: "An unescaped '.' matches any character, so '1a2b3' matched. Escaping it as '\\.' matches only a literal dot."
+    hint_levels:
+      - "Why did '1a2b3' match r'\\d+.\\d+.\\d+'?"
+      - "Unescaped '.' is a wildcard."
+      - "Escape both dots: r'\\d+\\.\\d+\\.\\d+'."
+
+  - id: st12
+    type: fix
+    title: "Fix partial match in hostname check"
+    task: "is_valid_host(name) should return True only if the entire string is lowercase letters, digits, or hyphens (e.g. 'web-01'). Fix the bug."
+    starter: |
+      import re
+
+      def is_valid_host(name):
+          return bool(re.search(r"[a-z0-9-]+", name))
+    tests: |
+      assert is_valid_host("web-01") is True
+      assert is_valid_host("db02") is True
+      assert is_valid_host("web_01!") is False
+      assert is_valid_host("") is False
+    solution: |
+      import re
+
+      def is_valid_host(name):
+          return bool(re.fullmatch(r"[a-z0-9-]+", name))
+    explanation: "re.search succeeds as soon as any substring matches (like 'web' inside 'web_01!'). Use re.fullmatch to validate the entire string."
+    hint_levels:
+      - "Why did re.search return a match for 'web_01!'?"
+      - "Because 'web' is a valid substring inside 'web_01!'."
+      - "Replace re.search with re.fullmatch."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: extract valid IPv4 addresses"
+    exercise: exercises/practice.py
+    function: extract_ipv4s
+    test_class: ExtractIpv4s
+    hint_levels:
+      - "Use re.findall(r'\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b', text) to find candidate addresses."
+      - "Check that every octet (split on '.') is between 0 and 255 inclusive."
+      - "Return only the valid IPv4 strings in order."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: redact API tokens"
+    exercise: exercises/practice.py
+    function: redact_tokens
+    test_class: RedactTokens
+    hint_levels:
+      - "Use re.sub to replace every token=<value> occurrence."
+      - "Match token values made of letters, digits, hyphens, or underscores: r'token=[A-Za-z0-9_-]+'."
+      - "Replace with 'token=[REDACTED]'."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: parse an HTTP request line"
+    exercise: exercises/practice.py
+    function: parse_request_line
+    test_class: ParseRequestLine
+    hint_levels:
+      - "Use re.fullmatch with three capturing groups for method, path, and version."
+      - "Pattern: r'([A-Z]+) (/\\S*) HTTP/(\\d+\\.\\d+)' on line.strip()."
+      - "Return m.groups() if matched, otherwise return None."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: redact secrets and extract IPs from a log"
+    guide: handson.md
+    check: "The commit exists and scrub_log.py prints the redacted log and extracted IPs."
+
+  - id: st17
+    type: explain
+    prompt: "Explain the difference between re.match, re.search, and re.fullmatch, and why regex patterns should be written as raw strings (r'...')."
+    rubric: [explains match vs search vs fullmatch, explains raw strings prevent Python escape interpretation, gives an example like \\d or \\.]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Regex Log Scrubber"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st07, st08, st09, st11, st14]
+
+review_cards:
+  from_steps: [st03, st05, st07, st08, st09]
+  vocab: true

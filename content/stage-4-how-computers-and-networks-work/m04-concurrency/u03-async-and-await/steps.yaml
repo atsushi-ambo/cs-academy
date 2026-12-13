@@ -1,0 +1,332 @@
+unit: s4.m04.u03
+steps:
+- id: st01
+  type: read
+  title: Cooperative multitasking on one thread
+  body: |
+    With `asyncio`, one thread runs an **event loop** that juggles many I/O-bound **coroutines**.
+    Calling an `async def` function creates a coroutine object without running its body yet.
+    When a coroutine hits `await`, it yields control back to the event loop so another ready task can make progress—this is **cooperative multitasking**.
+- id: st02
+  type: predict
+  title: Running a coroutine with asyncio.run
+  code: |
+    import asyncio
+
+    async def double(x):
+        await asyncio.sleep(0)
+        return x * 2
+
+    print(asyncio.run(double(21)))
+  choices:
+  - text: "42"
+    why: asyncio.run drives the coroutine to completion, returning 21 * 2 = 42.
+  - text: "21"
+    why: double multiplies x by 2 before returning.
+  - text: "None"
+    why: double returns x * 2, which asyncio.run forwards as its return value.
+  - text: "0"
+    why: asyncio.sleep(0) yields once to the event loop and does not change x.
+  answer: 0
+  hint_levels:
+  - "`asyncio.run(double(21))` executes `double(21)` on a fresh event loop."
+  - "`await asyncio.sleep(0)` pauses briefly, then `return x * 2` returns `42`."
+  - Output is `42`.
+- id: st03
+  type: read
+  title: Interleaving at await points with asyncio.gather
+  body: |
+    `await asyncio.gather(c1, c2)` schedules both coroutines concurrently on the event loop.
+    Whenever `c1` hits `await asyncio.sleep(0)`, `c2` gets a turn.
+    Crucially, `gather` returns results in the **input order** `[result_of_c1, result_of_c2]`, regardless of which coroutine finished first!
+- id: st04
+  type: predict
+  title: Execution order vs gather result order
+  code: |
+    import asyncio
+
+    log = []
+
+    async def job(name, yields):
+        log.append(f"start-{name}")
+        for _ in range(yields):
+            await asyncio.sleep(0)
+        log.append(f"end-{name}")
+        return name.upper()
+
+    async def main():
+        res = await asyncio.gather(job("a", 2), job("b", 1))
+        print(res, log[-1])
+
+    asyncio.run(main())
+  choices:
+  - text: "['A', 'B'] end-a"
+    why: b finishes after 1 yield while a needs 2 yields, so end-a is last in log, yet gather returns ['A', 'B'] in input order.
+  - text: "['B', 'A'] end-a"
+    why: asyncio.gather always preserves the order of its arguments, not completion order.
+  - text: "['A', 'B'] end-b"
+    why: a yields twice while b yields once, so b finishes first and a finishes last.
+  - text: "['B', 'A'] end-b"
+    why: Neither the gather result order nor the last log entry matches this choice.
+  answer: 0
+  hint_levels:
+  - Which job yields fewer times (`b` has 1, `a` has 2)?
+  - "`b` finishes first, so `log[-1]` is `\"end-a\"`."
+  - "`gather` preserves argument order `['A', 'B']`."
+- id: st05
+  type: try
+  title: Gather three async results
+  task: Add `fetch(3)` to `asyncio.gather(...)` so the output prints `[10, 20, 30]`.
+  starter: |
+    import asyncio
+
+    async def fetch(n):
+        await asyncio.sleep(0)
+        return n * 10
+
+    async def main():
+        print(await asyncio.gather(fetch(1), fetch(2)))
+
+    asyncio.run(main())
+  check:
+    stdout_line: "[10, 20, 30]"
+- id: st06
+  type: fix
+  title: Fix forgotten await inside an async helper
+  task: |
+    `sum_async(nums)` should use `asyncio.run` with an async helper that awaits `fetch_val(n)` for every `n` in `nums` and returns their sum.
+    Fix the bug where `fetch_val(n)` is not awaited.
+  starter: |
+    def sum_async(nums):
+        import asyncio
+
+        async def fetch_val(n):
+            await asyncio.sleep(0)
+            return n
+
+        async def runner():
+            total = 0
+            for n in nums:
+                total += fetch_val(n)
+            return total
+
+        return asyncio.run(runner())
+  solution: |
+    def sum_async(nums):
+        import asyncio
+
+        async def fetch_val(n):
+            await asyncio.sleep(0)
+            return n
+
+        async def runner():
+            total = 0
+            for n in nums:
+                total += await fetch_val(n)
+            return total
+
+        return asyncio.run(runner())
+  tests: |
+    assert sum_async([1, 2, 3, 4]) == 10
+    assert sum_async([]) == 0
+    assert sum_async([7]) == 7
+  hint_levels:
+  - Calling `fetch_val(n)` returns a coroutine object, not an integer.
+  - Adding a coroutine object to `total` raises `TypeError`.
+  - Change `total += fetch_val(n)` to `total += await fetch_val(n)`.
+  explanation: An `async def` function produces a coroutine object; you must `await` it to run its body and get its return value.
+- id: st07
+  type: read
+  title: Why sequential awaits are slower than gather
+  body: |
+    Writing `a = await task1(); b = await task2()` runs `task2` only **after** `task1` completes—total wait time is `t1 + t2`.
+    Running `a, b = await asyncio.gather(task1(), task2())` overlaps their waiting—total wait time drops to `max(t1, t2)`.
+- id: st08
+  type: predict
+  title: Sequential vs concurrent simulated latency
+  code: |
+    delays = [30, 50, 20]
+    seq_ms = sum(delays)
+    conc_ms = max(delays)
+    print(seq_ms, conc_ms)
+  choices:
+  - text: 100 50
+    why: Sequential awaits sum all delays (30+50+20=100 ms); concurrent gather waits only for the slowest (50 ms).
+  - text: 50 100
+    why: Sequential is slower (sum=100), concurrent is faster (max=50).
+  - text: 100 20
+    why: gather cannot return until ALL tasks finish, so it takes max(delays)=50, not min(delays)=20.
+  - text: 30 50
+    why: sum([30, 50, 20]) is 100.
+  answer: 0
+  hint_levels:
+  - Compute `sum([30, 50, 20])`.
+  - Compute `max([30, 50, 20])`.
+  - Output is `100 50`.
+- id: st09
+  type: parsons
+  title: Run two coroutines concurrently with gather
+  task: Arrange all lines to run `work(2)` and `work(3)` concurrently and print `[4, 6]`.
+  lines:
+  - import asyncio
+  - "async def work(n):"
+  - "    await asyncio.sleep(0)"
+  - "    return n * 2"
+  - "async def main():"
+  - "    return await asyncio.gather(work(2), work(3))"
+  - print(asyncio.run(main()))
+  expected_stdout: "[4, 6]"
+  hint_levels:
+  - Start with `import asyncio`, then define `work`, then `main`.
+  - Indent the body of `work` and `main` properly.
+  - End with `print(asyncio.run(main()))`.
+- id: st10
+  type: code
+  title: Concurrent async map with gather
+  task: |
+    Write `async_square_all(nums)` that runs an `asyncio` event loop using `asyncio.gather` to concurrently square every integer in `nums` (each task doing `await asyncio.sleep(0)` before returning `n * n`) and returns the list of squares in the original input order.
+    Example: `async_square_all([3, -2, 5])` -> `[9, 4, 25]`.
+  exercise: exercises/practice.py
+  function: async_square_all
+  test_class: AsyncSquareAll
+  hint_levels:
+  - Put `import asyncio` inside `async_square_all`.
+  - "Define `async def sq(n): await asyncio.sleep(0); return n * n` and `async def runner(): return list(await asyncio.gather(*(sq(n) for n in nums)))`."
+  - Return `asyncio.run(runner())`.
+  explanation: "`asyncio.gather` schedules all coroutines concurrently and returns their results in the exact order they were passed."
+- id: st11
+  type: read
+  title: Bounding concurrency with asyncio.Semaphore
+  body: |
+    Launching 10,000 concurrent HTTP requests with `asyncio.gather` can overwhelm a server or exhaust file descriptors.
+    `sem = asyncio.Semaphore(limit)` caps how many coroutines enter `async with sem:` at the same time.
+- id: st12
+  type: predict
+  title: Tracking peak concurrency under a semaphore
+  code: |
+    import asyncio
+
+    async def main():
+        sem = asyncio.Semaphore(2)
+        active = 0
+        peak = 0
+
+        async def worker():
+            nonlocal active, peak
+            async with sem:
+                active += 1
+                peak = max(peak, active)
+                await asyncio.sleep(0)
+                active -= 1
+
+        await asyncio.gather(*(worker() for _ in range(5)))
+        print(peak, active)
+
+    asyncio.run(main())
+  choices:
+  - text: 2 0
+    why: The semaphore caps concurrent workers inside the block at 2, and all 5 finish leaving active=0.
+  - text: 5 0
+    why: asyncio.Semaphore(2) prevents more than 2 workers from being active simultaneously.
+  - text: 2 2
+    why: Every worker decrements active before exiting async with sem, so active ends at 0.
+  - text: 1 0
+    why: Semaphore(2) allows up to 2 workers concurrently, not 1.
+  answer: 0
+  hint_levels:
+  - What is the limit passed to `asyncio.Semaphore(2)`?
+  - Since 5 workers run and yield inside `async with sem`, `peak` reaches `2`.
+  - After `gather` completes, all workers have exited, so `active` is `0`.
+- id: st13
+  type: code
+  title: Bounded concurrent runner with Semaphore
+  task: |
+    Write `run_bounded(items, limit)` that runs one coroutine per item in `items` concurrently via `asyncio.gather`, guarded by `asyncio.Semaphore(limit)` (`limit >= 1`).
+    Each coroutine acquires the semaphore, increments an `active` counter, updates `peak = max(peak, active)`, executes `await asyncio.sleep(0)`, decrements `active`, and returns `item * 2`.
+    Return `(results, peak)` where `results` is the list of doubled items in input order and `peak` is the maximum concurrent active count observed.
+  exercise: exercises/practice.py
+  function: run_bounded
+  test_class: RunBounded
+  hint_levels:
+  - Put `import asyncio` inside `run_bounded`.
+  - Inside `async def runner()`, create `sem = asyncio.Semaphore(limit)` and track `active = 0`, `peak = 0`.
+  - Use `async with sem:` around `active += 1`, `peak = max(peak, active)`, `await asyncio.sleep(0)`, `active -= 1`, and return `(list(results), peak)`.
+  explanation: "`asyncio.Semaphore(limit)` ensures at most `limit` coroutines execute the protected section concurrently while `gather` preserves input ordering."
+- id: st14
+  type: read
+  title: Never block the event loop
+  body: |
+    Because `asyncio` runs on a single thread, calling a synchronous blocking function like `time.sleep(2)` or heavy CPU loops inside a coroutine freezes **every** other task on the loop.
+    Use async libraries (`await asyncio.sleep`, async HTTP/DB clients), or offload blocking work with `await asyncio.to_thread(fn)`.
+- id: st15
+  type: predict
+  title: Cooperative yield order between two tasks
+  code: |
+    import asyncio
+
+    trace = []
+
+    async def ping():
+        trace.append("P1")
+        await asyncio.sleep(0)
+        trace.append("P2")
+
+    async def pong():
+        trace.append("Q1")
+        await asyncio.sleep(0)
+        trace.append("Q2")
+
+    async def main():
+        await asyncio.gather(ping(), pong())
+        print(" ".join(trace))
+
+    asyncio.run(main())
+  choices:
+  - text: P1 Q1 P2 Q2
+    why: ping runs until its await (P1), yields to pong (Q1), which yields back to ping (P2), then pong finishes (Q2).
+  - text: P1 P2 Q1 Q2
+    why: await asyncio.sleep(0) yields control to pong before P2 runs.
+  - text: Q1 P1 Q2 P2
+    why: gather starts ping() before pong(), so P1 runs first.
+  - text: P1 Q1 Q2 P2
+    why: ping yielded first, so the event loop resumes ping (P2) before pong (Q2).
+  answer: 0
+  hint_levels:
+  - "`ping` starts first, logs `P1`, and yields at `await asyncio.sleep(0)`."
+  - "`pong` runs next, logs `Q1`, and yields."
+  - The loop resumes `ping` (`P2`), then `pong` (`Q2`).
+- id: st16
+  type: terminal
+  title: "At home: time sequential vs concurrent asyncio tasks"
+  guide: handson.md
+  check: Run the Python asyncio timing script and verify concurrent gather takes ~0.1s instead of ~0.3s.
+- id: st17
+  type: explain
+  title: Explain why time.sleep() breaks an asyncio server
+  prompt: Write 2-4 English sentences explaining how `asyncio` runs multiple tasks on one thread, why calling `time.sleep(1)` inside a coroutine hurts concurrency, and what to use instead.
+  rubric:
+  - Explain that asyncio uses a single-threaded event loop with cooperative multitasking at `await` points.
+  - Explain that synchronous `time.sleep(1)` blocks the entire thread without yielding, freezing all other tasks.
+  - Recommend `await asyncio.sleep(1)` (or `asyncio.to_thread` for unavoidable blocking calls).
+  model_answer: Python's asyncio runs all coroutines cooperatively on a single-threaded event loop, switching tasks only at `await` points. Calling synchronous `time.sleep(1)` blocks the entire OS thread without yielding, freezing every other task on the loop. Use `await asyncio.sleep(1)` (or offload blocking code via `await asyncio.to_thread(...)`) so the loop stays responsive.
+- id: st18
+  type: boss
+  title: "Unit challenge: async and await in Python"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true
