@@ -1,0 +1,2 @@
+- find: "index = 2"
+  replace: "index = 5"

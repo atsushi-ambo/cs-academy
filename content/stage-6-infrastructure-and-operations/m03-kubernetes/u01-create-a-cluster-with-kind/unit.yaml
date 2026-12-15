@@ -1,0 +1,50 @@
+id: s6.m03.u01
+title: Create a cluster with kind
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m02.u03
+objectives:
+- Explain the roles of Kubernetes control plane components and worker nodes.
+- Inspect kubeconfig contexts, clusters, users, and namespaces before running kubectl.
+- Describe how Kubernetes controllers reconcile desired state against actual state.
+skills:
+- ops.k8s-architecture
+- ops.kubeconfig
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Basics - Create a Cluster
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/create-cluster/cluster-intro/
+- kind: official_doc
+  title: kind Quick Start
+  url: https://kind.sigs.k8s.io/docs/user/quick-start/
+- kind: official_doc
+  title: Kubernetes Cluster Architecture
+  url: https://kubernetes.io/docs/concepts/architecture/
+vocab:
+- en: cluster
+  ja: コントロールプレーンとワーカーノード群からなるKubernetes環境
+- en: control plane
+  ja: API受付・状態保存・スケジュールを担う管理層
+- en: worker node
+  ja: 実際のアプリケーションコンテナを実行するノード
+- en: kubeconfig
+  ja: kubectlが接続先クラスタ・認証情報・コンテキストを管理する設定ファイル
+- en: context
+  ja: クラスタ・ユーザー・名前空間をひとまとめにした接続切替単位
+- en: namespace
+  ja: クラスタ内のリソースを論理的に分離する区画
+- en: reconciliation loop
+  ja: 望ましい状態と実際の状態の差分を埋め続ける制御ループ
+- en: kind
+  ja: Dockerコンテナ上にローカルKubernetesクラスタを作るツール

@@ -1,0 +1,48 @@
+id: s5.m01.u04
+title: Estimating work
+stage: 5
+module: From Idea to Requirements
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m01.u03
+objectives:
+- Break large tasks into smaller, estimable work items.
+- Calculate PERT three-point expected duration and uncertainty.
+- Plan sprint capacity using historical velocity and risk buffers.
+skills:
+- planning.estimation
+- planning.pert
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python statistics module
+  url: https://docs.python.org/3/library/statistics.html
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: estimate
+  ja: 見積もり
+- en: optimistic
+  ja: 楽観的（最短）
+- en: pessimistic
+  ja: 悲観的（最長）
+- en: uncertainty
+  ja: 不確実性
+- en: velocity
+  ja: ベロシティ（完了速度）
+- en: buffer
+  ja: バッファ（予備時間）
+- en: work breakdown
+  ja: 作業分解（WBS）
+- en: critical path
+  ja: クリティカルパス（最長経路）

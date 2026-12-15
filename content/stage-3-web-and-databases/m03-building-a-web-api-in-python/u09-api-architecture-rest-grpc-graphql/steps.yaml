@@ -1,0 +1,332 @@
+unit: s3.m03.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Compare REST, gRPC, and GraphQL
+  body: |
+    **REST** exposes resource URLs over HTTP with standard caching and wide client tooling.
+    **gRPC** uses compact Protocol Buffers over HTTP/2 for strongly typed, low-latency service-to-service RPC.
+    **GraphQL** lets clients ask for exact nested fields in one request, avoiding **over-fetching** when mobile or web views combine multiple resources.
+- id: st02
+  type: read
+  title: API gateways and cursor pagination
+  body: |
+    An **API gateway** sits at the edge to route paths using longest-prefix matching and enforce **rate limiting** before traffic reaches internal services.
+    For list endpoints, **offset pagination** skips `k` rows and drifts whenever new items are inserted, whereas **cursor pagination** seeks past the last seen ID (`id > after_id`) so pages stay stable.
+- id: st03
+  type: predict
+  title: Compare offset drift vs cursor stability on live inserts
+  code: |
+    feed = [10, 9, 8, 7, 6]
+    offset_p1 = feed[0:2]
+    cursor = offset_p1[-1]
+    feed.insert(0, 11)
+    offset_p2 = feed[2:4]
+    cursor_p2 = [x for x in feed if x < cursor][:2]
+    print(offset_p2, cursor_p2)
+  answer: 1
+  choices:
+  - text: "[8, 7] [8, 7]"
+    why: Inserting 11 shifts index 2 in feed to value 9, duplicating 9 in offset_p2.
+  - text: "[9, 8] [8, 7]"
+    why: After 11 is inserted at the front, feed[2:4] returns [9, 8] (duplicating 9), whereas x < 9 returns [8, 7].
+  - text: "[9, 8] [9, 8]"
+    why: cursor_p2 filters strictly x < 9, skipping the duplicate 9.
+  - text: "[10, 9] [8, 7]"
+    why: feed[2:4] starts at index 2 of [11, 10, 9, 8, 7, 6], which is 9.
+  hint_levels:
+  - Trace feed before and after feed.insert(0, 11).
+  - offset_p1 is [10, 9], so cursor = 9, and feed becomes [11, 10, 9, 8, 7, 6].
+  - feed[2:4] is [9, 8], while [x for x in feed if x < 9][:2] is [8, 7].
+- id: st04
+  type: try
+  title: Slice a cursor page and emit its next cursor
+  task: Change page_size from 5 to 2 so next=2 is printed.
+  starter: |
+    page_size = 5
+    rows = [1, 2, 3, 4]
+    page = rows[:page_size]
+    next_cursor = page[-1] if len(rows) > page_size else None
+    print(f"next={next_cursor}")
+  check:
+    stdout_line: next=2
+- id: st05
+  type: code
+  title: Implement stable keyset cursor pagination
+  task: |
+    Write keyset_paginate(items, after_id, limit).
+    items is a list of dicts, each with an integer "id".
+    Validate limit >= 1 (raise ValueError otherwise).
+    Sort items ascending by "id". If after_id is not None, keep only items with item["id"] > after_id.
+    Take up to limit items for the page. Set next_cursor to page[-1]["id"] if more items remain after the page, else None.
+    Return {"items": page, "next_cursor": next_cursor}. Keep items unchanged.
+  exercise: exercises/practice.py
+  function: keyset_paginate
+  test_class: KeysetPaginate
+  hint_levels:
+  - 'Sort a new list with sorted(items, key=lambda x: x["id"]) so the caller''s list is untouched.'
+  - Filter with item["id"] > after_id when after_id is not None.
+  - Only set next_cursor = page[-1]["id"] when len(filtered) > limit.
+- id: st06
+  type: predict
+  title: Select the longest-prefix API gateway route
+  code: |
+    routes = {"/api": "v1", "/api/v2": "v2", "/api/v2/orders": "orders"}
+    path = "/api/v2/orders/15"
+    matches = [p for p in routes if path == p or path.startswith(p + "/")]
+    best = max(matches, key=len)
+    print(best, routes[best])
+  answer: 2
+  choices:
+  - text: /api v1
+    why: max(matches, key=len) chooses the longest matching prefix, not the shortest.
+  - text: /api/v2 v2
+    why: /api/v2/orders is longer than /api/v2 and still matches the path boundary.
+  - text: /api/v2/orders orders
+    why: All three prefixes match, and /api/v2/orders has the greatest length (14).
+  - text: /api/v2/orders/15 orders
+    why: best holds the matching prefix key from routes, which is /api/v2/orders.
+  hint_levels:
+  - Check which keys in routes match "/api/v2/orders/15".
+  - All three keys ("/api", "/api/v2", "/api/v2/orders") are in matches.
+  - max(..., key=len) selects "/api/v2/orders", which maps to "orders".
+- id: st07
+  type: fix
+  title: Fix API gateway prefix matching to prefer longest prefix
+  task: |
+    Fix match_gateway_route(routes, path).
+    routes maps path prefixes (e.g. "/api", "/api/v2") to target service names.
+    Match only on path boundaries (path == prefix or path.startswith(prefix.rstrip("/") + "/"))
+    and return the target service for the longest matching prefix, or None if none match.
+  starter: |
+    def match_gateway_route(routes, path):
+        for prefix, service in routes.items():
+            if path.startswith(prefix):
+                return service
+        return None
+  solution: |
+    def match_gateway_route(routes, path):
+        matches = [
+            prefix
+            for prefix in routes
+            if path == prefix or path.startswith(prefix.rstrip("/") + "/")
+        ]
+        if not matches:
+            return None
+        return routes[max(matches, key=len)]
+  tests: |
+    routes = {"/api": "v1", "/api/v2": "v2", "/api/v2/orders": "orders"}
+    assert match_gateway_route(routes, "/api/v2/orders/7") == "orders"
+    assert match_gateway_route(routes, "/api/v20/items") == "v1"
+    assert match_gateway_route(routes, "/health") is None
+  hint_levels:
+  - Returning on the first match lets "/api" shadow "/api/v2/orders", and startswith("/api/v2") wrongly matches "/api/v20".
+  - 'Check boundary match: path == prefix or path.startswith(prefix.rstrip("/") + "/").'
+  - Pick max(matches, key=len) among all matching prefixes.
+  explanation: |-
+    Enforcing path-segment boundaries prevents prefix collisions like /api/v2 matching /api/v20, and choosing the longest match makes route precedence independent of dictionary insertion order.
+    Scanning r route prefixes takes O(r * p) time for path length p and O(r) space.
+- id: st08
+  type: read
+  title: Guard GraphQL servers with query depth limits
+  body: |
+    GraphQL removes **over-fetching** by letting clients request only the fields they need, often combining nested objects in one round trip.
+    However, deeply nested queries (such as `user -> friends -> friends -> posts`) can trigger exponential backend fan-out. Gateways and GraphQL servers measure **query depth** and reject requests exceeding `max_depth`.
+- id: st09
+  type: predict
+  title: Compute GraphQL query nesting depth
+  code: |
+    def depth(node):
+        if not isinstance(node, dict) or not node:
+            return 0
+        return 1 + max(depth(v) for v in node.values())
+
+    query = {"user": {"name": True, "orders": {"id": True, "total": True}}}
+    print(depth(query))
+  answer: 3
+  choices:
+  - text: '1'
+    why: The query nests three levels deep (root -> user -> orders).
+  - text: '2'
+    why: user is depth 2, and orders inside user adds a third level.
+  - text: '4'
+    why: Leaf values (True) return 0, so orders has depth 1, user has 2, and root has 3.
+  - text: '3'
+    why: orders returns 1, user returns 1 + max(0, 1) = 2, and root returns 1 + 2 = 3.
+  hint_levels:
+  - 'Evaluate depth({"id": True, "total": True}) first: its children return 0, so it returns 1.'
+  - 'Evaluate depth(query["user"]): max(depth(True), depth(orders)) is max(0, 1) = 1, plus 1 = 2.'
+  - 'At root: 1 + depth(query["user"]) = 3.'
+- id: st10
+  type: parsons
+  title: Measure nested GraphQL query depth recursively
+  task: Order the lines to define a recursive query_depth helper and print the depth of a three-level query.
+  lines:
+  - 'def query_depth(node):'
+  - '    if not isinstance(node, dict) or not node:'
+  - '        return 0'
+  - '    return 1 + max(query_depth(v) for v in node.values())'
+  - 'q = {"org": {"team": {"lead": True}}}'
+  - print(query_depth(q))
+  expected_stdout: '3'
+  accepted_orders:
+  - - 4
+    - 0
+    - 1
+    - 2
+    - 3
+    - 5
+  hint_levels:
+  - Define the base case for non-dict or empty dict nodes returning 0.
+  - Recurse on node.values() and add 1 to the maximum child depth.
+  - Construct q and print query_depth(q) at the end.
+- id: st11
+  type: code
+  title: Route requests and enforce sliding-window rate limits
+  task: |
+    Write gateway_route_and_limit(routes, path, request_times, now, window, limit).
+    Validate window > 0 and limit >= 1 (raise ValueError otherwise).
+    Match path against routes using path-boundary longest-prefix matching (path == prefix or
+    path.startswith(prefix.rstrip("/") + "/")). Return None if no prefix matches.
+    Count timestamps ts in request_times strictly inside (now - window, now] (i.e. now - window < ts <= now).
+    If active count >= limit, return {"allowed": False, "service": service, "remaining": 0}.
+    Otherwise allow this request and return {"allowed": True, "service": service, "remaining": limit - active - 1}.
+  exercise: exercises/practice.py
+  function: gateway_route_and_limit
+  test_class: GatewayRouteAndLimit
+  hint_levels:
+  - Validate window <= 0 or limit < 1 before inspecting routes.
+  - Find all boundary-matching prefixes and take max(matches, key=len).
+  - Filter recent timestamps with now - window < ts <= now and subtract 1 for the current request in remaining.
+- id: st12
+  type: predict
+  title: Count active requests in a sliding rate-limit window
+  code: |
+    times = [8, 10, 12, 18]
+    now, window, limit = 20, 10, 3
+    active = [t for t in times if now - window < t <= now]
+    allowed = len(active) < limit
+    print(len(active), allowed)
+  answer: 0
+  choices:
+  - text: 2 True
+    why: Only 12 and 18 satisfy 10 < t <= 20, so 2 active requests is below limit 3.
+  - text: 3 False
+    why: The condition is strictly 10 < t, so timestamp 10 has expired out of the 10-second window.
+  - text: 4 False
+    why: Both 8 and 10 fall outside (10, 20].
+  - text: 1 True
+    why: Both 12 and 18 are within (10, 20], giving 2 active requests.
+  hint_levels:
+  - Compute cutoff = now - window = 20 - 10 = 10.
+  - Check 10 < t <= 20 for each element in [8, 10, 12, 18].
+  - Only 12 and 18 match (len = 2), and 2 < 3 is True.
+- id: st13
+  type: fix
+  title: Allow queries right at the max_depth boundary
+  task: |
+    Fix check_graphql_depth(query, max_depth).
+    Return True if the nesting depth of query is <= max_depth, and False otherwise.
+  starter: |
+    def check_graphql_depth(query, max_depth):
+        def depth(node):
+            if not isinstance(node, dict) or not node:
+                return 0
+            return 1 + max(depth(v) for v in node.values())
+
+        return depth(query) < max_depth
+  solution: |
+    def check_graphql_depth(query, max_depth):
+        def depth(node):
+            if not isinstance(node, dict) or not node:
+                return 0
+            return 1 + max(depth(v) for v in node.values())
+
+        return depth(query) <= max_depth
+  tests: |
+    assert check_graphql_depth({"user": {"name": True}}, 2) is True
+    assert check_graphql_depth({"user": {"posts": {"title": True}}}, 2) is False
+    assert check_graphql_depth({}, 1) is True
+  hint_levels:
+  - Test a query whose exact depth equals max_depth (depth 2 with max_depth 2).
+  - Using < rejects queries that are equal to max_depth.
+  - Change < to <=.
+  explanation: |-
+    A query whose nesting depth equals max_depth is within the allowed limit and should be accepted.
+    Depth traversal visits each node in the query tree once, taking O(q) time and O(d) recursion stack space.
+- id: st14
+  type: predict
+  title: Project only requested fields to stop over-fetching
+  code: |
+    record = {"id": 7, "name": "Lin", "email": "lin@example.com", "role": "admin"}
+    fields = {"id": True, "name": True}
+    projected = {k: record[k] for k, want in fields.items() if want and k in record}
+    print(sorted(projected.items()))
+  answer: 2
+  choices:
+  - text: "[('email', 'lin@example.com'), ('id', 7), ('name', 'Lin'), ('role', 'admin')]"
+    why: Only fields marked in the selection dict are copied into projected.
+  - text: "[('id', 7)]"
+    why: Both 'id' and 'name' are True in fields and present in record.
+  - text: "[('id', 7), ('name', 'Lin')]"
+    why: Only id and name are projected, omitting email and role to eliminate over-fetching.
+  - text: "['id', 'name']"
+    why: projected.items() produces (key, value) tuples, not bare keys.
+  hint_levels:
+  - Check which keys appear in fields with value True.
+  - Both 'id' (7) and 'name' ('Lin') are selected; 'email' and 'role' are skipped.
+  - sorted(projected.items()) orders the two tuples alphabetically by key.
+- id: st15
+  type: code
+  title: Enforce GraphQL depth limits and project nested fields
+  task: |
+    Write validate_and_project_graphql(query, record, max_depth).
+    Validate max_depth >= 1 (raise ValueError otherwise).
+    Compute the nesting depth of query (0 for non-dict/empty dict, else 1 + max child depth).
+    If depth > max_depth, raise ValueError("query too deep").
+    Otherwise recursively project only keys from query that exist in record:
+    - If query[key] is a dict and record[key] is a dict, project nested fields recursively.
+    - If query[key] is True, copy record[key].
+    Return the projected dictionary without mutating record.
+  exercise: exercises/practice.py
+  function: validate_and_project_graphql
+  test_class: ValidateAndProjectGraphql
+  hint_levels:
+  - Compute query depth before projecting and raise ValueError("query too deep") if depth > max_depth.
+  - Write a recursive helper project(spec, data) for nested dictionaries.
+  - Check `subspec is True` for leaf fields and `isinstance(subspec, dict)` for nested objects.
+- id: st16
+  type: terminal
+  title: Test cursor pagination and gateway routing in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain API styles and cursor pagination
+  prompt: In two to four English sentences, explain when to choose REST, gRPC, or GraphQL, and why cursor pagination is safer than offset pagination on active tables.
+  rubric:
+  - Distinguish REST (public cacheable HTTP resources), gRPC (fast typed service-to-service RPC), and GraphQL (flexible field selection with depth guards).
+  - Explain that offset pagination duplicates or skips rows under concurrent inserts/deletes, whereas cursor pagination seeks past the last seen ID.
+  model_answer: Use REST for public cacheable HTTP APIs, gRPC for typed low-latency service-to-service calls, and GraphQL (with depth limits) when clients need tailored nested fields without over-fetching. Cursor pagination filters directly past the last seen ID instead of counting rows from the start, preventing duplicate or skipped items when records are inserted or deleted concurrently.
+- id: st18
+  type: boss
+  title: Architect API gateways, pagination, and GraphQL guards
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st05
+  - st15
+  pass_rule: Answer at least four of five predict questions correctly and pass the keyset pagination and GraphQL projection tasks.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

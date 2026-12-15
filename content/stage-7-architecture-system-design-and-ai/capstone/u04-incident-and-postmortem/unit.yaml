@@ -1,0 +1,50 @@
+id: s7.capstone.u04
+title: Incident and postmortem
+stage: 7
+module: Capstone
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.capstone.u03
+objectives:
+- Compute SLO burn rates and incident response metrics (TTD, TTM, MTTR).
+- Triage structured request logs to quantify blast radius and failing endpoints.
+- Prioritize fast mitigation (rollback or circuit breaker) before deep root-cause analysis.
+- Audit a blameless postmortem for sorted timelines, concrete owners, and system-focused guardrails.
+skills:
+- sre.incident-response
+- sre.burn-rate-alerts
+- sre.blameless-postmortem
+- english.technical-writing
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Google SRE Workbook - Alerting on SLOs
+  url: https://sre.google/workbook/alerting-on-slos/
+- kind: official_doc
+  title: Google SRE Book - Postmortem Culture
+  url: https://sre.google/sre-book/postmortem-culture/
+vocab:
+- en: burn rate
+  ja: バーンレート（エラーバジェットを消費する速度の倍率）
+- en: blast radius
+  ja: 影響範囲（障害が波及するユーザー・機能・テナントの範囲）
+- en: mitigation
+  ja: 緩和・復旧措置（根本原因調査より先にサービス影響を止める対応）
+- en: rollback
+  ja: ロールバック（直前の安定バージョンへ戻すこと）
+- en: Time to Detect (TTD)
+  ja: 検知時間（障害発生から検知までの時間）
+- en: Mean Time to Resolve (MTTR)
+  ja: 平均復旧時間（発生から完全復旧までの時間）
+- en: blameless postmortem
+  ja: 非難なきポストモーテム（個人を責めず仕組みの改善に焦点を当てた振り返り）
+- en: action item
+  ja: アクションアイテム（再発防止のための担当者・期限付きの改善タスク）

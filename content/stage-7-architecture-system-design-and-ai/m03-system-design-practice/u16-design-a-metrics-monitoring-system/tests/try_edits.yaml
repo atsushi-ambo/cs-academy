@@ -1,0 +1,2 @@
+- find: streak = 2
+  replace: streak = 3

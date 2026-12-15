@@ -1,0 +1,45 @@
+id: s0.m01.u02
+title: 'What a program is: source code, interpreter, process'
+stage: 0
+module: How a Computer Runs Your Code
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m01.u01
+objectives:
+- Distinguish source code, an interpreter, and a running process.
+- Trace how an interpreter reads source lines in order and updates memory.
+- Read process IDs and exit codes to check whether a program succeeded.
+skills:
+- computing.programs
+- computing.processes
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python Tutorial - Using the Python Interpreter
+  url: https://docs.python.org/3/tutorial/interpreter.html
+vocab:
+- en: source code
+  ja: 人間が書くプログラムのテキスト（ソースコード）
+- en: interpreter
+  ja: ソースコードを読み込んで実行するプログラム（インタプリタ）
+- en: process
+  ja: 実行中のプログラムの単位（プロセス）
+- en: PID
+  ja: プロセスを識別する番号（プロセスID）
+- en: exit code
+  ja: プログラム終了時に返す結果番号（終了コード）
+- en: statement
+  ja: プログラムの1つの命令文
+- en: comment
+  ja: 実行時に無視されるメモ（コメント）
+- en: memory
+  ja: 実行中のデータを一時的に置く場所（メモリ）

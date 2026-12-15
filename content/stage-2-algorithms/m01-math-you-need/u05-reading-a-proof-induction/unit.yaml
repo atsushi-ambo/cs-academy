@@ -1,0 +1,40 @@
+id: s2.m01.u05
+title: "Reading a proof: induction"
+stage: 2
+module: "Math You Need"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s2.m01.u01
+  - s2.m01.u04
+objectives:
+  - Identify the base case, inductive hypothesis, and inductive step in a proof by induction.
+  - Verify classic closed-form summation formulas and connect them to algorithm cost.
+  - Spot why testing finitely many cases is not a proof by finding counterexamples.
+  - Connect loop invariants and recursive correctness to ordinary and strong induction.
+skills:
+  - math.proofs.induction
+  - math.proofs.invariants
+  - math.summations
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_course
+    title: "MIT 6.1200J Mathematics for Computer Science (Induction)"
+    url: https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/
+vocab:
+  - {en: base case, ja: 基底ケース（帰納法の出発点）}
+  - {en: inductive hypothesis, ja: 帰納法の仮定}
+  - {en: inductive step, ja: 帰納ステップ（kからk+1を示す部分）}
+  - {en: strong induction, ja: 強い帰納法（累積帰納法）}
+  - {en: loop invariant, ja: ループ不変条件}
+  - {en: counterexample, ja: 反例}
+  - {en: closed form, ja: 閉じた式（ループなしで計算できる公式）}
+  - {en: recurrence, ja: 漸化式}

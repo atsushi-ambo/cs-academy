@@ -1,0 +1,268 @@
+unit: s6.m03.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Pods are ephemeral; Deployments keep them alive
+  body: |
+    A **Pod** is the smallest deployable unit in Kubernetes. It wraps one or more tightly coupled containers that share an IP address and volumes.
+    Pods are **mortal**: if a Pod crashes or its node dies, a bare Pod is never recreated.
+
+    That is why you almost always create a **Deployment** instead of a bare Pod.
+    A Deployment manages a **ReplicaSet**, which watches Pods matching a **label selector** (such as `app: notes-api`) and creates replacement Pods whenever actual count drops below `replicas`.
+- id: st02
+  type: predict
+  title: Label selectors require ALL key-value pairs to match
+  code: |
+    pod_labels = {"app": "notes-api", "tier": "backend", "env": "dev"}
+    selector = {"app": "notes-api", "env": "prod"}
+    matched = all(pod_labels.get(k) == v for k, v in selector.items())
+    print(matched)
+  choices:
+  - text: 'False'
+    why: Although app matches, env is "dev" instead of "prod", so all() returns False.
+  - text: 'True'
+    why: A selector requires every key-value pair to match, not just one.
+  - text: notes-api
+    why: all() returns a boolean.
+  - text: KeyError
+    why: pod_labels.get(k) safely returns None for missing keys without raising KeyError.
+  answer: 0
+  hint_levels:
+  - 'Check both key-value pairs in selector: app=notes-api and env=prod.'
+  - 'pod_labels.get("env") is "dev", which != "prod".'
+  - 'all([True, False]) evaluates to False.'
+- id: st03
+  type: try
+  title: Make the Pod labels match the Deployment selector
+  task: 'Change only "env": "dev" in pod_labels to "env": "prod" so the selector matches.'
+  starter: |
+    pod_labels = {"app": "notes-api", "tier": "backend", "env": "dev"}
+    selector = {"app": "notes-api", "env": "prod"}
+    matched = all(pod_labels.get(k) == v for k, v in selector.items())
+    print(matched)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: fix
+  title: Fix Kubernetes label selector matching
+  task: |
+    Fix matches_selector(labels, selector).
+    Return True only if every key-value pair in `selector` is present with the exact same value
+    in `labels`. If `selector` is empty, return True.
+  starter: |
+    def matches_selector(labels, selector):
+        return any(labels.get(k) == v for k, v in selector.items())
+  solution: |
+    def matches_selector(labels, selector):
+        return all(labels.get(k) == v for k, v in selector.items())
+  tests: |
+    assert matches_selector({"app": "web", "env": "prod"}, {"app": "web", "env": "prod"}) is True
+    assert matches_selector({"app": "web", "env": "dev"}, {"app": "web", "env": "prod"}) is False
+    assert matches_selector({"app": "web", "version": "2"}, {"app": "web"}) is True
+    assert matches_selector({}, {}) is True
+    assert matches_selector({}, {"app": "web"}) is False
+  hint_levels:
+  - Notice the starter uses `any(...)` instead of `all(...)`.
+  - 'Using any would match a dev Pod when a prod selector asks for app=web, env=prod!'
+  - Replace `any` with `all`.
+  explanation: Kubernetes `matchLabels` selectors use logical AND across all specified keys; extra labels on the Pod are allowed, but every selector key must match exactly.
+- id: st05
+  type: read
+  title: Inside a Deployment manifest
+  body: |
+    Every Deployment manifest has three critical fields under `spec`:
+    1. `spec.replicas`: how many Pods should run.
+    2. `spec.selector.matchLabels`: which Pods this Deployment owns.
+    3. `spec.template`: the Pod blueprint (`metadata.labels` and `spec.containers`).
+
+    Kubernetes rejects a Deployment if `spec.template.metadata.labels` does **not** match `spec.selector.matchLabels`—otherwise the Deployment would create Pods it cannot even recognize as its own!
+- id: st06
+  type: predict
+  title: Filtering Pods by selector
+  code: |
+    pods = [
+        {"name": "api-1", "labels": {"app": "api", "env": "prod"}},
+        {"name": "api-2", "labels": {"app": "api", "env": "dev"}},
+        {"name": "db-1", "labels": {"app": "db", "env": "prod"}},
+    ]
+    sel = {"app": "api", "env": "prod"}
+    names = [p["name"] for p in pods if all(p["labels"].get(k) == v for k, v in sel.items())]
+    print(",".join(names))
+  choices:
+  - text: api-1
+    why: Only api-1 has both app=api and env=prod.
+  - text: api-1,api-2
+    why: api-2 has env=dev, which fails the env=prod selector.
+  - text: api-1,db-1
+    why: db-1 has app=db, which fails the app=api selector.
+  - text: api-1,api-2,db-1
+    why: Both selector pairs must match on the same Pod.
+  answer: 0
+  hint_levels:
+  - Test each Pod against both `app == "api"` and `env == "prod"`.
+  - api-1 matches both; api-2 fails env; db-1 fails app.
+  - Only `"api-1"` is printed.
+- id: st07
+  type: parsons
+  title: Count Running Pods for a Deployment
+  task: Order the lines to count how many Pods are in phase "Running" and print how many replicas are still missing.
+  lines:
+  - desired = 3
+  - 'phases = ["Running", "Pending", "Running"]'
+  - 'running = sum(1 for p in phases if p == "Running")'
+  - missing = max(0, desired - running)
+  - print(f"missing={missing}")
+  expected_stdout: missing=1
+- id: st08
+  type: code
+  title: Select matching Pods by labels
+  task: |
+    Implement select_pods(pods, selector).
+    `pods` is a list of dicts, each with "name" (str) and "labels" (dict).
+    `selector` is a dict of required label key-value pairs.
+    Return a sorted list of names of Pods whose labels match every key-value pair in `selector`.
+  exercise: exercises/practice.py
+  function: select_pods
+  test_class: SelectPods
+  hint_levels:
+  - For each pod, check `all(pod["labels"].get(k) == v for k, v in selector.items())`.
+  - Collect `pod["name"]` for matching pods.
+  - Return `sorted(...)`.
+- id: st09
+  type: predict
+  title: Pod phase vs Deployment availability
+  code: |
+    desired = 2
+    phases = ["Running", "CrashLoopBackOff"]
+    ready = sum(1 for p in phases if p == "Running")
+    print(ready >= desired)
+  choices:
+  - text: 'False'
+    why: Only 1 Pod is Running while 2 are desired, so ready >= desired is False.
+  - text: 'True'
+    why: CrashLoopBackOff is not Running, so ready is 1, not 2.
+  - text: '1'
+    why: The expression compares ready >= desired and prints a boolean.
+  - text: CrashLoopBackOff
+    why: print() outputs the boolean result of `ready >= desired`.
+  answer: 0
+  hint_levels:
+  - Count how many elements in `phases` equal `"Running"` (1).
+  - Compare `1 >= 2`.
+  - That evaluates to `False`.
+- id: st10
+  type: code
+  title: Compute Deployment availability status
+  task: |
+    Implement deployment_status(desired_replicas, pods, selector).
+    Each pod in `pods` has "name", "labels" (dict), and "phase" (str).
+    Consider only pods matching `selector`. Count how many of those matching pods have phase == "Running" (`ready`).
+    Return a dict:
+    - "desired": desired_replicas
+    - "ready": ready count
+    - "missing": max(0, desired_replicas - ready)
+    - "available": ready >= desired_replicas
+  exercise: exercises/practice.py
+  function: deployment_status
+  test_class: DeploymentStatus
+  hint_levels:
+  - First filter `pods` to those where `all(p["labels"].get(k) == v for k, v in selector.items())`.
+  - Count how many filtered pods have `p["phase"] == "Running"`.
+  - Compute `missing = max(0, desired_replicas - ready)` and `available = ready >= desired_replicas`.
+- id: st11
+  type: predict
+  title: Detecting a selector/template label mismatch
+  code: |
+    selector = {"app": "notes"}
+    template_labels = {"app": "notes-api"}
+    valid = all(template_labels.get(k) == v for k, v in selector.items())
+    print("valid" if valid else "selector_mismatch")
+  choices:
+  - text: selector_mismatch
+    why: The template has app=notes-api, which does not match selector app=notes.
+  - text: valid
+    why: '"notes-api" != "notes", so valid is False.'
+  - text: notes
+    why: The ternary prints "valid" or "selector_mismatch".
+  - text: 'False'
+    why: The ternary converts the boolean into a string message.
+  answer: 0
+  hint_levels:
+  - Compare `template_labels.get("app")` (`"notes-api"`) with `selector["app"]` (`"notes"`).
+  - They are not equal, so `valid` is False.
+  - The code prints `"selector_mismatch"`.
+- id: st12
+  type: predict
+  title: Zero replicas is valid, negative replicas is not
+  code: |
+    replicas = 0
+    print("ok" if isinstance(replicas, int) and replicas >= 0 else "invalid_replicas")
+  choices:
+  - text: ok
+    why: Scaling a Deployment to 0 replicas is valid (pauses the workload); negative replicas are invalid.
+  - text: invalid_replicas
+    why: 0 satisfies `replicas >= 0`.
+  - text: '0'
+    why: The code prints "ok" or "invalid_replicas".
+  - text: 'True'
+    why: The ternary prints a string label.
+  answer: 0
+  hint_levels:
+  - Check `isinstance(0, int)` (True) and `0 >= 0` (True).
+  - Both sides of `and` are True.
+  - The code prints `"ok"`.
+- id: st13
+  type: code
+  title: Validate a Deployment manifest
+  task: |
+    Implement validate_deployment_manifest(manifest).
+    `manifest` is a simplified Deployment dict with:
+    - "kind": str
+    - "spec": dict with "replicas" (int), "selector" (dict of labels), and
+      "template": {"labels": dict, "containers": list of dicts}
+    Return a list of error strings in this exact order:
+    1. "wrong_kind": if manifest.get("kind") != "Deployment"
+    2. "invalid_replicas": if replicas is not an int (or is a bool) or replicas < 0
+    3. "selector_mismatch": if selector is empty OR not all (k, v) in selector match template["labels"]
+    4. "no_containers": if template["containers"] is empty
+  exercise: exercises/practice.py
+  function: validate_deployment_manifest
+  test_class: ValidateDeploymentManifest
+  hint_levels:
+  - Check `type(replicas) is int and replicas >= 0` (note that in Python `isinstance(True, int)` is True, so `type(replicas) is int` avoids treating bools as ints).
+  - A selector must be non-empty AND satisfied by `template["labels"]`.
+  - 'Append error strings in the exact order: wrong_kind, invalid_replicas, selector_mismatch, no_containers.'
+- id: st14
+  type: explain
+  title: Explain why Deployments beat bare Pods and how to debug CrashLoopBackOff
+  prompt: In 2–4 sentences, explain why you deploy an app with a Deployment rather than a bare Pod, and which two `kubectl` commands you run first when a Pod enters `CrashLoopBackOff`.
+  rubric:
+  - Explain that Deployments (via ReplicaSets) automatically replace failed/deleted Pods and manage desired replica counts, whereas bare Pods are not recreated.
+  - Mention `kubectl describe pod <name>` (events/exit reason) and `kubectl logs <name>` (or `--previous` for crashed container stdout/stderr).
+  model_answer: A bare Pod is ephemeral and stays dead if it crashes or its node fails, whereas a Deployment uses a ReplicaSet to self-heal and maintain the desired replica count. When a Pod enters `CrashLoopBackOff`, I run `kubectl describe pod <name>` to inspect events and exit codes, and `kubectl logs <name> --previous` to read the error output from the crashed container.
+- id: st15
+  type: terminal
+  title: 'Optional terminal: deploy, inspect, and self-heal a Pod'
+  guide: handson.md
+  check: Create a Deployment with 2 replicas, delete one Pod, and watch the ReplicaSet replace it.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,51 @@
+id: s7.m02.u08
+title: 'Transaction isolation: MVCC, snapshot isolation, and write skew'
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s3.m02.u05
+- s7.m02.u01
+objectives:
+- Determine which row versions are visible under Multi-Version Concurrency Control (MVCC).
+- Prevent lost updates using first-committer-wins write conflict detection.
+- Recognize write skew anomalies that slip past snapshot isolation when transactions update disjoint keys.
+- Compare Read Committed, Snapshot Isolation (Repeatable Read), and the concurrency anomalies each prevents.
+skills:
+- distributed.mvcc
+- distributed.snapshot-isolation
+- distributed.write-skew
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (sets and mappings)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: MVCC (Multi-Version Concurrency Control)
+  ja: MVCC（同じ行の複数バージョンを保持して読み書きの競合を減らす同時実行制御）
+- en: snapshot isolation
+  ja: スナップショット分離（トランザクション開始時点の一貫したスナップショットを読む分離レベル）
+- en: dirty read
+  ja: ダーティリード（まだコミットされていない書き込みを読んでしまう異常）
+- en: non-repeatable read (read skew)
+  ja: リードスキュー（同一トランザクション内で異なる時点の状態を読んでしまう異常）
+- en: lost update
+  ja: ロストアップデート（並行する更新が互いの変更を上書きして消してしまう異常）
+- en: write skew
+  ja: ライトスキュー（並行トランザクションが同じ前提を読んで別々の行を書き不変条件を破る異常）
+- en: phantom
+  ja: ファントム（条件を満たす行の追加・削除により別のトランザクションの検索結果が変わる現象）
+- en: first-committer-wins
+  ja: 先行コミット優先（同じ行を並行更新したとき先にコミットした側を勝たせ後続をアボートする規則）

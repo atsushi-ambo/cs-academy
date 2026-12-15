@@ -1,0 +1,259 @@
+unit: s7.m03.u12
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why typeahead needs sub-100ms latency
+  body: |
+    Search autocomplete (**typeahead**) fires as a user types, so suggestions must return in under 100 ms to feel instant.
+    A relational `LIKE 'sys%'` query scans indexes too slowly at tens of thousands of QPS.
+    Instead, autocomplete servers keep an in-memory **prefix trie** built from aggregated **query logs**.
+- id: st02
+  type: read
+  title: Caching top-k at every trie node
+  body: |
+    Walking a naive trie and running DFS over the entire subtree for `"a"` would visit millions of words on every keystroke.
+    The standard optimization is **top-k caching**: during offline build, store the top `k` (e.g., 5) most frequent queries at **every** node along each word's path, sorted by `(-frequency, word)`.
+    At query time, the server only walks `p = len(prefix)` edges (capped at ~50 chars) and returns the cached list in **O(p)** time with zero subtree traversal.
+- id: st03
+  type: predict
+  title: Sort top-k suggestions by frequency then alphabetically
+  code: |
+    items = [("cat", 5), ("car", 10), ("cap", 10)]
+    top = sorted(items, key=lambda x: (-x[1], x[0]))[:2]
+    print([w for w, _ in top])
+  answer: 1
+  choices:
+  - text: "['car', 'cap']"
+    why: Ties in frequency (10) break alphabetically, so 'cap' comes before 'car'.
+  - text: "['cap', 'car']"
+    why: Both have frequency 10 (ahead of 'cat' at 5), and 'cap' < 'car' alphabetically.
+  - text: "['cat', 'cap']"
+    why: -x[1] sorts highest frequency first, placing 10 before 5.
+  - text: "['cap', 'car', 'cat']"
+    why: Slicing [:2] keeps only the top 2 suggestions.
+  hint_levels:
+  - Sort by -frequency first so 10 precedes 5.
+  - Break the tie between 'car' and 'cap' alphabetically.
+  - Take the first two words with [:2].
+- id: st04
+  type: try
+  title: Match words starting with a two-letter prefix
+  task: Change prefix from "z" to "sy" so the script prints ['system', 'sync'].
+  starter: |
+    words = ["system", "sync", "cache"]
+    prefix = "z"
+    print([w for w in words if w.startswith(prefix)])
+  check:
+    stdout_line: "['system', 'sync']"
+- id: st05
+  type: code
+  title: Aggregate and clean raw search logs
+  task: |
+    Write aggregate_queries(logs, min_count=1).
+    logs is an iterable of raw query strings. Raise ValueError if min_count < 1.
+    Normalize each entry with s.strip().lower(), ignore empty strings, count occurrences,
+    and return a dict {query: count} keeping only entries with count >= min_count.
+  exercise: exercises/practice.py
+  function: aggregate_queries
+  test_class: AggregateQueries
+  hint_levels:
+  - Raise ValueError if min_count < 1.
+  - Normalize each raw string with raw.strip().lower() and skip empty results.
+  - Count normalized queries and filter to count >= min_count.
+- id: st06
+  type: predict
+  title: Count edge hops for a cached-top-k trie lookup
+  code: |
+    prefix = "sys"
+    print(len(prefix))
+  answer: 2
+  choices:
+  - text: '1'
+    why: Each character in the prefix follows one child edge in the trie.
+  - text: '2'
+    why: '"sys" has 3 characters, requiring 3 edge hops.'
+  - text: '3'
+    why: With top-k cached at every node, lookup takes exactly len(prefix) = 3 steps.
+  - text: '5'
+    why: Returning top-5 suggestions does not require 5 extra tree hops when pre-cached.
+  hint_levels:
+  - Count the characters in "sys".
+  - Each character is one trie hop.
+  - len("sys") is 3.
+- id: st07
+  type: fix
+  title: Fix client-side debounce and min-length check
+  task: |
+    Fix should_fetch_suggestions(query, min_chars=2, last_sent_ms=0, now_ms=0, debounce_ms=150).
+    Return True only when len(query.strip()) >= min_chars AND (now_ms - last_sent_ms) >= debounce_ms.
+  starter: |
+    def should_fetch_suggestions(query, min_chars=2, last_sent_ms=0, now_ms=0, debounce_ms=150):
+        return len(query) >= min_chars or (now_ms - last_sent_ms) >= debounce_ms
+  solution: |
+    def should_fetch_suggestions(query, min_chars=2, last_sent_ms=0, now_ms=0, debounce_ms=150):
+        return len(query.strip()) >= min_chars and (now_ms - last_sent_ms) >= debounce_ms
+  tests: |
+    assert should_fetch_suggestions("py", 2, 100, 250, 150) is True
+    assert should_fetch_suggestions("   ", 2, 0, 500, 150) is False
+    assert should_fetch_suggestions("py", 2, 200, 250, 150) is False
+    assert should_fetch_suggestions("p", 2, 0, 500, 150) is False
+  hint_levels:
+  - Strip whitespace from query before measuring its length.
+  - Both conditions (min_chars and debounce_ms) must be True, so use and instead of or.
+  - Verify "   " returns False even when enough time has elapsed.
+  explanation: |-
+    Using or lets blank queries or rapid keystrokes flood the autocomplete API.
+    Stripping whitespace and requiring both min_chars and debounce_ms cuts backend QPS dramatically.
+- id: st08
+  type: code
+  title: Build a prefix trie with cached top-k lists
+  task: |
+    Write build_prefix_trie(frequencies, k=5).
+    frequencies is a dict mapping query string -> positive int/float weight.
+    Raise ValueError if k < 1.
+    Build a trie where every node is {"children": {}, "top": [...]}.
+    First sort all valid non-empty normalized (strip().lower()) (word, freq) items by (-freq, word).
+    For each word in that sorted order, walk its characters from the root, creating child nodes as needed,
+    and append word to each visited node's "top" list if len(node["top"]) < k.
+    Return the root node dict.
+  exercise: exercises/practice.py
+  function: build_prefix_trie
+  test_class: BuildPrefixTrie
+  hint_levels:
+  - 'Validate k >= 1 and create root = {"children": {}, "top": []}.'
+  - Sort (word, freq) items by (-freq, word) up front so the first k words reaching any node are automatically its top-k.
+  - For each character in word, walk/create node["children"][ch] and append word to node["top"] if len(node["top"]) < k.
+- id: st09
+  type: predict
+  title: Clean whitespace and casing in query logs
+  code: |
+    raw = ["  Python ", "python", ""]
+    clean = [s.strip().lower() for s in raw if s.strip()]
+    print(len(clean), clean[0])
+  answer: 0
+  choices:
+  - text: 2 python
+    why: The empty string is skipped, leaving two normalized "python" entries.
+  - text: 3 python
+    why: The empty string "" is excluded by if s.strip().
+  - text: 2 Python
+    why: .lower() converts "Python" to "python".
+  - text: 1 python
+    why: A list comprehension does not deduplicate; both non-empty entries remain.
+  hint_levels:
+  - Filter out "" because "".strip() is falsy.
+  - Apply .strip().lower() to "  Python " and "python".
+  - Count the list (2) and check clean[0] ("python").
+- id: st10
+  type: read
+  title: Offline trie rebuilds and traffic reduction
+  body: |
+    Mutating an in-memory trie on every live search would require heavy locking and hurt read latency.
+    Instead, search queries are logged asynchronously, sampled (e.g., 1 in 1,000), aggregated by an **offline aggregation** job, and compiled into a **read-only snapshot** that autocomplete servers hot-swap into memory.
+    On the client side, **debouncing** (waiting ~150 ms after typing pauses) and HTTP `Cache-Control` headers absorb most repeat prefix requests before they ever reach the cluster.
+- id: st11
+  type: parsons
+  title: Read cached top suggestion from a trie node
+  task: Order the lines to traverse prefix "py" in trie and print python.
+  lines:
+  - 'trie = {"children": {"p": {"children": {"y": {"children": {}, "top": ["python", "pytest"]}}, "top": ["python"]}}, "top": []}'
+  - node = trie["children"]["p"]["children"]["y"]
+  - print(node["top"][0])
+  expected_stdout: python
+  hint_levels:
+  - Define trie first.
+  - Navigate to the "y" child node.
+  - Print the first entry in node["top"].
+- id: st12
+  type: predict
+  title: Check whether the debounce window has elapsed
+  code: |
+    now_ms = 500
+    last_ms = 420
+    debounce = 150
+    print(now_ms - last_ms >= debounce)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: Only 80 ms elapsed, which is shorter than the 150 ms debounce window.
+  - text: 'False'
+    why: 500 - 420 = 80 < 150, so the client waits instead of sending a request yet.
+  - text: '80'
+    why: The comparison prints a boolean, not the elapsed milliseconds.
+  - text: '150'
+    why: The expression prints False.
+  hint_levels:
+  - Compute 500 - 420 = 80.
+  - Compare 80 >= 150.
+  - 80 >= 150 is False.
+- id: st13
+  type: predict
+  title: Handle an unknown prefix gracefully
+  code: |
+    children = {"a": {"top": ["apple"]}}
+    print(children.get("z", {}).get("top", []))
+  answer: 3
+  choices:
+  - text: "['apple']"
+    why: '"z" is not in children, so the fallback empty dict is used.'
+  - text: 'None'
+    why: The second .get("top", []) supplies [] as the default.
+  - text: KeyError
+    why: Using .get() avoids raising KeyError on missing keys.
+  - text: '[]'
+    why: Missing prefixes cleanly return an empty suggestion list.
+  hint_levels:
+  - children.get("z", {}) returns {}.
+  - '{}.get("top", []) returns [].'
+  - The script prints [].
+- id: st14
+  type: code
+  title: Query cached top-k autocomplete suggestions
+  task: |
+    Write autocomplete(trie, prefix).
+    trie is a root node dict shaped like {"children": {...}, "top": [...]}.
+    Normalize clean = prefix.strip().lower() if isinstance(prefix, str) else "".
+    If not clean, return [].
+    Walk each character ch in clean through node["children"]; if any ch is missing, return [].
+    Otherwise return list(node["top"]).
+  exercise: exercises/practice.py
+  function: autocomplete
+  test_class: Autocomplete
+  hint_levels:
+  - Normalize prefix with strip().lower() and return [] when empty or non-string.
+  - Traverse node = node["children"].get(ch) for each character; return [] if None.
+  - Return a copy list(node["top"]) so callers cannot mutate the trie's cached list.
+- id: st15
+  type: terminal
+  title: Benchmark a cached-top-k prefix trie
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain top-k trie caching and offline rebuilds
+  prompt: In three to five English sentences, explain how caching top-k suggestions at each trie node speeds up typeahead queries and why production systems rebuild tries offline instead of updating them on every search.
+  rubric:
+  - Explain that caching top-k per node turns query lookup into O(len(prefix)) without subtree DFS.
+  - Explain that offline log aggregation and read-only snapshot swaps avoid write locks on the hot read path, paired with client debouncing.
+  model_answer: Caching the top-k suggestions at every trie node eliminates expensive subtree traversals and guarantees O(p) lookup time for a prefix of length p. Updating a live in-memory trie on every search would require lock contention and degrade tail latency. Instead, production systems log and sample queries asynchronously, aggregate frequencies offline, and hot-swap read-only trie snapshots while client-side debouncing trims redundant keystroke traffic.
+- id: st17
+  type: boss
+  title: Search autocomplete trie challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

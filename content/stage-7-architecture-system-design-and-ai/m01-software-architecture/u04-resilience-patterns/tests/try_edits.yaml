@@ -1,0 +1,2 @@
+- find: failure_threshold = 5
+  replace: failure_threshold = 2

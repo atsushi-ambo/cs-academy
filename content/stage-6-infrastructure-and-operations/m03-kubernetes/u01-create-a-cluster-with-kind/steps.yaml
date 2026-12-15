@@ -1,0 +1,283 @@
+unit: s6.m03.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Control plane, worker nodes, and kind
+  body: |
+    Kubernetes orchestrates containers across a **cluster** of machines called **nodes**:
+    - The **control plane** runs `kube-apiserver` (the front door for `kubectl`), `etcd` (cluster state store), `kube-scheduler` (places Pods on nodes), and `kube-controller-manager` (reconciles desired vs actual state).
+    - **Worker nodes** run `kubelet` (starts/monitors containers) and `kube-proxy` (network rules).
+
+    **kind** (Kubernetes IN Docker) runs each Kubernetes node as a local Docker container so you can practice real `kubectl` workflows on your laptop in seconds.
+- id: st02
+  type: predict
+  title: Finding the active cluster in kubeconfig
+  code: |
+    kubeconfig = {
+        "current-context": "kind-lab",
+        "contexts": {
+            "prod": {"cluster": "aws-prod", "user": "admin"},
+            "kind-lab": {"cluster": "kind-lab", "user": "kind-lab"},
+        },
+    }
+    ctx = kubeconfig["contexts"][kubeconfig["current-context"]]
+    print(ctx["cluster"])
+  choices:
+  - text: kind-lab
+    why: current-context is "kind-lab", whose context entry points to cluster "kind-lab".
+  - text: aws-prod
+    why: aws-prod belongs to the "prod" context, which is not the current-context.
+  - text: admin
+    why: admin is the user of the prod context, not the active cluster.
+  - text: prod
+    why: prod is an inactive context name.
+  answer: 0
+  hint_levels:
+  - Read `kubeconfig["current-context"]` first (`"kind-lab"`).
+  - Look up `"kind-lab"` inside `kubeconfig["contexts"]`.
+  - Read `ctx["cluster"]`, which is `"kind-lab"`.
+- id: st03
+  type: try
+  title: Switch the active kubeconfig context
+  task: Change only `"current-context"` from `"kind-lab"` to `"prod"` so the active cluster prints `aws-prod`.
+  starter: |
+    kubeconfig = {
+        "current-context": "kind-lab",
+        "contexts": {
+            "prod": {"cluster": "aws-prod", "user": "admin"},
+            "kind-lab": {"cluster": "kind-lab", "user": "kind-lab"},
+        },
+    }
+    ctx = kubeconfig["contexts"][kubeconfig["current-context"]]
+    print(ctx["cluster"])
+  check:
+    stdout_line: aws-prod
+- id: st04
+  type: fix
+  title: Read the active cluster from current-context
+  task: |
+    Fix active_cluster(kubeconfig).
+    `kubeconfig` has "current-context" (str) and "contexts" (dict mapping context name -> {"cluster": ..., "user": ...}).
+    Return the cluster name for the current-context, or None if current-context is missing or not found.
+  starter: |
+    def active_cluster(kubeconfig):
+        first = next(iter(kubeconfig["contexts"].values()))
+        return first["cluster"]
+  solution: |
+    def active_cluster(kubeconfig):
+        ctx_name = kubeconfig.get("current-context")
+        ctx = kubeconfig.get("contexts", {}).get(ctx_name)
+        return ctx["cluster"] if ctx else None
+  tests: |
+    cfg = {
+        "current-context": "kind-dev",
+        "contexts": {
+            "prod": {"cluster": "prod-eks", "user": "ops"},
+            "kind-dev": {"cluster": "kind-dev", "user": "kind-dev"},
+        },
+    }
+    assert active_cluster(cfg) == "kind-dev"
+    assert active_cluster({"current-context": "missing", "contexts": {}}) is None
+    assert active_cluster({"contexts": {}}) is None
+  hint_levels:
+  - Never assume the first context in kubeconfig is the active one!
+  - Look up `kubeconfig.get("current-context")` inside `kubeconfig.get("contexts", {})`.
+  - Return `ctx["cluster"]` if found, otherwise `None`.
+  explanation: Always verify `kubectl config current-context` before running commands—assuming the first context or forgetting which cluster is active is a classic production outage cause.
+- id: st05
+  type: read
+  title: Contexts, namespaces, and the reconciliation loop
+  body: |
+    A kubeconfig **context** bundles three settings: `(cluster, user, namespace)`.
+    If a context omits `namespace`, `kubectl` defaults to `"default"`. System components live in `"kube-system"`.
+
+    Kubernetes is **declarative**: you declare the *desired state* (for example, 3 replicas), and controllers continuously run a **reconciliation loop** comparing desired vs actual state and taking corrective action (`scale_up`, `scale_down`, or `noop`).
+- id: st06
+  type: predict
+  title: Default namespace when omitted from a context
+  code: |
+    ctx = {"cluster": "kind-lab", "user": "kind-lab"}
+    namespace = ctx.get("namespace") or "default"
+    print(namespace)
+  choices:
+  - text: default
+    why: When a kubeconfig context does not set a namespace, kubectl uses "default".
+  - text: kube-system
+    why: kube-system holds cluster control-plane components, not the default user namespace.
+  - text: None
+    why: The `or "default"` fallback replaces None with "default".
+  - text: kind-lab
+    why: kind-lab is the cluster/user name, not the namespace.
+  answer: 0
+  hint_levels:
+  - Check what `ctx.get("namespace")` returns (`None`).
+  - Evaluate `None or "default"`.
+  - It evaluates to `"default"`.
+- id: st07
+  type: parsons
+  title: Count ready worker nodes
+  task: Order the lines to count how many worker nodes are Ready and print the count.
+  lines:
+  - 'nodes = [{"role": "control-plane", "ready": True}, {"role": "worker", "ready": True}, {"role": "worker", "ready": False}]'
+  - 'ready_workers = [n for n in nodes if n["role"] == "worker" and n["ready"]]'
+  - print(len(ready_workers))
+  expected_stdout: '1'
+- id: st08
+  type: code
+  title: Resolve a kubeconfig context
+  task: |
+    Implement resolve_context(kubeconfig, context_name=None).
+    `kubeconfig` has:
+    - "current-context": str
+    - "contexts": dict of name -> {"cluster": str, "user": str, optional "namespace": str}
+    - "clusters": dict of cluster_name -> {"server": str}
+    Use `context_name` if provided, else `kubeconfig["current-context"]`.
+    Raise KeyError if the context or its cluster does not exist.
+    Return `{"context": name, "cluster": cluster_name, "server": server_url, "user": user, "namespace": ns}`
+    where `ns` defaults to `"default"` if missing or empty.
+  exercise: exercises/practice.py
+  function: resolve_context
+  test_class: ResolveContext
+  hint_levels:
+  - Pick `name = context_name if context_name is not None else kubeconfig["current-context"]`.
+  - Look up `ctx = kubeconfig["contexts"][name]` and `cluster = kubeconfig["clusters"][ctx["cluster"]]` (raises KeyError naturally if missing).
+  - Use `ctx.get("namespace") or "default"` for the namespace field.
+- id: st09
+  type: predict
+  title: Counting control-plane vs worker nodes
+  code: |
+    nodes = [
+        {"name": "cp-1", "role": "control-plane", "ready": True},
+        {"name": "w-1", "role": "worker", "ready": True},
+        {"name": "w-2", "role": "worker", "ready": False},
+    ]
+    ready_count = sum(1 for n in nodes if n["ready"])
+    print(f"{ready_count}/{len(nodes)} ready")
+  choices:
+  - text: 2/3 ready
+    why: Two of the three nodes (cp-1 and w-1) have ready=True.
+  - text: 3/3 ready
+    why: w-2 has ready=False.
+  - text: 1/3 ready
+    why: Both cp-1 and w-1 are ready, making 2.
+  - text: 2/2 ready
+    why: len(nodes) is 3, including the unready worker node.
+  answer: 0
+  hint_levels:
+  - Count how many dicts in `nodes` have `n["ready"] == True`.
+  - cp-1 and w-1 are True (count = 2); total nodes = 3.
+  - The f-string prints `"2/3 ready"`.
+- id: st10
+  type: code
+  title: Summarize cluster node health
+  task: |
+    Implement summarize_nodes(nodes).
+    `nodes` is a list of dicts with keys "name", "role" ("control-plane" or "worker"), and "ready" (bool).
+    Return a dict with integer counts:
+    - "total": total number of nodes
+    - "ready": number of nodes with ready=True
+    - "control_plane": number of nodes with role == "control-plane"
+    - "worker": number of nodes with role == "worker"
+  exercise: exercises/practice.py
+  function: summarize_nodes
+  test_class: SummarizeNodes
+  hint_levels:
+  - Use `len(nodes)` for "total".
+  - Count `ready`, `control_plane`, and `worker` with `sum(1 for n in nodes if ...)`.
+  - Return the 4-key dictionary with exact keys `"total"`, `"ready"`, `"control_plane"`, `"worker"`.
+- id: st11
+  type: predict
+  title: Controller reconciliation when actual < desired
+  code: |
+    desired = 3
+    actual = 1
+    diff = desired - actual
+    action = ("scale_up", diff) if diff > 0 else ("scale_down", -diff) if diff < 0 else ("noop", 0)
+    print(action[0], action[1])
+  choices:
+  - text: scale_up 2
+    why: desired (3) - actual (1) = +2, so the controller creates 2 more replicas.
+  - text: scale_down 2
+    why: Actual is less than desired, so it must scale up, not down.
+  - text: noop 0
+    why: desired and actual differ by 2.
+  - text: scale_up 3
+    why: 1 replica is already running, so only 2 more are needed.
+  answer: 0
+  hint_levels:
+  - Compute `diff = 3 - 1 = 2`.
+  - Since `diff > 0`, `action` is `("scale_up", 2)`.
+  - 'print(action[0], action[1]) outputs scale_up 2.'
+- id: st12
+  type: predict
+  title: Controller reconciliation when actual == desired
+  code: |
+    desired = 2
+    actual = 2
+    diff = desired - actual
+    print("noop" if diff == 0 else "reconcile")
+  choices:
+  - text: noop
+    why: When actual state already matches desired state, the reconciliation loop takes no action.
+  - text: reconcile
+    why: diff is 0, so no change is needed.
+  - text: '0'
+    why: The ternary prints a status string, not the integer diff.
+  - text: 'True'
+    why: The ternary evaluates to "noop" or "reconcile".
+  answer: 0
+  hint_levels:
+  - Compute `diff = 2 - 2 = 0`.
+  - 'diff == 0 is True.'
+  - The code prints `"noop"`.
+- id: st13
+  type: code
+  title: Compute controller reconciliation action
+  task: |
+    Implement reconcile_count(desired, actual).
+    Given non-negative integers `desired` and `actual`:
+    - Raise ValueError if either desired < 0 or actual < 0.
+    - If desired > actual, return ("scale_up", desired - actual).
+    - If desired < actual, return ("scale_down", actual - desired).
+    - If desired == actual, return ("noop", 0).
+  exercise: exercises/practice.py
+  function: reconcile_count
+  test_class: ReconcileCount
+  hint_levels:
+  - 'Validate if desired < 0 or actual < 0 and raise ValueError first.'
+  - Compare `desired` and `actual` to pick `"scale_up"`, `"scale_down"`, or `"noop"`.
+  - Ensure the second tuple element is always a non-negative integer count.
+- id: st14
+  type: explain
+  title: Explain control plane vs worker nodes and kubeconfig safety
+  prompt: In 2–4 sentences, explain the difference between a Kubernetes control plane node and a worker node, and why you should always check `kubectl config current-context` before applying changes.
+  rubric:
+  - Explain that the control plane manages API requests, cluster state (etcd), scheduling, and controllers, while worker nodes run application containers via kubelet.
+  - Explain that `current-context` selects the target cluster/namespace, so checking it prevents accidentally modifying production instead of a local kind cluster.
+  model_answer: The control plane runs `kube-apiserver`, `etcd`, `kube-scheduler`, and controllers to store and reconcile cluster state, whereas worker nodes run `kubelet` and your application containers. Checking `kubectl config current-context` before running commands confirms you are targeting your local `kind` cluster instead of accidentally modifying a staging or production cluster.
+- id: st15
+  type: terminal
+  title: 'Optional terminal: create and inspect a kind cluster'
+  guide: handson.md
+  check: Create a kind cluster, verify current-context, inspect nodes, and list pods in kube-system.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

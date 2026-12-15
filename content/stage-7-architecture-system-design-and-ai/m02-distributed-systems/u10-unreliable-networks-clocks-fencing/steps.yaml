@@ -1,0 +1,346 @@
+unit: s7.m02.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why timeouts cannot tell a crashed node from a slow one
+  body: |
+    In an asynchronous network, packets can be delayed, dropped, or reordered, and any server can freeze for seconds during a garbage-collection pause or disk I/O stall.
+    When Node A sends a request to Node B and receives no reply within a timeout, Node A cannot know whether:
+    - the request was lost on the way to B,
+    - B crashed before or after processing it, or
+    - B processed it and the response is still in flight.
+    Because of **partial failures**, distributed algorithms must assume any silent node might still be alive and about to wake up.
+- id: st02
+  type: read
+  title: Monotonic clocks vs wall clocks
+  body: |
+    Every machine has two different clocks:
+    - A **time-of-day (wall) clock** (`time.time()`) reports calendar time, but NTP synchronization can jump it **forward or backward**, breaking elapsed-time math and last-write-wins timestamps.
+    - A **monotonic clock** (`time.monotonic()`) only moves forward at a steady rate, making it the only safe clock for measuring timeouts and lease durations.
+    Even with monotonic clocks, different machines' crystals drift slightly, so lease checks subtract a **safety margin** before trusting a lease.
+- id: st03
+  type: predict
+  title: Wall clock jump vs monotonic elapsed time
+  code: |
+    wall_start, wall_end = 1700000100.0, 1700000095.0
+    mono_start, mono_end = 500.0, 502.5
+    print(wall_end - wall_start, mono_end - mono_start)
+  answer: 1
+  choices:
+  - text: 5.0 2.5
+    why: wall_end is 5 seconds earlier than wall_start due to an NTP backward jump, so the difference is negative.
+  - text: -5.0 2.5
+    why: The wall clock jumped backward by 5.0s (-5.0), while the monotonic clock accurately measured 2.5s elapsed.
+  - text: -5.0 -2.5
+    why: Monotonic clocks never move backward; 502.5 - 500.0 is +2.5.
+  - text: 0.0 2.5
+    why: Plain subtraction 1700000095.0 - 1700000100.0 yields -5.0.
+  hint_levels:
+  - "Subtract wall_start from wall_end: 1700000095.0 - 1700000100.0 = -5.0."
+  - "Subtract mono_start from mono_end: 502.5 - 500.0 = 2.5."
+  - Printing both gives -5.0 2.5.
+- id: st04
+  type: try
+  title: Apply a clock-drift safety margin to a lease check
+  task: Subtract safety_margin from lease_expiry so the almost-expired lease is treated as invalid and prints False.
+  starter: |
+    now_mono = 98.0
+    lease_expiry = 100.0
+    safety_margin = 5.0
+    still_valid = now_mono < lease_expiry
+    print(still_valid)
+  check:
+    stdout_line: 'False'
+- id: st05
+  type: code
+  title: Validate a lease with a monotonic safety margin
+  task: |
+    Write is_lease_valid(now_mono, lease_expiry_mono, safety_margin).
+    All three arguments are non-negative floats (or ints) measured on a monotonic clock.
+    Return True if and only if now_mono + safety_margin < lease_expiry_mono.
+    Return False when the remaining time is less than or equal to safety_margin (including already expired leases).
+  exercise: exercises/practice.py
+  function: is_lease_valid
+  test_class: IsLeaseValid
+  hint_levels:
+  - A lease is only safe to act on if the remaining duration (lease_expiry_mono - now_mono) is strictly greater than safety_margin.
+  - Equivalently, check now_mono + safety_margin < lease_expiry_mono.
+  - Return that boolean comparison directly.
+- id: st06
+  type: predict
+  title: How a GC pause creates a zombie writer without fencing
+  code: |
+    storage = {"val": "init", "max_token": 0}
+    def write(val, token):
+        if token <= storage["max_token"]:
+            return False
+        storage["val"] = val
+        storage["max_token"] = token
+        return True
+
+    r1 = write("from-new-leader", 34)
+    r2 = write("from-zombie-leader", 33)
+    print(r1, r2, storage["val"])
+  answer: 0
+  choices:
+  - text: True False from-new-leader
+    why: Token 34 advances max_token to 34, so the delayed write with stale token 33 is rejected.
+  - text: True True from-zombie-leader
+    why: Because 33 <= 34, the storage server rejects the stale write.
+  - text: False True from-zombie-leader
+    why: Token 34 > 0 succeeds first.
+  - text: True False init
+    why: Token 34 updates storage["val"] to "from-new-leader".
+  hint_levels:
+  - "First call: token 34 > 0 succeeds, setting val = \"from-new-leader\" and max_token = 34."
+  - "Second call: token 33 <= 34 returns False without touching storage[\"val\"]."
+  - The script prints True False from-new-leader.
+- id: st07
+  type: fix
+  title: Reject duplicate fencing tokens as well as smaller ones
+  task: |
+    Fix accept_token(max_seen, incoming).
+    A storage server must accept incoming only if it is strictly greater than max_seen.
+  starter: |
+    def accept_token(max_seen, incoming):
+        return incoming >= max_seen
+  solution: |
+    def accept_token(max_seen, incoming):
+        return incoming > max_seen
+  tests: |
+    assert accept_token(10, 11) is True
+    assert accept_token(10, 10) is False
+    assert accept_token(10, 9) is False
+  hint_levels:
+  - Check what happens when incoming == max_seen in the starter code.
+  - Each fencing token is strictly increasing; equal tokens are duplicates or replays and should be rejected.
+  - Change >= to >.
+  explanation: |-
+    Enforcing strict inequality (incoming > max_seen) prevents stale or replayed writes from overwriting newer state.
+    A single integer comparison runs in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: Fencing tokens defeat zombie leaders
+  body: |
+    Suppose Client 1 acquires a distributed lease, freezes for 20 seconds in a GC pause, and wakes up thinking it still owns the lock.
+    Meanwhile, the lock expired and Client 2 acquired it. Checking the lease locally inside Client 1 is never 100% safe because Client 1 could pause *right after* the check and *before* its write reaches storage!
+    The true fix is a **fencing token**: every time the lock service grants a lease, it issues a strictly increasing number (`33`, then `34`).
+    The storage server itself checks the token and rejects any write whose token is less than or equal to the highest token it has already processed.
+- id: st09
+  type: predict
+  title: Why Last-Write-Wins with wall clocks loses data
+  code: |
+    # Node A's clock is 100ms ahead of Node B's clock
+    write_a = (1000.100, "old-value")
+    write_b = (1000.050, "newer-real-time-value")
+    winner = max(write_a, write_b, key=lambda w: w[0])
+    print(winner[1])
+  answer: 1
+  choices:
+  - text: newer-real-time-value
+    why: LWW compares timestamps blindly, and 1000.100 > 1000.050 even though write_b happened later in reality.
+  - text: old-value
+    why: Clock skew makes write_a's timestamp larger, silently dropping write_b!
+  - text: '1000.1'
+    why: winner[1] prints the value string, not the timestamp.
+  - text: '1000.05'
+    why: winner[1] prints the winning value string ("old-value").
+  hint_levels:
+  - Compare the first elements of write_a (1000.100) and write_b (1000.050).
+  - max(...) selects write_a because 1000.100 > 1000.050.
+  - winner[1] prints old-value, showing how wall-clock LWW silently drops newer writes.
+- id: st10
+  type: parsons
+  title: Validate and apply a fenced write
+  task: Arrange the lines to apply a fenced write only when token > max_token and print the resulting value and max_token.
+  lines:
+  - 'data, max_token = "v1", 10'
+  - 'incoming_val, incoming_token = "v2", 12'
+  - 'if incoming_token > max_token:'
+  - '    data = incoming_val'
+  - '    max_token = incoming_token'
+  - 'print(data, max_token)'
+  expected_stdout: v2 12
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+    - 5
+  hint_levels:
+  - Initialize data/max_token and incoming_val/incoming_token first.
+  - Check if incoming_token > max_token before updating both data and max_token.
+  - Print data and max_token after the if block.
+- id: st11
+  type: code
+  title: Enforce fencing tokens on a storage server
+  task: |
+    Write apply_fenced_write(state, key, value, token).
+    state is a dict with keys "data" (a dict of key -> value) and "max_token" (an int).
+    Do not mutate state or state["data"] in place.
+    - If token <= state["max_token"], return (False, new_state) where new_state is a fresh copy with unchanged data and max_token.
+    - If token > state["max_token"], return (True, new_state) where new_state["data"][key] = value and new_state["max_token"] = token.
+  exercise: exercises/practice.py
+  function: apply_fenced_write
+  test_class: ApplyFencedWrite
+  hint_levels:
+  - "Copy state safely: new_state = {\"data\": dict(state[\"data\"]), \"max_token\": state[\"max_token\"]}."
+  - If token <= new_state["max_token"], return (False, new_state) immediately.
+  - Otherwise set new_state["data"][key] = value and new_state["max_token"] = token, then return (True, new_state).
+- id: st12
+  type: read
+  title: Hybrid Logical Clocks (HLC) combine physical time with causality
+  body: |
+    Pure physical clocks suffer from skew, while pure logical clocks cannot answer wall-clock queries ("events from the last 5 minutes").
+    A **Hybrid Logical Clock (HLC)** stores a pair `(l, c)`: `l` tracks the highest physical time seen so far, and `c` is a logical counter that breaks ties when `l` does not advance.
+    When a node with local physical time `pt` and HLC `(local_l, local_c)` receives a message carrying `(remote_l, remote_c)`:
+    - `new_l = max(pt, local_l, remote_l)`
+    - If `new_l == local_l == remote_l`: `new_c = max(local_c, remote_c) + 1`
+    - Else if `new_l == local_l`: `new_c = local_c + 1`
+    - Else if `new_l == remote_l`: `new_c = remote_c + 1`
+    - Else (`pt` is strictly ahead of both): `new_c = 0`.
+    This guarantees the receiver's new HLC is strictly greater than both its previous HLC and the sender's HLC!
+- id: st13
+  type: predict
+  title: Advancing an HLC when the remote clock is ahead
+  code: |
+    local_pt, local_l, local_c = 100, 100, 2
+    remote_l, remote_c = 105, 4
+    new_l = max(local_pt, local_l, remote_l)
+    if new_l == local_l == remote_l:
+        new_c = max(local_c, remote_c) + 1
+    elif new_l == local_l:
+        new_c = local_c + 1
+    elif new_l == remote_l:
+        new_c = remote_c + 1
+    else:
+        new_c = 0
+    print(new_l, new_c)
+  answer: 2
+  choices:
+  - text: 105 0
+    why: Because new_l equals remote_l (105), new_c must be remote_c + 1 (5) to stay strictly greater than (105, 4).
+  - text: 100 3
+    why: new_l = max(100, 100, 105) = 105, not 100.
+  - text: 105 5
+    why: new_l matches remote_l (105), so new_c = remote_c + 1 = 4 + 1 = 5.
+  - text: 105 3
+    why: new_l == remote_l takes remote_c + 1 (5), not local_c + 1 (3).
+  hint_levels:
+  - Compute new_l = max(100, 100, 105) = 105.
+  - "Check which branch matches: new_l == remote_l (105 == 105) is True while local_l is 100."
+  - Therefore new_c = remote_c + 1 = 5, printing 105 5.
+- id: st14
+  type: fix
+  title: Keep Lamport logical clocks strictly monotonic on receive
+  task: |
+    Fix lamport_receive(local_clock, remote_clock).
+    On receiving a message with remote_clock, return max(local_clock, remote_clock) + 1.
+  starter: |
+    def lamport_receive(local_clock, remote_clock):
+        return max(local_clock, remote_clock)
+  solution: |
+    def lamport_receive(local_clock, remote_clock):
+        return max(local_clock, remote_clock) + 1
+  tests: |
+    assert lamport_receive(3, 5) == 6
+    assert lamport_receive(7, 2) == 8
+    assert lamport_receive(4, 4) == 5
+  hint_levels:
+  - A receive event must have a timestamp strictly greater than both local_clock and remote_clock.
+  - Without + 1, lamport_receive(4, 4) returns 4 instead of 5.
+  - Add + 1 to max(local_clock, remote_clock).
+  explanation: |-
+    Incrementing max(local_clock, remote_clock) by 1 guarantees that if event A caused event B, timestamp(A) < timestamp(B).
+    This runs in O(1) time and O(1) space.
+- id: st15
+  type: predict
+  title: HLC resets logical counter when local physical time catches up
+  code: |
+    local_pt, local_l, local_c = 120, 110, 9
+    remote_l, remote_c = 115, 3
+    new_l = max(local_pt, local_l, remote_l)
+    if new_l == local_l == remote_l:
+        new_c = max(local_c, remote_c) + 1
+    elif new_l == local_l:
+        new_c = local_c + 1
+    elif new_l == remote_l:
+        new_c = remote_c + 1
+    else:
+        new_c = 0
+    print(new_l, new_c)
+  answer: 0
+  choices:
+  - text: 120 0
+    why: local_pt (120) is strictly greater than both local_l (110) and remote_l (115), so new_c resets to 0.
+  - text: 120 10
+    why: Since physical time strictly advanced past both logical times, the tie-breaking counter resets to 0.
+  - text: 115 4
+    why: new_l = max(120, 110, 115) = 120.
+  - text: 120 4
+    why: The else branch sets new_c = 0.
+  hint_levels:
+  - Compute new_l = max(120, 110, 115) = 120.
+  - "Compare 120 against local_l (110) and remote_l (115): neither equals 120."
+  - Execution enters the else branch, setting new_c = 0 and printing 120 0.
+- id: st16
+  type: code
+  title: Implement the Hybrid Logical Clock receive rule
+  task: |
+    Write hlc_receive(local_pt, local_l, local_c, remote_l, remote_c).
+    All five arguments are integers.
+    Compute new_l = max(local_pt, local_l, remote_l), and compute new_c using the HLC receive rules:
+    - If new_l == local_l and new_l == remote_l: new_c = max(local_c, remote_c) + 1
+    - Else if new_l == local_l: new_c = local_c + 1
+    - Else if new_l == remote_l: new_c = remote_c + 1
+    - Else: new_c = 0
+    Return (new_l, new_c).
+  exercise: exercises/practice.py
+  function: hlc_receive
+  test_class: HlcReceive
+  hint_levels:
+  - Start with new_l = max(local_pt, local_l, remote_l).
+  - Check the four mutually exclusive cases in order (both match, only local_l matches, only remote_l matches, else 0).
+  - Return the tuple (new_l, new_c).
+- id: st17
+  type: terminal
+  title: Simulate zombie-leader fencing and HLC updates in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain fencing tokens and clock pitfalls to a teammate
+  prompt: In two to four English sentences, explain why wall clocks are unsafe for measuring lease timeouts or ordering writes, and how fencing tokens protect storage from a paused zombie leader.
+  rubric:
+  - Explain that wall clocks can jump backward/forward via NTP and drift across nodes (causing broken timeouts or LWW data loss), so monotonic clocks are needed for durations.
+  - Explain that a client can still pause (e.g., GC pause) right after checking its lease locally.
+  - Explain that monotonically increasing fencing tokens let the storage server itself reject stale writes from an old leader.
+  model_answer: Wall clocks can jump forward or backward during NTP adjustments and differ across machines due to clock skew, making them unsafe for measuring lease durations or resolving concurrent writes with last-write-wins. Even with monotonic clocks, a leader can freeze in a GC pause right after checking its lease and later send a stale write after a new leader takes over. Issuing a monotonically increasing fencing token with each lease lets the storage server reject any write whose token is less than or equal to the highest token already applied.
+- id: st19
+  type: boss
+  title: Clocks, pauses, and fencing challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the HLC receive code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

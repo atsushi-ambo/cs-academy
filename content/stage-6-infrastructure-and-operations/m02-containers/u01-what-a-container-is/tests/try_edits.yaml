@@ -1,0 +1,2 @@
+- find: '"ns": "db-ns"'
+  replace: '"ns": "web-ns"'

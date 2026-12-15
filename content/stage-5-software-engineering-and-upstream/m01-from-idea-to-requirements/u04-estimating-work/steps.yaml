@@ -1,0 +1,241 @@
+unit: s5.m01.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why single-point estimates fail
+  body: |
+    A single number like "3 days" hides **uncertainty**.
+    In software engineering, rare surprises—legacy bugs, unclear APIs, or review delays—stretch tasks far more often than they shrink them.
+    **PERT three-point estimation** asks for three values: **optimistic** (`O`), most likely (`M`), and **pessimistic** (`P`).
+    The expected duration is `(O + 4 * M + P) / 6`, and the standard deviation (spread) is `(P - O) / 6`.
+- id: st02
+  type: predict
+  title: Compute a PERT expected duration
+  code: |
+    o, m, p = 2, 5, 14
+    expected = (o + 4 * m + p) / 6
+    print(expected)
+  choices:
+  - text: '6.0'
+    why: (2 + 20 + 14) / 6 = 36 / 6 = 6.0, pulled up by the 14-day pessimistic tail.
+  - text: '7.0'
+    why: 7.0 is the unweighted average (2 + 5 + 14) / 3, not PERT.
+  - text: '5.0'
+    why: 5.0 is only the most likely value M, ignoring the long pessimistic tail.
+  - text: '2.0'
+    why: 2.0 is the standard deviation (14 - 2) / 6, not the expected value.
+  answer: 0
+  hint_levels:
+  - Substitute O=2, M=5, P=14 into `(O + 4 * M + P) / 6`.
+  - Compute `2 + 20 + 14` = `36`.
+  - Divide `36 / 6` using float division.
+- id: st03
+  type: read
+  title: Break work down before estimating
+  body: |
+    Large tasks have wide gaps between `O` and `P`, which means high uncertainty.
+    A **work breakdown** splits a big feature into smaller tasks—design, schema migration, API endpoint, tests, and rollout—each small enough to spot hidden risks.
+    When summing independent tasks, expected durations add linearly, while total uncertainty grows more slowly (via the square root of the sum of variances).
+- id: st04
+  type: predict
+  title: Measure spread with PERT standard deviation
+  code: |
+    tasks = [("login", 1, 2, 3), ("payment", 2, 5, 14)]
+    spreads = [(name, (p - o) / 6) for name, o, m, p in tasks]
+    print(spreads)
+  choices:
+  - text: "[('login', 0.3333333333333333), ('payment', 2.0)]"
+    why: (3 - 1) / 6 = 1/3 and (14 - 2) / 6 = 2.0.
+  - text: "[('login', 2.0), ('payment', 6.0)]"
+    why: Those are expected durations, not spreads (p - o) / 6.
+  - text: "[('login', 2), ('payment', 12)]"
+    why: The formula divides (p - o) by 6.
+  - text: "[('login', 0.5), ('payment', 2.0)]"
+    why: (3 - 1) / 6 is 2 / 6 = 0.3333..., not 0.5.
+  answer: 0
+  hint_levels:
+  - For login, compute `(3 - 1) / 6`.
+  - For payment, compute `(14 - 2) / 6`.
+  - Both use `/` which returns floats.
+- id: st05
+  type: try
+  title: Reduce uncertainty by splitting a risky task
+  starter: |
+    o, p = 2, 20
+    sd = (p - o) / 6
+    print("high risk:", sd > 2.0)
+  task: Change `p` from `20` to `11` to model scoping out an unknown dependency so `high risk` becomes False.
+  check:
+    stdout_line: 'high risk: False'
+- id: st06
+  type: parsons
+  title: Compute average sprint velocity
+  task: Compute and print the average completed story points across three past sprints.
+  lines:
+  - history = [18, 22, 20]
+  - avg_velocity = sum(history) / len(history)
+  - print(avg_velocity)
+  expected_stdout: '20.0'
+- id: st07
+  type: read
+  title: Use historical velocity and a risk buffer
+  body: |
+    **Velocity** is the amount of work a team actually finishes per sprint, measured from past sprints—not wishful thinking.
+    When committing to a sprint or milestone, leave a **buffer** for bug fixes, code reviews, and interruptions instead of filling 100% of theoretical capacity.
+    Tracking estimated vs. actual effort helps calibrate future estimates.
+- id: st08
+  type: predict
+  title: Pack a sprint up to capacity
+  code: |
+    capacity = 10
+    backlog = [("A", 4), ("B", 5), ("C", 3)]
+    selected = []
+    used = 0
+    for name, pts in backlog:
+        if used + pts <= capacity:
+            selected.append(name)
+            used += pts
+    print(selected, used)
+  choices:
+  - text: "['A', 'B'] 9"
+    why: A (4) + B (5) = 9 <= 10; adding C (3) would make 12 > 10, so C is skipped.
+  - text: "['A', 'B', 'C'] 12"
+    why: Adding C exceeds capacity 10.
+  - text: "['A', 'C'] 7"
+    why: The loop iterates in backlog order and accepts B before checking C.
+  - text: "['A'] 4"
+    why: 4 + 5 = 9 fits within capacity 10.
+  answer: 0
+  hint_levels:
+  - "Start with `used = 0` and check A (4): 4 <= 10, so select A (`used = 4`)."
+  - "Check B (5): 4 + 5 = 9 <= 10, so select B (`used = 9`)."
+  - "Check C (3): 9 + 3 = 12 > 10, so skip C."
+- id: st09
+  type: fix
+  title: Fix PERT expected duration formula
+  task: 'Fix `pert_expected(o, m, p)` to return `(o + 4 * m + p) / 6` rounded to 2 decimal places.'
+  starter: |
+    def pert_expected(o, m, p):
+        return round((o + m + p) / 3, 2)
+  solution: |
+    def pert_expected(o, m, p):
+        return round((o + 4 * m + p) / 6, 2)
+  tests: |
+    assert pert_expected(2, 5, 14) == 6.0
+    assert pert_expected(1, 2, 3) == 2.0
+    assert pert_expected(1, 3, 10) == 3.83
+  hint_levels:
+  - The starter uses a simple average instead of PERT weights.
+  - PERT weights the most likely value `m` by 4 and divides the total by 6.
+  - Return `round((o + 4 * m + p) / 6, 2)`.
+  explanation: PERT weights the most likely estimate four times more heavily than the extremes while still pulling the mean toward long pessimistic tails.
+- id: st10
+  type: code
+  title: Estimate a multi-task project with PERT
+  task: 'Write `project_pert(tasks)`. `tasks` is a list of `(o, m, p)` tuples. Return `(total_expected, total_sd)` where `total_expected` is the sum of each task''s `(o + 4 * m + p) / 6` and `total_sd` is `sqrt(sum(((p - o) / 6) ** 2))`, both rounded to 2 decimal places.'
+  exercise: exercises/practice.py
+  function: project_pert
+  test_class: ProjectPertTests
+  hint_levels:
+  - Import `math` inside the function for `math.sqrt`.
+  - Sum `(o + 4 * m + p) / 6` for `total_expected`.
+  - Sum `((p - o) / 6) ** 2` for total variance, then take `math.sqrt(...)` and round both values to 2 decimals.
+- id: st11
+  type: predict
+  title: Compute safe sprint capacity with a buffer
+  code: |
+    history = [20, 24, 16]
+    avg = sum(history) / len(history)
+    safe = int(avg * 0.8)
+    print(safe)
+  choices:
+  - text: '16'
+    why: Average is 20.0, and 80% of 20.0 (leaving a 20% buffer) is 16.
+  - text: '20'
+    why: 20 is the raw average before applying the 20% buffer.
+  - text: '12'
+    why: 80% of 20 is 16, not 12.
+  - text: '19'
+    why: 20 * 0.8 = 16.0, which converts to 16.
+  answer: 0
+  hint_levels:
+  - Compute the average of `[20, 24, 16]`.
+  - Multiply by `0.8` to leave a 20% buffer.
+  - Convert to `int`.
+- id: st12
+  type: code
+  title: Select sprint items within buffered capacity
+  task: 'Write `plan_sprint(backlog, capacity)`. `backlog` is a list of `(task_id, points)` tuples in priority order, and `capacity` is a non-negative integer. Greedily add each item whose points fit in the remaining capacity (skipping items that do not fit, continuing to later items). Return a list of selected `task_id`s.'
+  exercise: exercises/practice.py
+  function: plan_sprint
+  test_class: PlanSprintTests
+  hint_levels:
+  - Track `remaining = capacity` and an empty `chosen` list.
+  - Loop through `(task_id, points)` in `backlog`.
+  - If `points <= remaining`, append `task_id` and subtract `points` from `remaining`.
+- id: st13
+  type: predict
+  title: Check estimate accuracy ratio
+  code: |
+    pairs = [(4, 5), (2, 2), (3, 6)]
+    ratios = [round(actual / est, 2) for est, actual in pairs]
+    print(ratios)
+  choices:
+  - text: '[1.25, 1.0, 2.0]'
+    why: 5/4 = 1.25, 2/2 = 1.0, and 6/3 = 2.0.
+  - text: '[0.8, 1.0, 0.5]'
+    why: The expression divides actual by est, not est by actual.
+  - text: '[1, 1, 2]'
+    why: Float division `/` produces floats even after round(..., 2).
+  - text: '[1.25, 1.0, 1.5]'
+    why: 6 / 3 is 2.0, not 1.5.
+  answer: 0
+  hint_levels:
+  - Notice the tuple order is `(est, actual)`.
+  - "Compute `actual / est` for each pair: `5/4`, `2/2`, `6/3`."
+  - Apply `round(..., 2)` to each float.
+- id: st14
+  type: code
+  title: Flag high-uncertainty tasks for breakdown
+  task: 'Write `needs_breakdown(tasks, max_sd)`. `tasks` is a list of `(name, o, m, p)` tuples. Return the names (in input order) of tasks whose PERT standard deviation `(p - o) / 6` strictly exceeds `max_sd`.'
+  exercise: exercises/practice.py
+  function: needs_breakdown
+  test_class: NeedsBreakdownTests
+  hint_levels:
+  - Loop over `(name, o, m, p)` in `tasks`.
+  - Compute `sd = (p - o) / 6`.
+  - Append `name` if `sd > max_sd`.
+- id: st15
+  type: explain
+  title: Explain a three-point estimate to a manager
+  prompt: 'Write 2–4 English sentences. A manager asks for a single-number date for an unfamiliar third-party API integration. Explain why you give a PERT range (optimistic, most likely, pessimistic) and how you would narrow the uncertainty.'
+  rubric:
+  - Explains that a single-point estimate hides tail risks and uncertainty.
+  - Proposes a concrete way to reduce uncertainty (such as breaking the work down or running a small spike/prototype).
+  model_answer: A single-point date hides the risk of API quirks or missing documentation, which usually push schedules out rather than pulling them in. Using a PERT three-point range shows both the likely effort and the pessimistic tail so stakeholders can plan a buffer. To narrow that uncertainty, I would split the integration into smaller tasks and run a half-day spike against the sandbox API first.
+- id: st16
+  type: terminal
+  title: Run the PERT estimator locally
+  guide: handson.md
+  check: Run the unit tests and compute a PERT total for your own 3-task plan.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

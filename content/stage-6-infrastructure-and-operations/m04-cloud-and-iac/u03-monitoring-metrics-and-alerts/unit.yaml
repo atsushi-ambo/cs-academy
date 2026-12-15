@@ -1,0 +1,49 @@
+id: s6.m04.u03
+title: Monitoring, metrics, and alerts
+stage: 6
+module: Cloud and Infrastructure as Code
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u06
+objectives:
+- Use the Four Golden Signals (latency, traffic, errors, saturation) and tail percentiles (p95, p99) instead of averages alone.
+- Calculate SLI, SLO error budgets, and remaining budget.
+- Model alert evaluation states (ok, pending, firing) with consecutive windows to prevent alert fatigue.
+skills:
+- ops.observability
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Google SRE Book - Monitoring Distributed Systems
+  url: https://sre.google/sre-book/monitoring-distributed-systems/
+- kind: official_doc
+  title: Google SRE Book - Service Level Objectives
+  url: https://sre.google/sre-book/service-level-objectives/
+- kind: official_doc
+  title: Prometheus Alerting Rules
+  url: https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+vocab:
+- en: Golden Signals
+  ja: 監視の4大指標（レイテンシ・トラフィック・エラー・サチュレーション）
+- en: percentile
+  ja: データを小さい順に並べたとき上位・下位何%の位置にあるかを示す値（p95, p99など）
+- en: SLI
+  ja: サービス品質を実測する指標（Service Level Indicator）
+- en: SLO
+  ja: SLIに対して設定する達成目標値（Service Level Objective）
+- en: error budget
+  ja: SLOを満たしつつ許容できる失敗の余力（1 - SLO）
+- en: alert fatigue
+  ja: 過剰な誤報やノイズ通知により重要なアラートを見逃す現象
+- en: pending state
+  ja: 閾値を超過したが継続時間条件（for）を満たす前の待機状態
+- en: saturation
+  ja: CPU・メモリ・キューなど資源の逼迫度合い

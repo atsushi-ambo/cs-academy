@@ -1,0 +1,51 @@
+id: s7.m03.u06
+title: Consistent hashing and virtual nodes
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u02
+- s7.m03.u01
+objectives:
+- Explain why naive modulo hashing causes massive cache misses when server counts change.
+- Place servers and keys onto a hash ring and perform clockwise lookups with binary search.
+- Use virtual nodes (vnodes) to smooth load variance and prevent hotspots.
+- Measure key remapping ratios when nodes join or leave a cluster.
+skills:
+- sysdesign.consistent-hashing
+- sysdesign.virtual-nodes
+- sysdesign.sharding
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python bisect module
+  url: https://docs.python.org/3/library/bisect.html
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+vocab:
+- en: hash ring
+  ja: ハッシュ値空間を円環状に見立ててノードとキーを配置する構造
+- en: consistent hashing
+  ja: ノード増減時のキー再配置を最小限に抑えるハッシュ分散手法
+- en: virtual node
+  ja: 1台の物理サーバーをリング上の複数位置に配置する仮想ノード
+- en: clockwise lookup
+  ja: キーの位置から時計回りに最初に見つかるノードを担当先とする探索
+- en: hotspot
+  ja: 特定のサーバーに負荷が極端に偏る現象
+- en: key remapping
+  ja: クラスタ構成変更に伴いキーの担当ノードが変わること
+- en: modulo hashing
+  ja: ハッシュ値をサーバー台数で割った余りで割り当てる単純な分散方式
+- en: load variance
+  ja: ノード間でのデータ量やリクエスト数のばらつき

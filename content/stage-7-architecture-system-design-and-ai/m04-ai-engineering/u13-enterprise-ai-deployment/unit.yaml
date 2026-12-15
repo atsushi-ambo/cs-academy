@@ -1,0 +1,55 @@
+id: s7.m04.u13
+title: 'Enterprise AI deployment: RBAC, audit logs, and SLOs'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u11
+- s7.m04.u12
+objectives:
+- Enforce multi-tenant isolation and role-based access control (RBAC) before retrieval or tool calls.
+- Append and verify tamper-evident hash-chained audit log entries with SHA-256.
+- Compute availability, p95 latency, and remaining error budget against production SLOs.
+- Decide when to freeze AI feature rollouts based on SLO compliance.
+skills:
+- ai.enterprise-rbac
+- ai.audit-logging
+- ai.slo-error-budgets
+- ai.tenant-isolation
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+- kind: official_doc
+  title: Python math.ceil documentation
+  url: https://docs.python.org/3/library/math.html#math.ceil
+- kind: official_doc
+  title: Google SRE Book — Service Level Objectives
+  url: https://sre.google/sre-book/service-level-objectives/
+vocab:
+- en: RBAC
+  ja: ロールベースアクセス制御（役割に応じて操作権限を付与・制限する方式）
+- en: tenant isolation
+  ja: テナント分離（顧客組織ごとにデータとアクセス境界を厳格に隔離する設計）
+- en: audit log
+  ja: 監査ログ（誰がいつ何を実行し許可・拒否されたかを追跡する記録）
+- en: hash chain
+  ja: ハッシュ連鎖（前の記録のハッシュを含めて署名し改ざんを検知する構造）
+- en: SLO
+  ja: サービスレベル目標（可用性やp95レイテンシなど運用で守るべき数値目標）
+- en: error budget
+  ja: エラーバジェット（SLO違反までに許容される失敗率・失敗件数の余力）
+- en: p95 latency
+  ja: p95レイテンシ（全リクエストの95%がこの時間以内に完了する応答時間）
+- en: release freeze
+  ja: リリース凍結（エラーバジェット枯渇時に機能追加を止め信頼性改善を優先する運用）

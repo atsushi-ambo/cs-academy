@@ -1,0 +1,2 @@
+- find: buy_limit = 10000
+  replace: buy_limit = 10100

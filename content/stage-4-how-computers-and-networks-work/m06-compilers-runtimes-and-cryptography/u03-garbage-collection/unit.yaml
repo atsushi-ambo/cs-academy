@@ -1,0 +1,46 @@
+id: s4.m06.u03
+title: Garbage collection (reference counting and mark-and-sweep)
+stage: 4
+module: Compilers, Runtimes, and Cryptography
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s4.m01.u04
+- s2.m06.u03
+objectives:
+- Model heap objects and pointers as a directed graph rooted at stack frames and globals.
+- Simulate reference counting and explain why unreachable reference cycles leak memory.
+- Implement mark-and-sweep garbage collection via graph traversal from the root set.
+skills:
+- runtimes.garbage-collection
+- algorithms.graph-reachability
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python gc module (Garbage Collector interface)
+  url: https://docs.python.org/3.13/library/gc.html
+vocab:
+- en: garbage collection
+  ja: ガベージコレクション
+- en: reference counting
+  ja: 参照カウント
+- en: reference cycle
+  ja: 循環参照
+- en: root set
+  ja: ルート集合
+- en: reachability
+  ja: 到達可能性
+- en: mark-and-sweep
+  ja: マークアンドスイープ
+- en: tri-color marking
+  ja: 三色マーキング
+- en: generational GC
+  ja: 世代別GC

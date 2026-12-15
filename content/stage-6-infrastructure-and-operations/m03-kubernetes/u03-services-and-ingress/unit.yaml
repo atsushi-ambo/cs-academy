@@ -1,0 +1,50 @@
+id: s6.m03.u03
+title: Services and Ingress
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u02
+objectives:
+- Explain why Kubernetes Services provide a stable virtual IP and DNS name in front of ephemeral Pods.
+- Distinguish ClusterIP, NodePort, LoadBalancer, and Ingress (HTTP host/path routing).
+- Compute Service endpoints from Ready Pods and match HTTP requests against Ingress rules.
+skills:
+- ops.k8s-networking
+- ops.k8s-services-ingress
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Basics - Expose your app
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/expose/expose-intro/
+- kind: official_doc
+  title: Kubernetes Services
+  url: https://kubernetes.io/docs/concepts/services-networking/service/
+- kind: official_doc
+  title: Kubernetes Ingress
+  url: https://kubernetes.io/docs/concepts/services-networking/ingress/
+vocab:
+- en: Service
+  ja: 入れ替わるPod群に安定した仮想IPとDNS名を提供するリソース
+- en: ClusterIP
+  ja: クラスタ内部からのみ到達可能なServiceのデフォルト種別
+- en: NodePort
+  ja: 各ノードの特定ポートでServiceを外部公開する方式
+- en: LoadBalancer
+  ja: クラウドの外部ロードバランサを自動構成して公開するService種別
+- en: Endpoint
+  ja: Serviceがトラフィック転送先として登録するReady状態のPod IPとポート
+- en: targetPort
+  ja: Serviceが転送先Podのコンテナ上で接続するポート番号
+- en: Ingress
+  ja: HTTPのホスト名やパスに基づいてServiceへ振り分けるL7ルーティング定義
+- en: cluster DNS
+  ja: クラスタ内でService名をIPアドレスへ解決するCoreDNSの仕組み

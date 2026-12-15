@@ -1,0 +1,2 @@
+- find: 'commit = "feat: rename user_id to account_id"'
+  replace: 'commit = "feat!: rename user_id to account_id"'

@@ -1,0 +1,2 @@
+- find: LIKE '%alex'
+  replace: LIKE 'alex%'

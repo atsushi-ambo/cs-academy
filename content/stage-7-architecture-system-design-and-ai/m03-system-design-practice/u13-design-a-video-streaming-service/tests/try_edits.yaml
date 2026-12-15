@@ -1,0 +1,2 @@
+- find: bw_kbps = 1200
+  replace: bw_kbps = 3500

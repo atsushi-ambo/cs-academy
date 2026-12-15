@@ -64,8 +64,8 @@ class API:
         return result
 
 
-def socketpair_api(learning):
-    handler = handler_for(learning, TEST_PORT)
+def socketpair_api(learning, extra_hosts=None):
+    handler = handler_for(learning, TEST_PORT, extra_hosts=extra_hosts)
 
     @contextmanager
     def connection():

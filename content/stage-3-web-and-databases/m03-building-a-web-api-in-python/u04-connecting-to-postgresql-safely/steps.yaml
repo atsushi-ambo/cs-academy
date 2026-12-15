@@ -1,0 +1,279 @@
+unit: s3.m03.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Separate SQL code from user data
+  body: |
+    A **parameterized query** keeps the SQL structure fixed and passes user values separately via a **placeholder**
+    (`%s` in PostgreSQL's `psycopg`, `?` in Python's built-in `sqlite3`).
+    Because each **bind parameter** is sent as data, **SQL injection** strings like `' OR '1'='1` are matched literally as text instead of altering the query.
+    Remember that a **single-element tuple** in Python requires a trailing comma: `(email,)`, not `(email)`.
+- id: st02
+  type: predict
+  title: Parameterized query neutralizes SQL injection
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (id INT, email TEXT)")
+    conn.execute("INSERT INTO users VALUES (1, 'ada@example.com')")
+    attack = "' OR '1'='1"
+    rows = conn.execute("SELECT email FROM users WHERE email = ?", (attack,)).fetchall()
+    print(len(rows))
+  choices:
+  - text: '0'
+    why: The attack string is bound as a literal value, and no user has that email.
+  - text: '1'
+    why: Parameter binding prevents OR '1'='1 from being parsed as SQL logic.
+  - text: '2'
+    why: There is only 1 row in users, and it does not match the attack literal.
+  - text: None
+    why: fetchall() returns an empty list [], whose len() is 0.
+  answer: 0
+  hint_levels:
+  - Because `?` binds attack as plain text, SQL looks for email literally equal to "' OR '1'='1".
+  - No row has that email, so fetchall() returns [].
+  - len([]) prints 0.
+- id: st03
+  type: try
+  title: Fix the single-element tuple
+  task: Add a trailing comma to params = (email) so the query runs and prints ada@example.com.
+  starter: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (email TEXT)")
+    conn.execute("INSERT INTO users VALUES ('ada@example.com')")
+    email = "ada@example.com"
+    params = (email)
+    if isinstance(params, tuple):
+        print(conn.execute("SELECT email FROM users WHERE email = ?", params).fetchone()[0])
+    else:
+        print("not a tuple")
+  check:
+    stdout_line: ada@example.com
+- id: st04
+  type: fix
+  title: Replace f-string SQL with a parameter
+  task: |
+    Fix get_note_title(conn, note_id) so it uses a parameterized query (?) instead of string formatting,
+    returning the title string or None if not found.
+  starter: |
+    def get_note_title(conn, note_id):
+        row = conn.execute(f"SELECT title FROM notes WHERE id = {note_id}").fetchone()
+        return row[0] if row else None
+  solution: |
+    def get_note_title(conn, note_id):
+        row = conn.execute("SELECT title FROM notes WHERE id = ?", (note_id,)).fetchone()
+        return row[0] if row else None
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE notes (id TEXT, title TEXT)")
+    conn.execute("INSERT INTO notes VALUES ('n1', 'Hello')")
+    assert get_note_title(conn, "n1") == "Hello"
+    assert get_note_title(conn, "' OR '1'='1") is None
+  hint_levels:
+  - Replace the f-string with a plain string containing `?`.
+  - Pass `(note_id,)` as the second argument to conn.execute.
+  - Return row[0] if row else None.
+  explanation: Parameterizing note_id ensures both normal IDs and malicious strings are treated strictly as data values.
+- id: st05
+  type: code
+  title: Look up a user safely by email
+  task: |
+    Write find_user_by_email(conn, email). Run a parameterized query selecting (id, email)
+    from table users where email = ?, and return the tuple or None if not found.
+  exercise: exercises/practice.py
+  function: find_user_by_email
+  test_class: FindUserByEmail
+  hint_levels:
+  - Use SELECT id, email FROM users WHERE email = ?.
+  - Pass (email,) with a trailing comma as the parameter tuple.
+  - Return .fetchone().
+- id: st06
+  type: read
+  title: Allowlists for ORDER BY and dynamic IN clauses
+  body: |
+    Placeholders (`%s` or `?`) only bind values—never table names, column names, or `ASC`/`DESC`.
+    For user-selected sorting, map input through a strict **identifier allowlist** dict and raise `ValueError` on unknown values.
+    For a variable-length `IN (...)` clause, generate one `?` (or `%s` in PostgreSQL) per element and pass the values as parameters.
+- id: st07
+  type: predict
+  title: Named placeholders in SQL queries
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE items (name TEXT, price INT)")
+    conn.executemany("INSERT INTO items VALUES (?, ?)", [("Pen", 200), ("Book", 1500)])
+    rows = conn.execute(
+        "SELECT name FROM items WHERE price >= :min_price ORDER BY name",
+        {"min_price": 500},
+    ).fetchall()
+    print([r[0] for r in rows])
+  choices:
+  - text: "['Pen', 'Book']"
+    why: Pen has price 200, which is less than 500.
+  - text: "['Book']"
+    why: Named placeholder :min_price binds 500, matching only Book (1500).
+  - text: "['Pen']"
+    why: 200 is not >= 500.
+  - text: '[]'
+    why: Book (1500) satisfies price >= 500.
+  answer: 1
+  hint_levels:
+  - :min_price is replaced with 500 from the parameter dict.
+  - Compare Pen (200) and Book (1500) against >= 500.
+  - Only ['Book'] matches.
+- id: st08
+  type: predict
+  title: Generate placeholders for an IN clause
+  code: |
+    ids = [10, 20, 30]
+    placeholders = ", ".join("?" for _ in ids)
+    sql = f"SELECT id FROM users WHERE id IN ({placeholders})"
+    print(sql)
+  choices:
+  - text: SELECT id FROM users WHERE id IN (?, ?, ?)
+    why: One "?" placeholder is generated for each of the 3 elements in ids.
+  - text: SELECT id FROM users WHERE id IN (10, 20, 30)
+    why: The generator emits "?" placeholders, not the raw values.
+  - text: SELECT id FROM users WHERE id IN (???)
+    why: '", ".join(...) puts a comma and space between each "?".'
+  - text: SELECT id FROM users WHERE id IN (?)
+    why: There are 3 items in ids, producing 3 placeholders.
+  answer: 0
+  hint_levels:
+  - Count how many elements are in ids (3).
+  - Join three "?" strings with ", ".
+  - Substitute "?, ?, ?" into the f-string.
+- id: st09
+  type: parsons
+  title: Insert and query with parameters
+  task: Arrange the lines to insert a user with parameters and print their email.
+  lines:
+  - import sqlite3
+  - conn = sqlite3.connect(":memory:")
+  - conn.execute("CREATE TABLE users (id INT, email TEXT)")
+  - conn.execute("INSERT INTO users VALUES (?, ?)", (1, "ada@x.com"))
+  - row = conn.execute("SELECT email FROM users WHERE id = ?", (1,)).fetchone()
+  - print(row[0])
+  expected_stdout: ada@x.com
+- id: st10
+  type: code
+  title: Sort products with an identifier allowlist
+  task: |
+    Write list_products_sorted(conn, sort_by="name", direction="asc").
+    Allow only sort_by in {"name", "price"} and direction (case-insensitive) in {"asc", "desc"};
+    otherwise raise ValueError. Query SELECT name, price FROM products ordered by the allowlisted column
+    and direction (with ", name ASC" as tie-breaker) and return .fetchall().
+  exercise: exercises/practice.py
+  function: list_products_sorted
+  test_class: ListProductsSorted
+  hint_levels:
+  - 'Define allowed_cols = {"name": "name", "price": "price"} and allowed_dirs = {"asc": "ASC", "desc": "DESC"}.'
+  - Raise ValueError if sort_by or direction.lower() is not in the allowlists.
+  - Interpolate only the allowlisted dict values into ORDER BY {col} {dir_sql}, name ASC.
+- id: st11
+  type: read
+  title: DSNs, environment variables, and connection pools
+  body: |
+    Never commit PostgreSQL passwords into source code. Read the **DSN** from an environment variable
+    such as `DATABASE_URL` (e.g., `postgresql://app:pass@db.internal:5432/notes`).
+    In production APIs, use a **connection pool** (like `psycopg_pool.ConnectionPool`) and `with` blocks so connections are returned cleanly even on errors.
+- id: st12
+  type: predict
+  title: Check PostgreSQL vs SQLite placeholder styles
+  code: |
+    def format_sql(driver):
+        placeholder = "%s" if driver == "psycopg" else "?"
+        return f"SELECT id FROM users WHERE email = {placeholder}"
+
+    print(format_sql("psycopg"))
+  choices:
+  - text: SELECT id FROM users WHERE email = ?
+    why: The driver argument is "psycopg", which selects "%s".
+  - text: SELECT id FROM users WHERE email = %s
+    why: psycopg (PostgreSQL) uses %s as its positional placeholder.
+  - text: SELECT id FROM users WHERE email = $1
+    why: format_sql chooses "%s" for psycopg and "?" otherwise.
+  - text: SELECT id FROM users WHERE email = :email
+    why: The function uses positional placeholders, not named ones.
+  answer: 1
+  hint_levels:
+  - Check the condition `driver == "psycopg"`.
+  - It is True, so placeholder is "%s".
+  - Substitute "%s" into the SQL template.
+- id: st13
+  type: predict
+  title: Guard against empty IN lists
+  code: |
+    def query_ids(ids):
+        if not ids:
+            return "SKIP"
+        return ", ".join("%s" for _ in ids)
+
+    print(query_ids([]), "|", query_ids([1, 2]))
+  choices:
+  - text: ' | %s, %s'
+    why: When ids is empty, the early return produces "SKIP".
+  - text: SKIP | %s, %s
+    why: Empty lists return "SKIP" to avoid invalid SQL `IN ()`; two IDs produce "%s, %s".
+  - text: SKIP | %s
+    why: '[1, 2] has two elements, producing "%s, %s".'
+  - text: SKIP | 1, 2
+    why: The generator emits "%s" placeholders, not the numbers themselves.
+  answer: 1
+  hint_levels:
+  - Trace query_ids([]) -> hits `if not ids:` -> returns "SKIP".
+  - Trace query_ids([1, 2]) -> joins two "%s" strings with ", ".
+  - Print both separated by " | ".
+- id: st14
+  type: code
+  title: Query multiple users with dynamic IN placeholders
+  task: |
+    Write find_users_by_ids(conn, user_ids). If user_ids is empty, return [] immediately.
+    Otherwise build the exact number of "?" placeholders for `WHERE id IN (...)`, pass tuple(ids)
+    as bind parameters, order by id, and return [(id, name), ...].
+  exercise: exercises/practice.py
+  function: find_users_by_ids
+  test_class: FindUsersByIds
+  hint_levels:
+  - Convert user_ids to a list and return [] if it is empty.
+  - Build placeholders = ", ".join("?" for _ in ids).
+  - Execute SELECT id, name FROM users WHERE id IN ({placeholders}) ORDER BY id with tuple(ids).
+- id: st15
+  type: explain
+  title: Explain parameterized queries and identifier allowlists
+  prompt: In 2-4 English sentences, explain why parameterized queries stop SQL injection, and how you safely handle a user-chosen ORDER BY column when placeholders cannot bind identifiers.
+  rubric:
+  - Explain that parameterized queries separate SQL syntax from bound data values.
+  - State that placeholders cannot bind SQL identifiers such as column names or ASC/DESC.
+  - Explain using a strict allowlist (whitelist) dictionary and rejecting unknown inputs.
+  model_answer: Parameterized queries send the SQL template and user values separately, so the database treats bound values strictly as data rather than executable SQL. Because placeholders cannot bind column names or sort directions, dynamic ORDER BY clauses must map user input through a strict allowlist dictionary and reject any unrecognized value with an error.
+- id: st16
+  type: terminal
+  title: Compare unsafe f-string vs parameterized query
+  guide: handson.md
+  check: Verify the f-string query leaks rows while the parameterized query returns [].
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st07
+  - st08
+  - st12
+  - st13
+  - st05
+  - st10
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st08
+  - st12
+  - st13
+  vocab: true

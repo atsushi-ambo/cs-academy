@@ -1,0 +1,49 @@
+id: s3.m01.u03
+title: HTML and CSS basics
+stage: 3
+module: How the Web Works
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s3.m01.u02
+objectives:
+- Read and build semantic HTML elements with attributes and safe text escaping.
+- Predict which CSS rule wins using selector specificity (ID, class, element).
+- Calculate rendered element size with the CSS box model (content-box vs border-box).
+skills:
+- html.elements-and-escaping
+- css.specificity
+- css.box-model
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MDN HTML basics
+  url: https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content
+- kind: official_doc
+  title: MDN CSS box model and specificity
+  url: https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics
+vocab:
+- en: HTML element
+  ja: HTML要素（開始タグ・内容・終了タグ）
+- en: attribute
+  ja: HTML要素に付ける属性（hrefやclassなど）
+- en: semantic HTML
+  ja: 意味に合ったタグを選ぶHTML記述
+- en: HTML escaping
+  ja: 特殊文字（<, >, &）を文字参照に変換すること
+- en: CSS selector
+  ja: スタイル適用対象を選ぶCSSセレクタ
+- en: specificity
+  ja: CSSルールの優先度を決める詳細度
+- en: box model
+  ja: content・padding・border・marginの箱構造
+- en: border-box
+  ja: widthにpaddingとborderを含めるbox-sizing設定

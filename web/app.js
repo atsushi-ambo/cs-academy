@@ -6,6 +6,7 @@ const kinds = {read: "Read", predict: "Predict", try: "Try it", parsons: "Parson
   fix: "Fix the bug", code: "Code", terminal: "Terminal", explain: "Explain", boss: "Boss"};
 const questNames = {step: "ステップを進める", code: "コード課題に合格", review: "今日の復習"};
 let busy = false;
+let vocabCache = null;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -148,43 +149,125 @@ async function today(view) {
   draw();
   quests.append(label, list);
   view.append(panel, stats, quests);
+
+  if (Array.isArray(data.calendar) && data.calendar.length) {
+    const cal = node("section", undefined, "card compact");
+    const activeDays = data.calendar.filter((day) => day.xp > 0).length;
+    const recentWeek = data.calendar.slice(-7).filter((day) => day.xp > 0).length;
+    const head = node("div", undefined, "calendar-legend");
+    head.append(
+      node("h2", "学習カレンダー（直近35日）"),
+      node("span", `今週 ${recentWeek} 日 · 合計 ${activeDays} 日学習`, "meta"),
+    );
+    const grid = node("div", undefined, "calendar-grid");
+    grid.setAttribute("aria-label", `直近35日の学習記録: ${activeDays}日学習`);
+    for (const day of data.calendar) {
+      const cell = node("span", "", "calendar-cell");
+      cell.setAttribute("data-level", String(day.level));
+      cell.setAttribute("title", `${day.date}: ${day.xp} XP`);
+      grid.append(cell);
+    }
+    cal.append(head, grid);
+    view.append(cal);
+  }
 }
 
 async function path(view) {
   const {stages} = await api("path");
   const panel = card("Path");
   const labels = {outline: "目次のみ", draft: "下書き", published: "公開済み", completed: "修了"};
-  for (const stage of stages) {
-    const section = node("details");
-    section.open = stage.modules.some((module) => module.units.some((unit) => unit.total));
-    const stageMeta = stage.playable_units
-      ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了)` : "";
-    section.append(node("summary", `Stage ${stage.number} · ${stage.title}${stageMeta}`));
-    for (const module of stage.modules) {
-      const list = node("ul", undefined, "path-units");
-      for (const unit of module.units) {
-        const item = node("li");
-        const title = node("strong", unit.title);
-        if (unit.total && typeof unit.stars === "number") {
-          const stars = node("span", "★".repeat(unit.stars) + "☆".repeat(3 - unit.stars), "stars");
-          stars.setAttribute("title", unit.next_star ?? "");
-          title.append(stars);
-        }
-        const metaText = `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`
-          + (unit.total && unit.next_star ? ` · ${unit.next_star}` : "");
-        item.append(title, node("span", metaText, "meta"));
-        if (unit.blockers.length) {
-          item.append(node("p", `先に修了またはスキップ: ${unit.blockers.map((other) => other.title).join("、")}`));
-        } else if (unit.total) {
-          item.append(link(unit.status === "completed" ? "振り返る" : "開く", `play/${unit.id}`));
-        }
-        if (unit.placement) item.append(link("実力診断", `placement/${unit.id}`, "button secondary"));
-        list.append(item);
-      }
-      section.append(node("h2", module.title), list);
-    }
-    panel.append(section);
+  const controls = node("div", undefined, "path-controls");
+  const search = node("input", undefined, "path-search");
+  search.type = "search";
+  search.placeholder = "ユニット名・モジュール名で検索…";
+  search.setAttribute("aria-label", "ユニットを検索");
+  const filterGroup = node("div", undefined, "filter-group");
+  filterGroup.setAttribute("role", "group");
+  filterGroup.setAttribute("aria-label", "表示フィルタ");
+  let activeFilter = "all";
+  const filterDefs = [["all", "すべて"], ["unfinished", "未修了"], ["playable", "学習可能"]];
+  const filterButtons = filterDefs.map(([key, text]) => {
+    const btn = button(text, () => {
+      activeFilter = key;
+      for (const [k, el] of filterButtons) el.setAttribute("aria-pressed", k === activeFilter ? "true" : "false");
+      renderStages();
+    }, "filter-btn");
+    btn.setAttribute("aria-pressed", key === activeFilter ? "true" : "false");
+    filterGroup.append(btn);
+    return [key, btn];
+  });
+  let allOpen = null;
+  const toggleAll = button("すべて折りたたむ", () => {
+    allOpen = allOpen === false;
+    toggleAll.textContent = allOpen ? "すべて折りたたむ" : "すべて展開";
+    renderStages();
+  }, "filter-btn");
+  controls.append(search, filterGroup, toggleAll);
+  const stageList = node("div");
+  panel.append(controls, stageList);
+
+  function matchesUnit(unit, moduleTitle, query) {
+    if (activeFilter === "unfinished" && unit.status === "completed") return false;
+    if (activeFilter === "playable" && !unit.total) return false;
+    if (!query) return true;
+    const hay = `${unit.id} ${unit.title} ${moduleTitle}`.toLowerCase();
+    return hay.includes(query);
   }
+
+  function renderStages() {
+    const query = (search.value ?? "").trim().toLowerCase();
+    const firstActiveStage = stages.find((st) =>
+      st.modules.some((m) => m.units.some((u) => u.total && u.status !== "completed")),
+    )?.number ?? stages[0]?.number;
+    const sections = [];
+    for (const stage of stages) {
+      const matchedModules = stage.modules
+        .map((module) => ({
+          ...module,
+          units: module.units.filter((unit) => matchesUnit(unit, module.title, query)),
+        }))
+        .filter((module) => module.units.length > 0);
+      if (!matchedModules.length) continue;
+      const section = node("details");
+      section.open = allOpen !== null ? allOpen
+        : Boolean(query) || activeFilter !== "all" || stage.number === firstActiveStage;
+      const stageMeta = stage.playable_units
+        ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了)` : "";
+      section.append(node("summary", `Stage ${stage.number} · ${stage.title}${stageMeta}`));
+      for (const module of matchedModules) {
+        const list = node("ul", undefined, "path-units");
+        for (const unit of module.units) {
+          const item = node("li");
+          const title = node("strong", unit.title);
+          if (unit.total && typeof unit.stars === "number") {
+            const stars = node("span", "★".repeat(unit.stars) + "☆".repeat(3 - unit.stars), "stars");
+            stars.setAttribute("title", unit.next_star ?? "");
+            title.append(stars);
+          }
+          const metaText = `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`
+            + (unit.total && unit.next_star ? ` · ${unit.next_star}` : "");
+          item.append(title, node("span", metaText, "meta"));
+          if (unit.blockers.length) {
+            item.append(node("p", `先に修了またはスキップ: ${unit.blockers.map((other) => other.title).join("、")}`));
+          } else if (unit.total) {
+            item.append(link(unit.status === "completed" ? "振り返る" : "開く", `play/${unit.id}`));
+          }
+          if (unit.placement) item.append(link("実力診断", `placement/${unit.id}`, "button secondary"));
+          list.append(item);
+        }
+        section.append(node("h2", module.title), list);
+      }
+      sections.push(section);
+    }
+    if (!sections.length) {
+      stageList.replaceChildren(node("p", "条件に一致するユニットはありません。", "meta"));
+    } else {
+      stageList.replaceChildren(...sections);
+    }
+  }
+
+  search.addEventListener("input", renderStages);
+  renderStages();
   view.append(panel);
 }
 
@@ -210,9 +293,9 @@ function feedback(buttons, chosen, result) {
 }
 
 function nextButton(view, resume) {
-  const next = button("次のステップ", resume);
+  const next = button("次のステップ", resume, "button button-mobile-full");
   view.append(next);
-  next.focus();
+  next.focus?.();
 }
 
 function hints(parent, step, message, send) {
@@ -265,6 +348,33 @@ function parsons(panel, step, send, message, resume) {
   panel.append(placed, reset, check);
 }
 
+function insertSnippet(area, text, cursorOffset = text.length) {
+  const start = area.selectionStart ?? area.value.length;
+  const end = area.selectionEnd ?? start;
+  area.value = area.value.slice(0, start) + text + area.value.slice(end);
+  const pos = start + cursorOffset;
+  if (typeof area.setSelectionRange === "function") area.setSelectionRange(pos, pos);
+  area.focus?.();
+  if (typeof Event === "function" && typeof area.dispatchEvent === "function") {
+    area.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+}
+
+function codeToolbar(area) {
+  const bar = node("div", undefined, "code-toolbar");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "コード入力補助");
+  const keys = [
+    ["Tab", "    ", 4], [":", ":", 1], ["()", "()", 1], ["[]", "[]", 1],
+    ["{}", "{}", 1], ['""', '""', 1], ["=", " = ", 3], ["_", "_", 1], ["->", " -> ", 4],
+  ];
+  for (const [label, snippet, offset] of keys) {
+    const key = button(label, () => insertSnippet(area, snippet, offset), "code-key");
+    bar.append(key);
+  }
+  return bar;
+}
+
 function textarea(label, value, rows, code = false) {
   const box = node("label", label, "editor-label");
   const area = node("textarea", undefined, code ? "editor" : "stdin");
@@ -273,14 +383,30 @@ function textarea(label, value, rows, code = false) {
   area.autocomplete = "off";
   area.setAttribute("autocapitalize", "off");
   area.value = value;
+  if (code) {
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        insertSnippet(area, "    ", 4);
+      }
+    });
+    box.append(codeToolbar(area));
+  }
   box.append(area);
   return [box, area];
 }
 
 function output(result) {
   const container = node("div", undefined, "output");
-  const labels = {passed: "成功", failed: "失敗", timeout: "10秒でタイムアウト", unavailable: "ランナーを起動できません"};
-  container.append(node("strong", labels[result.status]));
+  const labels = {
+    passed: "✓ 合格 / 実行成功",
+    failed: "✗ 失敗（テストまたはエラーを確認）",
+    timeout: "⏱ 10秒でタイムアウト",
+    unavailable: "⚠ ランナーを起動できません（Docker Engine と make runner-image を確認）",
+  };
+  const banner = node("div", undefined, `result-banner ${result.status}`);
+  banner.append(node("strong", labels[result.status] ?? result.status));
+  container.append(banner);
   for (const [name, value] of [["stdout", result.stdout], ["stderr", result.stderr]]) {
     if (value) container.append(node("p", name, "meta"), codeBlock(value));
   }
@@ -288,18 +414,142 @@ function output(result) {
   return container;
 }
 
-function editor(panel, step, send, message, resume) {
-  const draft = `academy-draft-${step.id}`;
-  const [sourceLabel, source] = textarea("Python", sessionStorage.getItem(draft) ?? step.starter, 12, true);
-  source.addEventListener("input", () => sessionStorage.setItem(draft, source.value));
-  const [stdinLabel, stdin] = textarea("標準入力（Run 用）", "", 2);
-  const fields = node("fieldset");
-  fields.append(sourceLabel, stdinLabel);
-  const controls = node("div", undefined, "actions");
+function numberedEditor(label, value, rows) {
+  const box = node("div");
+  const head = node("div", undefined, "ide-editor-head");
+  head.append(node("span", label, "editor-label"));
+  const area = node("textarea", undefined, "editor");
+  area.rows = rows;
+  area.spellcheck = false;
+  area.autocomplete = "off";
+  area.setAttribute("autocapitalize", "off");
+  area.value = value;
+  const gutter = node("pre", "", "line-numbers");
+  gutter.setAttribute("aria-hidden", "true");
+  function syncLines() {
+    const count = Math.max(rows, (area.value ?? "").split("\n").length);
+    gutter.textContent = Array.from({length: count}, (_, i) => i + 1).join("\n");
+  }
+  area.addEventListener("input", syncLines);
+  area.addEventListener("scroll", () => { gutter.scrollTop = area.scrollTop; });
+  area.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      insertSnippet(area, "    ", 4);
+      syncLines();
+    }
+  });
+  syncLines();
+  const shell = node("div", undefined, "editor-shell");
+  shell.append(gutter, area);
+  box.append(head, codeToolbar(area), shell);
+  return [box, area, head, syncLines];
+}
+
+function renderStepDrawer(steps, uid, activeId) {
+  if (!Array.isArray(steps) || !steps.length) return null;
+  const drawer = node("details", undefined, "step-drawer");
+  drawer.append(node("summary", `ステップ一覧 (${steps.length})`));
+  const map = node("div", undefined, "step-map");
+  map.setAttribute("aria-label", "ユニットの学習ステップ");
+  for (const item of steps) {
+    const cls = ["step-pill"];
+    if (item.complete) cls.push("done");
+    else if (item.current) cls.push("current");
+    if (item.id === activeId) cls.push("active");
+    const kind = kinds[item.type] ?? item.type;
+    const pill = node("a", `${item.index} · ${kind}`, cls.join(" "));
+    if (item.complete) {
+      pill.href = `#play/${uid}`;
+      pill.addEventListener("click", (event) => {
+        event?.preventDefault?.();
+        load("play", uid, item.id);
+      });
+    } else if (item.current) {
+      pill.href = `#play/${uid}`;
+      pill.addEventListener("click", (event) => {
+        event?.preventDefault?.();
+        load("play", uid);
+      });
+    }
+    pill.setAttribute("title", `${item.index}. [${kind}] ${item.title}`);
+    map.append(pill);
+  }
+  drawer.append(map);
+  return drawer;
+}
+
+function codingWorkspace(view, step, resources, send, message, resume) {
+  view._wide = true;
+  const split = node("div", undefined, "ide-split");
+
+  // Left pane: Problem / Lesson / Vocab tabs
+  const left = node("section", undefined, "ide-pane");
+  left.append(node("p", kinds[step.type], "kind"), node("h1", step.title));
+  const tabs = node("div", undefined, "pane-tabs");
+  tabs.setAttribute("role", "tablist");
+  const bodySlot = node("div");
+
+  const problemPane = node("div");
+  if (step.body) problemPane.append(markdown(step.body));
+  if (step.task) problemPane.append(node("p", step.task));
+  if (step.code) problemPane.append(codeBlock(step.code));
   const hintPanel = node("div");
   const showHint = hints(hintPanel, step, message, send);
+  problemPane.append(hintPanel);
+  const showSolution = solutionButton(problemPane, step, send, message);
+
+  const paneDefs = [["problem", "問題", problemPane]];
+  if (resources?.lesson) {
+    const lessonPane = node("div");
+    lessonPane.append(markdown(resources.lesson));
+    paneDefs.push(["lesson", "レッスン解説", lessonPane]);
+  }
+  if (Array.isArray(resources?.vocab) && resources.vocab.length) {
+    const vocabPane = node("div", undefined, "vocab-list");
+    for (const term of resources.vocab) {
+      const cardItem = node("div", undefined, "vocab-item");
+      cardItem.append(node("strong", term.en), node("span", term.ja));
+      vocabPane.append(cardItem);
+    }
+    paneDefs.push(["vocab", `英単語 (${resources.vocab.length})`, vocabPane]);
+  }
+
+  let activeTab = "problem";
+  const tabButtons = paneDefs.map(([key, label]) => {
+    const tab = button(label, () => {
+      activeTab = key;
+      drawTab();
+    }, "pane-tab");
+    tab.setAttribute("role", "tab");
+    tabs.append(tab);
+    return [key, tab];
+  });
+  function drawTab() {
+    for (const [key, tab] of tabButtons) tab.setAttribute("aria-selected", key === activeTab ? "true" : "false");
+    const found = paneDefs.find(([key]) => key === activeTab);
+    if (found) bodySlot.replaceChildren(found[2]);
+  }
+  drawTab();
+  left.append(tabs, bodySlot);
+
+  // Right pane: Actions in top bar + Code editor + Collapsible Stdin + Result
+  const right = node("section", undefined, "ide-pane");
+  right.append(message);
+  const draft = `academy-draft-${step.id}`;
+  const [editorBox, source, editorHead, syncLines] = numberedEditor(
+    "Python 3", sessionStorage.getItem(draft) ?? step.starter, 12,
+  );
+  source.addEventListener("input", () => sessionStorage.setItem(draft, source.value));
+
+  const [, stdin] = textarea("標準入力（Run 用）", "", 2);
+  const stdinDrawer = node("details", undefined, "stdin-drawer");
+  stdinDrawer.append(node("summary", "標準入力（Run 用）"), stdin);
+
+  const fields = node("fieldset");
   const resultBox = node("div");
   resultBox.setAttribute("aria-live", "polite");
+
   function runButton(title, name) {
     const trigger = button(title, () => act(trigger, message, async () => {
       message.textContent = "Docker で実行中…";
@@ -307,7 +557,8 @@ function editor(panel, step, send, message, resume) {
       if (name === "run") payload.stdin = stdin.value;
       const result = await send(name, payload);
       resultBox.replaceChildren(output(result));
-      message.textContent = name === "tests" ? `Run tests の失敗回数 ${result.failures}`
+      message.textContent = name === "tests"
+        ? (result.complete ? "すべてのテストに合格しました！" : `Run tests の失敗回数 ${result.failures}`)
         : step.type === "try" && result.status === "passed" && !result.complete
           ? "課題の指示どおりに編集して、もう一度 Run を押してください。" : "";
       if (result.can_open_solution) showSolution.hidden = false;
@@ -315,17 +566,43 @@ function editor(panel, step, send, message, resume) {
         fields.disabled = true;
         if (showHint) showHint.hidden = true;
         sessionStorage.removeItem(draft);
-        nextButton(panel, resume);
+        nextButton(right, resume);
         await hud();
       }
-    }), name === "run" && step.tests ? "button secondary" : "button");
+    }), name === "run" && step.tests ? "button button-sm secondary" : "button button-sm");
     return trigger;
   }
-  controls.append(runButton("Run", "run"));
-  if (step.tests) controls.append(runButton("Run tests", "tests"));
-  fields.append(controls);
-  panel.append(fields, hintPanel, resultBox);
-  const showSolution = solutionButton(panel, step, send, message);
+
+  const headActions = node("div", undefined, "ide-head-actions");
+  const resetBtn = button("初期に戻す", () => {
+    source.value = step.starter;
+    sessionStorage.removeItem(draft);
+    syncLines();
+  }, "filter-btn");
+  const runBtn = runButton("▶ Run", "run");
+  headActions.append(resetBtn, runBtn);
+  let testBtn = null;
+  if (step.tests) {
+    testBtn = runButton("✓ Run tests", "tests");
+    headActions.append(testBtn);
+  }
+  editorHead.append(headActions);
+
+  source.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      if (event.shiftKey && testBtn) testBtn.click();
+      else runBtn.click();
+    }
+  });
+  fields.append(editorBox, stdinDrawer);
+  right.append(
+    fields,
+    node("span", step.tests ? "⌘/Ctrl+Enter: Run · Shift: Tests" : "⌘/Ctrl+Enter: Run", "shortcut-hint"),
+    resultBox,
+  );
+  split.append(left, right);
+  view.append(split);
 }
 
 function solutionButton(panel, step, send, message) {
@@ -370,12 +647,23 @@ async function play(view, uid, selected, open) {
   }
   const url = `play?unit=${encodeURIComponent(uid)}`;
   if (open) await api("play", {unit: uid, action: "start"});
-  const {step, unit, index, total, completed_steps: completed} = await api(
+  const {step, unit, index, total, completed_steps: completed, steps, resources} = await api(
     selected ? `${url}&step=${encodeURIComponent(selected)}` : url);
   const resume = () => load("play", uid);
+  const topbar = node("div", undefined, "play-topbar");
+  topbar.append(
+    link("← Path", "path", "topbar-link"),
+    node("span", unit, "topbar-title"),
+  );
+  if (step) {
+    const prog = node("div", undefined, "topbar-progress");
+    prog.append(node("span", `${index} / ${total}`), meter(completed.length, total, "完了したステップ"));
+    if (localStorage.getItem("academy-15-min") === "1") prog.append(sessionTimer());
+    topbar.append(prog);
+  }
   if (completed.length) {
-    const label = node("label", "完了したステップを振り返る ");
     const select = node("select");
+    select.setAttribute("aria-label", "完了したステップを振り返る");
     const latest = node("option", completed.length === total ? "修了画面" : "続きから");
     latest.value = "";
     select.append(latest);
@@ -386,9 +674,13 @@ async function play(view, uid, selected, open) {
     }
     select.value = selected ?? "";
     select.addEventListener("change", () => load("play", uid, select.value));
-    label.append(select);
-    view.append(label);
+    topbar.append(select);
   }
+  topbar.append(link("教材", `reference/${uid}`, "topbar-link"));
+  const drawer = renderStepDrawer(steps, uid, step?.id);
+  if (drawer) topbar.append(drawer);
+  view.append(topbar);
+
   if (!step) {
     const done = card(unit, "Unit 修了");
     done.append(node("p", "四択の復習は、出題日に Review Arena に表示されます。"),
@@ -396,18 +688,15 @@ async function play(view, uid, selected, open) {
     view.append(done);
     return;
   }
-  const header = node("div", undefined, "unit-progress");
-  header.append(node("span", unit), node("span", `${index} / ${total}`));
-  if (localStorage.getItem("academy-15-min") === "1") header.append(sessionTimer());
-  header.append(meter(completed.length, total, "完了したステップ"));
-  const panel = card(step.title, kinds[step.type]);
-  const message = status();
-  panel.append(message);
-  const links = node("div");
-  links.append(link("Path", "path", "button secondary"),
-    link("教材を読む", `reference/${uid}`, "button secondary"));
-  view.append(links, header, panel);
   const send = (action, data = {}) => api("play", {unit: uid, step: step.id, action, ...data});
+  const message = status();
+  if (!step.complete && (step.type === "code" || step.type === "fix" || step.type === "try")) {
+    codingWorkspace(view, step, resources, send, message, resume);
+    return;
+  }
+  const panel = card(step.title, kinds[step.type]);
+  panel.append(message);
+  view.append(panel);
   if (step.body) panel.append(markdown(step.body));
   if (step.task) panel.append(node("p", step.task));
   if (step.code) panel.append(codeBlock(step.code));
@@ -426,7 +715,7 @@ async function play(view, uid, selected, open) {
     const next = button("次のステップ", () => act(next, message, async () => {
       await send("continue");
       await resume();
-    }));
+    }), "button button-mobile-full");
     panel.append(next);
   } else if (step.type === "predict") {
     const hint = hints(panel, step, message, send);
@@ -440,8 +729,6 @@ async function play(view, uid, selected, open) {
     }).then(() => { if (buttons[choice].querySelector(".why")) control.disabled = true; }));
   } else if (step.type === "parsons") {
     parsons(panel, step, send, message, resume);
-  } else {
-    editor(panel, step, send, message, resume);
   }
 }
 
@@ -637,9 +924,9 @@ async function review(view) {
         const next = button("続ける", () => act(next, message, async () => {
           queue = await api("reviews");
           draw();
-        }));
+        }), "button button-mobile-full");
         questionBox.append(next);
-        next.focus();
+        next.focus?.();
         await hud();
       }).then(() => { if (buttons[choice].querySelector(".why")) control.disabled = true; });
     });
@@ -758,23 +1045,178 @@ async function backups(view) {
 
 async function reference(view, uid) {
   const data = await api(`reference?unit=${encodeURIComponent(uid)}`);
-  const panel = card(data.title);
-  panel.append(link("Play", `play/${uid}`));
-  for (const [name, text] of [["レッスンの参照シート", data.lesson], ["端末でのハンズオン", data.handson]]) {
-    if (!text) continue;
-    const section = node("details");
-    section.append(node("summary", name), markdown(text));
-    panel.append(section);
+  const panel = card(data.title, "Study Guide");
+  panel.append(link("このユニットの問題を解く (Play)", `play/${uid}`));
+
+  const tabs = node("div", undefined, "pane-tabs");
+  tabs.setAttribute("role", "tablist");
+  const slot = node("div");
+  const panes = [];
+  if (data.lesson) {
+    const p = node("div");
+    p.append(markdown(data.lesson));
+    panes.push(["lesson", "📖 レッスン解説", p]);
   }
-  const vocabulary = node("details");
-  const terms = node("dl");
-  for (const term of data.vocab) terms.append(node("dt", term.en), node("dd", term.ja));
-  vocabulary.append(node("summary", "英単語"), terms);
-  if (data.vocab.length) panel.append(vocabulary);
+  if (data.handson) {
+    const p = node("div");
+    p.append(markdown(data.handson));
+    panes.push(["handson", "🛠 ハンズオン手順", p]);
+  }
+  if (data.vocab?.length) {
+    const p = node("div", undefined, "vocab-list");
+    for (const term of data.vocab) {
+      const item = node("div", undefined, "vocab-item");
+      item.append(node("strong", term.en), node("span", term.ja));
+      p.append(item);
+    }
+    panes.push(["vocab", `🔤 英単語 (${data.vocab.length})`, p]);
+  }
+  let active = panes[0]?.[0] ?? "";
+  const btns = panes.map(([key, label]) => {
+    const tab = button(label, () => { active = key; draw(); }, "pane-tab");
+    tab.setAttribute("role", "tab");
+    tabs.append(tab);
+    return [key, tab];
+  });
+  function draw() {
+    for (const [key, tab] of btns) tab.setAttribute("aria-selected", key === active ? "true" : "false");
+    const found = panes.find(([key]) => key === active);
+    if (found) slot.replaceChildren(found[2]);
+  }
+  if (panes.length) {
+    draw();
+    panel.append(tabs, slot);
+  }
   view.append(panel);
 }
 
-const pages = {today, path, play, review, placement, backups, reference};
+async function vocab(view) {
+  const data = vocabCache ?? (vocabCache = await api("vocab"));
+  const panel = card("技術英単語トレーニング", "Vocab Trainer");
+  panel.append(node("p", `全 ${data.terms.length} 語の技術英語をフラッシュカード・4択クイズ・一覧で練習できます。`, "meta"));
+
+  const controls = node("div", undefined, "path-controls");
+  const stageSelect = node("select");
+  stageSelect.setAttribute("aria-label", "Stage で絞り込む");
+  const allOpt = node("option", "すべての Stage");
+  allOpt.value = "all";
+  stageSelect.append(allOpt);
+  stageSelect.value = "all";
+  for (const st of data.stages) {
+    const opt = node("option", `Stage ${st.number} · ${st.title}`);
+    opt.value = String(st.number);
+    stageSelect.append(opt);
+  }
+  const search = node("input", undefined, "path-search");
+  search.type = "search";
+  search.placeholder = "単語・日本語・ユニット名で検索…";
+  search.setAttribute("aria-label", "単語を検索");
+  controls.append(stageSelect, search);
+
+  const modeTabs = node("div", undefined, "pane-tabs");
+  let mode = "flashcard";
+  const modes = [["flashcard", "🃏 フラッシュカード"], ["quiz", "❓ 4択クイズ"], ["list", "📋 一覧"]];
+  const modeButtons = modes.map(([key, label]) => {
+    const btn = button(label, () => { mode = key; draw(); }, "pane-tab");
+    modeTabs.append(btn);
+    return [key, btn];
+  });
+
+  const body = node("div");
+  panel.append(controls, modeTabs, body);
+  view.append(panel);
+
+  let cardIndex = 0;
+  let flipped = false;
+  let quizScore = 0;
+  let quizTotal = 0;
+
+  function filtered() {
+    const st = stageSelect.value;
+    const q = (search.value ?? "").trim().toLowerCase();
+    return data.terms.filter((t) => {
+      if (st !== "all" && String(t.stage) !== st) return false;
+      if (!q) return true;
+      return `${t.en} ${t.ja} ${t.unit_title}`.toLowerCase().includes(q);
+    });
+  }
+
+  function draw() {
+    for (const [key, btn] of modeButtons) btn.setAttribute("aria-selected", key === mode ? "true" : "false");
+    const items = filtered();
+    if (!items.length) {
+      body.replaceChildren(node("p", "条件に一致する単語がありません。", "meta"));
+      return;
+    }
+    if (mode === "flashcard") {
+      if (cardIndex >= items.length) cardIndex = 0;
+      const item = items[cardIndex];
+      const box = node("div", undefined, "flashcard");
+      box.append(
+        node("p", `${cardIndex + 1} / ${items.length} · Stage ${item.stage} · ${item.unit_title}`, "meta"),
+        node("p", item.en, "flashcard-en"),
+        flipped ? node("p", item.ja, "flashcard-ja") : node("p", "タップして日本語の意味を表示", "meta"),
+      );
+      box.addEventListener("click", () => { flipped = !flipped; draw(); });
+      const nav = node("div", undefined, "ide-actions");
+      nav.append(
+        button("意味を表示/隠す", () => { flipped = !flipped; draw(); }, "button secondary"),
+        button("次の単語 →", () => { cardIndex = (cardIndex + 1) % items.length; flipped = false; draw(); }),
+        button("ランダム", () => { cardIndex = Math.floor(Math.random() * items.length); flipped = false; draw(); }, "button secondary"),
+        link("このユニットを開く", `play/${item.unit_id}`, "button secondary"),
+      );
+      body.replaceChildren(box, nav);
+    } else if (mode === "quiz") {
+      if (items.length < 4) {
+        body.replaceChildren(node("p", "4択クイズには4語以上が必要です。絞り込みを緩めてください。", "meta"));
+        return;
+      }
+      const target = items[Math.floor(Math.random() * items.length)];
+      const pool = [target];
+      while (pool.length < 4) {
+        const pick = items[Math.floor(Math.random() * items.length)];
+        if (!pool.some((p) => p.ja === pick.ja)) pool.push(pick);
+      }
+      pool.sort(() => Math.random() - 0.5);
+      const answerIdx = pool.indexOf(target);
+      const wrap = node("div");
+      wrap.append(
+        node("p", `スコア: ${quizScore} / ${quizTotal} · Stage ${target.stage} (${target.unit_title})`, "meta"),
+        node("h2", target.en),
+      );
+      const msg = status();
+      const btns = choices(wrap, pool.map((p) => p.ja), (chosen) => {
+        quizTotal += 1;
+        const ok = chosen === answerIdx;
+        if (ok) quizScore += 1;
+        feedback(btns, chosen, {
+          answer: answerIdx,
+          correct: ok,
+          why: pool.map((p) => `${p.en} = ${p.ja}`),
+        });
+        msg.textContent = ok ? "正解！" : `正解は「${target.ja}」です。`;
+        wrap.append(button("次の問題 →", draw, "button button-mobile-full"));
+      });
+      wrap.append(msg);
+      body.replaceChildren(wrap);
+    } else {
+      const grid = node("div", undefined, "vocab-list");
+      for (const item of items.slice(0, 120)) {
+        const el = node("div", undefined, "vocab-item");
+        el.append(node("strong", item.en), node("span", item.ja), node("small", `Stage ${item.stage} · ${item.unit_title}`));
+        grid.append(el);
+      }
+      const note = items.length > 120 ? node("p", `全 ${items.length} 語中 120 語を表示（検索や Stage で絞り込めます）`, "meta") : null;
+      body.replaceChildren(...(note ? [note, grid] : [grid]));
+    }
+  }
+
+  stageSelect.addEventListener("change", () => { cardIndex = 0; flipped = false; draw(); });
+  search.addEventListener("input", () => { cardIndex = 0; flipped = false; draw(); });
+  draw();
+}
+
+const pages = {today, path, play, vocab, review, placement, backups, reference};
 async function load(page, uid, selectedStep, open = false) {
   const selected = Object.hasOwn(pages, page) ? page : "today";
   for (const item of document.querySelectorAll("nav a")) {
@@ -782,15 +1224,27 @@ async function load(page, uid, selectedStep, open = false) {
     else item.removeAttribute("aria-current");
   }
   const view = node("div", undefined, "view");
-  const loading = status();
-  loading.textContent = "読み込み中…";
-  view.append(loading);
-  main.replaceChildren(view);
+  const hasContent = Boolean(main.children?.length);
+  if (!hasContent) {
+    const loading = status();
+    loading.textContent = "読み込み中…";
+    view.append(loading);
+    main.replaceChildren(view);
+  } else {
+    main.classList?.add("is-loading");
+  }
   try {
     await pages[selected](view, uid, selectedStep, open);
-    loading.remove();
+    main.classList?.toggle("ide-wide", Boolean(view._wide));
+    main.replaceChildren(view);
   } catch (error) {
-    loading.textContent = error.message;
+    const err = status();
+    err.textContent = error.message;
+    view.replaceChildren(err);
+    main.classList?.remove("ide-wide");
+    main.replaceChildren(view);
+  } finally {
+    main.classList?.remove("is-loading");
   }
 }
 
@@ -819,4 +1273,7 @@ function initFontSize() {
 initFontSize();
 window.addEventListener("hashchange", route);
 route();
-hud().catch(() => {});
+const initialPage = location.hash.slice(1).split("/")[0];
+if (initialPage && initialPage !== "today" && Object.hasOwn(pages, initialPage)) {
+  hud().catch(() => {});
+}

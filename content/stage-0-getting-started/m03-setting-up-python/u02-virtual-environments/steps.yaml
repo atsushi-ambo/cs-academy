@@ -1,0 +1,244 @@
+unit: s0.m03.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why one global Python breaks down
+  body: |
+    Python projects rely on external **dependencies** (libraries such as `pytest` or `fastapi`).
+    If two projects share one global `site-packages` folder, upgrading a library for Project B can cause a **conflict** and break Project A.
+
+    A **virtual environment** (`.venv`) gives each project **isolation**: its own `python` link and its own `site-packages` folder.
+- id: st02
+  type: predict
+  title: Detecting a dependency conflict
+  code: |
+    proj_a = {"http": "1.0", "yaml": "6.0"}
+    proj_b = {"http": "2.0", "yaml": "6.0"}
+    print(proj_a["http"] != proj_b["http"], proj_a["yaml"] != proj_b["yaml"])
+  choices:
+  - text: True False
+    why: http has different versions (1.0 vs 2.0), while yaml matches (6.0).
+  - text: False True
+    why: http differs (True) and yaml is equal (False).
+  - text: True True
+    why: yaml is "6.0" in both projects.
+  - text: False False
+    why: '"1.0" != "2.0" is True.'
+  answer: 0
+  hint_levels:
+  - Compare proj_a["http"] ("1.0") with proj_b["http"] ("2.0").
+  - Compare proj_a["yaml"] ("6.0") with proj_b["yaml"] ("6.0").
+  - The first != is True and the second != is False.
+- id: st03
+  type: try
+  title: Switch to the virtual environment interpreter
+  task: Change active to True so python resolves inside .venv/bin.
+  starter: |
+    active = False
+    python_bin = ".venv/bin/python" if active else "/usr/bin/python3"
+    print(python_bin)
+  check:
+    stdout_line: .venv/bin/python
+- id: st04
+  type: read
+  title: What activating a virtual environment really does
+  body: |
+    A virtual environment is not magic — it is just a folder (usually `.venv`).
+    When you **activate** it (`source .venv/bin/activate`), the shell does two main things:
+    1. Sets `VIRTUAL_ENV` to the `.venv` folder path.
+    2. Prepends `.venv/bin` to the front of `PATH`, so `python` and `pip` find the `.venv` copies first.
+
+    Running **deactivate** removes `.venv/bin` from `PATH` and unsets `VIRTUAL_ENV`.
+- id: st05
+  type: predict
+  title: How activation changes PATH
+  code: |
+    venv = "/work/app/.venv"
+    path = "/usr/bin:/bin"
+    new_path = venv + "/bin:" + path
+    print(new_path.split(":")[0])
+  choices:
+  - text: /usr/bin
+    why: venv + "/bin" is placed before /usr/bin.
+  - text: /work/app/.venv/bin
+    why: Prepending places the venv bin directory at index 0 of PATH.
+  - text: /work/app/.venv
+    why: '"/bin" is appended to venv before joining with path.'
+  - text: /bin
+    why: Index 0 is the leftmost entry, not the rightmost.
+  answer: 1
+  hint_levels:
+  - Trace new_path = "/work/app/.venv/bin:/usr/bin:/bin".
+  - Split new_path on ":".
+  - Index 0 is "/work/app/.venv/bin".
+- id: st06
+  type: parsons
+  title: Activate a virtual environment model
+  task: Arrange the lines to copy env, set VIRTUAL_ENV, and print it.
+  lines:
+  - 'env = {"PATH": "/usr/bin"}'
+  - active = dict(env)
+  - active["VIRTUAL_ENV"] = "/app/.venv"
+  - print(active["VIRTUAL_ENV"])
+  expected_stdout: |
+    /app/.venv
+- id: st07
+  type: fix
+  title: Activate without mutating the original env
+  task: 'Return a new dictionary with VIRTUAL_ENV set to venv_path and venv_path + "/bin" prepended to PATH. Do not mutate the input env dictionary.'
+  starter: |
+    def activate_venv(env, venv_path):
+        env["VIRTUAL_ENV"] = venv_path
+        env["PATH"] = venv_path + "/bin:" + env["PATH"]
+        return env
+  solution: |
+    def activate_venv(env, venv_path):
+        updated = dict(env)
+        updated["VIRTUAL_ENV"] = venv_path
+        updated["PATH"] = venv_path + "/bin:" + updated["PATH"]
+        return updated
+  tests: |
+    orig = {"PATH": "/usr/bin"}
+    act = activate_venv(orig, "/app/.venv")
+    assert act == {"PATH": "/app/.venv/bin:/usr/bin", "VIRTUAL_ENV": "/app/.venv"}
+    assert orig == {"PATH": "/usr/bin"}
+  hint_levels:
+  - Notice that modifying `env[...]` directly changes the caller's dictionary.
+  - Copy the input dictionary first with `updated = dict(env)`.
+  - Set `VIRTUAL_ENV` and `PATH` on `updated` and return `updated`.
+  explanation: Copying `env` before editing keeps the original environment intact, just like saving the old `PATH` for `deactivate`.
+- id: st08
+  type: read
+  title: Inside .venv/pyvenv.cfg
+  body: |
+    Every virtual environment has a small text file named `pyvenv.cfg` at its root.
+    It stores `key = value` settings such as `home` (where the base Python lives) and `include-system-site-packages = false`.
+    Because `include-system-site-packages` is `false`, packages from the global system Python do not leak into your project.
+- id: st09
+  type: predict
+  title: Reading a pyvenv.cfg line
+  code: |
+    line = "include-system-site-packages = false"
+    k, v = line.split("=", 1)
+    print(k.strip(), v.strip() == "false")
+  choices:
+  - text: include-system-site-packages True
+    why: v.strip() is "false", which equals "false" (True).
+  - text: include-system-site-packages False
+    why: The comparison checks whether the string equals "false", which is True.
+  - text: include-system-site-packages false
+    why: The second printed item is a boolean from `== "false"`.
+  - text: include-system-site-packages = false
+    why: split("=", 1) separates key and value.
+  answer: 0
+  hint_levels:
+  - Split line on "=" into k and v.
+  - v.strip() is the string "false".
+  - 'Comparing "false" == "false" evaluates to True.'
+- id: st10
+  type: code
+  title: Parse pyvenv.cfg
+  exercise: exercises/practice.py
+  function: parse_pyvenv_cfg
+  test_class: ParsePyvenvCfg
+  hint_levels:
+  - Loop over text.splitlines() and strip each line.
+  - Skip empty lines and lines without "=".
+  - Split once on "=" and store cfg[key.strip()] = value.strip().
+- id: st11
+  type: predict
+  title: Finding shared packages
+  code: |
+    a = {"pytest": "8.0", "ruff": "0.5"}
+    b = {"pytest": "8.0", "flask": "3.0"}
+    shared = [k for k in a if k in b]
+    print(shared)
+  choices:
+  - text: "['pytest']"
+    why: Only "pytest" appears in both dictionaries.
+  - text: "['ruff', 'flask']"
+    why: Those packages appear in only one dictionary each.
+  - text: "['pytest', 'ruff']"
+    why: '"ruff" is not in b.'
+  - text: "[]"
+    why: '"pytest" is present in both a and b.'
+  answer: 0
+  hint_levels:
+  - Check each key in a ("pytest", "ruff") to see if it is in b.
+  - Only "pytest" is in b.
+  - shared is ['pytest'].
+- id: st12
+  type: read
+  title: Keeping .venv out of Git
+  body: |
+    Your `.venv` folder contains thousands of machine-specific files and should **never** be committed to Git.
+    Instead, commit your **requirements** (`pyproject.toml` and `uv.lock`) and put `.venv/` in `.gitignore`.
+    Anyone who clones your repository can recreate `.venv` in seconds with `uv sync`.
+- id: st13
+  type: predict
+  title: Checking .gitignore rules
+  code: |
+    ignored = {".venv", "__pycache__"}
+    files = [".venv", "pyproject.toml", "uv.lock"]
+    tracked = [f for f in files if f not in ignored]
+    print(tracked)
+  choices:
+  - text: "['.venv']"
+    why: The filter keeps files NOT in ignored.
+  - text: "['pyproject.toml', 'uv.lock']"
+    why: .venv is skipped while pyproject.toml and uv.lock are kept for Git.
+  - text: "['.venv', 'pyproject.toml', 'uv.lock']"
+    why: .venv is in ignored, so it is excluded.
+  - text: "[]"
+    why: pyproject.toml and uv.lock are not in ignored.
+  answer: 1
+  hint_levels:
+  - Which items in files are NOT in ignored?
+  - '".venv" is in ignored, so it is filtered out.'
+  - tracked is ['pyproject.toml', 'uv.lock'].
+- id: st14
+  type: code
+  title: Find package version conflicts
+  exercise: exercises/practice.py
+  function: find_conflicts
+  test_class: FindConflicts
+  hint_levels:
+  - Loop through package names in env_a.
+  - Keep a package if it is also in env_b AND env_a[pkg] != env_b[pkg].
+  - Return the sorted list of conflicting package names.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. Why do we create a `.venv` folder per project, and why should we put `.venv/` in `.gitignore` instead of committing it?
+  rubric:
+  - Explain that .venv isolates each project's dependencies so versions do not conflict.
+  - Explain that .venv is large / machine-specific and should not be committed.
+  - Mention that pyproject.toml and uv.lock allow teammates to recreate .venv.
+  model_answer: A `.venv` folder isolates each project's dependencies so two projects can use different library versions without colliding. We put `.venv/` in `.gitignore` because it contains large, machine-specific files. Instead, we commit `pyproject.toml` and `uv.lock` so teammates can recreate the exact same environment.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Create and activate a .venv'
+  guide: handson.md
+  check: Check that which python points inside .venv/bin/python while activated.
+- id: st17
+  type: boss
+  title: 'Unit challenge: Virtual environments'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

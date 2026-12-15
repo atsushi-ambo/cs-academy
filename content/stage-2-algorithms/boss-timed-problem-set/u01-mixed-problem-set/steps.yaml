@@ -1,0 +1,329 @@
+# Play sequence for Stage 2 Boss: timed problem set.
+unit: s2.boss.u01
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Stage 2 Boss: 5 mixed problems in 90 minutes"
+    body: |
+      Welcome to the Stage 2 Boss challenge. In real technical interviews and
+      engineering work, nobody labels a problem "use a monotonic stack" or "use
+      prefix sums"—you have to recognize the structure from constraints.
+
+      First, warm up with 5 rapid pattern-recognition checks, a quick fix, and
+      then tackle all 5 mixed problems before explaining one solution in English.
+
+  - id: st02
+    type: try
+    title: "Warm-up: verify a pattern check"
+    starter: |
+      # Longest zero-sum subarray via first-seen prefix index
+      nums = [1, -1, 3, 2, -2, -3]
+      first = {0: -1}
+      total = best = 0
+      for i, x in enumerate(nums):
+          total += x
+          if total in first:
+              best = max(best, i - first[total])
+          else:
+              first[total] = i
+      print(best)
+    task: "Run the code to see the longest zero-sum subarray length (6). Then change -3 to -5 so the longest zero-sum subarray is [1, -1] and [2, -2] (length 2)."
+    check: {stdout_line: "2"}
+
+  - id: st03
+    type: predict
+    title: "Pattern 1: two pointers on sorted sums"
+    code: |
+      nums = [-4, -1, 2, 5, 8]
+      target = 6
+      left, right = 0, len(nums) - 1
+      best = nums[0] + nums[1]
+      while left < right:
+          s = nums[left] + nums[right]
+          if abs(s - target) < abs(best - target):
+              best = s
+          if s < target:
+              left += 1
+          else:
+              right -= 1
+      print(best)
+    choices:
+      - text: "7"
+        why: "(-1) + 8 = 7 has distance 1, and 2 + 5 = 7 has distance 1; wait: (-4) + 8 = 4 (dist 2), (-1) + 5 = 4 (dist 2), so 7 is closest!"
+      - text: "6"
+        why: "No two elements in [-4, -1, 2, 5, 8] sum to 6."
+      - text: "4"
+        why: "4 has distance 2 from 6, whereas 7 has distance 1."
+      - text: "10"
+        why: "10 has distance 4 from 6."
+    answer: 0
+    hint_levels:
+      - "Check all pairs near 6: (-4)+8=4, (-1)+8=7, (-1)+5=4, 2+5=7."
+      - "abs(7 - 6) = 1 is strictly smaller than abs(4 - 6) = 2."
+      - "It prints: 7."
+
+  - id: st04
+    type: predict
+    title: "Pattern 2: sliding window with at most k distinct chars"
+    code: |
+      s = "eceba"
+      k = 2
+      counts = {}
+      left = best = 0
+      for right, ch in enumerate(s):
+          counts[ch] = counts.get(ch, 0) + 1
+          while len(counts) > k:
+              old = s[left]
+              counts[old] -= 1
+              if counts[old] == 0:
+                  del counts[old]
+              left += 1
+          best = max(best, right - left + 1)
+      print(best)
+    choices:
+      - text: "2"
+        why: "'ece' has only 2 distinct characters ('e' and 'c') and length 3."
+      - text: "3"
+        why: "Correct. 'ece' has 2 distinct characters and length 3, which is the longest."
+      - text: "4"
+        why: "'eceb' has 3 distinct characters ('e', 'c', 'b'), exceeding k = 2."
+      - text: "5"
+        why: "'eceba' has 4 distinct characters."
+    answer: 1
+    hint_levels:
+      - "Track distinct characters in each contiguous window of 'eceba'."
+      - "'ece' has {'e', 'c'} (2 distinct, len 3). Adding 'b' forces shrinking past 'e' and 'c'."
+      - "The maximum length is 3."
+
+  - id: st05
+    type: predict
+    title: "Pattern 3: prefix sum first-occurrence index"
+    code: |
+      nums = [4, -2, -2, 3, -3]
+      first = {0: -1}
+      total = best = 0
+      for i, x in enumerate(nums):
+          total += x
+          if total in first:
+              best = max(best, i - first[total])
+          else:
+              first[total] = i
+      print(best)
+    choices:
+      - text: "3"
+        why: "The entire array [4, -2, -2, 3, -3] sums to 0 and has length 5!"
+      - text: "5"
+        why: "Correct. Running totals are 4, 2, 0, 3, 0. At index 4, total=0 matches first[0]=-1 -> 4 - (-1) = 5."
+      - text: "4"
+        why: "first[0] is -1, so i - first[0] at i = 4 is 4 - (-1) = 5."
+      - text: "2"
+        why: "[3, -3] has length 2, [4, -2, -2] has length 3, and the whole array has length 5."
+    answer: 1
+    hint_levels:
+      - "Compute the running totals: 4, 2, 0, 3, 0."
+      - "Because we only store the FIRST index of each prefix sum, first[0] stays -1."
+      - "At i = 4, 4 - (-1) = 5."
+
+  - id: st06
+    type: parsons
+    title: "Greedy interval hits (minimum arrows)"
+    task: "Arrange the lines to compute the minimum number of vertical points needed to hit all intervals in [[1, 4], [2, 5], [6, 8]] and print it."
+    lines:
+      - "intervals = sorted([[1, 4], [2, 5], [6, 8]], key=lambda x: x[1])"
+      - "arrows, pos = 0, float('-inf')"
+      - "for s, e in intervals:"
+      - "    if s > pos:"
+      - "        arrows, pos = arrows + 1, e"
+      - "print(arrows)"
+    expected_stdout: "2"
+    hint_levels:
+      - "Sort intervals by end coordinate first, then initialize arrows and pos."
+      - "Whenever s > pos, place a new arrow at e."
+      - "Print arrows at the end (one at 4 hits [1,4] and [2,5]; one at 8 hits [6,8])."
+
+  - id: st07
+    type: read
+    title: "Choosing the right pattern in 30 seconds"
+    body: |
+      Use these quick signals when reading a problem:
+
+      - **Sorted array + pair/triplet sum**: Two pointers (`O(n)`).
+      - **Contiguous subarray + non-negative sum or distinct-char cap**: Sliding window (`O(n)`).
+      - **Contiguous subarray sum with negatives**: Prefix sums + hash map (`O(n)`).
+      - **Next/previous greater or smaller element**: Monotonic stack (`O(n)`).
+      - **Overlapping ranges / scheduling**: Sort intervals by start or end (`O(n log n)`).
+
+  - id: st08
+    type: predict
+    title: "Pattern 4: monotonic increasing stack for next smaller distance"
+    code: |
+      nums = [6, 4, 5, 2, 3]
+      dist = [0] * len(nums)
+      stack = []
+      for i, x in enumerate(nums):
+          while stack and nums[stack[-1]] > x:
+              prev = stack.pop()
+              dist[prev] = i - prev
+          stack.append(i)
+      print(dist)
+    choices:
+      - text: "[1, 2, 1, 0, 0]"
+        why: "Correct. 6->4 (1), 4->2 (2), 5->2 (1), 2->none (0), 3->none (0)."
+      - text: "[1, 1, 1, 0, 0]"
+        why: "4 at index 1 is smaller than 5 at index 2, so 4 waits 2 steps for 2 at index 3."
+      - text: "[4, 2, 2, 0, 0]"
+        why: "dist records index distances i - prev, not the smaller values themselves."
+      - text: "[1, 2, 1, 1, 0]"
+        why: "3 > 2, so 2 has no smaller element to its right."
+    answer: 0
+    hint_levels:
+      - "Find the first strictly smaller element to the right of each index."
+      - "Index 0 (6) -> idx 1 (dist 1); idx 1 (4) -> idx 3 (dist 2); idx 2 (5) -> idx 3 (dist 1)."
+      - "It prints: [1, 2, 1, 0, 0]."
+
+  - id: st09
+    type: predict
+    title: "Pattern 5: minimum points to hit closed intervals"
+    code: |
+      intervals = [[10, 16], [2, 8], [1, 6], [7, 12]]
+      intervals.sort(key=lambda x: x[1])
+      arrows = 0
+      pos = float("-inf")
+      for s, e in intervals:
+          if s > pos:
+              arrows += 1
+              pos = e
+      print(arrows)
+    choices:
+      - text: "2"
+        why: "Correct. Sorted by end: [1,6], [2,8], [7,12], [10,16]. Arrow at 6 hits [1,6] & [2,8]; arrow at 12 hits [7,12] & [10,16]."
+      - text: "3"
+        why: "An arrow at 12 hits both [7, 12] and [10, 16], so only 2 arrows are needed."
+      - text: "1"
+        why: "[1, 6] and [7, 12] do not overlap, so at least 2 arrows are needed."
+      - text: "4"
+        why: "Overlapping intervals share arrows."
+    answer: 0
+    hint_levels:
+      - "Sort by end: [1, 6], [2, 8], [7, 12], [10, 16]."
+      - "Arrow 1 at pos = 6 hits [1, 6] and [2, 8] (since 2 <= 6)."
+      - "Arrow 2 at pos = 12 hits [7, 12] and [10, 16] (since 10 <= 12). Total = 2."
+
+  - id: st10
+    type: fix
+    title: "Fix the zero-sum prefix overwrite bug"
+    task: "longest_zero_sum(nums) should keep the EARLIEST index of each prefix sum so subarrays are as long as possible. Fix the else branch."
+    starter: |
+      def longest_zero_sum(nums):
+          first = {0: -1}
+          total = 0
+          best = 0
+          for i, x in enumerate(nums):
+              total += x
+              if total in first:
+                  best = max(best, i - first[total])
+              first[total] = i
+          return best
+    tests: |
+      assert longest_zero_sum([1, -1, 1, -1]) == 4
+      assert longest_zero_sum([3, -1, -2, 5, -5]) == 5
+      assert longest_zero_sum([1, 2, 3]) == 0
+    solution: |
+      def longest_zero_sum(nums):
+          first = {0: -1}
+          total = 0
+          best = 0
+          for i, x in enumerate(nums):
+              total += x
+              if total in first:
+                  best = max(best, i - first[total])
+              else:
+                  first[total] = i
+          return best
+    explanation: "Overwriting first[total] = i on every step forgets the earliest occurrence of that prefix sum, shortening future matches. Put first[total] = i in an else branch."
+    hint_levels:
+      - "Trace [1, -1, 1, -1]: what happens to first[0] after index 1?"
+      - "If first[0] gets overwritten from -1 to 1, then at index 3 we compute 3 - 1 = 2 instead of 3 - (-1) = 4."
+      - "Only set first[total] = i when total is not already in first (put it in an else block)."
+
+  - id: st11
+    type: code
+    title: "Problem 1 (Two Pointers): closest pair sum"
+    exercise: exercises/practice.py
+    function: two_sum_closest
+    test_class: TwoSumClosest
+    hint_levels:
+      - "Return None if len(nums) < 2."
+      - "Use left = 0 and right = len(nums) - 1 on the sorted list, tracking best."
+      - "Update best when abs(s - target) < abs(best - target), or on a tie when s < best; move left += 1 if s < target else right -= 1."
+
+  - id: st12
+    type: code
+    title: "Problem 2 (Sliding Window): longest substring with at most k distinct"
+    exercise: exercises/practice.py
+    function: max_k_distinct_len
+    test_class: MaxKDistinctLen
+    hint_levels:
+      - "Return 0 if k <= 0 or not s."
+      - "Maintain a frequency dict counts, left = 0, best = 0."
+      - "While len(counts) > k, decrement counts[s[left]], delete it if 0, and increment left."
+
+  - id: st13
+    type: code
+    title: "Problem 3 (Prefix Sums): longest zero-sum subarray"
+    exercise: exercises/practice.py
+    function: longest_zero_sum_subarray
+    test_class: LongestZeroSumSubarray
+    hint_levels:
+      - "Initialize first = {0: -1}, total = 0, best = 0."
+      - "For each i, x in enumerate(nums), add x to total."
+      - "If total in first, update best = max(best, i - first[total]); else set first[total] = i."
+
+  - id: st14
+    type: code
+    title: "Problem 4 (Monotonic Stack): next smaller distances"
+    exercise: exercises/practice.py
+    function: next_smaller_distances
+    test_class: NextSmallerDistances
+    hint_levels:
+      - "Initialize dist = [0] * len(nums) and an empty stack of indices."
+      - "While stack and nums[stack[-1]] > x, pop prev and set dist[prev] = i - prev."
+      - "Append i to stack and return dist."
+
+  - id: st15
+    type: code
+    title: "Problem 5 (Intervals / Greedy): minimum arrows to burst"
+    exercise: exercises/practice.py
+    function: min_arrows_to_burst
+    test_class: MinArrowsToBurst
+    hint_levels:
+      - "Return 0 if intervals is empty; otherwise sort intervals by end coordinate x[1]."
+      - "Track arrows = 0 and pos = None."
+      - "For each (s, e), if pos is None or s > pos, increment arrows and set pos = e."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: 90-minute self-timed rehearsal"
+    guide: handson.md
+    check: "All 5 problem functions pass locally and your written English explanation covers invariant and complexity."
+
+  - id: st17
+    type: explain
+    prompt: "Pick ONE of the 5 problems you just solved and explain your solution in English as if to a senior interviewer: state the pattern, the invariant that makes it correct, edge cases, and its time and space complexity."
+    rubric:
+      - names the chosen problem and algorithmic pattern clearly
+      - explains the core invariant or greedy/pointer rule
+      - states exact Big-O time and space complexity
+      - mentions at least one edge case handled by the solution
+
+  - id: st18
+    type: boss
+    title: "Stage 2 Boss: 5 Mixed Problems in 90 Minutes"
+    time_limit_minutes: 90
+    pass_rule: "4 of 5 predicts correct and all 5 mixed problems pass"
+    draws_from: [st03, st04, st05, st08, st09, st10, st11, st12, st13, st14, st15]
+
+review_cards:
+  from_steps: [st03, st04, st05, st08, st09]
+  vocab: true

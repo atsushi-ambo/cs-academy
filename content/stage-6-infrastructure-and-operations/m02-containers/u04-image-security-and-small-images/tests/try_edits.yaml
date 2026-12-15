@@ -1,0 +1,2 @@
+- find: '{"/app/.env": "API_KEY=secret"}'
+  replace: '{}'

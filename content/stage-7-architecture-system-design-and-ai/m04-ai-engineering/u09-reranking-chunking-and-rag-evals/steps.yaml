@@ -1,0 +1,301 @@
+unit: s7.m04.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Preserve sentence boundaries when chunking
+  body: |
+    Fixed-character slicing can split a critical number or negation right in half (e.g., `"Do not" /
+    "delete the bucket"`). **Sentence-aware chunking** first splits text at sentence punctuation
+    (`.`, `!`, `?`) and greedily packs whole sentences up to `max_chars`.
+    Adding `overlap_sentences` repeats the last few sentences at the start of the next chunk so
+    cross-sentence pronouns and conditions stay intact.
+- id: st02
+  type: predict
+  title: Split text cleanly on sentence punctuation
+  code: |
+    import re
+
+    text = "Rotate keys monthly. Never commit secrets! Ready?"
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    print(len(sentences), sentences[1])
+  answer: 1
+  choices:
+  - text: '2 Never commit secrets!'
+    why: There are three sentence-ending marks (., !, ?), producing 3 sentences.
+  - text: '3 Never commit secrets!'
+    why: The lookbehind (?<=[.!?]) splits on whitespace right after punctuation while keeping the punctuation.
+  - text: '3 Never commit secrets'
+    why: Positive lookbehind does not consume the '!', so it stays attached to the sentence.
+  - text: '1 Rotate keys monthly. Never commit secrets! Ready?'
+    why: Whitespace follows both '.' and '!', so re.split splits into three parts.
+  hint_levels:
+  - Lookbehind (?<=[.!?]) matches a position right after '.', '!', or '?' without removing it.
+  - Count how many sentences result from splitting at those two spaces.
+  - Index 1 is the second sentence, including its trailing '!'.
+- id: st03
+  type: try
+  title: Promote the best candidate with a reranker
+  task: Change top_k from 1 to 2 so the script prints ['d3', 'd1'].
+  starter: |
+    reranked = [("d3", 0.94), ("d1", 0.81), ("d2", 0.42)]
+    top_k = 1
+    print([doc_id for doc_id, _ in reranked[:top_k]])
+  check:
+    stdout_line: "['d3', 'd1']"
+- id: st04
+  type: code
+  title: Pack sentences into bounded chunks with overlap
+  task: |
+    Write chunk_by_sentences(text, max_chars, overlap_sentences=0).
+    Raise ValueError("invalid chunk settings") if max_chars <= 0 or overlap_sentences < 0.
+    If text.strip() is empty, return [].
+    Split text.strip() on r"(?<=[.!?])\s+" into sentences.
+    Pack consecutive sentences joined by " " while len(candidate) <= max_chars.
+    If a single sentence exceeds max_chars, emit it as its own chunk.
+    After emitting a chunk of m sentences, advance the start index by max(1, m - overlap_sentences)
+    so the loop always makes forward progress. Stop once the emitted chunk reaches the last sentence.
+  exercise: exercises/practice.py
+  function: chunk_by_sentences
+  test_class: ChunkBySentences
+  hint_levels:
+  - Validate max_chars <= 0 or overlap_sentences < 0 first, then handle empty/whitespace text.
+  - Track start index i; greedily add sentences[end] while joining them stays within max_chars (always taking at least one sentence).
+  - If end == len(sentences), break; otherwise set i = i + max(1, (end - i) - overlap_sentences).
+- id: st05
+  type: read
+  title: Improve precision with two-stage retrieval and reranking
+  body: |
+    **Two-stage retrieval** separates recall from precision:
+    1. Stage 1 (BM25 + dense) fetches the top 20–50 candidates quickly.
+    2. Stage 2 runs a slower **reranker** (often a **cross-encoder** that reads query and passage
+       together) to reorder those candidates and keep only the top 3–5 for the LLM prompt.
+    To prove that a new chunker or reranker actually helps, measure offline metrics: **Recall@k**
+    and **Mean Reciprocal Rank** (MRR).
+- id: st06
+  type: predict
+  title: Reranking promotes a deep candidate to rank 1
+  code: |
+    candidates = ["d1", "d2", "d3"]
+    rerank_scores = {"d1": 0.62, "d2": 0.40, "d3": 0.95}
+    ordered = sorted(candidates, key=lambda d: (-rerank_scores[d], d))
+    print(ordered[:2])
+  answer: 2
+  choices:
+  - text: "['d1', 'd2']"
+    why: Reranking reorders candidates by rerank_scores rather than keeping Stage 1 order.
+  - text: "['d2', 'd1']"
+    why: Negating the score sorts highest rerank score first, not lowest.
+  - text: "['d3', 'd1']"
+    why: d3 (0.95) moves from rank 3 to rank 1, followed by d1 (0.62).
+  - text: "['d3', 'd2']"
+    why: d1 has score 0.62, which beats d2's 0.40.
+  hint_levels:
+  - Look up each candidate's score in rerank_scores.
+  - Negating -rerank_scores[d] sorts descending.
+  - 'Take the first two IDs: d3 (0.95) then d1 (0.62).'
+- id: st07
+  type: predict
+  title: Compute Recall@k over deduplicated top-k results
+  code: |
+    retrieved = ["d2", "d1", "d2", "d3"]
+    relevant = {"d1", "d3"}
+    top_k = set(retrieved[:3])
+    recall = len(top_k & relevant) / len(relevant)
+    print(recall)
+  answer: 0
+  choices:
+  - text: '0.5'
+    why: retrieved[:3] contains {'d1', 'd2'}, hitting 1 of 2 relevant docs (1 / 2 = 0.5).
+  - text: '1.0'
+    why: d3 is at index 3 (rank 4), which falls outside the [:3] cutoff.
+  - text: '0.33'
+    why: Recall@k divides by len(relevant) (2), not by k (3).
+  - text: '0.67'
+    why: Only d1 is in both retrieved[:3] and relevant, giving 1 / 2 = 0.5.
+  hint_levels:
+  - 'Slice retrieved[:3] first: ["d2", "d1", "d2"].'
+  - Intersect {"d1", "d2"} with relevant {"d1", "d3"} to get {"d1"}.
+  - Divide 1 by len(relevant) = 2.
+- id: st08
+  type: fix
+  title: Sort reranked candidates from highest to lowest score
+  task: |
+    Fix rerank_candidates(candidates, score_map, top_k).
+    candidates is a list of doc IDs; score_map maps doc ID -> float (default 0.0 if missing).
+    Return up to top_k dicts {"id": doc_id, "score": score} sorted by highest score first,
+    breaking ties by doc_id ascending. Return [] if top_k <= 0.
+  starter: |
+    def rerank_candidates(candidates, score_map, top_k):
+        if top_k <= 0:
+            return []
+        scored = [{"id": d, "score": score_map.get(d, 0.0)} for d in candidates]
+        scored.sort(key=lambda item: (item["score"], item["id"]))
+        return scored[:top_k]
+  solution: |
+    def rerank_candidates(candidates, score_map, top_k):
+        if top_k <= 0:
+            return []
+        scored = [{"id": d, "score": score_map.get(d, 0.0)} for d in candidates]
+        scored.sort(key=lambda item: (-item["score"], item["id"]))
+        return scored[:top_k]
+  tests: |
+    res = rerank_candidates(["d1", "d2", "d3"], {"d1": 0.3, "d3": 0.9}, 2)
+    assert [r["id"] for r in res] == ["d3", "d1"]
+    assert res[0]["score"] == 0.9
+    assert rerank_candidates(["d1"], {"d1": 1.0}, 0) == []
+  hint_levels:
+  - Check the sort key in scored.sort(...).
+  - Ascending sort puts the lowest reranker score first.
+  - 'Negate item["score"] in the tuple key: (-item["score"], item["id"]).'
+  explanation: |-
+    Rerankers emit higher scores for more relevant passages, so sorting by (-score, id) places the
+    best passages at the front while keeping tie-breaking deterministic in O(n log n) time.
+- id: st09
+  type: code
+  title: Measure Recall@k for a retrieval run
+  task: |
+    Write recall_at_k(retrieved_ids, relevant_ids, k).
+    Raise ValueError("invalid k") if k < 0.
+    If relevant_ids is empty, return 0.0.
+    Otherwise compute the fraction of unique IDs in relevant_ids that appear in retrieved_ids[:k].
+  exercise: exercises/practice.py
+  function: recall_at_k
+  test_class: RecallAtK
+  hint_levels:
+  - Check k < 0 first and raise ValueError("invalid k").
+  - Convert relevant_ids to a set; if it is empty, return 0.0.
+  - Return len(set(retrieved_ids[:k]) & rel_set) / len(rel_set).
+- id: st10
+  type: read
+  title: Evaluate ranking order with MRR and check citation faithfulness
+  body: |
+    Recall@5 treats a relevant chunk at rank 1 the same as rank 5. **Mean Reciprocal Rank** (MRR)
+    rewards placing the first relevant chunk at the very top: if the first relevant doc is at
+    1-based position `r`, the query scores `1 / r` (or `0.0` if none is found).
+    Finally, **faithfulness** checks verify that every `[doc-id]` cited in the model's answer
+    actually exists in the retrieved context set.
+- id: st11
+  type: predict
+  title: Missed queries contribute 0.0 to MRR
+  code: |
+    runs = [
+        {"retrieved": ["d9", "d2"], "relevant": {"d2"}},
+        {"retrieved": ["d4", "d5"], "relevant": {"d1"}},
+    ]
+    rr = []
+    for run in runs:
+        hit = next((1.0 / i for i, d in enumerate(run["retrieved"], 1) if d in run["relevant"]), 0.0)
+        rr.append(hit)
+    print(sum(rr) / len(rr))
+  answer: 3
+  choices:
+  - text: '0.5'
+    why: The second query missed completely (0.0), so the average across both queries is (0.5 + 0.0) / 2.
+  - text: '1.0'
+    why: d2 appears at rank 2 (1/2 = 0.5), not rank 1.
+  - text: '0.0'
+    why: The first query found d2 at rank 2, contributing 0.5.
+  - text: '0.25'
+    why: Reciprocal ranks are 0.5 and 0.0, whose mean is 0.25.
+  hint_levels:
+  - In run 1, d2 is at 1-based index 2, so hit = 1.0 / 2 = 0.5.
+  - In run 2, d1 does not appear in retrieved, so next(...) returns default 0.0.
+  - Average [0.5, 0.0] by dividing by 2.
+- id: st12
+  type: parsons
+  title: Compute reciprocal rank for one query
+  task: Find the 1-based rank of the first relevant document and print its reciprocal rank (0.5).
+  lines:
+  - retrieved = ["d9", "d2", "d3"]
+  - relevant = {"d2", "d3"}
+  - rr = 0.0
+  - 'for rank, doc_id in enumerate(retrieved, start=1):'
+  - '    if doc_id in relevant:'
+  - '        rr = 1.0 / rank'
+  - '        break'
+  - print(rr)
+  expected_stdout: '0.5'
+  hint_levels:
+  - Initialize retrieved, relevant, and rr = 0.0 before looping.
+  - Enumerate retrieved starting at 1 and check if doc_id in relevant.
+  - Set rr = 1.0 / rank and break immediately on the first match, then print(rr).
+- id: st13
+  type: code
+  title: Compute Mean Reciprocal Rank across eval queries
+  task: |
+    Write mean_reciprocal_rank(runs).
+    runs is a list of dicts, each with "retrieved" (ordered list of doc IDs) and "relevant"
+    (collection of relevant doc IDs).
+    If runs is empty, return 0.0.
+    For each run, find the 1-based rank of the first retrieved ID in relevant (0.0 if none) and
+    return the mean across all runs.
+  exercise: exercises/practice.py
+  function: mean_reciprocal_rank
+  test_class: MeanReciprocalRank
+  hint_levels:
+  - Return 0.0 if not runs.
+  - Convert each run["relevant"] to a set for O(1) membership checks.
+  - Stop at the first matching doc in enumerate(run["retrieved"], start=1) and average all scores.
+- id: st14
+  type: predict
+  title: Catch hallucinated citations outside retrieved context
+  code: |
+    import re
+
+    answer = "Reset tokens [d1] and rotate keys [d9]."
+    retrieved = {"d1", "d2"}
+    cited = re.findall(r"\[([a-z0-9-]+)\]", answer)
+    invalid = [cid for cid in cited if cid not in retrieved]
+    print(invalid)
+  answer: 1
+  choices:
+  - text: "['d1']"
+    why: d1 is present in retrieved, so it is a valid citation.
+  - text: "['d9']"
+    why: d9 was cited in the answer but is not in the retrieved set {'d1', 'd2'}.
+  - text: "[]"
+    why: d9 is missing from retrieved, so invalid is not empty.
+  - text: "['d1', 'd9']"
+    why: Only citations missing from retrieved are kept in invalid.
+  hint_levels:
+  - "Extract all bracketed IDs from answer: ['d1', 'd9']."
+  - Check which ones are not in {'d1', 'd2'}.
+  - Only 'd9' fails the membership check.
+- id: st15
+  type: terminal
+  title: Benchmark chunking and reranking in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain why RAG teams track both Recall@k and MRR
+  prompt: In two to four English sentences, explain why RAG engineers evaluate both Recall@k and MRR
+    when tuning chunking and reranking, and why citation verification matters after generation.
+  rubric:
+  - Explain that Recall@k checks whether relevant chunks enter the top-k window while MRR measures how high the first relevant chunk ranks.
+  - Explain that citation verification detects hallucinated or ungrounded references not present in retrieved context.
+  model_answer: Recall@k measures whether the retriever brings relevant chunks into the candidate
+    window at all, while MRR measures whether the reranker pushes the best chunk to the top ranks
+    where LLMs attend most reliably. Citation verification catches faithfulness bugs after
+    generation by flagging any bracketed ID that was never actually retrieved.
+- id: st17
+  type: boss
+  title: Evaluate and tune a two-stage RAG pipeline
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass mean_reciprocal_rank in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

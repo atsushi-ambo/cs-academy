@@ -1,0 +1,283 @@
+unit: s6.m04.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why percentiles beat averages for latency
+  body: |
+    The **Four Golden Signals** are latency, traffic, errors, and saturation.
+    Average latency hides tail slowness: if 95% of requests take 20 ms and 5% take 2000 ms, the average looks calm while 1 in 20 users waits two seconds.
+    To compute the **nearest-rank percentile** `p` (0 < p <= 100) of a sorted list of length `n`, take index `math.ceil(p / 100 * n) - 1`.
+- id: st02
+  type: predict
+  title: Compute p90 using nearest-rank percentile
+  code: |
+    import math
+    vals = sorted([40, 10, 20, 30, 50, 60, 70, 80, 90, 500])
+    idx = math.ceil(90 / 100 * len(vals)) - 1
+    print(vals[idx])
+  choices:
+  - text: '500'
+    why: 500 is at index 9 (p100), whereas ceil(9) - 1 is index 8.
+  - text: '90'
+    why: len(vals) is 10, ceil(0.9 * 10) - 1 = 8, and vals[8] is 90.
+  - text: '80'
+    why: 80 is at index 7 (p80).
+  - text: '95'
+    why: Nearest-rank picks an existing element from the sorted list.
+  answer: 1
+  hint_levels:
+  - Sort vals to get [10, 20, 30, 40, 50, 60, 70, 80, 90, 500].
+  - Compute math.ceil(0.9 * 10) - 1 = 8.
+  - Read vals[8], which is 90.
+- id: st03
+  type: try
+  title: Compute p50 (median) latency
+  task: Change p to 50 so the script prints "30".
+  starter: |
+    import math
+    vals = [10, 20, 30, 40, 50]
+    p = 90
+    print(vals[math.ceil(p / 100 * len(vals)) - 1])
+  check:
+    stdout_line: '30'
+- id: st04
+  type: read
+  title: SLIs, SLOs, and error budgets
+  body: |
+    An **SLI** (Service Level Indicator) is a measured ratio, such as `good_requests / total_requests`.
+    An **SLO** (Service Level Objective) is your target, such as `0.999` (99.9% success).
+    Your **error budget** is the allowed failure count `total_requests * (1 - slo_target)`. Subtracting actual `bad_requests` tells you how much budget remains (negative means the budget is exhausted).
+- id: st05
+  type: predict
+  title: Remaining error budget in requests
+  code: |
+    total = 10000
+    bad = 7
+    slo = 0.999
+    allowed = round(total * (1 - slo))
+    print(allowed - bad)
+  choices:
+  - text: '10'
+    why: 10 is the total allowed bad requests before subtracting the 7 actual bad requests.
+  - text: '3'
+    why: Allowed bad requests is 10, minus 7 actual bad requests leaves 3.
+  - text: '-3'
+    why: 10 - 7 is positive 3.
+  - text: '9993'
+    why: 9993 is the good request count, not the remaining error budget.
+  answer: 1
+  hint_levels:
+  - Compute 10000 * (1 - 0.999) = 10.
+  - Subtract bad (7) from allowed (10).
+  - 10 - 7 = 3.
+- id: st06
+  type: predict
+  title: Detect an exhausted error budget
+  code: |
+    allowed = 10
+    bad = 14
+    remaining = allowed - bad
+    print("freeze" if remaining < 0 else "ok")
+  choices:
+  - text: ok
+    why: remaining is -4, which is less than 0.
+  - text: freeze
+    why: Because remaining (-4) < 0, the error budget is exhausted and prints "freeze".
+  - text: '-4'
+    why: The ternary prints a policy word, not the number.
+  - text: '4'
+    why: The expression prints "freeze" or "ok".
+  answer: 1
+  hint_levels:
+  - Compute remaining = 10 - 14 = -4.
+  - Check remaining < 0 (True).
+  - It prints "freeze".
+- id: st07
+  type: fix
+  title: Fix SLI calculation for zero traffic
+  task: |
+    Fix compute_sli(total, bad). Return (total - bad) / total as a float.
+    When total == 0, return 1.0 instead of raising ZeroDivisionError.
+  starter: |
+    def compute_sli(total, bad):
+        return (total - bad) / total
+  solution: |
+    def compute_sli(total, bad):
+        if total == 0:
+            return 1.0
+        return (total - bad) / total
+  tests: |
+    assert compute_sli(1000, 1) == 0.999
+    assert compute_sli(100, 0) == 1.0
+    assert compute_sli(0, 0) == 1.0
+  hint_levels:
+  - Look at what happens when total is 0.
+  - Guard against division by zero before dividing.
+  - Return 1.0 when total == 0.
+  explanation: Zero-traffic windows should not crash metric pipelines with ZeroDivisionError.
+- id: st08
+  type: parsons
+  title: Count consecutive high-latency samples at the end
+  task: Arrange the lines so they count trailing samples >= 200 and print "2".
+  lines:
+  - samples = [50, 210, 250]
+  - streak = 0
+  - 'for s in reversed(samples):'
+  - '    if s >= 200: streak += 1'
+  - '    else: break'
+  - print(streak)
+  expected_stdout: '2'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+- id: st09
+  type: code
+  title: Calculate nearest-rank percentile
+  task: |
+    Implement percentile(values, p).
+    values is a non-empty list of numbers. p is a number with 0 < p <= 100.
+    Return the nearest-rank percentile value at index math.ceil(p / 100 * len(values)) - 1
+    of the sorted values. Do not mutate values.
+  exercise: exercises/practice.py
+  function: percentile
+  test_class: Percentile
+  hint_levels:
+  - Import math inside the function and use sorted(values) so values is not mutated.
+  - Compute idx = math.ceil(p / 100 * len(ordered)) - 1.
+  - Return ordered[idx].
+- id: st10
+  type: read
+  title: Alert states prevent alert fatigue
+  body: |
+    Alerting rules (like in Prometheus) use a `for` duration so brief blips do not wake anyone up:
+    - `"ok"`: the latest sample is below `threshold` (or there are no samples).
+    - `"pending"`: the latest sample is `>= threshold`, but fewer than `required_consecutive` trailing samples meet the threshold.
+    - `"firing"`: at least `required_consecutive` trailing samples are `>= threshold`.
+- id: st11
+  type: predict
+  title: Single spike stays pending instead of firing
+  code: |
+    samples = [100, 120, 350]
+    threshold = 300
+    req = 2
+    streak = 0
+    for s in reversed(samples):
+        if s >= threshold:
+            streak += 1
+        else:
+            break
+    state = "firing" if streak >= req else ("pending" if streak > 0 else "ok")
+    print(state)
+  choices:
+  - text: firing
+    why: Only 1 trailing sample (350) is >= 300, which is less than req (2).
+  - text: pending
+    why: streak is 1 (> 0 and < 2), so the alert is pending.
+  - text: ok
+    why: The latest sample (350) is above threshold, so it is not ok.
+  - text: '1'
+    why: It prints the state string, not streak.
+  answer: 1
+  hint_levels:
+  - Count how many trailing elements in [100, 120, 350] are >= 300.
+  - streak is 1.
+  - Since 1 < 2 and 1 > 0, state is "pending".
+- id: st12
+  type: predict
+  title: Recovery returns alert to ok immediately
+  code: |
+    samples = [400, 450, 110]
+    threshold = 300
+    streak = 0
+    for s in reversed(samples):
+        if s >= threshold:
+            streak += 1
+        else:
+            break
+    print("ok" if streak == 0 else "firing")
+  choices:
+  - text: firing
+    why: The most recent sample is 110 (< 300), so the loop breaks immediately.
+  - text: ok
+    why: streak is 0 because the latest sample recovered below 300.
+  - text: pending
+    why: '"pending" is not even a branch in this print statement.'
+  - text: '0'
+    why: The code prints "ok" or "firing", not the integer 0.
+  answer: 1
+  hint_levels:
+  - reversed(samples) inspects 110 first.
+  - 110 >= 300 is False, so break runs with streak == 0.
+  - It prints "ok".
+- id: st13
+  type: code
+  title: Compute remaining SLO error budget
+  task: |
+    Implement error_budget_remaining(total_requests, bad_requests, slo_target).
+    allowed_bad = total_requests * (1 - slo_target).
+    Return round(allowed_bad - bad_requests, 6).
+    (Positive means budget remains; negative means budget is exhausted.)
+  exercise: exercises/practice.py
+  function: error_budget_remaining
+  test_class: ErrorBudgetRemaining
+  hint_levels:
+  - Compute allowed_bad = total_requests * (1 - slo_target).
+  - Subtract bad_requests from allowed_bad.
+  - Return round(allowed_bad - bad_requests, 6) to avoid floating-point noise.
+- id: st14
+  type: code
+  title: Evaluate alert state from recent samples
+  task: |
+    Implement evaluate_alert(samples, threshold, required_consecutive).
+    samples is a list of numbers (oldest to newest). required_consecutive is a positive int.
+    Count how many consecutive samples at the end of samples are >= threshold.
+    Return:
+    - "firing" if streak >= required_consecutive
+    - "pending" if 0 < streak < required_consecutive
+    - "ok" if streak == 0 (including when samples is empty).
+  exercise: exercises/practice.py
+  function: evaluate_alert
+  test_class: EvaluateAlert
+  hint_levels:
+  - Walk reversed(samples), incrementing streak while sample >= threshold and breaking otherwise.
+  - Check streak >= required_consecutive -> "firing".
+  - Check streak > 0 -> "pending", else "ok".
+- id: st15
+  type: explain
+  title: Explain p99 latency and pending alerts
+  prompt: In 2-4 sentences, explain why monitoring p95/p99 latency is more informative than average latency alone, and why alerts use a pending window before firing.
+  rubric:
+  - Explain that averages hide slow tail requests affecting a subset of users.
+  - Explain that p95/p99 expose tail latency experienced by the slowest 5% or 1% of requests.
+  - Explain that a pending window filters brief spikes to prevent alert fatigue.
+  model_answer: Average latency hides slow outliers, so a service can look healthy on average while 5% of users wait seconds. Tracking p95 and p99 exposes that tail latency directly. Adding a pending window before an alert fires ensures transient single-sample spikes do not page on-call engineers and cause alert fatigue.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: compare mean and p95 latency'
+  guide: handson.md
+  check: Run the Python scripts to see how p95 differs from mean and how error budget is calculated.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the alert evaluation tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

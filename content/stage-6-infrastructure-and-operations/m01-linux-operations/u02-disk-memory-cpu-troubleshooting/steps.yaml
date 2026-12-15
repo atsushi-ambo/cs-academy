@@ -1,0 +1,270 @@
+unit: s6.m01.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Start with the USE method
+  body: |
+    When a server becomes slow or starts returning errors, guessing wastes time.
+    The **USE method** gives a repeatable checklist for every resource (CPU, memory, disk, network):
+    - **Utilization**: how busy the resource is (e.g., 92% disk space used).
+    - **Saturation**: work waiting in a queue (e.g., load average higher than CPU core count).
+    - **Errors**: explicit failures (e.g., `No space left on device` or OOM killer events).
+
+    Checking all three dimensions prevents common traps like seeing "50% disk free" while inodes are 100% full.
+- id: st02
+  type: predict
+  title: Load average depends on CPU core count
+  code: |
+    load_1m = 3.2
+    cores = 4
+    print("saturated" if load_1m > cores else "headroom")
+  choices:
+  - text: headroom
+    why: A load average of 3.2 on 4 cores is below 1.0 per core, so there is still headroom.
+  - text: saturated
+    why: Load average must be compared against core count, not against 1.0.
+  - text: '0.8'
+    why: The code prints a label, not load_1m / cores.
+  - text: 'True'
+    why: The ternary evaluates to one of the two strings.
+  answer: 0
+  hint_levels:
+  - Compare load_1m (3.2) with cores (4).
+  - Is 3.2 > 4 True or False?
+  - Since 3.2 > 4 is False, the code prints "headroom".
+- id: st03
+  type: try
+  title: Observe CPU saturation on a 2-core host
+  task: Change only cores to 2 so a load average of 3.2 is classified as saturated.
+  starter: |
+    load_1m = 3.2
+    cores = 4
+    print("saturated" if load_1m > cores else "headroom")
+  check:
+    stdout_line: saturated
+- id: st04
+  type: fix
+  title: Compare load average against core count
+  task: |
+    Fix is_cpu_saturated(load_avg, cores).
+    A host is saturated when load_avg > cores (assuming cores >= 1).
+    Return True if saturated, False otherwise.
+  starter: |
+    def is_cpu_saturated(load_avg, cores):
+        return load_avg > 1.0
+  solution: |
+    def is_cpu_saturated(load_avg, cores):
+        return load_avg > cores
+  tests: |
+    assert is_cpu_saturated(3.2, 4) is False
+    assert is_cpu_saturated(4.0, 4) is False
+    assert is_cpu_saturated(4.1, 4) is True
+    assert is_cpu_saturated(1.5, 1) is True
+  hint_levels:
+  - Look at what load_avg is being compared to.
+  - A 4-core machine can run 4 threads simultaneously without queueing.
+  - Compare load_avg > cores instead of load_avg > 1.0.
+  explanation: Load average counts runnable and uninterruptible tasks across all cores, so comparing it to core count (from `nproc`) tells you whether tasks are queueing.
+- id: st05
+  type: read
+  title: Disk space vs inode exhaustion
+  body: |
+    A Linux filesystem can run out of two separate things:
+    1. **Data blocks** (`df -h`): large logs, database files, or container images fill up gigabytes.
+    2. **Inodes** (`df -i`): millions of tiny session or temp files exhaust the inode table even when gigabytes of block space remain free.
+
+    Both cause `ENOSPC` (`No space left on device`). Good disk monitoring checks both percentages.
+- id: st06
+  type: predict
+  title: Inodes can be full when blocks are mostly free
+  code: |
+    mount = {"path": "/var", "used_pct": 42, "inode_pct": 99}
+    alert = mount["used_pct"] >= 85 or mount["inode_pct"] >= 85
+    print("alert" if alert else "ok")
+  choices:
+  - text: alert
+    why: inode_pct is 99 (>= 85), so the `or` condition triggers an alert even though used_pct is 42.
+  - text: ok
+    why: Low block usage does not cancel out 99% inode usage.
+  - text: /var
+    why: The print statement outputs "alert" or "ok", not the mount path.
+  - text: '99'
+    why: The code prints the status string, not the percentage.
+  answer: 0
+  hint_levels:
+  - Check both sides of the `or` condition.
+  - 42 >= 85 is False, while 99 >= 85 is True.
+  - False or True is True, so it prints "alert".
+- id: st07
+  type: code
+  title: Find mounts with disk or inode alerts
+  task: |
+    Implement disk_alerts(mounts, warn_pct=85).
+    `mounts` is a list of dicts with keys "mount", "used_pct", and "inode_pct".
+    Return a sorted list of mount paths where either used_pct >= warn_pct or inode_pct >= warn_pct.
+  exercise: exercises/practice.py
+  function: disk_alerts
+  test_class: DiskAlerts
+  hint_levels:
+  - Check each mount dictionary for both used_pct and inode_pct.
+  - Include m["mount"] if m["used_pct"] >= warn_pct or m["inode_pct"] >= warn_pct.
+  - Sort the resulting list of mount paths before returning.
+- id: st08
+  type: read
+  title: Free memory vs available memory
+  body: |
+    Linux uses spare RAM as **page cache** to speed up disk reads. Because of this, `free -m` often
+    shows a tiny `free` column even on a completely healthy server!
+
+    Always read the **available** column instead: it estimates how much RAM can be given to new
+    processes without swapping, including reclaimable page cache and buffers.
+    When available memory drops near zero, the kernel's **OOM killer** terminates processes (exit code 137 / `SIGKILL`) to keep the host alive.
+- id: st09
+  type: predict
+  title: Page cache is reclaimable memory
+  code: |
+    mem = {"total": 4096, "free": 120, "buffers": 200, "cached": 1800}
+    reclaimable_total = mem["free"] + mem["buffers"] + mem["cached"]
+    print(reclaimable_total)
+  choices:
+  - text: '2120'
+    why: 120 + 200 + 1800 = 2120 MB is effectively available once reclaimable cache is counted.
+  - text: '120'
+    why: Looking only at `free` ignores buffers and cached memory that Linux can reclaim.
+  - text: '4096'
+    why: 4096 is total RAM, not free + buffers + cached.
+  - text: '1920'
+    why: That omits the 200 MB in buffers.
+  answer: 0
+  hint_levels:
+  - Add the three dictionary values accessed in the expression.
+  - 120 + 200 is 320.
+  - 320 + 1800 equals 2120.
+- id: st10
+  type: parsons
+  title: Compute available memory percentage
+  task: Order the lines to calculate the percentage of available memory (integer) and print it.
+  lines:
+  - 'mem = {"total": 4000, "available": 600}'
+  - avail_pct = (mem["available"] * 100) // mem["total"]
+  - 'status = "critical" if avail_pct < 10 else "warning" if avail_pct < 20 else "ok"'
+  - print(f"{avail_pct}% {status}")
+  expected_stdout: 15% warning
+- id: st11
+  type: code
+  title: Classify memory pressure
+  task: |
+    Implement memory_pressure(mem_info).
+    `mem_info` is a dict with "total" (MB, > 0), and either "available" or ("free", "buffers", "cached").
+    Compute available_mb = mem_info["available"] if "available" in mem_info else mem_info["free"] + mem_info["buffers"] + mem_info["cached"].
+    Let ratio = available_mb / mem_info["total"].
+    Return "critical" if ratio < 0.10, "warning" if ratio < 0.20, else "ok".
+  exercise: exercises/practice.py
+  function: memory_pressure
+  test_class: MemoryPressure
+  hint_levels:
+  - Check whether "available" is in mem_info first.
+  - If not, sum mem_info["free"], mem_info["buffers"], and mem_info["cached"].
+  - Compare available_mb / mem_info["total"] against 0.10 first, then 0.20.
+- id: st12
+  type: predict
+  title: Exit code 137 signals SIGKILL (often OOM)
+  code: |
+    exit_code = 137
+    signal_num = exit_code - 128 if exit_code > 128 else 0
+    print("SIGKILL" if signal_num == 9 else f"sig-{signal_num}")
+  choices:
+  - text: SIGKILL
+    why: 137 - 128 = 9, which is SIGKILL—commonly sent by the Linux OOM killer.
+  - text: sig-137
+    why: Because 137 > 128, 128 is subtracted to get signal 9.
+  - text: sig-0
+    why: exit_code is greater than 128, so signal_num is 9, not 0.
+  - text: sig-9
+    why: The ternary explicitly maps signal_num == 9 to "SIGKILL".
+  answer: 0
+  hint_levels:
+  - Subtract 128 from 137.
+  - 137 - 128 is 9.
+  - Since signal_num == 9, the code prints "SIGKILL".
+- id: st13
+  type: predict
+  title: Combining host resource alerts
+  code: |
+    alerts = []
+    if 92 >= 85:
+        alerts.append("disk")
+    if 0.08 < 0.10:
+        alerts.append("memory")
+    if 2.0 > 4:
+        alerts.append("cpu")
+    print(",".join(alerts))
+  choices:
+  - text: disk,memory
+    why: Disk (92 >= 85) and memory (0.08 < 0.10) trigger, while CPU load 2.0 on 4 cores does not.
+  - text: disk,memory,cpu
+    why: 2.0 > 4 is False, so "cpu" is not appended.
+  - text: disk
+    why: 0.08 < 0.10 is True, so "memory" is also appended.
+  - text: memory
+    why: 92 >= 85 is True, so "disk" is appended first.
+  answer: 0
+  hint_levels:
+  - Evaluate each of the three `if` conditions.
+  - The first two are True; 2.0 > 4 is False.
+  - alerts contains ["disk", "memory"], joined by ",".
+- id: st14
+  type: code
+  title: Triage a Linux host snapshot
+  task: |
+    Implement triage_host(metrics).
+    `metrics` has keys:
+    - "mounts": list of mount dicts with "mount", "used_pct", "inode_pct"
+    - "memory": memory dict with "total" and either "available" or ("free", "buffers", "cached")
+    - "load_1m": float
+    - "cores": int
+    Return a list of triggered alert names in fixed order ["disk", "memory", "cpu"]:
+    - include "disk" if any mount has used_pct >= 85 or inode_pct >= 85
+    - include "memory" if available / total < 0.20
+    - include "cpu" if metrics["load_1m"] > metrics["cores"]
+  exercise: exercises/practice.py
+  function: triage_host
+  test_class: TriageHost
+  hint_levels:
+  - Check disk mounts first (either used_pct >= 85 or inode_pct >= 85).
+  - Compute available memory (from "available" or free + buffers + cached) and check if available / total < 0.20.
+  - Check load_1m > cores last and append "disk", "memory", "cpu" in that exact order.
+- id: st15
+  type: explain
+  title: Explain a misleading disk-full and low-free-RAM report
+  prompt: In 2–4 sentences, explain why a teammate might see `No space left on device` when `df -h` shows 40% free, and why `free -m` showing 100 MB "free" is not automatically a memory crisis.
+  rubric:
+  - Explain that `df -h` only shows data blocks while `df -i` checks inodes, which can hit 100% from many small files.
+  - Explain that Linux uses spare RAM for page cache, so you must check `available` rather than `free` in `free -m`.
+  model_answer: "`df -h` only reports block space, so a filesystem can still fail with `No space left on device` if millions of small files exhaust inodes (`df -i`). For RAM, Linux intentionally fills unused memory with reclaimable page cache to speed up disk I/O. Always check the `available` column in `free -m` rather than `free` before assuming the host is out of memory."
+- id: st16
+  type: terminal
+  title: 'Optional terminal: run a 60-second USE check'
+  guide: handson.md
+  check: Run df -h, df -i, free -m, nproc, and uptime on a Linux host or VM.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

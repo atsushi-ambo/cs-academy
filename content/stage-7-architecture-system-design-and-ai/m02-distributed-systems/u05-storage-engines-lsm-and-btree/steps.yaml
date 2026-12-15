@@ -1,0 +1,360 @@
+unit: s7.m02.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Append-only writes in an LSM-tree
+  body: |
+    Disks and SSDs handle sequential writes much faster than scattered random writes.
+    A **Log-Structured Merge-tree (LSM-tree)** exploits this by turning every write into an append.
+    First, the write is appended to a **write-ahead log (WAL)** on disk for crash recovery, and inserted into an in-memory sorted structure called the **memtable**.
+    When the memtable reaches a size threshold, the engine flushes it to disk as an immutable, sorted file called an **SSTable** (Sorted String Table).
+- id: st02
+  type: read
+  title: Reading through layers and handling tombstones
+  body: |
+    Because SSTables are immutable, updates and deletes never overwrite old files in place.
+    An update writes a newer entry to the memtable; a delete writes a special marker called a **tombstone** (often represented as `None`).
+    To read a key, the engine checks the memtable first, then each SSTable from newest to oldest.
+    The very first match wins—if that match is a tombstone, the key is deleted and the search stops immediately without checking older files.
+- id: st03
+  type: predict
+  title: Lookup order with a tombstone
+  code: |
+    memtable = {"a": None}
+    sstables = [
+        {"a": "v2", "b": "old"},
+        {"a": "v1", "b": "older"},
+    ]
+    result = "missing"
+    if "a" in memtable:
+        result = memtable["a"]
+    else:
+        for table in sstables:
+            if "a" in table:
+                result = table["a"]
+                break
+    print(result)
+  answer: 0
+  choices:
+  - text: None
+    why: The memtable holds a tombstone (None) for "a", so lookup stops immediately and returns None.
+  - text: v2
+    why: The search checks the memtable before any SSTable, so it does not reach v2.
+  - text: v1
+    why: Older SSTables are shadowed by newer layers and by the memtable tombstone.
+  - text: missing
+    why: Key "a" is present in the memtable with value None, so result is overwritten.
+  hint_levels:
+  - Trace which dictionary is checked first in the if/else block.
+  - Check whether "a" in memtable is True even when its value is None.
+  - Because "a" is in memtable, result becomes memtable["a"], which prints as None.
+- id: st04
+  type: try
+  title: Search SSTables from newest to oldest
+  task: Reverse the loop order over sstables so the newest value "v3" is printed instead of "v1".
+  starter: |
+    sstables = [{"k": "v1"}, {"k": "v2"}, {"k": "v3"}]
+    found = None
+    for table in sstables:
+        if "k" in table:
+            found = table["k"]
+            break
+    print(found)
+  check:
+    stdout_line: v3
+- id: st05
+  type: code
+  title: Implement LSM-tree point lookup
+  task: |
+    Write lookup_lsm(memtable, sstables, key).
+    memtable is a dict mapping keys to values (or None for a tombstone).
+    sstables is a list of dicts ordered from newest to oldest.
+    Check memtable first, then each table in sstables in order.
+    If key is found and its value is None (tombstone), stop and return None.
+    If key is found with a non-None value, return that value.
+    If key is absent from all layers, return None.
+  exercise: exercises/practice.py
+  function: lookup_lsm
+  test_class: LookupLsm
+  hint_levels:
+  - Check if key in memtable first; return memtable[key] immediately (which is None for a tombstone).
+  - Loop through sstables from index 0 to the end, checking if key in table.
+  - Return table[key] on the first match, or return None after the loop finishes.
+- id: st06
+  type: predict
+  title: Merging two sorted SSTables during compaction
+  code: |
+    newer = [("a", "2"), ("c", None)]
+    older = [("a", "1"), ("b", "1"), ("c", "old")]
+    merged = {}
+    for k, v in older:
+        merged[k] = v
+    for k, v in newer:
+        merged[k] = v
+    cleaned = [(k, v) for k, v in sorted(merged.items()) if v is not None]
+    print(cleaned)
+  answer: 1
+  choices:
+  - text: "[('a', '1'), ('b', '1')]"
+    why: The newer SSTable overwrites older values for the same key, so "a" has value "2".
+  - text: "[('a', '2'), ('b', '1')]"
+    why: Newer wins for "a", "b" survives from older, and "c" is dropped because its newest entry is a tombstone.
+  - text: "[('a', '2'), ('b', '1'), ('c', None)]"
+    why: The list comprehension filters out entries where v is None.
+  - text: "[('a', '2'), ('b', '1'), ('c', 'old')]"
+    why: The tombstone in newer overwrites "c" before the None filter runs.
+  hint_levels:
+  - Apply older entries first, then overwrite with newer entries.
+  - Check what value key "c" holds in merged after both loops.
+  - Filter out any (k, v) where v is None, leaving "a" -> "2" and "b" -> "1".
+- id: st07
+  type: fix
+  title: Preserve newer values during compaction
+  task: |
+    Fix merge_latest(newer, older).
+    Both inputs are lists of (key, value) tuples.
+    Return a sorted list of (key, value) tuples where newer overwrites older on duplicate keys.
+  starter: |
+    def merge_latest(newer, older):
+        combined = {}
+        for k, v in newer:
+            combined[k] = v
+        for k, v in older:
+            combined[k] = v
+        return sorted(combined.items())
+  solution: |
+    def merge_latest(newer, older):
+        combined = {}
+        for k, v in older:
+            combined[k] = v
+        for k, v in newer:
+            combined[k] = v
+        return sorted(combined.items())
+  tests: |
+    assert merge_latest([("a", 2)], [("a", 1), ("b", 1)]) == [("a", 2), ("b", 1)]
+    assert merge_latest([("x", None)], [("x", 5)]) == [("x", None)]
+  hint_levels:
+  - Notice which loop runs second and therefore overwrites duplicate keys.
+  - Older entries should be loaded first so newer entries win on collision.
+  - Swap the two for loops so older runs before newer.
+  explanation: |-
+    Loading older entries first and newer entries second ensures that duplicate keys always keep the most recent value.
+    Sorting m unique keys takes O(n + m log m) time and O(m) extra space.
+- id: st08
+  type: read
+  title: Compaction and Bloom filters
+  body: |
+    Over time, flushing memtables creates many SSTables, which slows down reads (**read amplification**) and wastes disk space on overwritten keys.
+    Background **compaction** merges SSTables in sorted order, discards superseded values, and drops tombstones once they reach the bottommost level.
+    To avoid scanning every SSTable for keys that do not exist, LSM-trees attach a **Bloom filter** to each SSTable.
+    A Bloom filter can say "definitely not here" in O(1) memory lookups, skipping unnecessary disk reads.
+- id: st09
+  type: predict
+  title: Checking a tiny Bloom filter
+  code: |
+    bits = [0] * 8
+    def hashes(key):
+        h = sum(ord(c) for c in key)
+        return (h % 8, (h * 3 + 1) % 8)
+
+    for b in hashes("cat"):
+        bits[b] = 1
+    present = all(bits[b] == 1 for b in hashes("cat"))
+    missing = all(bits[b] == 1 for b in hashes("dog"))
+    print(present, missing)
+  answer: 2
+  choices:
+  - text: True True
+    why: Compute the two bit positions for "cat" and "dog"; they do not both collide.
+  - text: False False
+    why: A Bloom filter never produces false negatives for an inserted key like "cat".
+  - text: True False
+    why: '"cat" sets bits (0, 1); "dog" checks (2, 7) which are 0, so it is definitely absent.'
+  - text: False True
+    why: '"cat" was inserted, so its bits are guaranteed to be 1.'
+  hint_levels:
+  - Compute sum(ord(c) for c in "cat") = 99 + 97 + 116 = 312, and 312 % 8 = 0.
+  - Compute sum(ord(c) for c in "dog") = 100 + 111 + 103 = 314, and 314 % 8 = 2.
+  - '"cat" sets bits 0 and 1; "dog" checks bits 2 and 7 (both 0), printing True False.'
+- id: st10
+  type: parsons
+  title: Merge two sorted SSTables with two pointers
+  task: Arrange the lines to merge two sorted lists of (key, value) pairs where newer wins on duplicate keys and print the result.
+  lines:
+  - 'newer = [("a", 2), ("c", 3)]'
+  - 'older = [("a", 1), ("b", 1)]'
+  - 'merged = dict(older)'
+  - 'merged.update(newer)'
+  - 'result = sorted(merged.items())'
+  - 'print(result)'
+  expected_stdout: "[('a', 2), ('b', 1), ('c', 3)]"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  hint_levels:
+  - Define newer and older first, then initialize merged from older.
+  - Call merged.update(newer) so newer keys overwrite older keys.
+  - Sort merged.items() and print result.
+- id: st11
+  type: code
+  title: Compact two sorted SSTables
+  task: |
+    Write compact_sstables(newer, older, drop_tombstones=False).
+    newer and older are lists of (key, value) tuples sorted by ascending key.
+    Merge them into a single list sorted by ascending key, keeping the value from newer whenever a key appears in both.
+    If drop_tombstones is True, omit any entry whose final value is None.
+    If drop_tombstones is False, retain tombstone entries (key, None).
+    Keep both input lists unchanged.
+  exercise: exercises/practice.py
+  function: compact_sstables
+  test_class: CompactSstables
+  hint_levels:
+  - Use a two-pointer merge over newer and older (or build a dict from older then update with newer).
+  - When a key exists in both, keep newer's value (even if it is None).
+  - If drop_tombstones is True, exclude pairs where value is None before returning.
+- id: st12
+  type: read
+  title: B-trees update fixed-size pages in place
+  body: |
+    While LSM-trees append immutable files, **B-trees** divide storage into fixed-size **pages** (commonly 4 KB to 16 KB) and overwrite pages in place.
+    An internal B-tree page holds `k` sorted separator keys and `k + 1` child page pointers:
+    - Keys strictly smaller than `keys[0]` route to `children[0]`.
+    - Keys with `keys[i - 1] <= target < keys[i]` route to `children[i]`.
+    - Keys greater than or equal to `keys[-1]` route to `children[-1]`.
+    Because B-trees have a high branching factor (hundreds of keys per page), a 4-level tree can index terabytes with only 4 page lookups.
+- id: st13
+  type: predict
+  title: Routing a key through a B-tree internal node
+  code: |
+    keys = [100, 200, 300]
+    children = ["p0", "p1", "p2", "p3"]
+    target = 200
+    idx = 0
+    while idx < len(keys) and target >= keys[idx]:
+        idx += 1
+    print(children[idx])
+  answer: 2
+  choices:
+  - text: p0
+    why: 200 is not less than 100, so idx advances past 0.
+  - text: p1
+    why: The loop uses >=, so target == 200 advances idx past key 200 to the right child.
+  - text: p2
+    why: 200 >= 100 (idx=1) and 200 >= 200 (idx=2), while 200 < 300 stops the loop at children[2] = p2.
+  - text: p3
+    why: 200 is less than 300, so idx stops at 2 rather than reaching 3.
+  hint_levels:
+  - Trace the while loop condition target >= keys[idx] for idx = 0, 1, 2.
+  - At idx = 1, keys[1] is 200, and 200 >= 200 is True, so idx increments to 2.
+  - At idx = 2, 200 >= 300 is False, so the loop exits and prints children[2], which is p2.
+- id: st14
+  type: fix
+  title: Fix boundary routing in a B-tree node
+  task: |
+    Fix route_child(keys, children, target).
+    keys is a sorted list of separator keys and children has len(keys) + 1 page IDs.
+    Keys equal to a separator key must route to the right child (children[i + 1]).
+  starter: |
+    def route_child(keys, children, target):
+        idx = 0
+        while idx < len(keys) and target > keys[idx]:
+            idx += 1
+        return children[idx]
+  solution: |
+    def route_child(keys, children, target):
+        idx = 0
+        while idx < len(keys) and target >= keys[idx]:
+            idx += 1
+        return children[idx]
+  tests: |
+    assert route_child([10, 20], ["p0", "p1", "p2"], 5) == "p0"
+    assert route_child([10, 20], ["p0", "p1", "p2"], 10) == "p1"
+    assert route_child([10, 20], ["p0", "p1", "p2"], 20) == "p2"
+  hint_levels:
+  - Test what happens when target equals 10 in the starter code.
+  - With strict >, target == 10 stays at idx = 0 (p0) instead of moving right to p1.
+  - Change target > keys[idx] to target >= keys[idx].
+  explanation: |-
+    Using >= routes keys equal to a separator key into the right subtree, matching bisect.bisect_right.
+    Scanning k separator keys takes O(k) time (or O(log k) with binary search) and O(1) space.
+- id: st15
+  type: predict
+  title: Estimating write amplification on page splits
+  code: |
+    page_bytes = 4096
+    row_bytes = 100
+    wal_bytes = row_bytes
+    btree_write_bytes = wal_bytes + page_bytes
+    ratio = btree_write_bytes // row_bytes
+    print(ratio)
+  answer: 1
+  choices:
+  - text: '1'
+    why: Even a 100-byte update rewrites a full 4096-byte B-tree page plus the WAL entry.
+  - text: '41'
+    why: (100 + 4096) // 100 = 4196 // 100 = 41x write amplification.
+  - text: '40'
+    why: Do not forget the 100-byte WAL write added to the 4096-byte page write.
+  - text: '42'
+    why: Integer floor division 4196 // 100 truncates to 41, not 42.
+  hint_levels:
+  - Add wal_bytes (100) and page_bytes (4096) to get btree_write_bytes.
+  - Divide 4196 by 100 using integer floor division (//).
+  - 4196 // 100 equals 41.
+- id: st16
+  type: code
+  title: Navigate a B-tree internal page with binary search
+  task: |
+    Write btree_search_leaf(keys, children, target).
+    keys is a sorted list of separator keys, and children is a list of len(keys) + 1 child page IDs.
+    Return the child page ID where target belongs:
+    - children[0] if target < keys[0]
+    - children[i] if keys[i - 1] <= target < keys[i]
+    - children[-1] if target >= keys[-1]
+    Handle an empty keys list by returning children[0].
+  exercise: exercises/practice.py
+  function: btree_search_leaf
+  test_class: BtreeSearchLeaf
+  hint_levels:
+  - The standard library module bisect has bisect_right(keys, target).
+  - bisect_right returns the exact index i where all keys[:i] are <= target and all keys[i:] are > target.
+  - Return children[bisect.bisect_right(keys, target)].
+- id: st17
+  type: terminal
+  title: Simulate memtable flushes and SSTable compaction
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Compare LSM-trees and B-trees for a teammate
+  prompt: In two to four English sentences, compare how LSM-trees and B-trees handle writes and reads, and explain when you would prefer one over the other.
+  rubric:
+  - Explain that LSM-trees buffer writes in a memtable and flush sequential immutable SSTables, favoring write throughput.
+  - Explain that B-trees update fixed-size pages in place, giving predictable point-read latency and strong transactional locking.
+  - Mention a concrete trade-off such as compaction overhead/read amplification vs write amplification/page splits.
+  model_answer: LSM-trees append writes to a WAL and memtable before flushing sorted immutable SSTables, which turns random writes into fast sequential I/O at the cost of background compaction and multi-file reads. B-trees update fixed-size pages in place, providing predictable point-read latency and clean single-location locking for transactions, but suffering higher write amplification when small updates rewrite full pages. Choose LSM-trees for write-heavy workloads and B-trees when predictable read latency and transactional page locks matter most.
+- id: st19
+  type: boss
+  title: Storage engine internals challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the B-tree routing code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

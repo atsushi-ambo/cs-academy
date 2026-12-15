@@ -1,0 +1,48 @@
+id: s5.m04.u03
+title: Releases and versioning
+stage: 5
+module: Delivery
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m04.u01
+objectives:
+- Apply Semantic Versioning (MAJOR.MINOR.PATCH) rules for breaking changes, new features, and bug fixes.
+- Derive the next version bump and structured changelog from conventional commits.
+- Compare SemVer versions numerically and validate release tags in Python.
+skills:
+- delivery.semver
+- delivery.releases
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Semantic Versioning 2.0.0
+  url: https://semver.org/
+- kind: official_doc
+  title: Conventional Commits 1.0.0
+  url: https://www.conventionalcommits.org/
+vocab:
+- en: semantic versioning
+  ja: セマンティックバージョニング（SemVer）
+- en: breaking change
+  ja: 破壊的変更（後方互換性を壊す変更）
+- en: backward compatible
+  ja: 後方互換性がある
+- en: changelog
+  ja: 変更履歴（チェンジログ）
+- en: release tag
+  ja: リリースタグ（Gitタグ）
+- en: rollback
+  ja: ロールバック（旧版への切り戻し）
+- en: prerelease
+  ja: プレリリース版（rc.1など）
+- en: hotfix
+  ja: ホットフィックス（緊急修正）

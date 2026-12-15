@@ -1,0 +1,2 @@
+- find: total, errors, target = 1000, 20, 0.99
+  replace: total, errors, target = 1000, 5, 0.99

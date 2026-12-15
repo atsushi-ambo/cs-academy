@@ -1,0 +1,49 @@
+id: s6.m03.u06
+title: Probes, resources, and failures
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u04
+objectives:
+- Distinguish startup, readiness, and liveness probe actions on failure.
+- Explain how CPU and memory requests guide scheduling while limits cap usage.
+- Diagnose OOMKilled (exit code 137) and CrashLoopBackOff container states.
+skills:
+- ops.k8s-reliability
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Configure Liveness, Readiness and Startup Probes
+  url: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+- kind: official_doc
+  title: Resource Management for Pods and Containers
+  url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+- kind: official_doc
+  title: Debug Running Pods
+  url: https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/
+vocab:
+- en: readiness probe
+  ja: Podがトラフィックを受け入れ可能かを判定するヘルスチェック
+- en: liveness probe
+  ja: コンテナが生きているかを判定し失敗時に再起動させるヘルスチェック
+- en: startup probe
+  ja: 起動に時間がかかるアプリの初期化完了を待つヘルスチェック
+- en: resource request
+  ja: スケジューリング時にPodへ最低限確保するCPUやメモリ量
+- en: resource limit
+  ja: コンテナが使用できるCPUやメモリの上限値
+- en: OOMKilled
+  ja: メモリ上限超過によりカーネルがコンテナを強制終了した状態
+- en: CrashLoopBackOff
+  ja: コンテナが起動と異常終了を繰り返して待機時間が延びている状態
+- en: CPU throttling
+  ja: CPU上限を超えたコンテナの実行速度が制限される現象

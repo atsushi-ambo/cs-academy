@@ -1,0 +1,45 @@
+id: s2.m06.u12
+title: Bit manipulation techniques
+stage: 2
+module: Trees and Graphs
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s2.m01.u03
+objectives:
+- Set, clear, toggle, and test individual bits with shifts and bitmasks.
+- Use XOR cancellation and the n & (n - 1) trick to solve classic bit problems in O(1) extra space.
+- Enumerate subsets of a small set using integer bitmasks.
+skills:
+- algorithms.bit-manipulation
+- algorithms.bitmask-subsets
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python Bitwise Operations on Integer Types
+  url: https://docs.python.org/3.13/library/stdtypes.html#bitwise-operations-on-integer-types
+vocab:
+- en: bitmask
+  ja: ビットマスク
+- en: bitwise AND
+  ja: ビット論理積
+- en: bitwise XOR
+  ja: ビット排他的論理和
+- en: bit shift
+  ja: ビットシフト
+- en: popcount
+  ja: ポップカウント
+- en: lowest set bit
+  ja: 最下位セットビット
+- en: power of two
+  ja: 2のべき乗
+- en: subset enumeration
+  ja: 部分集合列挙

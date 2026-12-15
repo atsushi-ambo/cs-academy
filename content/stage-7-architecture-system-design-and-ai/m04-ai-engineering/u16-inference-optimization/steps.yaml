@@ -1,0 +1,301 @@
+unit: s7.m04.u16
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why prefill, decode, and KV cache govern serving cost
+  body: |
+    LLM generation runs in two phases with opposite bottlenecks. The **prefill phase** processes
+    all prompt tokens in parallel (compute-bound), determining **TTFT** (Time To First Token).
+    The **decode phase** emits one token at a time (memory-bandwidth-bound), determining **TPOT**
+    (Time Per Output Token).
+    To avoid recomputing past attention states every decode step, servers retain a **KV cache**
+    whose size grows linearly with batch size, sequence length, layers, and KV heads.
+- id: st02
+  type: predict
+  title: Calculate per-token KV cache bytes with GQA
+  code: |
+    layers, kv_heads, head_dim, dtype_bytes = 32, 8, 128, 2
+    bytes_per_token = 2 * layers * kv_heads * head_dim * dtype_bytes
+    print(bytes_per_token, bytes_per_token // 1024)
+  answer: 1
+  choices:
+  - text: '65536 64'
+    why: The leading factor of 2 accounts for both Key and Value tensors, doubling 65536 to 131072.
+  - text: '131072 128'
+    why: Multiplying 2 (K and V) * 32 * 8 * 128 * 2 equals 131,072 bytes, or 128 KiB per token.
+  - text: '524288 512'
+    why: With GQA kv_heads=8 (not 32), the per-token size is 128 KiB instead of 512 KiB.
+  - text: '131072 131'
+    why: Integer floor division by 1024 gives exactly 128 KiB.
+  hint_levels:
+  - Do not forget the leading 2 for both Key and Value tensors.
+  - Multiply 2 * 32 * 8 * 128 * 2 = 131072.
+  - Divide 131072 by 1024 using integer division //.
+- id: st03
+  type: try
+  title: Cut KV cache 4x with grouped-query attention
+  task: Change num_kv_heads from 32 to 8 so the per-token KiB output drops from 512 to 128.
+  starter: |
+    num_kv_heads = 32
+    bytes_per_token = 2 * 32 * num_kv_heads * 128 * 2
+    print(bytes_per_token // 1024)
+  check:
+    stdout_line: '128'
+- id: st04
+  type: code
+  title: Compute exact KV cache memory in bytes
+  task: |
+    Write kv_cache_bytes(batch_size, seq_len, num_layers, num_kv_heads, head_dim, bytes_per_elem=2).
+    Raise ValueError("invalid kv cache configuration") if any argument is not a positive int.
+    Return 2 * batch_size * seq_len * num_layers * num_kv_heads * head_dim * bytes_per_elem.
+  exercise: exercises/practice.py
+  function: kv_cache_bytes
+  test_class: KvCacheBytes
+  hint_levels:
+  - Check type(v) is int and v > 0 for every parameter.
+  - Multiply by 2 to cover both Key and Value caches.
+  - Return the exact integer byte count.
+- id: st05
+  type: read
+  title: How weight quantization unlocks VRAM and decode speed
+  body: |
+    During decode, generating a single token reads almost every model weight from GPU memory (HBM).
+    **Weight quantization** compresses 16-bit FP16 weights (`2` bytes/param) down to INT8 (`1` byte)
+    or INT4 (`0.5` bytes).
+    Smaller weights fit larger models onto fewer GPUs, leave much more VRAM headroom for concurrent
+    KV caches, and cut the bytes streamed per step—directly accelerating memory-bandwidth-bound TPOT.
+- id: st06
+  type: predict
+  title: Compare FP16 vs INT4 VRAM headroom on an 80 GB GPU
+  code: |
+    vram_gb, params_b, reserve_gb = 80.0, 70.0, 4.0
+    fp16_free = vram_gb - params_b * 2.0 - reserve_gb
+    int4_free = vram_gb - params_b * 0.5 - reserve_gb
+    print(fp16_free, int4_free)
+  answer: 2
+  choices:
+  - text: '-64.0 6.0'
+    why: At 4 bits (0.5 bytes/param), 70B weights occupy 35 GB, leaving 80 - 35 - 4 = 41.0 GB free.
+  - text: '10.0 41.0'
+    why: FP16 uses 2.0 bytes per parameter, so 70B weights need 140 GB and exceed 80 GB (-64.0 GB).
+  - text: '-64.0 41.0'
+    why: FP16 overflows an 80 GB GPU by 64 GB, while INT4 leaves 41.0 GB for KV caches and batching.
+  - text: '-60.0 45.0'
+    why: You must subtract reserve_gb = 4.0 from both totals.
+  hint_levels:
+  - Compute FP16 weight size as 70.0 * 2.0 = 140.0 GB.
+  - Compute INT4 weight size as 70.0 * 0.5 = 35.0 GB.
+  - Subtract both weights and reserve_gb = 4.0 from 80.0.
+- id: st07
+  type: predict
+  title: Estimate bandwidth-bound decode TPOT lower bound
+  code: |
+    weight_gb = 3.5
+    bandwidth_gb_s = 1000.0
+    min_tpot_ms = (weight_gb / bandwidth_gb_s) * 1000.0
+    print(round(min_tpot_ms, 1), round(1000.0 / min_tpot_ms, 1))
+  answer: 0
+  choices:
+  - text: '3.5 285.7'
+    why: Reading 3.5 GB at 1000 GB/s takes 3.5 ms per token, capping throughput at ~285.7 tok/s.
+  - text: '3.5 285.0'
+    why: 1000.0 / 3.5 = 285.714..., which rounds to 285.7, not 285.0.
+  - text: '0.35 2857.1'
+    why: (3.5 / 1000.0) seconds multiplied by 1000 ms/s equals 3.5 ms.
+  - text: '3.5 350.0'
+    why: Throughput in tokens/sec is 1000.0 / min_tpot_ms, not min_tpot_ms * 100.
+  hint_levels:
+  - Notice (weight_gb / 1000.0) * 1000.0 simplifies directly to weight_gb in milliseconds.
+  - Compute 1000.0 / 3.5 = 285.714...
+  - Round both numbers to 1 decimal place.
+- id: st08
+  type: fix
+  title: Fix group-quantized scale overhead and bit validation
+  task: |
+    Fix quantized_weights_gb(params_billions, bits, group_size=128, scale_bytes=2).
+    Raise ValueError("invalid quantization parameters") if params_billions <= 0, bits <= 0,
+    group_size <= 0, or scale_bytes < 0.
+    Return base weight GB (params_billions * bits / 8.0) plus scale overhead GB
+    (params_billions * scale_bytes / group_size).
+  starter: |
+    def quantized_weights_gb(params_billions, bits, group_size=128, scale_bytes=2):
+        if params_billions <= 0 or group_size <= 0 or scale_bytes < 0:
+            raise ValueError("invalid quantization parameters")
+        weight_gb = params_billions * (bits / 8.0)
+        scale_gb = params_billions * (scale_bytes / bits)
+        return weight_gb + scale_gb
+  solution: |
+    def quantized_weights_gb(params_billions, bits, group_size=128, scale_bytes=2):
+        if params_billions <= 0 or bits <= 0 or group_size <= 0 or scale_bytes < 0:
+            raise ValueError("invalid quantization parameters")
+        weight_gb = params_billions * (bits / 8.0)
+        scale_gb = params_billions * (scale_bytes / group_size)
+        return weight_gb + scale_gb
+  tests: |
+    import math
+    assert math.isclose(quantized_weights_gb(8.0, 4, group_size=128, scale_bytes=2), 4.0 + 0.125, rel_tol=1e-9)
+    assert math.isclose(quantized_weights_gb(8.0, 8, group_size=64, scale_bytes=0), 8.0, rel_tol=1e-9)
+    for bad in ((0, 4), (8, 0), (8, 4, 0), (8, 4, 128, -1)):
+        try:
+            quantized_weights_gb(*bad)
+        except ValueError as exc:
+            assert str(exc) == "invalid quantization parameters"
+        else:
+            raise AssertionError(f"Expected ValueError for {bad}")
+  hint_levels:
+  - "Check two bugs in the starter: missing bits <= 0 validation and dividing scale_bytes by bits."
+  - One scale factor is shared across every group_size weights, not bits weights.
+  - Add bits <= 0 to the guard and change scale_bytes / bits to scale_bytes / group_size.
+  explanation: |-
+    Group-wise quantization stores one scale value per group_size parameters, so overhead scales
+    with scale_bytes / group_size regardless of bit width. Guarding bits <= 0 prevents
+    ZeroDivisionError or negative footprints in O(1) time.
+- id: st09
+  type: code
+  title: Calculate maximum concurrent sequences inside GPU VRAM
+  task: |
+    Write max_concurrent_sequences(vram_gb, params_billions, weight_bits, seq_len, num_layers,
+    num_kv_heads, head_dim, kv_bytes_per_elem=2, reserve_gb=2.0).
+    Raise ValueError("invalid serving budget") if vram_gb <= 0, params_billions <= 0,
+    weight_bits not in (4, 8, 16), any KV/sequence dimension <= 0, or reserve_gb < 0.
+    Compute weights_gb = params_billions * (weight_bits / 8.0) and
+    available_kv_bytes = (vram_gb - weights_gb - reserve_gb) * 1_000_000_000.
+    Return 0 if available_kv_bytes <= 0, otherwise floor-divide available_kv_bytes by the single-sequence
+    KV cache bytes and return an int.
+  exercise: exercises/practice.py
+  function: max_concurrent_sequences
+  test_class: MaxConcurrentSequences
+  hint_levels:
+  - Validate weight_bits in (4, 8, 16) and positive bounds first.
+  - Compute weights_gb and available_kv_bytes, returning 0 immediately when available_kv_bytes <= 0.
+  - Use 2 * seq_len * num_layers * num_kv_heads * head_dim * kv_bytes_per_elem for one sequence.
+- id: st10
+  type: read
+  title: Eliminate idle padding with continuous batching
+  body: |
+    Under static batching, if a 2-slot batch holds one 2-token reply and one 6-token reply, the
+    first slot sits idle for 4 decode steps waiting for the slower sequence to finish.
+    **Continuous batching** schedules at the iteration boundary: every step, finished sequences
+    exit immediately and waiting requests claim the freed slots without waiting for the entire batch
+    to drain.
+- id: st11
+  type: predict
+  title: Compare static vs continuous batching GPU utilization
+  code: |
+    lengths = [2, 6, 4]
+    static_steps = 6 + 4
+    continuous_steps = 6
+    print(round(sum(lengths) / (static_steps * 2), 2), round(sum(lengths) / (continuous_steps * 2), 2))
+  answer: 3
+  choices:
+  - text: '0.6 0.6'
+    why: Continuous batching backfills the third request into the slot freed at step 2, finishing in 6 steps instead of 10.
+  - text: '0.5 1.0'
+    why: Static batching takes 6 + 4 = 10 steps across 2 slots (20 slot-steps), so 12 / 20 = 0.6.
+  - text: '0.8 1.0'
+    why: 12 total generated tokens divided by 20 static slot-steps equals 0.6, not 0.8.
+  - text: '0.6 1.0'
+    why: Static batching wastes 8 slot-steps (0.6 utilization), while continuous batching achieves 1.0.
+  hint_levels:
+  - Sum lengths = 2 + 6 + 4 = 12.
+  - Compute 12 / (10 * 2) for static batching.
+  - Compute 12 / (6 * 2) for continuous batching.
+- id: st12
+  type: parsons
+  title: Simulate an iteration-level continuous batch loop
+  task: Fill up to 2 active slots from queue at each decode step, decrement remaining tokens, and print total steps.
+  lines:
+  - 'queue, active, steps = [2, 4, 2], [], 0'
+  - 'while queue or active:'
+  - '    while queue and len(active) < 2:'
+  - '        active.append(queue.pop(0))'
+  - '    steps += 1'
+  - '    active = [rem - 1 for rem in active if rem > 1]'
+  - print(steps)
+  expected_stdout: '4'
+  hint_levels:
+  - Initialize queue, active, and steps on the first line.
+  - Refill active up to size 2 at the start of each while-loop iteration.
+  - Increment steps, drop completed items (rem == 1), and print steps after the loop.
+- id: st13
+  type: code
+  title: Simulate continuous batching and track completion steps
+  task: |
+    Write simulate_continuous_batching(decode_lengths, max_batch_size).
+    Raise ValueError("invalid batching inputs") if max_batch_size <= 0 or any length <= 0.
+    If decode_lengths is empty, return {"total_steps": 0, "utilization": 0.0, "completion_steps": []}.
+    Otherwise schedule requests FIFO into up to max_batch_size active slots, stepping 1 token per
+    iteration and immediately replacing finished requests on the next step.
+    Return {"total_steps": step, "utilization": sum(decode_lengths) / (step * max_batch_size),
+    "completion_steps": completion_steps} where completion_steps[i] is the step when request i finishes.
+  exercise: exercises/practice.py
+  function: simulate_continuous_batching
+  test_class: SimulateContinuousBatching
+  hint_levels:
+  - Validate max_batch_size > 0 and every length > 0 first, then handle empty decode_lengths.
+  - Store [index, remaining] pairs in active so you know where to record completion_steps[index].
+  - Compute utilization after the loop as sum(decode_lengths) / (step * max_batch_size).
+- id: st14
+  type: predict
+  title: See how chunked prefill bounds interactive decode stalls
+  code: |
+    prompt_tokens, chunk_size = 2048, 512
+    prefill_chunks = prompt_tokens // chunk_size
+    decode_pause_ms = prefill_chunks * 12
+    print(prefill_chunks, decode_pause_ms)
+  answer: 0
+  choices:
+  - text: '4 48'
+    why: Splitting 2048 tokens into 512-token chunks yields 4 chunks and 4 * 12 = 48 ms total prefill budget.
+  - text: '4 12'
+    why: Each chunk adds 12 ms, so 4 chunks total 48 ms across the prefill.
+  - text: '2 24'
+    why: 2048 // 512 equals 4, not 2.
+  - text: '4.0 48.0'
+    why: // performs integer floor division, keeping both outputs as ints.
+  hint_levels:
+  - Remember // produces an integer quotient.
+  - Divide 2048 by 512 to get 4.
+  - Multiply 4 * 12 to get 48.
+- id: st15
+  type: terminal
+  title: Benchmark KV cache and batching tradeoffs in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain prefill vs decode, GQA + INT4, and continuous batching
+  prompt: In two to four English sentences, explain the bottleneck difference between prefill (TTFT)
+    and decode (TPOT), how GQA and INT4 quantization increase batch concurrency, and why continuous
+    batching outperforms static batching.
+  rubric:
+  - Contrast compute-bound prefill (TTFT) with memory-bandwidth-bound decode (TPOT).
+  - Explain that GQA reduces KV cache per sequence while INT4 shrinks static weights, increasing VRAM capacity.
+  - Explain that continuous batching reclaims finished slots every step instead of waiting for the longest request.
+  model_answer: Prefill processes all prompt tokens in parallel and is compute-bound (driving TTFT),
+    whereas decode generates one token per step and is memory-bandwidth-bound (driving TPOT).
+    Combining GQA with INT4 quantization shrinks both per-token KV cache size and static weight
+    bytes, leaving far more VRAM headroom to hold concurrent sequences. Continuous batching frees
+    finished request slots at every decode step instead of padding to the longest sequence in a
+    batch, lifting GPU utilization and cutting queue latency.
+- id: st17
+  type: boss
+  title: Optimize an LLM inference capacity plan
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass simulate_continuous_batching in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

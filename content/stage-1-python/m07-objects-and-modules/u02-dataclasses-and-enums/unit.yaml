@@ -1,0 +1,40 @@
+id: s1.m07.u02
+title: "Dataclasses and enums"
+stage: 1
+module: "Objects and Modules"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m07.u01
+objectives:
+  - Define concise data containers with @dataclass, automatic __init__, __repr__, and __eq__.
+  - Use field(default_factory=...) for mutable fields and frozen=True for immutable value objects.
+  - Model fixed sets of named states with Enum instead of raw magic strings.
+  - Access enum .name and .value attributes and convert strings safely to Enum members.
+skills:
+  - python.dataclasses.basic
+  - python.dataclasses.frozen-and-factory
+  - python.enums.basic
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: dataclasses — Data Classes"
+    url: https://docs.python.org/3/library/dataclasses.html
+  - kind: official_doc
+    title: "Python Standard Library: enum — Support for enumerations"
+    url: https://docs.python.org/3/library/enum.html
+vocab:
+  - {en: dataclass, ja: データクラス（__init__ などを自動生成するクラス）}
+  - {en: enum, ja: 列挙型（決まった候補の集合を名前付き定数で表す型）}
+  - {en: default factory, ja: デフォルトファクトリ（インスタンスごとに新しい初期値を作る関数）}
+  - {en: frozen, ja: 凍結された（属性の変更を禁止したイミュータブルな状態）}
+  - {en: boilerplate, ja: 定型コード（毎回同じように書く決まり文句のコード）}
+  - {en: magic string, ja: マジックストリング（意味のある固定文字列を直接書くこと）}
+  - {en: member, ja: メンバ（Enum 内に定義された各定数）}
+  - {en: value object, ja: 値オブジェクト（中身のデータが同じなら等しいとみなすオブジェクト）}

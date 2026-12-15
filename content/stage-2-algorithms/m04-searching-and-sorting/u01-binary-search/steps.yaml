@@ -423,3 +423,18 @@ steps:
 review_cards:
   from_steps: *id002
   vocab: true
+
+placement:
+  questions: [st03, st05, st09, st14]
+  minimum_correct: 3
+  title: "Placement: binary search index"
+  starter: |
+    def find_index(values, target):
+        """Return an index of target in sorted list values, or -1 if absent."""
+        raise NotImplementedError
+  tests: |
+    assert find_index([2, 5, 8, 12, 20], 12) == 3
+    assert find_index([2, 5, 8, 12, 20], 2) == 0
+    assert find_index([2, 5, 8, 12, 20], 20) == 4
+    assert find_index([2, 5, 8, 12, 20], 7) == -1
+    assert find_index([], 1) == -1

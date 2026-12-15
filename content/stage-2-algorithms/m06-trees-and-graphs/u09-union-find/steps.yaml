@@ -1,0 +1,377 @@
+unit: s2.m06.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Track groups as links arrive
+  body: |
+    Suppose network links come online one by one and you repeatedly ask: "Are server A and server B already connected?"
+    Running BFS or DFS from scratch on every new link takes O(V + E) each time.
+
+    A **disjoint set** union (Union-Find) structure partitions elements into non-overlapping groups (each an **equivalence class**).
+    Every group is stored as a tree whose root is its **representative**.
+- id: st02
+  type: read
+  title: Store parent pointers in a list
+  body: |
+    For `n` nodes `0 .. n - 1`, start with `parent = list(range(n))` so every node is its own root (`parent[i] == i`).
+    `find(x)` follows `parent[x]` until `parent[x] == x`.
+    `union(a, b)` finds both roots `ra` and `rb`; if `ra != rb`, it attaches one root under the other.
+- id: st03
+  type: predict
+  title: Follow parent pointers to the representative
+  code: |
+    parent = [0, 0, 1, 2]
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    print(find(3), find(1))
+  choices:
+  - text: 0 0
+    why: Walking 3 -> 2 -> 1 -> 0 and 1 -> 0 both terminate at root 0.
+  - text: 2 0
+    why: find continues walking until parent[x] == x, not just one step.
+  - text: 3 1
+    why: Neither 3 nor 1 is its own parent.
+  - text: 1 0
+    why: parent[1] is 0, so the loop does not stop at 1.
+  answer: 0
+  hint_levels:
+  - "Trace the loop starting from x = 3: parent[3] is 2, parent[2] is 1, parent[1] is 0."
+  - The loop stops only when parent[x] == x.
+  - Both find(3) and find(1) return 0.
+- id: st04
+  type: read
+  title: Keep trees flat with path compression and rank
+  body: |
+    Without balancing, repeated unions can form a tall chain of height O(n).
+    Two small optimizations fix this:
+    1. **Path compression**: during `find(x)`, point visited nodes directly to the root.
+    2. **Union by rank** (or size): attach the shorter tree under the taller tree's root; only increment rank when both trees have the same rank.
+
+    Combined, m operations run in O(m * alpha(n)) **amortized time**, where alpha is the **inverse Ackermann** function (at most 4 for any realistic n).
+- id: st05
+  type: predict
+  title: Path compression rewires intermediate nodes
+  code: |
+    parent = [0, 0, 1, 2]
+
+    def find(x):
+        if parent[x] != x:
+            parent[x] = find(parent[x])
+        return parent[x]
+
+    find(3)
+    print(parent)
+  choices:
+  - text: '[0, 0, 1, 2]'
+    why: Path compression mutates parent entries along the visited chain.
+  - text: '[0, 0, 0, 0]'
+    why: Every node along 3 -> 2 -> 1 -> 0 is rewired directly to root 0.
+  - text: '[0, 0, 1, 0]'
+    why: Recursive find compresses node 2 on the way back as well as node 3.
+  - text: '[3, 3, 3, 3]'
+    why: Root 0 remains the representative; nodes point up to 0, not to 3.
+  answer: 1
+  hint_levels:
+  - "Trace the recursive calls: find(3) calls find(2), which calls find(1), which calls find(0)."
+  - Each returning call assigns parent[x] = 0.
+  - After find(3), parent[1], parent[2], and parent[3] are all 0.
+- id: st06
+  type: try
+  title: Merge two separate components
+  task: Add a union(1, 2) call before the print line so nodes 0 and 3 share the same representative.
+  starter: |
+    parent = [0, 1, 2, 3]
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    union(0, 1)
+    union(2, 3)
+    print(find(0) == find(3))
+  check:
+    stdout_line: 'True'
+- id: st07
+  type: parsons
+  title: Merge by rank when heights match
+  task: Union roots ra and rb using rank so that ra becomes the parent and its rank increments when equal.
+  lines:
+  - 'parent = [0, 1]'
+  - 'rank = [0, 0]'
+  - 'ra, rb = 0, 1'
+  - 'if rank[ra] == rank[rb]:'
+  - '    parent[rb] = ra'
+  - '    rank[ra] += 1'
+  - 'print(parent, rank)'
+  expected_stdout: '[0, 0] [1, 0]'
+- id: st08
+  type: fix
+  title: Attach roots instead of raw nodes
+  task: 'Merge the components of a and b by linking their roots, returning True if a merge happened and False if they were already connected.'
+  starter: |
+    def union_roots(parent, a, b):
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return False
+        parent[b] = a
+        return True
+  solution: |
+    def union_roots(parent, a, b):
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return False
+        parent[rb] = ra
+        return True
+  tests: |
+    parent = [0, 1, 2, 3]
+    assert union_roots(parent, 0, 1) is True
+    assert union_roots(parent, 2, 3) is True
+    assert union_roots(parent, 1, 3) is True
+    def root(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+    assert len({root(i) for i in range(4)}) == 1
+    assert union_roots(parent, 0, 2) is False
+  hint_levels:
+  - What happens to node 2 when union_roots(parent, 1, 3) sets parent[3] = 1?
+  - Linking b directly to a orphans b's old root (2) in a separate tree.
+  - Replace parent[b] = a with parent[rb] = ra.
+  explanation: Linking parent[rb] = ra merges the entire trees of a and b rather than detaching b from its root.
+- id: st09
+  type: code
+  title: Count connected components with Union-Find
+  task: 'Given n vertices labeled 0..n-1 and a list of undirected edges (u, v), return the number of connected components using Union-Find. Do not mutate edges. Example: count_components(4, [(0, 1), (2, 3)]) returns 2.'
+  exercise: exercises/practice.py
+  function: count_components
+  test_class: CountComponents
+  hint_levels:
+  - Start with components = n and parent = list(range(n)), rank = [0] * n.
+  - Each time union(u, v) merges two distinct roots, decrement components by 1.
+  - Ignore edges where find(u) == find(v) and return components at the end.
+- id: st10
+  type: predict
+  title: Detect a redundant edge on arrival
+  code: |
+    parent = [0, 1, 2]
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    redundant = []
+    for u, v in [(0, 1), (1, 2), (0, 2)]:
+        ru, rv = find(u), find(v)
+        if ru == rv:
+            redundant.append((u, v))
+        else:
+            parent[rv] = ru
+    print(redundant)
+  choices:
+  - text: '[]'
+    why: Adding (0, 2) closes a triangle after 0-1-2 are already connected.
+  - text: '[(0, 2)]'
+    why: Nodes 0 and 2 already share root 0 when edge (0, 2) arrives.
+  - text: '[(1, 2), (0, 2)]'
+    why: When (1, 2) arrives, node 2 is still in its own component.
+  - text: '[(0, 1)]'
+    why: The first edge connects two separate components.
+  answer: 1
+  hint_levels:
+  - After (0, 1) and (1, 2), all three vertices share root 0.
+  - When (0, 2) is checked, find(0) == find(2).
+  - Only (0, 2) is appended to redundant.
+- id: st11
+  type: read
+  title: Cycle detection and component sizes
+  body: |
+    When processing undirected edges one by one, an edge `(u, v)` creates a cycle if and only if `find(u) == find(v)` before merging — that makes it a **redundant edge**.
+    To query component sizes in O(1) time, store a `size` array initialized to `[1] * n` and update `size[ra] += size[rb]` whenever `rb` is attached under `ra`.
+- id: st12
+  type: predict
+  title: Track component size during union
+  code: |
+    parent = [0, 1, 2, 3]
+    size = [1, 1, 1, 1]
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return
+        if size[ra] < size[rb]:
+            ra, rb = rb, ra
+        parent[rb] = ra
+        size[ra] += size[rb]
+
+    union(0, 1)
+    union(1, 2)
+    union(0, 2)
+    print(size[find(2)])
+  choices:
+  - text: '2'
+    why: Three distinct nodes (0, 1, and 2) were merged into one component.
+  - text: '3'
+    why: union(0, 2) is a no-op because 0 and 2 already share the same root.
+  - text: '4'
+    why: Node 3 was never unioned, and duplicate union(0, 2) does not double-count.
+  - text: '1'
+    why: We read size[find(2)], the size at the component root, not size[2].
+  answer: 1
+  hint_levels:
+  - Trace union(0, 1) -> size[0] becomes 2; union(1, 2) -> size[0] becomes 3.
+  - In union(0, 2), find(0) == find(2) == 0, so it returns immediately.
+  - size[find(2)] is size[0], which is 3.
+- id: st13
+  type: code
+  title: Find the first redundant edge
+  task: 'Given n vertices 0..n-1 and undirected edges processed in order, return the first edge (u, v) whose endpoints are already in the same component, or None if no edge creates a cycle. Do not mutate edges.'
+  exercise: exercises/practice.py
+  function: find_redundant_edge
+  test_class: FindRedundantEdge
+  hint_levels:
+  - Initialize parent = list(range(n)) and rank = [0] * n.
+  - For each (u, v) in edges, compare find(u) and find(v).
+  - If they match, return (u, v); otherwise merge their roots and continue, returning None at the end.
+- id: st14
+  type: predict
+  title: Rank increases only on a tie
+  code: |
+    parent = [0, 1, 2]
+    rank = [0, 0, 0]
+
+    def union(ra, rb):
+        if rank[ra] < rank[rb]:
+            ra, rb = rb, ra
+        parent[rb] = ra
+        if rank[ra] == rank[rb]:
+            rank[ra] += 1
+
+    union(0, 1)
+    union(0, 2)
+    print(rank[0])
+  choices:
+  - text: '0'
+    why: Merging two rank-0 trees raises the new root's rank to 1.
+  - text: '1'
+    why: Attaching rank-0 tree 2 under rank-1 tree 0 does not increase rank[0].
+  - text: '2'
+    why: Rank only increments when both trees have equal rank.
+  - text: '3'
+    why: Rank bounds tree height, not node count.
+  answer: 1
+  hint_levels:
+  - After union(0, 1), both had rank 0, so rank[0] becomes 1.
+  - In union(0, 2), rank[0] is 1 and rank[2] is 0.
+  - Because ranks differ, node 2 attaches under 0 and rank[0] stays 1.
+- id: st15
+  type: code
+  title: Find the largest component size
+  task: 'Given n vertices 0..n-1 and undirected edges (u, v), return the size of the largest connected component after all edges are added. Return 0 if n == 0. Do not mutate edges.'
+  exercise: exercises/practice.py
+  function: largest_component_size
+  test_class: LargestComponentSize
+  hint_levels:
+  - Handle n == 0 early by returning 0.
+  - Maintain size = [1] * n and attach the smaller root under the larger root on each merge.
+  - Update best = max(best, size[ra]) on every merge (starting from best = 1).
+- id: st16
+  type: explain
+  title: Explain why both optimizations matter
+  prompt: Write 2-4 English sentences explaining how path compression and union by rank work together to keep Union-Find operations nearly constant time.
+  rubric:
+  - Explain that union by rank keeps trees balanced/shallow by attaching the shorter tree under the taller root.
+  - Explain that path compression flattens parent chains during find by pointing visited nodes directly to the root.
+  - State that together they achieve near-O(1) (inverse Ackermann) amortized time per operation.
+  model_answer: Union by rank prevents tall skewed trees by always attaching the shorter tree under the root of the taller tree. Path compression further flattens the structure during find by rewiring every visited node directly to its root. Together, they keep trees almost flat and give O(alpha(n)) amortized time per operation.
+- id: st17
+  type: terminal
+  title: 'Hands-on: trace Union-Find merges'
+  guide: handson.md
+  check: The sample script prints the remaining component count and parent array.
+- id: st18
+  type: boss
+  title: 'Mini boss: Union-Find review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Avoid double-counting size on self-union
+    task: 'Merge the sets of a and b and keep size[root] equal to the exact number of nodes in that component.'
+    starter: |
+      def union_with_size(parent, size, a, b):
+          def find(x):
+              while parent[x] != x:
+                  parent[x] = parent[parent[x]]
+                  x = parent[x]
+              return x
+
+          ra, rb = find(a), find(b)
+          parent[rb] = ra
+          size[ra] += size[rb]
+          return size[ra]
+    solution: |
+      def union_with_size(parent, size, a, b):
+          def find(x):
+              while parent[x] != x:
+                  parent[x] = parent[parent[x]]
+                  x = parent[x]
+              return x
+
+          ra, rb = find(a), find(b)
+          if ra == rb:
+              return size[ra]
+          if size[ra] < size[rb]:
+              ra, rb = rb, ra
+          parent[rb] = ra
+          size[ra] += size[rb]
+          return size[ra]
+    tests: |
+      parent = [0, 1, 2]
+      size = [1, 1, 1]
+      assert union_with_size(parent, size, 0, 1) == 2
+      assert union_with_size(parent, size, 0, 1) == 2
+      assert union_with_size(parent, size, 1, 2) == 3
+      assert union_with_size(parent, size, 0, 2) == 3
+    hint_levels:
+    - What happens if a and b already share the same root?
+    - Adding size[rb] to size[ra] when ra == rb doubles the component size!
+    - Return size[ra] immediately when ra == rb.
+    explanation: Guarding against ra == rb prevents doubling a component's size on repeated or cyclic edges.
+review_cards:
+  from_steps: *id001
+  vocab: true

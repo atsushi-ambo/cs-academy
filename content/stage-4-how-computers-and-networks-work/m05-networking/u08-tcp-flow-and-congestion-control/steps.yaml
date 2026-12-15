@@ -1,0 +1,310 @@
+unit: s4.m05.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Separate flow control from congestion control
+  body: |
+    TCP **flow control** prevents a fast sender from overflowing the receiver's buffer using the advertised **receive window** (`rwnd`).
+    TCP **congestion control** prevents overloading intermediate routers using the sender-tracked **congestion window** (`cwnd`). The sender caps unacknowledged bytes in flight at `min(cwnd, rwnd)`.
+- id: st02
+  type: read
+  title: Slow start and AIMD congestion avoidance
+  body: |
+    A new connection starts in **slow start**, doubling `cwnd` each RTT until reaching the **slow-start threshold** (`ssthresh`).
+    Above `ssthresh`, TCP switches to **congestion avoidance**, adding `+1` MSS per RTT (Additive Increase) and cutting `cwnd` on packet loss (Multiplicative Decrease) — together called **AIMD**.
+- id: st03
+  type: predict
+  title: Compute effective send window from cwnd and rwnd
+  code: |
+    cwnd = 16
+    rwnd = 6
+    in_flight = 4
+    eff = min(cwnd, rwnd)
+    print(eff, eff - in_flight)
+  answer: 1
+  choices:
+  - text: 16 12
+    why: The sender is bounded by min(cwnd, rwnd) = 6, because the receiver only has buffer space for 6 segments.
+  - text: 6 2
+    why: min(16, 6) = 6 total allowed in flight, leaving 6 - 4 = 2 more segments sendable now.
+  - text: 6 6
+    why: 4 segments are already in flight unacknowledged, leaving only 2 slots.
+  - text: 10 6
+    why: Effective window uses min(cwnd, rwnd), not cwnd - rwnd.
+  hint_levels:
+  - Compute min(16, 6) first to get the effective window.
+  - Subtract in_flight (4) from eff (6) to find remaining sendable capacity.
+  - Print eff and eff - in_flight -> "6 2".
+- id: st04
+  type: try
+  title: Limit sending via the receiver's rwnd
+  task: Change rwnd from 20 to 4 so the receiver constrains effective_window=4.
+  starter: |
+    cwnd = 12
+    rwnd = 20
+    print(f"effective_window={min(cwnd, rwnd)}")
+  check:
+    stdout_line: effective_window=4
+- id: st05
+  type: code
+  title: Compute remaining sendable bytes under cwnd and rwnd
+  task: |
+    Write effective_window_bytes(cwnd_mss, rwnd_bytes, mss_bytes, bytes_in_flight).
+    Validate cwnd_mss >= 0, rwnd_bytes >= 0, mss_bytes > 0, and bytes_in_flight >= 0 (raise ValueError otherwise).
+    Compute the byte window limit as min(cwnd_mss * mss_bytes, rwnd_bytes).
+    Return max(0, limit - bytes_in_flight).
+  exercise: exercises/practice.py
+  function: effective_window_bytes
+  test_class: EffectiveWindowBytes
+  hint_levels:
+  - Validate mss_bytes <= 0 or negative values with ValueError first.
+  - Convert cwnd_mss to bytes via cwnd_mss * mss_bytes before taking min(..., rwnd_bytes).
+  - Clamp limit - bytes_in_flight with max(0, ...).
+- id: st06
+  type: predict
+  title: Transition from slow start to congestion avoidance
+  code: |
+    cwnd = 1
+    ssthresh = 8
+    for _ in range(4):
+        cwnd = cwnd * 2 if cwnd < ssthresh else cwnd + 1
+    print(cwnd)
+  answer: 2
+  choices:
+  - text: '16'
+    why: Once cwnd reaches 8 (equal to ssthresh), the 4th RTT switches from doubling to +1 linear growth.
+  - text: '8'
+    why: Three RTTs reach 8 (1->2->4->8), and the 4th RTT adds +1 to reach 9.
+  - text: '9'
+    why: RTTs step 1 -> 2 -> 4 -> 8 (slow start), then 8 -> 9 (congestion avoidance).
+  - text: '5'
+    why: Below ssthresh=8, cwnd doubles each RTT rather than adding 1.
+  hint_levels:
+  - "Trace cwnd after each of the 4 iterations: 1 -> 2 -> 4 -> 8."
+  - On iteration 4, cwnd is 8, so cwnd < 8 is False.
+  - The else branch adds 1, giving 9.
+- id: st07
+  type: fix
+  title: Switch from doubling to linear growth at ssthresh
+  task: |
+    Fix step_slow_start_or_ca(cwnd, ssthresh).
+    Double cwnd while cwnd < ssthresh; otherwise add 1 for linear congestion avoidance.
+  starter: |
+    def step_slow_start_or_ca(cwnd, ssthresh):
+        return cwnd * 2
+  solution: |
+    def step_slow_start_or_ca(cwnd, ssthresh):
+        if cwnd < ssthresh:
+            return cwnd * 2
+        return cwnd + 1
+  tests: |
+    assert step_slow_start_or_ca(1, 8) == 2
+    assert step_slow_start_or_ca(4, 8) == 8
+    assert step_slow_start_or_ca(8, 8) == 9
+    assert step_slow_start_or_ca(10, 8) == 11
+  hint_levels:
+  - Check what happens when cwnd reaches or passes ssthresh.
+  - Doubling past ssthresh causes repeated congestion collapse instead of gentle linear probing.
+  - Return cwnd * 2 if cwnd < ssthresh else cwnd + 1.
+  explanation: |-
+    Slow start probes available capacity exponentially only up to ssthresh, then congestion avoidance probes linearly by 1 MSS per RTT in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: Three duplicate ACKs vs retransmission timeout
+  body: |
+    When one packet drops while later packets still arrive, the receiver sends **3 duplicate ACKs**. That tells the sender the network is still delivering packets, so TCP halves `cwnd` (`ssthresh = max(2, cwnd // 2); cwnd = ssthresh`).
+    When no ACKs arrive and a **retransmission timeout (RTO)** expires, congestion is severe, so TCP cuts `ssthresh = max(2, cwnd // 2)` and resets `cwnd = 1`.
+- id: st09
+  type: predict
+  title: Contrast cwnd after 3 duplicate ACKs vs timeout
+  code: |
+    cwnd = 12
+    sst_dup = max(2, cwnd // 2)
+    cwnd_dup = sst_dup
+    cwnd_rto = 1
+    print(cwnd_dup, cwnd_rto)
+  answer: 0
+  choices:
+  - text: 6 1
+    why: 3 duplicate ACKs halve cwnd to 6 (ssthresh), while a timeout resets cwnd all the way to 1.
+  - text: 6 6
+    why: A timeout resets cwnd to 1 MSS and restarts slow start from the bottom.
+  - text: 11 1
+    why: Multiplicative decrease halves cwnd (12 // 2 = 6), rather than subtracting 1.
+  - text: 1 6
+    why: 3 duplicate ACKs keep cwnd at 6 (faster recovery), whereas timeout drops cwnd to 1.
+  hint_levels:
+  - Evaluate max(2, 12 // 2) = 6 for cwnd_dup.
+  - cwnd_rto is 1 for a retransmission timeout.
+  - Print cwnd_dup and cwnd_rto -> "6 1".
+- id: st10
+  type: parsons
+  title: Simulate slow start and AIMD over five events
+  task: Arrange the lines to simulate 5 TCP events and print final cwnd and ssthresh.
+  lines:
+  - cwnd, ssthresh = 1, 4
+  - 'for ev in ["ack", "ack", "ack", "dup_ack", "ack"]:'
+  - '    if ev == "dup_ack":'
+  - '        ssthresh = max(2, cwnd // 2)'
+  - '        cwnd = ssthresh'
+  - '    else:'
+  - '        cwnd = cwnd * 2 if cwnd < ssthresh else cwnd + 1'
+  - print(cwnd, ssthresh)
+  expected_stdout: 3 2
+  accepted_orders: []
+  hint_levels:
+  - Initialize cwnd and ssthresh before the for loop.
+  - On dup_ack, update ssthresh = max(2, cwnd // 2) before setting cwnd = ssthresh.
+  - On ack, double while cwnd < ssthresh else add 1, then print after the loop.
+- id: st11
+  type: code
+  title: Simulate TCP slow start and AIMD state transitions
+  task: |
+    Write simulate_tcp_aimd(events, initial_cwnd, initial_ssthresh).
+    Validate initial_cwnd >= 1 and initial_ssthresh >= 2 (raise ValueError otherwise).
+    Process each event in events:
+    - "ack": cwnd = cwnd * 2 if cwnd < ssthresh else cwnd + 1
+    - "dup_ack": ssthresh = max(2, cwnd // 2); cwnd = ssthresh
+    - "timeout": ssthresh = max(2, cwnd // 2); cwnd = 1
+    Raise ValueError on any unknown event.
+    Append (cwnd, ssthresh) to history after each event and return (cwnd, ssthresh, history).
+  exercise: exercises/practice.py
+  function: simulate_tcp_aimd
+  test_class: SimulateTcpAimd
+  hint_levels:
+  - Validate initial_cwnd < 1 or initial_ssthresh < 2 first.
+  - Handle "ack", "dup_ack", and "timeout" in an if/elif/else chain raising ValueError in else.
+  - Append (cwnd, ssthresh) after updating state on every event.
+- id: st12
+  type: predict
+  title: Advance a sliding window on a cumulative ACK
+  code: |
+    send_base = 1
+    window = 4
+    in_flight = [1, 2, 3, 4]
+    ack_seq = 3
+    if ack_seq > send_base:
+        send_base = ack_seq
+    in_flight = [s for s in in_flight if s >= send_base]
+    free_slots = window - len(in_flight)
+    print(send_base, free_slots)
+  answer: 3
+  choices:
+  - text: 3 4
+    why: Packets 3 and 4 are still unacknowledged in flight, leaving 4 - 2 = 2 free slots.
+  - text: 4 3
+    why: Cumulative ACK 3 acknowledges packets 1 and 2, advancing send_base to 3.
+  - text: 1 0
+    why: Because 3 > 1, send_base advances to 3 and frees 2 window slots.
+  - text: 3 2
+    why: Cumulative ACK 3 confirms packets 1 and 2, leaving [3, 4] in flight and 2 new slots open.
+  hint_levels:
+  - ack_seq (3) > send_base (1), so send_base becomes 3.
+  - Filtering in_flight for s >= 3 keeps [3, 4] (length 2).
+  - free_slots = 4 - 2 = 2, printing "3 2".
+- id: st13
+  type: fix
+  title: Ignore stale or duplicate ACKs in sliding window
+  task: |
+    Fix advance_sliding_window(send_base, next_seq, ack_seq).
+    A cumulative ACK only advances send_base forward up to next_seq when ack_seq > send_base.
+    Never allow send_base to move backward on stale ACKs or exceed next_seq.
+  starter: |
+    def advance_sliding_window(send_base, next_seq, ack_seq):
+        return ack_seq
+  solution: |
+    def advance_sliding_window(send_base, next_seq, ack_seq):
+        if ack_seq > send_base:
+            return min(ack_seq, next_seq)
+        return send_base
+  tests: |
+    assert advance_sliding_window(5, 8, 7) == 7
+    assert advance_sliding_window(5, 8, 3) == 5
+    assert advance_sliding_window(5, 8, 12) == 8
+  hint_levels:
+  - Returning ack_seq directly lets stale ACK 3 move send_base backward from 5 to 3.
+  - Returning ack_seq 12 also pushes send_base past next_seq 8 (unsent packets).
+  - Return min(ack_seq, next_seq) only when ack_seq > send_base, else return send_base.
+  explanation: |-
+    Guarding send_base with ack_seq > send_base and clamping with min(ack_seq, next_seq) ensures the window only slides monotonically over actually transmitted packets in O(1) time and space.
+- id: st14
+  type: predict
+  title: Observe AIMD fairness convergence between two flows
+  code: |
+    flow_a, flow_b, cap = 8, 2, 10
+    for _ in range(3):
+        if flow_a + flow_b <= cap:
+            flow_a += 1
+            flow_b += 1
+        else:
+            flow_a //= 2
+            flow_b //= 2
+    print(flow_a, flow_b)
+  answer: 2
+  choices:
+  - text: 8 2
+    why: Additive increase and multiplicative decrease pull the two flows closer together (5 and 2).
+  - text: 4 1
+    why: After halving to 4 and 1 on step 2, step 3 sees 5 <= 10 and adds 1 to each (5, 2).
+  - text: 5 2
+    why: Step 1 adds +1 to (9, 3), step 2 halves to (4, 1), and step 3 adds +1 to (5, 2).
+  - text: 5 5
+    why: Flows converge gradually over multiple AIMD cycles rather than in 3 steps.
+  hint_levels:
+  - "Step 1: 8 + 2 <= 10 is True, so (flow_a, flow_b) becomes (9, 3)."
+  - "Step 2: 9 + 3 = 12 > 10, so both halve via integer division to (4, 1)."
+  - "Step 3: 4 + 1 = 5 <= 10, so both add 1 to reach (5, 2)."
+- id: st15
+  type: code
+  title: Trace transmitted packet batches in a sliding window
+  task: |
+    Write sliding_window_trace(total_packets, window_size, ack_events).
+    Validate total_packets >= 0 and window_size >= 1 (raise ValueError otherwise).
+    Packets are numbered 1..total_packets. Start with send_base = 1 and next_seq = 1.
+    First send the initial batch of packets while next_seq <= total_packets and (next_seq - send_base) < window_size.
+    Then for each cumulative ack_seq in ack_events:
+    - If ack_seq > send_base, update send_base = min(ack_seq, next_seq).
+    - Send any newly unlocked packets up to total_packets under the window limit.
+    Return the list of sent packet-ID lists (initial batch plus one list per ack event).
+  exercise: exercises/practice.py
+  function: sliding_window_trace
+  test_class: SlidingWindowTrace
+  hint_levels:
+  - Write an inner helper send_available() that appends next_seq while next_seq <= total_packets and (next_seq - send_base) < window_size.
+  - Append send_available() once before looping over ack_events.
+  - Inside the loop, only update send_base = min(ack_seq, next_seq) when ack_seq > send_base, then append send_available().
+- id: st16
+  type: terminal
+  title: Run AIMD sawtooth and fairness scripts in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain TCP flow control, congestion control, and AIMD
+  prompt: In two to four English sentences, explain the difference between TCP flow control (rwnd) and congestion control (cwnd), and how AIMD reacts differently to 3 duplicate ACKs versus a timeout.
+  rubric:
+  - Distinguish rwnd (protecting receiver buffer space) from cwnd (protecting network routers), with in-flight data bounded by min(cwnd, rwnd).
+  - Explain that 3 duplicate ACKs halve cwnd to ssthresh, while a timeout drops cwnd to 1.
+  model_answer: Flow control uses the receiver-advertised receive window (rwnd) to keep from overflowing the peer's buffer, whereas congestion control uses the sender-estimated congestion window (cwnd) to avoid overloading network routers, capping in-flight data at min(cwnd, rwnd). Under AIMD, three duplicate ACKs signal mild loss so TCP halves cwnd to ssthresh, while a timeout signals severe congestion and drops cwnd all the way to 1 MSS.
+- id: st18
+  type: boss
+  title: Master TCP windows and AIMD congestion control
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st11
+  - st15
+  pass_rule: Answer at least four of five predict questions correctly and pass the AIMD simulator and sliding-window trace tasks.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

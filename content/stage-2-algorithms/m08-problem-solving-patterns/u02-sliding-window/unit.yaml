@@ -1,0 +1,38 @@
+id: s2.m08.u02
+title: "Sliding window"
+stage: 2
+module: "Problem-Solving Patterns"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s2.m08.u01
+objectives:
+  - Maintain a fixed-size sliding window in O(n) time by adding the entering item and removing the leaving item.
+  - Expand and shrink a variable-size window to satisfy sum or uniqueness constraints.
+  - Track window contents with a hash map or set for O(1) incremental updates.
+  - Explain why a nested while loop inside a sliding window still runs in O(n) total time.
+skills:
+  - algo.patterns.sliding-window
+  - algo.complexity.amortized-linear
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75: Sliding Window"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: sliding window, ja: スライディングウィンドウ（尺取り法）}
+  - {en: contiguous subarray, ja: 連続部分配列}
+  - {en: fixed-size window, ja: 固定長ウィンドウ}
+  - {en: variable-size window, ja: 可変長ウィンドウ}
+  - {en: expand, ja: ウィンドウを広げる（右端を進める）}
+  - {en: shrink, ja: ウィンドウを縮める（左端を進める）}
+  - {en: incremental update, ja: 差分更新（全体を再計算せず増減だけ反映する）}
+  - {en: amortized O(n), ja: 償却 O(n)（合計で線形時間）}

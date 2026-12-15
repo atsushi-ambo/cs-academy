@@ -1,0 +1,2 @@
+- find: rank = 8
+  replace: rank = 16

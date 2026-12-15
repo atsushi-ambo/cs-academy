@@ -1,0 +1,49 @@
+id: s6.m03.u07
+title: Stateful apps and volumes
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u05
+objectives:
+- Match a PersistentVolumeClaim (PVC) to a compatible PersistentVolume (PV) by class, access mode, and capacity.
+- Explain why StatefulSets give pods stable ordinal names, headless DNS, and per-pod storage.
+- Predict what happens to data under Retain vs Delete reclaim policies.
+skills:
+- ops.k8s-storage
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Persistent Volumes
+  url: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+- kind: official_doc
+  title: Kubernetes StatefulSets
+  url: https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/
+- kind: official_doc
+  title: Run a Single-Instance Stateful Application
+  url: https://kubernetes.io/docs/tasks/run-application/run-single-instance-stateful-application/
+vocab:
+- en: PersistentVolume
+  ja: クラスタ内の永続ストレージ領域を表すリソース（PV）
+- en: PersistentVolumeClaim
+  ja: Podが必要とするストレージ容量やモードの要求（PVC）
+- en: StorageClass
+  ja: ディスク種別や動的プロビジョニング方式を定義するクラス
+- en: StatefulSet
+  ja: 固定のPod名と個別ストレージを順序付きで管理するコントローラ
+- en: headless Service
+  ja: ClusterIPを持たず各PodのDNSレコードを直接返すService
+- en: access mode
+  ja: ボリュームを単一または複数ノードから読み書きする方式（RWO/RWXなど）
+- en: reclaim policy
+  ja: PVC削除後にPVとデータを保持(Retain)するか削除(Delete)するかの設定
+- en: ephemeral storage
+  ja: コンテナの再起動や削除とともに消える一時ストレージ

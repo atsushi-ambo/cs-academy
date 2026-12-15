@@ -1,0 +1,2 @@
+- find: '"current-context": "kind-lab"'
+  replace: '"current-context": "prod"'

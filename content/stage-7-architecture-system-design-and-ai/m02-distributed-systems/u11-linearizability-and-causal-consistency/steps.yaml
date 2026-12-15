@@ -1,0 +1,366 @@
+unit: s7.m02.u11
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Linearizability—the illusion of a single copy
+  body: |
+    **Linearizability** (also called strong consistency) makes a replicated system behave as if there were only a single copy of the data and every read or write took effect instantaneously at one point between its start and end.
+    Once *any* client observes a new value `v2`, every subsequent read by *any* client must return `v2` (or an even newer value)—never the old `v1`.
+    Because of the **CAP theorem**, a linearizable store cannot remain available on the minority side of a network partition: it must refuse requests rather than risk returning stale data.
+- id: st02
+  type: read
+  title: Causal consistency and vector clocks
+  body: |
+    **Causal consistency** is weaker than linearizability—it stays available even during partitions—yet strong enough for most applications: if event A caused event B (for example, a question and its reply), every node sees A before B.
+    Independent (**concurrent**) events may be observed in different orders by different nodes.
+    To track causality, each node maintains a **vector clock** mapping `node_id -> count`.
+    Vector clock `A` **happens-before** `B` (`A < B`) if for every node `k`, `A.get(k, 0) <= B.get(k, 0)`, and for at least one node `k`, `A.get(k, 0) < B.get(k, 0)`.
+- id: st03
+  type: predict
+  title: Detecting concurrent vs causally ordered vector clocks
+  code: |
+    vc_a = {"n1": 2, "n2": 0}
+    vc_b = {"n1": 1, "n2": 1}
+    def hb(a, b):
+        keys = set(a) | set(b)
+        return all(a.get(k, 0) <= b.get(k, 0) for k in keys) and any(
+            a.get(k, 0) < b.get(k, 0) for k in keys
+        )
+    print(hb(vc_a, vc_b), hb(vc_b, vc_a))
+  answer: 3
+  choices:
+  - text: True False
+    why: For n1, 2 > 1, so vc_a does not happen before vc_b.
+  - text: False True
+    why: For n2, 1 > 0, while for n1, 1 < 2, so neither dominates the other.
+  - text: True True
+    why: Two vector clocks cannot both strictly precede each other.
+  - text: False False
+    why: vc_a is ahead on n1 (2 > 1) and vc_b is ahead on n2 (1 > 0), so they are concurrent!
+  hint_levels:
+  - Compare vc_a and vc_b component-by-component on n1 (2 vs 1) and n2 (0 vs 1).
+  - Neither vector is <= the other on all keys.
+  - Therefore both hb(vc_a, vc_b) and hb(vc_b, vc_a) are False, indicating concurrent events.
+- id: st04
+  type: try
+  title: Require at least one strict inequality for happens-before
+  task: Add the strict-inequality check `any(a[k] < b[k] for k in a)` so equal vector clocks print False instead of True.
+  starter: |
+    a = {"n1": 2, "n2": 1}
+    b = {"n1": 2, "n2": 1}
+    is_before = all(a[k] <= b[k] for k in a)
+    print(is_before)
+  check:
+    stdout_line: 'False'
+- id: st05
+  type: code
+  title: Compare two vector clocks for causal precedence
+  task: |
+    Write vc_happens_before(vc_a, vc_b).
+    vc_a and vc_b are dicts mapping node_id (str) -> non-negative int counter.
+    Missing keys in either dict default to 0.
+    Return True if vc_a strictly happens before vc_b:
+    - for every key in set(vc_a) | set(vc_b), vc_a.get(k, 0) <= vc_b.get(k, 0), AND
+    - for at least one key, vc_a.get(k, 0) < vc_b.get(k, 0).
+    Return False if they are equal or concurrent. Keep inputs unchanged.
+  exercise: exercises/practice.py
+  function: vc_happens_before
+  test_class: VcHappensBefore
+  hint_levels:
+  - Collect all keys with keys = set(vc_a) | set(vc_b).
+  - Check all(vc_a.get(k, 0) <= vc_b.get(k, 0) for k in keys).
+  - Combine with and any(vc_a.get(k, 0) < vc_b.get(k, 0) for k in keys).
+- id: st06
+  type: predict
+  title: Checking causal delivery readiness
+  code: |
+    local_vc = {"n1": 1, "n2": 0}
+    # Message from n2 carrying vc {"n1": 1, "n2": 1}
+    sender = "n2"
+    msg_vc = {"n1": 1, "n2": 1}
+    ready = (
+        msg_vc[sender] == local_vc.get(sender, 0) + 1
+        and all(msg_vc[k] <= local_vc.get(k, 0) for k in msg_vc if k != sender)
+    )
+    print(ready)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: msg_vc["n2"] is 0 + 1 = 1 and msg_vc["n1"] (1) <= local_vc["n1"] (1), so all causal dependencies are satisfied.
+  - text: 'False'
+    why: Both conditions hold—the local node already saw n1's message 1, so n2's message 1 is ready.
+  - text: '1'
+    why: ready is a boolean expression, printing True.
+  - text: 'None'
+    why: Boolean and evaluates to True here.
+  hint_levels:
+  - "Check sender condition: msg_vc[\"n2\"] == local_vc[\"n2\"] + 1 -> 1 == 0 + 1 -> True."
+  - "Check other keys (k == \"n1\"): msg_vc[\"n1\"] <= local_vc[\"n1\"] -> 1 <= 1 -> True."
+  - Both parts are True, so ready prints True.
+- id: st07
+  type: fix
+  title: Enforce sender sequence increment in causal delivery
+  task: |
+    Fix is_causally_ready(local_vc, sender, msg_vc).
+    A message from sender with vector clock msg_vc is ready if:
+    1. msg_vc.get(sender, 0) == local_vc.get(sender, 0) + 1, AND
+    2. for every other node k != sender, msg_vc.get(k, 0) <= local_vc.get(k, 0).
+  starter: |
+    def is_causally_ready(local_vc, sender, msg_vc):
+        if msg_vc.get(sender, 0) <= local_vc.get(sender, 0) + 1:
+            return all(msg_vc.get(k, 0) <= local_vc.get(k, 0) for k in msg_vc if k != sender)
+        return False
+  solution: |
+    def is_causally_ready(local_vc, sender, msg_vc):
+        if msg_vc.get(sender, 0) == local_vc.get(sender, 0) + 1:
+            return all(msg_vc.get(k, 0) <= local_vc.get(k, 0) for k in msg_vc if k != sender)
+        return False
+  tests: |
+    assert is_causally_ready({"n1": 1, "n2": 0}, "n2", {"n1": 1, "n2": 1}) is True
+    assert is_causally_ready({"n1": 1, "n2": 1}, "n2", {"n1": 1, "n2": 1}) is False
+    assert is_causally_ready({"n1": 0, "n2": 0}, "n2", {"n1": 1, "n2": 1}) is False
+  hint_levels:
+  - What happens in the starter code if a duplicate/old message with msg_vc[sender] == local_vc[sender] arrives?
+  - Using <= accepts already-delivered messages! We need exact equality == local_vc.get(sender, 0) + 1.
+  - Change <= to == on the sender check.
+  explanation: |-
+    Requiring exact equality msg_vc[sender] == local_vc[sender] + 1 prevents both out-of-order jumps and duplicate re-delivery.
+    Checking all keys in msg_vc takes O(N) time for N nodes.
+- id: st08
+  type: read
+  title: Causal broadcast buffering
+  body: |
+    When a reply arrives over the network *before* the question it depends on, a causal-broadcast receiver holds the reply in a **pending buffer**.
+    As soon as the question arrives and is delivered, the receiver increments `local_vc[question_sender] += 1` and re-scans the buffer.
+    Now the buffered reply's causal dependencies are satisfied, so it is immediately delivered too!
+    This guarantees every user sees questions before replies without needing a global lock or central coordinator.
+- id: st09
+  type: predict
+  title: Delivering out-of-order question and reply causally
+  code: |
+    local_vc = {"alice": 0, "bob": 0}
+    # Reply arrived first (depends on alice:1), question arrived second
+    msgs = [
+        {"id": "reply", "sender": "bob", "vc": {"alice": 1, "bob": 1}},
+        {"id": "question", "sender": "alice", "vc": {"alice": 1, "bob": 0}},
+    ]
+    delivered = []
+    pending = list(msgs)
+    while True:
+        progressed = False
+        for m in list(pending):
+            s = m["sender"]
+            if m["vc"].get(s, 0) == local_vc.get(s, 0) + 1 and all(
+                m["vc"].get(k, 0) <= local_vc.get(k, 0) for k in m["vc"] if k != s
+            ):
+                delivered.append(m["id"])
+                local_vc[s] = local_vc.get(s, 0) + 1
+                pending.remove(m)
+                progressed = True
+        if not progressed:
+            break
+    print(delivered)
+  answer: 1
+  choices:
+  - text: "['reply', 'question']"
+    why: reply depends on alice:1, so it cannot be delivered until after question.
+  - text: "['question', 'reply']"
+    why: question is delivered first (advancing alice to 1), unlocking reply on the next pass.
+  - text: "['question']"
+    why: After question advances local_vc["alice"] to 1, the while loop runs again and delivers reply.
+  - text: '[]'
+    why: question has no unmet dependencies, so it is delivered on the first pass.
+  hint_levels:
+  - "Pass 1: reply needs alice >= 1 (blocked); question needs alice == 0 + 1 and bob <= 0 (ready!)."
+  - Delivering question updates local_vc["alice"] = 1.
+  - "Pass 2: reply is now ready and delivered, printing ['question', 'reply']."
+- id: st10
+  type: parsons
+  title: Deliver contiguous sequence numbers in total order broadcast
+  task: Arrange the lines to deliver all contiguous messages starting from next_seq and print the delivered payloads.
+  lines:
+  - 'pending = {2: "b", 1: "a", 4: "d"}'
+  - 'next_seq = 1'
+  - 'delivered = []'
+  - 'while next_seq in pending:'
+  - '    delivered.append(pending.pop(next_seq))'
+  - '    next_seq += 1'
+  - 'print(delivered)'
+  expected_stdout: "['a', 'b']"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Initialize pending, next_seq = 1, and delivered = [] before the loop.
+  - While next_seq is in pending, pop it into delivered and increment next_seq.
+  - Print delivered (message 4 waits because sequence 3 is missing).
+- id: st11
+  type: code
+  title: Deliver buffered messages in causal order
+  task: |
+    Write deliver_causal(buffer, local_vc).
+    buffer is a list of message dicts, each with "id" (str), "sender" (str), and "vc" (dict[str, int]).
+    local_vc is a dict[str, int] representing the node's current vector clock.
+    Repeatedly scan the remaining messages in buffer order and deliver every message that is causally ready:
+    - msg["vc"].get(sender, 0) == vc.get(sender, 0) + 1, AND
+    - for all k != sender in msg["vc"], msg["vc"].get(k, 0) <= vc.get(k, 0).
+    When a message is delivered, append its "id" to delivered_ids, set vc[sender] = vc.get(sender, 0) + 1, and remove it from pending.
+    Stop when a full pass delivers no messages.
+    Return (delivered_ids, new_vc) without mutating buffer or local_vc.
+  exercise: exercises/practice.py
+  function: deliver_causal
+  test_class: DeliverCausal
+  hint_levels:
+  - Copy local_vc into vc = dict(local_vc) and buffer into pending = list(buffer).
+  - Run a while loop that scans pending, delivering ready messages and updating vc[sender] += 1.
+  - Break when a pass makes no progress, then return (delivered_ids, vc).
+- id: st12
+  type: read
+  title: Total order broadcast and state machine replication
+  body: |
+    **Total order broadcast** (also called atomic broadcast) guarantees two properties:
+    1. **Reliable delivery**: no message is lost; if one node delivers a message, every node delivers it.
+    2. **Totally ordered delivery**: every node delivers messages in the **exact same sequence** (`1, 2, 3, ...`), holding back message `4` if message `3` has not arrived yet.
+    Total order broadcast is the foundation of **state machine replication** (every replica applies the same log in the same order) and is mathematically equivalent to **consensus**.
+- id: st13
+  type: predict
+  title: Holding back messages after a sequence gap
+  code: |
+    incoming = [(1, "set x=1"), (3, "set x=3"), (2, "set x=2"), (5, "set x=5")]
+    buf = {}
+    next_seq = 1
+    applied = []
+    for seq, cmd in incoming:
+        buf[seq] = cmd
+        while next_seq in buf:
+            applied.append(buf.pop(next_seq))
+            next_seq += 1
+    print(len(applied), next_seq)
+  answer: 2
+  choices:
+  - text: 4 6
+    why: Sequence 4 never arrived, so sequence 5 must stay buffered!
+  - text: 1 2
+    why: When (2, "set x=2") arrives, both 2 and buffered 3 are delivered immediately.
+  - text: 3 4
+    why: Sequences 1, 2, and 3 are delivered (3 total), advancing next_seq to 4 while 5 waits.
+  - text: 2 3
+    why: Once 2 arrives, 3 is already in buf so the while loop delivers 3 as well.
+  hint_levels:
+  - "Trace each arrival: seq 1 delivers (next_seq=2); seq 3 buffers; seq 2 delivers 2 and 3 (next_seq=4); seq 5 buffers."
+  - applied has 3 items (1, 2, 3) and next_seq is 4.
+  - The script prints 3 4.
+- id: st14
+  type: fix
+  title: Ignore already-delivered duplicate sequence numbers
+  task: |
+    Fix buffer_message(buf, next_seq, seq, payload).
+    Only store (seq, payload) in buf if seq >= next_seq (ignore stale duplicates with seq < next_seq).
+    Return buf.
+  starter: |
+    def buffer_message(buf, next_seq, seq, payload):
+        buf[seq] = payload
+        return buf
+  solution: |
+    def buffer_message(buf, next_seq, seq, payload):
+        if seq >= next_seq:
+            buf[seq] = payload
+        return buf
+  tests: |
+    b = {}
+    assert buffer_message(b, 5, 3, "old") == {}
+    assert buffer_message(b, 5, 5, "curr") == {5: "curr"}
+    assert buffer_message(b, 5, 7, "future") == {5: "curr", 7: "future"}
+  hint_levels:
+  - Stale duplicate messages have seq < next_seq and must not pollute the pending buffer.
+  - Wrap buf[seq] = payload in an if seq >= next_seq check.
+  - Return buf.
+  explanation: |-
+    Dropping messages with seq < next_seq ensures redelivered network packets never leak into the holdback buffer.
+    The check and insertion run in O(1) average time and O(1) space.
+- id: st15
+  type: predict
+  title: Linearizability vs causal consistency during a network partition
+  code: |
+    partitioned = True
+    can_linearizable_minority_write = not partitioned
+    can_causal_replica_accept_write = True
+    print(can_linearizable_minority_write, can_causal_replica_accept_write)
+  answer: 1
+  choices:
+  - text: True True
+    why: Under a network partition, a minority linearizable node must refuse writes to prevent split-brain.
+  - text: False True
+    why: Linearizability sacrifices availability on a partitioned minority (False), while causal consistency can stay available (True).
+  - text: False False
+    why: Causal consistency does not require global synchronous coordination, so replicas can stay available.
+  - text: True False
+    why: The two booleans are reversed—linearizability blocks, causal consistency stays available.
+  hint_levels:
+  - partitioned is True, so not partitioned is False.
+  - can_causal_replica_accept_write is True.
+  - Printing both outputs False True.
+- id: st16
+  type: code
+  title: Implement contiguous total-order broadcast delivery
+  task: |
+    Write deliver_total_order(messages, next_seq).
+    messages is a list of (seq, payload) tuples arriving in arbitrary order (may contain duplicates or stale seq < next_seq).
+    next_seq is the next integer sequence number expected.
+    Ignore any message with seq < next_seq.
+    Deliver all contiguous messages starting from next_seq in ascending sequence order (if duplicate seq >= next_seq appears, keep the first payload seen for that seq).
+    Return (delivered_payloads, new_next_seq). Keep messages unchanged.
+  exercise: exercises/practice.py
+  function: deliver_total_order
+  test_class: DeliverTotalOrder
+  hint_levels:
+  - Build a dict pending = {} for messages with seq >= next_seq, using pending.setdefault(seq, payload) so the first payload wins on duplicates.
+  - "Loop while next_seq in pending: append pending.pop(next_seq) to delivered and increment next_seq."
+  - Return (delivered, next_seq).
+- id: st17
+  type: terminal
+  title: Simulate causal broadcast and total order delivery in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Contrast linearizability, causal consistency, and total order broadcast
+  prompt: In two to four English sentences, explain the difference between linearizability and causal consistency, and describe how total order broadcast relates to state machine replication.
+  rubric:
+  - Explain linearizability as a single-copy real-time recency guarantee that must sacrifice availability on a partitioned minority.
+  - Explain causal consistency as preserving cause-and-effect ordering (tracked via vector clocks) while allowing concurrent events and higher availability.
+  - Explain that total order broadcast delivers every message to all nodes in the exact same order, powering state machine replication.
+  model_answer: Linearizability gives clients the illusion of a single up-to-date copy in real time, which requires rejecting requests on a partitioned minority. Causal consistency is weaker and stays available during partitions, guaranteeing only that causally dependent events (such as a question and its reply, tracked with vector clocks) are seen in order while concurrent events may appear in any order. Total order broadcast guarantees that all nodes deliver the exact same sequence of messages without gaps, which directly enables state machine replication.
+- id: st19
+  type: boss
+  title: Consistency and ordering protocols challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the total-order delivery code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

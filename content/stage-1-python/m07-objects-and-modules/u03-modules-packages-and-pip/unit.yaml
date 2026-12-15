@@ -1,0 +1,40 @@
+id: s1.m07.u03
+title: "Modules, packages, and pip"
+stage: 1
+module: "Objects and Modules"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m07.u01
+objectives:
+  - Organize code across .py modules and import names with import, from ... import, and as.
+  - Guard runnable scripts with if __name__ == "__main__": so imports never trigger side effects.
+  - Explain how packages (__init__.py) and sys.path resolve dotted module names.
+  - Manage third-party dependencies with pip or uv and pinned versions in requirements.txt / pyproject.toml.
+skills:
+  - python.modules.imports
+  - python.modules.packages
+  - python.modules.pip-and-pins
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 6. Modules"
+    url: https://docs.python.org/3/tutorial/modules.html
+  - kind: official_doc
+    title: "Python Packaging User Guide: Installing Packages"
+    url: https://packaging.python.org/en/latest/tutorials/installing-packages/
+vocab:
+  - {en: module, ja: モジュール（インポート可能な1つの .py ファイル）}
+  - {en: package, ja: パッケージ（複数のモジュールをまとめたディレクトリ）}
+  - {en: namespace, ja: 名前空間（名前の衝突を防ぐスコープのまとまり）}
+  - {en: entry point, ja: エントリーポイント（プログラムの実行開始地点）}
+  - {en: dependency, ja: 依存パッケージ（自分のプロジェクトが利用する外部ライブラリ）}
+  - {en: version pinning, ja: バージョン固定（==2.32.3 のように特定のバージョンを指定すること）}
+  - {en: standard library, ja: 標準ライブラリ（Python に最初から同梱されているモジュール群）}
+  - {en: alias, ja: エイリアス（import ... as ... で付ける別名）}

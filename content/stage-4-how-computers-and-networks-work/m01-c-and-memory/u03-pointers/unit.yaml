@@ -1,0 +1,47 @@
+id: s4.m01.u03
+title: "Pointers"
+stage: 4
+module: C and Memory
+version: 1
+status: draft
+estimated_minutes: 70
+prerequisites:
+- s4.m01.u02
+objectives:
+- Explain what a pointer stores and distinguish an address from the value at that address.
+- Trace dereferencing, pass-by-pointer mutation, and NULL pointer guards.
+- Compute addresses using typed pointer arithmetic (p + k advances by k * sizeof(*p)).
+skills:
+- c.pointers
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: cppreference C pointer declaration
+  url: https://en.cppreference.com/w/c/language/pointer
+- kind: official_doc
+  title: cppreference C NULL macro
+  url: https://en.cppreference.com/w/c/types/NULL
+vocab:
+- en: pointer
+  ja: メモリアドレスを保持する変数
+- en: memory address
+  ja: メモリアドレス
+- en: dereference
+  ja: ポインタが指す先の値を参照すること
+- en: address-of operator
+  ja: アドレス演算子(&)
+- en: pointer arithmetic
+  ja: ポインタ演算
+- en: NULL pointer
+  ja: ヌルポインタ
+- en: aliasing
+  ja: 複数のポインタが同じ場所を指すこと
+- en: segmentation fault
+  ja: 不正なメモリアクセスによる異常終了

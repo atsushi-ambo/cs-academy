@@ -1,0 +1,243 @@
+unit: s0.m02.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Talking to your computer with a shell
+  body: |
+    A **shell** (such as `zsh` or `bash`) reads text **commands** you type in a terminal and runs them.
+    Each command can take **arguments** (like a folder name) and **flags** (options starting with `-`, like `-a`).
+
+    `pwd` prints your **current directory** (Print Working Directory).
+    `ls` lists the files and folders inside the current directory.
+- id: st02
+  type: predict
+  title: Splitting a shell command
+  code: |
+    command = "mkdir -p notes/week1"
+    parts = command.split()
+    print(parts[0], parts[1])
+  choices:
+  - text: mkdir -p
+    why: parts[0] is the command name and parts[1] is the flag.
+  - text: mkdir notes/week1
+    why: parts[1] is -p; notes/week1 is at index 2.
+  - text: -p notes/week1
+    why: Indexing in Python starts at 0, so parts[0] is mkdir.
+  - text: mkdir -p notes/week1
+    why: Only two elements (index 0 and 1) are printed.
+  answer: 0
+  hint_levels:
+  - split() breaks the string on spaces into a list of three strings.
+  - Index 0 is "mkdir" and index 1 is "-p".
+  - print(parts[0], parts[1]) outputs mkdir -p.
+- id: st03
+  type: try
+  title: Show hidden dotfiles with ls -a
+  task: Change show_all to True so the hidden .env file is included in the count.
+  starter: |
+    entries = [".env", ".git", "app.py"]
+    show_all = False
+    visible = [name for name in entries if show_all or not name.startswith(".")]
+    print(len(visible))
+  check:
+    stdout_line: '3'
+- id: st04
+  type: read
+  title: Hidden files and ls -a
+  body: |
+    On macOS and Linux, any file or folder whose name starts with a dot (like `.env` or `.git`) is a **hidden file**.
+    Plain `ls` skips hidden files to keep the output tidy.
+    Adding the `-a` flag (`ls -a`) shows every entry, including hidden dotfiles.
+- id: st05
+  type: predict
+  title: Plain ls hides dotfiles
+  code: |
+    entries = [".git", "README.md", ".env", "main.py"]
+    shown = [name for name in entries if not name.startswith(".")]
+    print(len(shown), shown[0])
+  choices:
+  - text: 4 .git
+    why: Entries starting with '.' are filtered out.
+  - text: 2 README.md
+    why: Only README.md and main.py do not start with a dot, and README.md is first.
+  - text: 2 .git
+    why: .git starts with a dot so it is excluded.
+  - text: 2 main.py
+    why: README.md appears before main.py in the original list.
+  answer: 1
+  hint_levels:
+  - Which items in entries do NOT start with '.'?
+  - Only "README.md" and "main.py" remain, so len(shown) is 2.
+  - shown[0] is "README.md", so output is 2 README.md.
+- id: st06
+  type: parsons
+  title: Move into a new folder
+  task: Arrange the lines so cwd starts at /home/user, moves into notes, and prints /home/user/notes.
+  lines:
+  - cwd = "/home/user"
+  - cwd = cwd + "/notes"
+  - print(cwd)
+  expected_stdout: |
+    /home/user/notes
+- id: st07
+  type: fix
+  title: Filter hidden files properly
+  task: 'Return a sorted list of visible file names. When show_all is False, hide names starting with ".". When show_all is True, return all names sorted.'
+  starter: |
+    def list_visible(names, show_all):
+        if show_all:
+            return sorted(names)
+        return sorted([n for n in names if n.startswith(".")])
+  solution: |
+    def list_visible(names, show_all):
+        if show_all:
+            return sorted(names)
+        return sorted([n for n in names if not n.startswith(".")])
+  tests: |
+    assert list_visible(["b.py", ".env", "a.py"], False) == ["a.py", "b.py"]
+    assert list_visible(["b.py", ".env", "a.py"], True) == [".env", "a.py", "b.py"]
+    assert list_visible([".git"], False) == []
+  hint_levels:
+  - Check what the list comprehension currently keeps when show_all is False.
+  - It currently keeps dotfiles instead of hiding them.
+  - Add `not` before `n.startswith(".")`.
+  explanation: Plain `ls` excludes dotfiles, so the filter condition must be `not n.startswith(".")`.
+- id: st08
+  type: read
+  title: Moving with cd and ~
+  body: |
+    `cd` (Change Directory) moves your shell to another folder:
+    - `cd notes` moves into the `notes` **subdirectory** inside your current folder.
+    - `cd ..` moves up one level to the parent folder.
+    - `cd ~` or plain `cd` jumps straight to your **home directory** (such as `/home/user`).
+    - `cd /tmp` jumps to an absolute path starting at root `/`.
+- id: st09
+  type: predict
+  title: Jumping home with tilde
+  code: |
+    home = "/home/ada"
+    target = "~/projects"
+    full = home + target[1:] if target.startswith("~/") else target
+    print(full)
+  choices:
+  - text: ~/projects
+    why: target starts with "~/", so the tilde is replaced by home.
+  - text: /home/ada/projects
+    why: target[1:] is "/projects", joined onto "/home/ada".
+  - text: /home/ada~/projects
+    why: target[1:] removes the leading '~' character.
+  - text: /projects
+    why: home is prepended before target[1:].
+  answer: 1
+  hint_levels:
+  - Check whether target starts with "~/".
+  - target[1:] slices off '~', leaving "/projects".
+  - Joining "/home/ada" and "/projects" produces /home/ada/projects.
+- id: st10
+  type: code
+  title: Simulate cd in Python
+  exercise: exercises/practice.py
+  function: change_dir
+  test_class: ChangeDir
+  hint_levels:
+  - Handle "", "~", "~/", absolute paths, and relative paths to build one raw absolute path.
+  - Split the raw path on "/" and use a list to process ".", "..", and normal folder names.
+  - Join the remaining parts with "/" and a leading "/".
+- id: st11
+  type: predict
+  title: Checking if a folder already exists
+  code: |
+    dirs = {"/", "/app", "/app/src"}
+    print("/app/src" in dirs, "/app/tests" in dirs)
+  choices:
+  - text: True False
+    why: /app/src is in the set, while /app/tests is not.
+  - text: False True
+    why: /app/src is present and /app/tests is absent.
+  - text: True True
+    why: /app/tests was never added to dirs.
+  - text: False False
+    why: /app/src is one of the three elements in dirs.
+  answer: 0
+  hint_levels:
+  - Check whether "/app/src" is a member of dirs.
+  - Check whether "/app/tests" is a member of dirs.
+  - The first check is True and the second is False.
+- id: st12
+  type: read
+  title: Creating folders with mkdir
+  body: |
+    `mkdir reports` creates a new directory named `reports` inside your current directory.
+    If `reports` already exists, `mkdir` fails with a `File exists` error so it does not overwrite anything.
+    Use `mkdir -p a/b/c` when you want to create nested parent directories in one command.
+- id: st13
+  type: predict
+  title: Avoiding duplicate directories
+  code: |
+    dirs = {"/", "/work"}
+    new_dir = "/work"
+    if new_dir in dirs:
+        print("exists")
+    else:
+        dirs.add(new_dir)
+        print("created")
+  choices:
+  - text: created
+    why: '"/work" is already in dirs, so the if branch runs.'
+  - text: exists
+    why: Because "/work" is already present, mkdir refuses to recreate it.
+  - text: /work
+    why: The code prints a status word, not the path.
+  - text: '2'
+    why: Nothing prints len(dirs).
+  answer: 1
+  hint_levels:
+  - Is "/work" already in the set dirs?
+  - Yes, so the `if new_dir in dirs:` branch executes.
+  - It prints exists.
+- id: st14
+  type: code
+  title: Simulate mkdir without mutating input
+  exercise: exercises/practice.py
+  function: make_dir
+  test_class: MakeDir
+  hint_levels:
+  - Build new_path carefully for both cwd == "/" and other folders.
+  - If new_path is already in dirs, return None.
+  - Copy dirs with set(dirs), add new_path, and return sorted(updated).
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. Your teammate ran `ls` in a project folder and cannot see `.env`. Why is it missing, and which command shows it? How can they check which folder they are currently in?
+  rubric:
+  - Explain that names starting with a dot are hidden by default.
+  - Name `ls -a` as the command to show hidden files.
+  - Name `pwd` as the command to check the current working directory.
+  model_answer: Files whose names start with a dot, like `.env`, are hidden by default in `ls`. Run `ls -a` to list all files including hidden ones. Run `pwd` to print the current working directory.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Explore with pwd, ls, cd, mkdir'
+  guide: handson.md
+  check: Check that ls -a shows .env while ls hides it, and cd .. returns to the starting folder.
+- id: st17
+  type: boss
+  title: 'Unit challenge: Your first shell commands'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

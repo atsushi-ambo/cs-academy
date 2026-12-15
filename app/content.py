@@ -361,9 +361,15 @@ def load_catalog(root=ROOT / "content", only=None):
                 catalog.units[uid] = {"module_id": mid, "title": string(unit.get("title")),
                                       "version": 1, "status": "outline"}
     for path in sorted(root.rglob("unit.yaml")):
+        if only is not None:
+            head = path.read_text(encoding="utf-8")[:512]
+            if only not in head:
+                continue
         metadata = yaml_file(path)
         if only is None or metadata.get("id") == only:
             load_unit(catalog, path.parent, metadata)
+            if only is not None:
+                break
     ready = set(catalog.units) - set(catalog.play)
     for _ in catalog.play:
         ready.update(uid for uid in catalog.play

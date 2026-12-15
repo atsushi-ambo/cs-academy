@@ -1,0 +1,2 @@
+- find: precision = 4
+  replace: precision = 6

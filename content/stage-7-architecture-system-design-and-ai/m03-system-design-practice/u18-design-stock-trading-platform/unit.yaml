@@ -1,0 +1,51 @@
+id: s7.m03.u18
+title: Design an online stock-trading platform and order book
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s7.m02.u14
+objectives:
+- Order bids and asks in a limit order book using strict price-time priority.
+- Match incoming limit buy orders against resting asks with partial fills and exact integer pricing.
+- Separate low-latency in-memory matching engines from persisted order ledgers and market data feeds.
+- Sequence concurrent gateway orders per ticker symbol without distributed locks on the hot path.
+skills:
+- sysdesign.stock-trading
+- sysdesign.order-book
+- sysdesign.matching-engine
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python heapq module
+  url: https://docs.python.org/3/library/heapq.html
+- kind: official_doc
+  title: Python sorted() and Sorting HOWTO
+  url: https://docs.python.org/3/howto/sorting.html
+vocab:
+- en: limit order
+  ja: 指定価格以下での買い・指定価格以上での売りを指示する指値注文
+- en: market order
+  ja: 価格を指定せず現在の最良気配値で即座に約定させる成行注文
+- en: order book
+  ja: 銘柄ごとの買い気配（Bid）と売り気配（Ask）を管理する板情報
+- en: price-time priority
+  ja: 最良価格を最優先し、同価格内では先着順（時間優先）で約定させる原則
+- en: bid-ask spread
+  ja: 最良買い価格（Best Bid）と最良売り価格（Best Ask）の価格差
+- en: matching engine
+  ja: 注文を突き合わせて約定（Trade）を生成する単一スレッド中心の中核エンジン
+- en: partial fill
+  ja: 注文数量の一部のみが約定し残数量が板に残る一部約定
+- en: sequencer
+  ja: 分散ゲートウェイからの注文に単調増加の通し番号を振って順序を確定する機構

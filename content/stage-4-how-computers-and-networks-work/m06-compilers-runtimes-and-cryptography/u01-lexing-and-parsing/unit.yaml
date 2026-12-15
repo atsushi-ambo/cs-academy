@@ -1,0 +1,48 @@
+id: s4.m06.u01
+title: Lexing and parsing (tokens and ASTs)
+stage: 4
+module: Compilers, Runtimes, and Cryptography
+version: 1
+status: draft
+estimated_minutes: 100
+prerequisites:
+- s2.m05.u01
+objectives:
+- Split raw source text into typed tokens with a lexer while skipping whitespace.
+- Build an abstract syntax tree (AST) with a recursive-descent parser that enforces operator precedence and left-associativity.
+- Traverse and format an AST to inspect how a compiler understands program structure.
+skills:
+- compilers.lexing
+- compilers.parsing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python ast module
+  url: https://docs.python.org/3.13/library/ast.html
+- kind: official_doc
+  title: Python tokenize module
+  url: https://docs.python.org/3.13/library/tokenize.html
+vocab:
+- en: lexer
+  ja: 字句解析器
+- en: token
+  ja: トークン
+- en: parser
+  ja: 構文解析器
+- en: AST
+  ja: 抽象構文木
+- en: grammar
+  ja: 文法
+- en: operator precedence
+  ja: 演算子優先順位
+- en: recursive descent
+  ja: 再帰下降構文解析
+- en: lookahead
+  ja: 先読み

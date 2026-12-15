@@ -1,0 +1,2 @@
+- find: seq = 0
+  replace: seq = 7

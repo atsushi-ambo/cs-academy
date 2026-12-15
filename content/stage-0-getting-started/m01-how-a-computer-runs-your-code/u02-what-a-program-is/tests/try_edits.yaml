@@ -1,0 +1,2 @@
+- find: 'exit_code = 1'
+  replace: 'exit_code = 0'

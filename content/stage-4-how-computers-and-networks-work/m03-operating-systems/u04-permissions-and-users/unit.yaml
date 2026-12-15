@@ -1,0 +1,47 @@
+id: s4.m03.u04
+title: "Permissions and users"
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s4.m03.u03
+objectives:
+- Convert between Unix octal permission modes (like 0o755) and symbolic rwx strings.
+- Evaluate Unix access control using UID/GID matching order (root, owner, group, other).
+- Apply umask bitmasks to determine newly created file permissions.
+skills:
+- os.permissions-and-users
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Linux chmod(1) manual page
+  url: https://man7.org/linux/man-pages/man1/chmod.1.html
+- kind: official_doc
+  title: Linux credentials(7) manual page
+  url: https://man7.org/linux/man-pages/man7/credentials.7.html
+vocab:
+- en: UID
+  ja: ユーザーID
+- en: GID
+  ja: グループID
+- en: root
+  ja: 特権を持つスーパーユーザー(UID 0)
+- en: octal mode
+  ja: 8進数で表すパーミッション値
+- en: chmod
+  ja: ファイル権限を変更するコマンド
+- en: umask
+  ja: 新規ファイル作成時に落とす権限ビットマスク
+- en: execute bit
+  ja: 実行権限ビット(ディレクトリでは通過権限)
+- en: least privilege
+  ja: 最小権限の原則

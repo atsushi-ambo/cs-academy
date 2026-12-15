@@ -1,0 +1,344 @@
+unit: s7.m02.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why OLTP and OLAP need different storage layouts
+  body: |
+    **OLTP** (Online Transaction Processing) serves user-facing traffic: look up one order by ID, update one balance, insert one row.
+    Row-oriented storage excels here because all fields of a single record sit together in one page.
+    **OLAP** (Online Analytical Processing) answers business questions: sum revenue across 50 million orders grouped by region and month.
+    An analytical query touches millions of rows but usually reads only 3 or 4 columns out of 100.
+- id: st02
+  type: read
+  title: Column-oriented storage and column pruning
+  body: |
+    In **columnar storage**, all values for one column are stored contiguously in their own file or stripe, while row `i` is reconstructed by taking index `i` from each column.
+    When an OLAP query asks for `SUM(amount) WHERE country = 'JP'`, the engine performs **column pruning**: it reads only the `country` and `amount` columns and skips the other 98 columns completely.
+    Skipping untouched columns slashes disk I/O and keeps CPU caches packed with useful values.
+- id: st03
+  type: predict
+  title: Comparing bytes read in row vs columnar layouts
+  code: |
+    rows = 1000
+    total_cols = 20
+    needed_cols = 2
+    bytes_per_val = 8
+    row_scan = rows * total_cols * bytes_per_val
+    col_scan = rows * needed_cols * bytes_per_val
+    print(row_scan // col_scan)
+  answer: 2
+  choices:
+  - text: '2'
+    why: 2 is the number of needed columns, not the I/O reduction ratio.
+  - text: '8'
+    why: bytes_per_val cancels out in the ratio row_scan // col_scan.
+  - text: '10'
+    why: Reading 2 of 20 columns scans 10x fewer bytes (160,000 // 16,000 = 10).
+  - text: '20'
+    why: The query still reads 2 columns, so the ratio is 20 / 2 = 10.
+  hint_levels:
+  - Notice that rows and bytes_per_val appear in both row_scan and col_scan.
+  - The ratio simplifies to total_cols // needed_cols.
+  - 20 // 2 equals 10.
+- id: st04
+  type: try
+  title: Reconstruct row 1 from columnar arrays
+  task: Change row_idx to 1 so the script prints Alice's second order ("JP 250").
+  starter: |
+    cols = {
+        "country": ["US", "JP", "JP"],
+        "amount": [100, 250, 400],
+    }
+    row_idx = 0
+    print(cols["country"][row_idx], cols["amount"][row_idx])
+  check:
+    stdout_line: JP 250
+- id: st05
+  type: code
+  title: Transpose rows into columnar storage
+  task: |
+    Write rows_to_columns(rows, columns).
+    rows is a list of dicts (each dict represents one record).
+    columns is a list of column names (strings) to extract.
+    Return a dict mapping each column name in columns to a list of values across all rows (use None if a row omits that key).
+    Keep rows and columns unchanged.
+    Example: rows_to_columns([{"a": 1, "b": 2}, {"a": 3}], ["a", "b"]) returns {"a": [1, 3], "b": [2, None]}.
+  exercise: exercises/practice.py
+  function: rows_to_columns
+  test_class: RowsToColumns
+  hint_levels:
+  - Create a dict with each column name initialized to an empty list.
+  - Loop over each row in rows and append row.get(col) to result[col] for every col in columns.
+  - Return the resulting dict of column lists.
+- id: st06
+  type: predict
+  title: Run-length encoding on a sorted column
+  code: |
+    values = ["JP", "JP", "JP", "US", "US"]
+    runs = []
+    for v in values:
+        if runs and runs[-1][0] == v:
+            runs[-1] = (v, runs[-1][1] + 1)
+        else:
+            runs.append((v, 1))
+    print(runs)
+  answer: 0
+  choices:
+  - text: "[('JP', 3), ('US', 2)]"
+    why: Three consecutive "JP" values compress to ('JP', 3), followed by ('US', 2).
+  - text: "[('JP', 1), ('US', 1)]"
+    why: The count increments for each consecutive duplicate value.
+  - text: "[('JP', 3), ('US', 3)]"
+    why: There are only two "US" entries in values.
+  - text: "[('US', 2), ('JP', 3)]"
+    why: RLE preserves the exact order of runs in the input column.
+  hint_levels:
+  - "Trace the first three elements (\"JP\"): the first appends ('JP', 1) and the next two increment the count."
+  - When "US" arrives, runs[-1][0] is "JP" != "US", so a new tuple ('US', 1) is appended.
+  - The final "US" increments the second tuple to ('US', 2), printing [('JP', 3), ('US', 2)].
+- id: st07
+  type: fix
+  title: Fix run-length decoding
+  task: |
+    Fix rle_decode(runs).
+    runs is a list of (value, count) tuples.
+    Return the expanded list with each value repeated count times.
+  starter: |
+    def rle_decode(runs):
+        out = []
+        for value, count in runs:
+            out.append([value] * count)
+        return out
+  solution: |
+    def rle_decode(runs):
+        out = []
+        for value, count in runs:
+            out.extend([value] * count)
+        return out
+  tests: |
+    assert rle_decode([("JP", 2), ("US", 1)]) == ["JP", "JP", "US"]
+    assert rle_decode([]) == []
+    assert rle_decode([(5, 3)]) == [5, 5, 5]
+  hint_levels:
+  - Check what out.append([value] * count) produces—a nested list!
+  - We want a flat list of values, not a list of lists.
+  - Replace out.append(...) with out.extend(...).
+  explanation: |-
+    Using extend flattens each repeated run directly into the output list instead of nesting lists.
+    Decoding n total values runs in O(n) time and O(n) space.
+- id: st08
+  type: read
+  title: Sort order makes columnar compression shine
+  body: |
+    Columnar stores compress far better than row stores because every value in a column has the same type and often low cardinality (such as `country`, `status`, or `date`).
+    Sorting all columns together by the most frequently filtered column (for example, `date` then `country`) groups identical values into long streaks.
+    With **run-length encoding (RLE)**, a million consecutive `"JP"` rows shrink to a single pair `("JP", 1_000_000)`.
+    Even better, all columns stay aligned by row index as long as every column is permuted using the exact same sort order.
+- id: st09
+  type: predict
+  title: Counting runs before and after sorting
+  code: |
+    unsorted_col = ["JP", "US", "JP", "US", "JP"]
+    sorted_col = sorted(unsorted_col)
+    def count_runs(seq):
+        return sum(1 for i in range(len(seq)) if i == 0 or seq[i] != seq[i - 1])
+    print(count_runs(unsorted_col), count_runs(sorted_col))
+  answer: 3
+  choices:
+  - text: 5 5
+    why: Sorting groups identical values together, reducing the number of runs.
+  - text: 2 5
+    why: The unsorted column alternates every element, so it has 5 runs, not 2.
+  - text: 3 2
+    why: Each element in unsorted_col differs from its neighbor, producing 5 runs.
+  - text: 5 2
+    why: Unsorted alternates 5 times (5 runs); sorted becomes ['JP','JP','JP','US','US'] (2 runs).
+  hint_levels:
+  - Count how many times adjacent elements change in ["JP", "US", "JP", "US", "JP"].
+  - Sorting produces ["JP", "JP", "JP", "US", "US"], which has only 2 distinct runs.
+  - Therefore the script prints 5 2.
+- id: st10
+  type: parsons
+  title: Filter and sum two aligned columns
+  task: Arrange the lines to sum amounts for rows where country equals "JP" and print the total.
+  lines:
+  - 'countries = ["US", "JP", "JP"]'
+  - 'amounts = [50, 120, 80]'
+  - 'total = 0'
+  - 'for c, a in zip(countries, amounts):'
+  - '    if c == "JP":'
+  - '        total += a'
+  - 'print(total)'
+  expected_stdout: '200'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Initialize countries, amounts, and total = 0 before the loop.
+  - Iterate over zip(countries, amounts) and add a when c == "JP".
+  - Print total after the loop finishes.
+- id: st11
+  type: code
+  title: Implement run-length encoding for a column
+  task: |
+    Write rle_encode(values).
+    values is a list of hashable or comparable column values.
+    Compress consecutive equal values into a list of (value, count) tuples.
+    Return [] when values is empty.
+    Keep values unchanged.
+    Example: rle_encode(["a", "a", "b", "a"]) returns [("a", 2), ("b", 1), ("a", 1)].
+  exercise: exercises/practice.py
+  function: rle_encode
+  test_class: RleEncode
+  hint_levels:
+  - Return [] immediately if values is empty.
+  - Track the current run value and count (or inspect runs[-1] as you iterate).
+  - Append a new (v, 1) whenever v differs from the previous run, otherwise increment the count.
+- id: st12
+  type: read
+  title: Star schemas and late materialization
+  body: |
+    Data warehouses commonly organize tables in a **star schema**: a huge central **fact table** (events, sales, clicks) surrounded by smaller **dimension tables** (customers, products, dates).
+    Columnar engines execute queries over fact tables using **vectorized processing**: scanning tight arrays of a single column in CPU-cache-friendly batches.
+    By keeping data in column arrays until the very end of the query (**late materialization**), the engine avoids building Python/C row objects for rows that get filtered out.
+- id: st13
+  type: predict
+  title: Joining a fact column with a dimension lookup
+  code: |
+    dim_region = {1: "APAC", 2: "EMEA"}
+    fact_region_ids = [1, 2, 1]
+    fact_revenue = [30, 50, 70]
+    apac_total = sum(
+        rev for rid, rev in zip(fact_region_ids, fact_revenue)
+        if dim_region[rid] == "APAC"
+    )
+    print(apac_total)
+  answer: 1
+  choices:
+  - text: '80'
+    why: 30 + 50 mixes APAC and EMEA; only region_id 1 maps to APAC.
+  - text: '100'
+    why: Rows 0 and 2 have region_id 1 (APAC), so 30 + 70 = 100.
+  - text: '150'
+    why: 150 is the sum of all regions, including EMEA (50).
+  - text: '50'
+    why: 50 is the EMEA total, not the APAC total.
+  hint_levels:
+  - Identify which indices in fact_region_ids have value 1 (APAC).
+  - Indices 0 and 2 have region_id 1, with revenues 30 and 70.
+  - Summing 30 + 70 prints 100.
+- id: st14
+  type: fix
+  title: Guard against empty columns in average aggregation
+  task: |
+    Fix columnar_avg(values).
+    Return the arithmetic mean of values as a float, or 0.0 if values is empty.
+  starter: |
+    def columnar_avg(values):
+        return sum(values) / len(values)
+  solution: |
+    def columnar_avg(values):
+        if not values:
+            return 0.0
+        return sum(values) / len(values)
+  tests: |
+    assert columnar_avg([10, 20, 30]) == 20.0
+    assert columnar_avg([]) == 0.0
+  hint_levels:
+  - What happens when values is an empty list []?
+  - Dividing by len(values) raises ZeroDivisionError when values is empty.
+  - Return 0.0 before dividing if not values.
+  explanation: |-
+    Checking for an empty column prevents ZeroDivisionError when a filter eliminates all rows.
+    Computing sum and length takes O(n) time and O(1) extra space.
+- id: st15
+  type: predict
+  title: Column pruning on a wide analytics table
+  code: |
+    columns = {
+        "user_id": [1, 2, 3, 4],
+        "tier": ["free", "pro", "pro", "free"],
+        "spend": [0, 40, 60, 10],
+        "notes": ["a", "b", "c", "d"],
+    }
+    pro_spend = sum(
+        s for t, s in zip(columns["tier"], columns["spend"]) if t == "pro"
+    )
+    print(pro_spend)
+  answer: 2
+  choices:
+  - text: '110'
+    why: 110 includes the free tier spend of 10.
+  - text: '50'
+    why: Pro tier rows have spend 40 and 60, not 40 and 10.
+  - text: '100'
+    why: Only rows 1 and 2 have tier == "pro", and 40 + 60 = 100.
+  - text: '10'
+    why: 10 is the total spend for the free tier, not the pro tier.
+  hint_levels:
+  - Match each element of columns["tier"] with the same index in columns["spend"].
+  - Indices 1 and 2 have tier == "pro", corresponding to spend 40 and 60.
+  - 40 + 60 prints 100 without ever reading user_id or notes.
+- id: st16
+  type: code
+  title: Filter and sum using pruned columns
+  task: |
+    Write columnar_filter_sum(columns, filter_col, filter_val, sum_col).
+    columns is a dict mapping column names to equal-length lists.
+    Compute and return the sum of values in columns[sum_col] for every row index i where columns[filter_col][i] == filter_val.
+    Return 0 if no rows match (or if the columns are empty).
+    Do not mutate columns.
+  exercise: exercises/practice.py
+  function: columnar_filter_sum
+  test_class: ColumnarFilterSum
+  hint_levels:
+  - Access only columns[filter_col] and columns[sum_col]—no other columns need to be touched.
+  - Pair the two lists with zip(columns[filter_col], columns[sum_col]).
+  - Return sum(val for f, val in zip(...) if f == filter_val).
+- id: st17
+  type: terminal
+  title: Benchmark row vs columnar aggregation in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain why analytics warehouses use columnar storage
+  prompt: In two to four English sentences, explain the difference between OLTP and OLAP workloads and why columnar storage with RLE compression accelerates analytical queries.
+  rubric:
+  - Contrast OLTP (small point reads/writes per request) with OLAP (large scans and aggregations over few columns).
+  - Explain column pruning (reading only referenced columns instead of whole rows).
+  - Mention how grouping identical values in a sorted column improves RLE compression and cache efficiency.
+  model_answer: OLTP systems handle high-concurrency point reads and writes on individual records, where row-oriented storage keeps all fields of a row together. OLAP workloads scan millions of rows while touching only a handful of columns, so columnar storage lets the engine prune unused columns and cut disk I/O dramatically. Storing homogeneous column values together—especially after sorting—also enables run-length encoding (RLE) and tight CPU-cache scans.
+- id: st19
+  type: boss
+  title: Columnar analytics engine challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the columnar filter-sum code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

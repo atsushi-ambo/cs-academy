@@ -1,0 +1,45 @@
+id: s0.m03.u02
+title: 'Virtual environments: why and how'
+stage: 0
+module: Setting Up Python
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m03.u01
+objectives:
+- Explain why each project needs its own virtual environment to avoid dependency conflicts.
+- Trace how activating a .venv updates VIRTUAL_ENV and PATH.
+- Parse pyvenv.cfg and detect package version conflicts between two projects in Python.
+skills:
+- python.venv
+- python.dependencies
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python venv - Creation of virtual environments
+  url: https://docs.python.org/3/library/venv.html
+vocab:
+- en: virtual environment
+  ja: プロジェクトごとに独立したPython実行環境（仮想環境）
+- en: dependency
+  ja: プロジェクトが利用する外部パッケージ（依存ライブラリ）
+- en: conflict
+  ja: 2つのプロジェクトで必要なバージョンが衝突すること
+- en: isolation
+  ja: 環境を分離して互いに影響しないようにすること
+- en: activate
+  ja: 仮想環境を有効にしてPATHを切り替えること
+- en: deactivate
+  ja: 仮想環境を終了して元のシェルに戻すこと
+- en: site-packages
+  ja: インストールしたライブラリが保存されるフォルダ
+- en: requirements
+  ja: 必要なパッケージ一覧（requirements.txt / pyproject.toml）

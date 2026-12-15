@@ -1,0 +1,2 @@
+- find: page_threshold = 20.0
+  replace: page_threshold = 14.4

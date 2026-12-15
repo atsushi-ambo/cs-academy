@@ -1,0 +1,50 @@
+id: s7.m02.u14
+title: Stream processing, event sourcing, CQRS, and idempotency
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u13
+objectives:
+- Group unbounded event streams into tumbling windows by event time rather than processing time.
+- Reconstruct current domain state deterministically from an immutable event log (event sourcing + CQRS).
+- Achieve effectively-once stream processing using at-least-once delivery combined with idempotent deduplication.
+- Explain how watermarks handle late-arriving events in stream processors.
+skills:
+- distributed.stream-windowing
+- distributed.event-sourcing-cqrs
+- distributed.idempotency
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (dicts and sets)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: event time
+  ja: イベント時刻（実際に出来事が発生した時刻。処理時刻とは異なる）
+- en: processing time
+  ja: 処理時刻（ストリーム処理ノードがイベントを受信・処理した時刻）
+- en: tumbling window
+  ja: タンブリングウィンドウ（重複しない固定長の時間区間ごとに集計するウィンドウ）
+- en: watermark
+  ja: ウォーターマーク（あるイベント時刻より古いイベントは概ね到着し終えたと見なす進捗指標）
+- en: event sourcing
+  ja: イベントソーシング（現在値の上書きではなく不変のドメインイベント列を正本として保存する設計）
+- en: CQRS (Command Query Responsibility Segregation)
+  ja: CQRS（書き込み用のイベントモデルと読み取り用の最適化ビューを分離する設計パターン）
+- en: idempotency
+  ja: べき等性（同じ操作・イベントを複数回適用しても結果が1回適用したときと変わらない性質）
+- en: effectively-once processing
+  ja: 実効的1回処理（at-least-once配信とべき等な重複排除により重複副作用を防ぐこと）

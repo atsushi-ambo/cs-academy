@@ -1,0 +1,2 @@
+- find: page_size = 5
+  replace: page_size = 2

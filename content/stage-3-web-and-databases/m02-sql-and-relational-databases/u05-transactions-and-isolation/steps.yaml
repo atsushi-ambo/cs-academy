@@ -1,0 +1,302 @@
+unit: s3.m02.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why transactions exist
+  body: |
+    A **transaction** groups multiple SQL statements into a single unit of work.
+    **Atomicity** means either every change succeeds via **commit**, or every change is undone via **rollback**.
+    Without a transaction, an error between debiting one account and crediting another leaves the database corrupt.
+- id: st02
+  type: predict
+  title: Rollback undoes uncommitted writes
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE acct (id INT, bal INT)")
+    conn.execute("INSERT INTO acct VALUES (1, 100)")
+    conn.commit()
+    conn.execute("UPDATE acct SET bal = 20 WHERE id = 1")
+    conn.rollback()
+    print(conn.execute("SELECT bal FROM acct WHERE id = 1").fetchone()[0])
+  choices:
+  - text: '20'
+    why: conn.rollback() discards the uncommitted UPDATE to 20.
+  - text: '100'
+    why: The INSERT was committed, and the subsequent UPDATE was rolled back.
+  - text: '80'
+    why: The UPDATE set bal directly to 20, and then rollback restored 100.
+  - text: None
+    why: The row still exists because the INSERT was committed before the UPDATE.
+  answer: 1
+  hint_levels:
+  - Notice that conn.commit() runs right after INSERT INTO acct VALUES (1, 100).
+  - The UPDATE to 20 is followed immediately by conn.rollback().
+  - Therefore SELECT bal returns the committed value 100.
+- id: st03
+  type: try
+  title: Undo an accidental debit
+  task: Replace conn.commit() with conn.rollback() so the printed balance stays 100.
+  starter: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE acct (id INT, bal INT)")
+    conn.execute("INSERT INTO acct VALUES (1, 100)")
+    conn.commit()
+    conn.execute("UPDATE acct SET bal = bal - 40 WHERE id = 1")
+    conn.commit()
+    print(conn.execute("SELECT bal FROM acct WHERE id = 1").fetchone()[0])
+  check:
+    stdout_line: '100'
+- id: st04
+  type: predict
+  title: Context manager rolls back on exception
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE items (name TEXT UNIQUE)")
+    conn.execute("INSERT INTO items VALUES ('a')")
+    conn.commit()
+    try:
+        with conn:
+            conn.execute("INSERT INTO items VALUES ('b')")
+            conn.execute("INSERT INTO items VALUES ('a')")
+    except sqlite3.IntegrityError:
+        pass
+    print([r[0] for r in conn.execute("SELECT name FROM items ORDER BY name")])
+  choices:
+  - text: "['a', 'b']"
+    why: The duplicate 'a' raises IntegrityError, so `with conn:` rolls back 'b' as well.
+  - text: "['a']"
+    why: Because the context manager exited with an exception, the whole transaction rolled back.
+  - text: "['b']"
+    why: "'a' was already committed before the `with conn:` block."
+  - text: '[]'
+    why: Rollback only undoes changes inside the failed transaction, not earlier commits.
+  answer: 1
+  hint_levels:
+  - "'a' is committed before the try block."
+  - Inside `with conn:`, inserting 'b' succeeds, then duplicate 'a' raises IntegrityError.
+  - Python's `with conn:` rolls back the entire block on exception, leaving only ['a'].
+- id: st05
+  type: parsons
+  title: Roll back when a transfer fails
+  task: Arrange the lines so a failed second step rolls back the first debit and prints 100.
+  lines:
+  - import sqlite3
+  - conn = sqlite3.connect(":memory:")
+  - conn.execute("CREATE TABLE a (id INT, bal INT)"); conn.execute("INSERT INTO a VALUES (1, 100)"); conn.commit()
+  - 'try:'
+  - '    conn.execute("UPDATE a SET bal = 50 WHERE id = 1"); raise ValueError("boom")'
+  - 'except ValueError:'
+  - '    conn.rollback()'
+  - print(conn.execute("SELECT bal FROM a WHERE id = 1").fetchone()[0])
+  expected_stdout: '100'
+- id: st06
+  type: code
+  title: Atomic fund transfer
+  task: |
+    Write transfer_funds(conn, src, dst, amount).
+    If amount <= 0, raise ValueError. Otherwise, debit src (only if balance >= amount) and credit dst in one transaction.
+    If either account is missing or src lacks funds, roll back and raise ValueError. Commit only when both updates affect 1 row.
+  exercise: exercises/practice.py
+  function: transfer_funds
+  test_class: TransferFunds
+  hint_levels:
+  - Check amount <= 0 up front and raise ValueError.
+  - Use UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ? and check cur.rowcount == 1.
+  - Update dst, check rowcount == 1, commit on success, and call conn.rollback() in an except block before re-raising.
+- id: st07
+  type: read
+  title: Isolation, dirty reads, and lost updates
+  body: |
+    **Isolation** controls what one transaction sees while another is still running.
+    A **dirty read** happens if transaction B reads uncommitted changes from transaction A that later roll back.
+    A **lost update** happens when two workers read the same balance (100), both subtract 30 in Python, and both write 70 instead of 40.
+    Pushing the check into a single SQL statement (`UPDATE ... SET balance = balance - ? WHERE id = ? AND balance >= ?`) avoids check-then-act races.
+- id: st08
+  type: predict
+  title: Atomic conditional UPDATE rowcount
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE accounts (id INT, balance INT)")
+    conn.execute("INSERT INTO accounts VALUES (1, 50)")
+    conn.commit()
+    c1 = conn.execute("UPDATE accounts SET balance = balance - 30 WHERE id = 1 AND balance >= 30")
+    c2 = conn.execute("UPDATE accounts SET balance = balance - 30 WHERE id = 1 AND balance >= 30")
+    print(c1.rowcount, c2.rowcount)
+  choices:
+  - text: 1 1
+    why: After the first withdrawal, balance is 20, so balance >= 30 is false on the second UPDATE.
+  - text: 1 0
+    why: The first UPDATE modifies 1 row (50 -> 20); the second matches 0 rows.
+  - text: 0 0
+    why: Initially balance is 50, which satisfies balance >= 30.
+  - text: 20 20
+    why: rowcount is the number of rows modified, not the remaining balance.
+  answer: 1
+  hint_levels:
+  - 'Trace balance after c1: 50 - 30 = 20.'
+  - On c2, check whether 20 >= 30.
+  - c1 modifies 1 row; c2 modifies 0 rows.
+- id: st09
+  type: fix
+  title: Roll back on failed batch step
+  task: |
+    Fix safe_debit(conn, account_id, amount) so if the resulting balance would be negative,
+    the transaction is rolled back and False is returned. Otherwise commit and return True.
+  starter: |
+    def safe_debit(conn, account_id, amount):
+        conn.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", (amount, account_id))
+        conn.commit()
+        bal = conn.execute("SELECT balance FROM accounts WHERE id = ?", (account_id,)).fetchone()[0]
+        return bal >= 0
+  solution: |
+    def safe_debit(conn, account_id, amount):
+        conn.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", (amount, account_id))
+        bal = conn.execute("SELECT balance FROM accounts WHERE id = ?", (account_id,)).fetchone()[0]
+        if bal < 0:
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE accounts (id INT, balance INT)")
+    conn.execute("INSERT INTO accounts VALUES (1, 50)")
+    conn.commit()
+    assert safe_debit(conn, 1, 80) is False
+    assert conn.execute("SELECT balance FROM accounts WHERE id = 1").fetchone()[0] == 50
+    assert safe_debit(conn, 1, 20) is True
+    assert conn.execute("SELECT balance FROM accounts WHERE id = 1").fetchone()[0] == 30
+  hint_levels:
+  - Do not call conn.commit() before checking the new balance.
+  - If bal < 0, call conn.rollback() and return False.
+  - Otherwise call conn.commit() and return True.
+  explanation: Checking the invariant before committing allows conn.rollback() to restore the original balance when funds are insufficient.
+- id: st10
+  type: code
+  title: Atomic conditional withdrawal
+  task: |
+    Write withdraw_if_enough(conn, account_id, amount).
+    If amount <= 0, return False. Otherwise run a single conditional UPDATE subtracting amount
+    where id = ? and balance >= ?, commit, and return True if rowcount == 1 else False.
+  exercise: exercises/practice.py
+  function: withdraw_if_enough
+  test_class: WithdrawIfEnough
+  hint_levels:
+  - Return False immediately if amount <= 0.
+  - Execute UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?.
+  - Commit and return cur.rowcount == 1.
+- id: st11
+  type: read
+  title: Savepoints for partial rollback
+  body: |
+    A **savepoint** (`SAVEPOINT sp1`) marks a point inside a running transaction.
+    `ROLLBACK TO sp1` undoes only the statements executed after `sp1`, keeping earlier uncommitted work in the same transaction alive.
+    `RELEASE sp1` removes the savepoint when you no longer need to roll back to it.
+- id: st12
+  type: predict
+  title: Partial rollback with a savepoint
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE log (msg TEXT)")
+    conn.execute("INSERT INTO log VALUES ('step1')")
+    conn.execute("SAVEPOINT sp1")
+    conn.execute("INSERT INTO log VALUES ('step2')")
+    conn.execute("ROLLBACK TO sp1")
+    conn.execute("INSERT INTO log VALUES ('step3')")
+    conn.commit()
+    print([r[0] for r in conn.execute("SELECT msg FROM log")])
+  choices:
+  - text: "['step1', 'step2', 'step3']"
+    why: ROLLBACK TO sp1 undoes the insert of 'step2'.
+  - text: "['step1', 'step3']"
+    why: "'step1' stays, 'step2' is undone by ROLLBACK TO sp1, and 'step3' is committed."
+  - text: "['step3']"
+    why: ROLLBACK TO sp1 only undoes work after sp1, not 'step1'.
+  - text: '[]'
+    why: Only the statements between SAVEPOINT sp1 and ROLLBACK TO sp1 are undone.
+  answer: 1
+  hint_levels:
+  - "'step1' happens before SAVEPOINT sp1."
+  - "'step2' happens after sp1 and is undone by ROLLBACK TO sp1."
+  - "'step3' happens after the rollback and is committed."
+- id: st13
+  type: predict
+  title: Spot a lost update scenario
+  code: |
+    balance = 100
+    # Two workers read balance concurrently before either writes
+    w1_read = balance
+    w2_read = balance
+    balance = w1_read - 30
+    balance = w2_read - 40
+    print(balance)
+  choices:
+  - text: '30'
+    why: Because w2 used its stale read of 100, w1's -30 update was overwritten.
+  - text: '60'
+    why: w2 writes 100 - 40 = 60, silently losing w1's -30 withdrawal.
+  - text: '70'
+    why: w2 writes after w1, overwriting 70 with 60.
+  - text: '100'
+    why: Both workers wrote to balance; the last write (60) won.
+  answer: 1
+  hint_levels:
+  - Both w1_read and w2_read capture 100.
+  - w1 sets balance to 70, then w2 sets balance to 100 - 40 = 60.
+  - The final printed balance is 60, illustrating a lost update.
+- id: st14
+  type: code
+  title: All-or-nothing batch insert
+  task: |
+    Write batch_insert_atomic(conn, rows). Insert all (name, amount) tuples into table ledger (name, amount).
+    If every insert succeeds, commit and return True. If any sqlite3.Error occurs, roll back all inserts in the batch and return False.
+  exercise: exercises/practice.py
+  function: batch_insert_atomic
+  test_class: BatchInsertAtomic
+  hint_levels:
+  - Import sqlite3 inside batch_insert_atomic.
+  - Loop over rows executing INSERT INTO ledger (name, amount) VALUES (?, ?), then commit and return True.
+  - Catch sqlite3.Error, call conn.rollback(), and return False.
+- id: st15
+  type: explain
+  title: Explain atomicity and lost updates
+  prompt: In 2-4 English sentences, explain why a bank transfer needs a transaction and how an atomic conditional UPDATE prevents a lost update.
+  rubric:
+  - Explain that a transaction ensures debit and credit commit or roll back together (atomicity).
+  - Explain that read-modify-write in application code can lose concurrent updates.
+  - Explain that `UPDATE ... WHERE balance >= ?` checks and updates atomically inside the database.
+  model_answer: A bank transfer performs a debit and a credit, so wrapping both in a transaction guarantees atomicity—either both succeed or both roll back. If two requests read a balance into Python and write back separately, one update can overwrite the other (a lost update). Using a single conditional UPDATE with `WHERE balance >= ?` performs the check and subtraction atomically in the database.
+- id: st16
+  type: terminal
+  title: Observe rollback and isolation in SQLite
+  guide: handson.md
+  check: Verify c2 does not see c1's uncommitted write and c1's rollback restores 100.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st13
+  - st06
+  - st10
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st13
+  vocab: true

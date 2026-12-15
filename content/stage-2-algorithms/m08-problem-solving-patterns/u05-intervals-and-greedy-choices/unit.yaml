@@ -1,0 +1,38 @@
+id: s2.m08.u05
+title: "Intervals and greedy choices"
+stage: 2
+module: "Problem-Solving Patterns"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+  - s2.m04.u03
+objectives:
+  - Sort intervals by start time to merge overlapping intervals in O(n log n) time.
+  - Sort intervals by end time to pick the maximum number of non-overlapping intervals greedily.
+  - Count peak concurrent intervals (meeting rooms) with a sorted-endpoints sweep.
+  - Recognize when a greedy choice is safe (exchange argument) versus when dynamic programming is required.
+skills:
+  - algo.patterns.intervals
+  - algo.patterns.greedy
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75: Intervals"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: interval, ja: "区間（開始と終了のペア [start, end]）"}
+  - {en: overlap, ja: 重なり（2つの区間が共有部分を持つこと）}
+  - {en: merge, ja: 統合する（重なる区間を1つにまとめる）}
+  - {en: greedy choice, ja: 貪欲選択（その場で最善に見える選択を確定すること）}
+  - {en: activity selection, ja: 区間スケジューリング問題}
+  - {en: earliest finish time, ja: 最早終了時刻（終了が最も早い区間を選ぶ基準）}
+  - {en: exchange argument, ja: 交換論法（貪欲解が最適解以上であることを示す証明法）}
+  - {en: sweep line, ja: 平面走査（開始・終了イベントを時系列順に処理する手法）}

@@ -1,0 +1,51 @@
+id: s6.m01.u08
+title: "Systems performance methodologies: USE, RED, and tail latency"
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s6.m01.u02
+objectives:
+- Triage hardware and kernel bottlenecks systematically with the USE method (Utilization, Saturation, Errors).
+- Monitor request-driven services with the RED method (Rate, Errors, Duration) and percentile latencies.
+- Quantify tail latency amplification under parallel fan-out.
+- Relate concurrency, throughput, and response time via Little's Law and discrete queueing models.
+skills:
+- ops.use-and-red
+- ops.tail-latency
+- ops.littles-law
+- ops.queueing-analysis
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: reference
+  title: The USE Method (Brendan Gregg)
+  url: https://www.brendangregg.com/usemethod.html
+- kind: official_doc
+  title: Python statistics module
+  url: https://docs.python.org/3/library/statistics.html
+vocab:
+- en: RED method
+  ja: REDメソッド（Rate・Errors・Durationの3指標でサービス健全性を測る手法）
+- en: tail latency
+  ja: テールレイテンシ（p95やp99など上位パーセンタイルに現れる遅延）
+- en: percentile
+  ja: パーセンタイル（データの分布で下位何%に位置するかを示す値）
+- en: tail amplification
+  ja: テール増幅（並列ファンアウト時に1つの遅延が全体応答を遅らせる現象）
+- en: queueing delay
+  ja: キューイング遅延（処理待ち行列に並んで待機する時間）
+- en: Little's Law
+  ja: リトルの法則（系内平均滞留数L＝到着率λ×平均滞在時間Wの関係）
+- en: head-of-line blocking
+  ja: ヘッドオブラインブロッキング（先頭の遅延が後続の処理を止める現象）
+- en: service level objective
+  ja: SLO（サービスが満たすべき信頼性や遅延の目標値）

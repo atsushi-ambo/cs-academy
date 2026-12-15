@@ -1,0 +1,335 @@
+# Play sequence for Debugging with print, the debugger, and logging.
+unit: s1.m05.u03
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Debug print with repr and f-strings"
+    body: |
+      Plain `print(x)` can hide the very bug you are hunting: `print("42")` and
+      `print(42)` look identical, and trailing spaces are invisible!
+
+      Use `f"{x=}"` (added in Python 3.8) or `repr(x)` so Python prints the
+      variable name and its unambiguous representation:
+
+      ```python
+      host = "web01 "
+      port = "8080"
+      print(f"{host=} {port=}")
+      # host='web01 ' port='8080'
+      ```
+
+      Now you can immediately see the extra space in `host` and that `port` is a
+      `str`, not an `int`.
+
+  - id: st02
+    type: try
+    title: "Expose a hidden trailing space"
+    starter: |
+      host = "db01 "
+      print(host)
+    task: "Run the code. Notice the trailing space is invisible. Change print(host) to print(f\"{host=}\") so it prints host='db01 '."
+    check: {stdout_line: "host='db01 '"}
+
+  - id: st03
+    type: predict
+    title: "str vs repr in f-strings"
+    code: |
+      port = "443"
+      print(f"{port=}")
+    choices:
+      - text: "port=443"
+        why: "f'{var=}' uses repr() by default, so strings are shown with quotes."
+      - text: "port='443'"
+        why: "Correct. f'{port=}' displays the variable name followed by repr(port), revealing it is a string."
+      - text: "'443'"
+        why: "The = specifier includes the expression name 'port=' before the value."
+      - text: "443"
+        why: "Both the name 'port=' and the quotes around the string are printed."
+    answer: 1
+    hint_levels:
+      - "What does the = inside f'{port=}' print?"
+      - "It prints the variable name, '=', and repr(port)."
+      - "Since port is a string, repr('443') has quotes: port='443'."
+
+  - id: st04
+    type: read
+    title: "Stepping through code with breakpoint() and pdb"
+    body: |
+      When `print()` is not enough, insert `breakpoint()` where you want Python
+      to pause and open the built-in debugger (`pdb`):
+
+      - `n` (**next**): run the current line and move to the next line in this function
+      - `s` (**step**): step **into** a function call on the current line
+      - `p expr` (**print**): evaluate and print any Python expression
+      - `l` (**list**): show surrounding source lines
+      - `c` (**continue**): resume normal execution until the next breakpoint
+      - `q` (**quit**): stop debugging immediately
+
+      Always remove `breakpoint()` before committing your code.
+
+  - id: st05
+    type: predict
+    title: "Spotting a type mismatch bug"
+    code: |
+      def is_timeout(ms, limit=500):
+          return int(ms) > limit
+
+      raw = "750"
+      print(f"{raw=} -> {is_timeout(raw)}")
+    choices:
+      - text: "raw=750 -> True"
+        why: "raw is a string, so f'{raw=}' includes quotes around '750'."
+      - text: "raw='750' -> True"
+        why: "Correct. f'{raw=}' shows raw='750', and int('750') > 500 is True."
+      - text: "raw='750' -> False"
+        why: "int('750') is 750, which is greater than 500."
+      - text: "TypeError"
+        why: "int(ms) converts the string '750' to an integer before comparing."
+    answer: 1
+    hint_levels:
+      - "Check the type of raw and what f'{raw=}' outputs."
+      - "int('750') is 750, which is > 500."
+      - "It prints raw='750' -> True."
+
+  - id: st06
+    type: read
+    title: "Why use logging instead of print?"
+    body: |
+      In a real server or CLI tool, `print()` cannot easily be silenced or
+      filtered by severity. Python's standard `logging` module assigns every
+      message a **log level** with a numeric priority:
+
+      | Level | Value | When to use |
+      | --- | --- | --- |
+      | `DEBUG` | 10 | Detailed diagnostic state |
+      | `INFO` | 20 | Normal operational events |
+      | `WARNING` | 30 | Unexpected situation, still running |
+      | `ERROR` | 40 | An operation failed |
+      | `CRITICAL` | 50 | Service cannot continue |
+
+      A logger drops any message below its configured threshold level.
+
+  - id: st07
+    type: predict
+    title: "Logging level numeric values"
+    code: |
+      import logging
+
+      print(logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR)
+    choices:
+      - text: "1 2 3 4"
+        why: "Python spaces logging levels by 10 so custom levels can fit in between."
+      - text: "10 20 30 40"
+        why: "Correct. DEBUG=10, INFO=20, WARNING=30, ERROR=40 (and CRITICAL=50)."
+      - text: "0 10 20 30"
+        why: "NOTSET is 0; DEBUG starts at 10."
+      - text: "DEBUG INFO WARNING ERROR"
+        why: "logging.DEBUG and its siblings are integer constants, not strings."
+    answer: 1
+    hint_levels:
+      - "Are logging.DEBUG, INFO, WARNING, ERROR strings or integers?"
+      - "They are multiples of 10 starting at DEBUG = 10."
+      - "It prints 10 20 30 40."
+
+  - id: st08
+    type: predict
+    title: "Filtering messages by logger level"
+    code: |
+      import io
+      import logging
+
+      buf = io.StringIO()
+      logger = logging.Logger("demo", level=logging.WARNING)
+      handler = logging.StreamHandler(buf)
+      handler.setFormatter(logging.Formatter("%(levelname)s:%(message)s"))
+      logger.addHandler(handler)
+
+      logger.info("server started")
+      logger.warning("disk 85% full")
+      logger.error("backup failed")
+      print(buf.getvalue().strip())
+    choices:
+      - text: |
+          INFO:server started
+          WARNING:disk 85% full
+          ERROR:backup failed
+        why: "The logger level is WARNING (30), so INFO (20) is ignored."
+      - text: |
+          WARNING:disk 85% full
+          ERROR:backup failed
+        why: "Correct. Only WARNING (30) and ERROR (40) meet or exceed the WARNING threshold."
+      - text: "ERROR:backup failed"
+        why: "WARNING messages are included when the threshold is WARNING."
+      - text: "WARNING:disk 85% full"
+        why: "ERROR (40) is higher than WARNING (30), so it is also emitted."
+    answer: 1
+    hint_levels:
+      - "Which log levels are >= logging.WARNING (30)?"
+      - "INFO (20) is dropped; WARNING (30) and ERROR (40) are emitted."
+      - "Two lines are printed: WARNING:disk 85% full and ERROR:backup failed."
+
+  - id: st09
+    type: predict
+    title: "Lazy formatting in logging calls"
+    code: |
+      import io
+      import logging
+
+      buf = io.StringIO()
+      logger = logging.Logger("net", level=logging.INFO)
+      handler = logging.StreamHandler(buf)
+      handler.setFormatter(logging.Formatter("%(name)s|%(levelname)s|%(message)s"))
+      logger.addHandler(handler)
+
+      logger.info("host=%s port=%d", "api01", 443)
+      print(buf.getvalue().strip())
+    choices:
+      - text: "net|INFO|host=%s port=%d"
+        why: "Passing extra arguments to logger.info formats %s and %d into the message."
+      - text: "net|INFO|host=api01 port=443"
+        why: "Correct. The formatter emits logger name, level, and the formatted message."
+      - text: "INFO|net|host=api01 port=443"
+        why: "The format string puts %(name)s before %(levelname)s."
+      - text: "net:INFO:host=api01 port=443"
+        why: "The formatter uses '|' as the separator, not ':'."
+    answer: 1
+    hint_levels:
+      - "Look at the format string: '%(name)s|%(levelname)s|%(message)s'."
+      - "logger.info('host=%s port=%d', 'api01', 443) formats the message to 'host=api01 port=443'."
+      - "Output: net|INFO|host=api01 port=443."
+
+  - id: st10
+    type: parsons
+    title: "Wire up an in-memory logger"
+    task: "Arrange the lines to create a Logger at INFO level writing to a StringIO buffer and print the captured line."
+    lines:
+      - "import io, logging"
+      - "buf = io.StringIO()"
+      - 'logger = logging.Logger("app", level=logging.INFO)'
+      - "logger.addHandler(logging.StreamHandler(buf))"
+      - 'logger.info("ready")'
+      - "print(buf.getvalue().strip())"
+    expected_stdout: "ready"
+    hint_levels:
+      - "Import io and logging first, then create the StringIO buffer."
+      - "Create the logger and attach the StreamHandler before logging a message."
+      - "Log 'ready', then print buf.getvalue().strip()."
+
+  - id: st11
+    type: fix
+    title: "Fix the off-by-one retry counter"
+    task: "count_failures(statuses) should count status codes >= 500. Fix the bug revealed by debugging."
+    starter: |
+      def count_failures(statuses):
+          count = 0
+          for code in statuses:
+              if code > 500:
+                  count += 1
+          return count
+    tests: |
+      assert count_failures([200, 500, 503]) == 2
+      assert count_failures([500]) == 1
+      assert count_failures([200, 404]) == 0
+    solution: |
+      def count_failures(statuses):
+          count = 0
+          for code in statuses:
+              if code >= 500:
+                  count += 1
+          return count
+    explanation: "HTTP 500 Internal Server Error is a server failure too, so the comparison must be >= 500 instead of > 500."
+    hint_levels:
+      - "Check what happens when code is exactly 500."
+      - "code > 500 skips 500."
+      - "Change > 500 to >= 500."
+
+  - id: st12
+    type: fix
+    title: "Fix the logger threshold"
+    task: "make_debug_logger(stream) should capture DEBUG and higher messages, but currently drops DEBUG. Fix it."
+    starter: |
+      import logging
+
+      def make_debug_logger(stream):
+          logger = logging.Logger("svc", level=logging.INFO)
+          handler = logging.StreamHandler(stream)
+          handler.setFormatter(logging.Formatter("%(levelname)s:%(message)s"))
+          logger.addHandler(handler)
+          return logger
+    tests: |
+      import io
+      buf = io.StringIO()
+      log = make_debug_logger(buf)
+      log.debug("checking cache")
+      log.info("cache hit")
+      assert buf.getvalue().splitlines() == ["DEBUG:checking cache", "INFO:cache hit"]
+    solution: |
+      import logging
+
+      def make_debug_logger(stream):
+          logger = logging.Logger("svc", level=logging.DEBUG)
+          handler = logging.StreamHandler(stream)
+          handler.setFormatter(logging.Formatter("%(levelname)s:%(message)s"))
+          logger.addHandler(handler)
+          return logger
+    explanation: "Setting level=logging.INFO drops DEBUG (10) messages. Lowering the threshold to logging.DEBUG captures them."
+    hint_levels:
+      - "What level is the logger currently initialized with?"
+      - "logging.INFO (20) filters out logging.DEBUG (10)."
+      - "Change level=logging.INFO to level=logging.DEBUG."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: format debug state"
+    exercise: exercises/practice.py
+    function: format_debug_state
+    test_class: FormatDebugState
+    hint_levels:
+      - "Use repr(value) or the !r conversion in an f-string."
+      - "The format should be '<name>=<repr(value)>'."
+      - "return f'{name}={value!r}'"
+
+  - id: st14
+    type: code
+    title: "Exercise 2: filter records by log level"
+    exercise: exercises/practice.py
+    function: filter_by_level
+    test_class: FilterByLevel
+    hint_levels:
+      - "Map level names DEBUG, INFO, WARNING, ERROR, CRITICAL to their numeric logging values."
+      - "Raise ValueError if min_level or any record's level is unknown."
+      - "Return [msg for lvl, msg in records if levels[lvl] >= threshold]."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: capture formatted log lines"
+    exercise: exercises/practice.py
+    function: collect_log_lines
+    test_class: CollectLogLines
+    hint_levels:
+      - "Create an io.StringIO() buffer, a logging.Logger, and a logging.StreamHandler(buf)."
+      - "Set the formatter to logging.Formatter('%(levelname)s:%(message)s') and the logger level from min_level."
+      - "Call logger.log(level_num, message) for each entry and return buf.getvalue().splitlines()."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: debug and add logging to a worker script"
+    guide: handson.md
+    check: "The commit exists and worker.py logs WARNING and ERROR lines cleanly."
+
+  - id: st17
+    type: explain
+    prompt: "Explain when you would use f'{x=}', when you would use breakpoint()/pdb, and why production services use logging instead of print()."
+    rubric: [explains repr/f-string debug visibility, explains interactive stepping in pdb, explains log levels and filtering in logging]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Incident Triage"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st07, st08, st09, st12, st14]
+
+review_cards:
+  from_steps: [st03, st05, st07, st08, st09]
+  vocab: true

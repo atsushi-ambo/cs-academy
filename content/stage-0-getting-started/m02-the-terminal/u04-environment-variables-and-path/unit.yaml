@@ -1,0 +1,45 @@
+id: s0.m02.u04
+title: Environment variables and PATH
+stage: 0
+module: The Terminal
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m02.u03
+objectives:
+- Read and set environment variables in a shell session.
+- Trace how the shell searches PATH from left to right to find a command.
+- Parse KEY=VALUE config lines and simulate command lookup in Python.
+skills:
+- shell.env
+- shell.path
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python os.environ
+  url: https://docs.python.org/3/library/os.html#os.environ
+vocab:
+- en: environment variable
+  ja: プロセスに渡される設定用の名前と値（環境変数）
+- en: PATH
+  ja: コマンドを探すフォルダ一覧をコロン区切りで持つ環境変数
+- en: export
+  ja: 子プロセスにも環境変数を引き継ぐシェル命令
+- en: executable
+  ja: 実行可能なプログラムファイル
+- en: lookup
+  ja: 名前から対象のパスや値を検索すること
+- en: shadow
+  ja: 先に見つかった同名コマンドが後ろのコマンドを隠すこと
+- en: colon
+  ja: パス区切りに使う記号（:）
+- en: subshell
+  ja: 現在のシェルから起動される子シェル

@@ -1,0 +1,2 @@
+- find: 'elif src[i] in "+-*/":'
+  replace: 'elif src[i] in "+-*/()":'

@@ -1,0 +1,332 @@
+unit: s7.m04.u15
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why dataset hygiene beats bigger models
+  body: |
+    Duplicated documents in training corpora waste compute and cause models to memorize and regurgitate
+    boilerplate verbatim. Noisy scrapes filled with punctuation, tracking IDs, or repeated footer lines
+    degrade output quality even faster. Worst of all, **data leakage** from evaluation benchmarks into
+    training splits inflates accuracy scores without improving real-world performance.
+- id: st02
+  type: predict
+  title: Canonicalize whitespace and case before SHA-256 hashing
+  code: |
+    import hashlib
+
+    rows = ["  Reset   API key! ", "reset api key!"]
+    digests = []
+    for row in rows:
+        norm = " ".join(row.lower().split())
+        digests.append(hashlib.sha256(norm.encode()).hexdigest()[:8])
+    print(len(set(digests)), digests[0] == digests[1])
+  answer: 1
+  choices:
+  - text: '2 False'
+    why: Lowercasing and collapsing whitespace with split()/join() produces identical canonical strings.
+  - text: '1 True'
+    why: Both rows normalize to 'reset api key!', yielding identical SHA-256 digests and 1 unique hash.
+  - text: '1 False'
+    why: Identical digests produce True for digests[0] == digests[1].
+  - text: '2 True'
+    why: Two identical digests collapse to 1 element inside set(digests).
+  hint_levels:
+  - Trace norm = " ".join(row.lower().split()) on both strings.
+  - Both strings become "reset api key!" before hashing.
+  - Identical inputs produce identical SHA-256 digests, so set(digests) has length 1.
+- id: st03
+  type: try
+  title: Tune Jaccard similarity to catch a near-duplicate
+  task: Change threshold from 0.8 to 0.5 so the paraphrased pair prints DUP.
+  starter: |
+    threshold = 0.8
+    a = {"fast", "gpu", "serving"}
+    b = {"fast", "gpu", "inference"}
+    jaccard = len(a & b) / len(a | b)
+    print("DUP" if jaccard >= threshold else "KEEP")
+  check:
+    stdout_line: 'DUP'
+- id: st04
+  type: code
+  title: Deduplicate records by canonical SHA-256 digest
+  task: |
+    Write deduplicate_exact(records).
+    Each element of records is a dict containing a "text" string.
+    Canonicalize each text with " ".join(record["text"].lower().split()), skip records whose
+    canonical text is empty, hash the UTF-8 canonical string with hashlib.sha256, and return
+    a list of unique records preserving first-seen order.
+  exercise: exercises/practice.py
+  function: deduplicate_exact
+  test_class: DeduplicateExact
+  hint_levels:
+  - Import hashlib inside the function.
+  - Skip empty canonical strings before hashing.
+  - Maintain a seen set of hex digests and append unseen records to kept.
+- id: st05
+  type: read
+  title: Catch near-duplicates with shingling and quality filters
+  body: |
+    Exact SHA-256 hashing misses documents where even one word or punctuation mark differs.
+    **Shingling** turns each text into a set of overlapping k-word tuples, and **Jaccard similarity**
+    (`|A & B| / |A | B|`) measures their overlap regardless of small edits.
+    After deduplication, **quality filtering** removes rows that are too short, mostly symbols or
+    digits (low alpha ratio), or padded with repeated lines.
+- id: st06
+  type: predict
+  title: Compute Jaccard similarity across 2-word shingles
+  code: |
+    def shingles(text, k=2):
+        words = text.lower().split()
+        return {tuple(words[i : i + k]) for i in range(len(words) - k + 1)}
+
+    a = shingles("clean data makes models reliable")
+    b = shingles("clean data makes models fast")
+    jaccard = len(a & b) / len(a | b)
+    print(len(a & b), len(a | b), round(jaccard, 2))
+  answer: 2
+  choices:
+  - text: '3 4 0.75'
+    why: Each 5-word sentence has 4 shingles, with 3 shared and 2 unique, so the union has 5 shingles.
+  - text: '4 5 0.8'
+    why: The final shingles ('models', 'reliable') and ('models', 'fast') differ, leaving 3 in the intersection.
+  - text: '3 5 0.6'
+    why: Three 2-word shingles match, two differ (union size 5), and 3 / 5 = 0.6.
+  - text: '2 5 0.4'
+    why: ('clean', 'data'), ('data', 'makes'), and ('makes', 'models') all match, giving 3 shared shingles.
+  hint_levels:
+  - A 5-word sentence produces 5 - 2 + 1 = 4 two-word shingles.
+  - Count how many shingles appear in both sets (intersection) and in either set (union).
+  - Divide 3 by 5 to get 0.6.
+- id: st07
+  type: predict
+  title: Filter noisy symbols and repeated-line spam
+  code: |
+    samples = [
+        ("ok", "Valid customer request for billing export."),
+        ("noisy", "### 999 --- 000 !!! ???"),
+        ("spam", "buy now\nbuy now\nbuy now"),
+    ]
+    kept = []
+    for name, text in samples:
+        chars = [c for c in text if not c.isspace()]
+        alpha_ratio = sum(c.isalpha() for c in chars) / len(chars)
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        dup_ratio = 1.0 - len(set(lines)) / len(lines)
+        if alpha_ratio >= 0.5 and dup_ratio <= 0.5:
+            kept.append(name)
+    print(kept)
+  answer: 0
+  choices:
+  - text: "['ok']"
+    why: noisy fails alpha_ratio (0.0 < 0.5) and spam fails dup_ratio (0.67 > 0.5), leaving only ok.
+  - text: "['ok', 'spam']"
+    why: spam has 3 lines but only 1 unique line, so dup_ratio = 1 - 1/3 = 0.67 > 0.5.
+  - text: "['ok', 'noisy']"
+    why: noisy contains only punctuation and digits, giving alpha_ratio = 0.0.
+  - text: '[]'
+    why: ok has high alpha_ratio and 0.0 duplicate lines, so it passes both filters.
+  hint_levels:
+  - Compute alpha_ratio over non-whitespace characters for each sample.
+  - Compute dup_ratio = 1.0 - unique_lines / total_lines for "spam".
+  - Only "ok" satisfies both alpha_ratio >= 0.5 and dup_ratio <= 0.5.
+- id: st08
+  type: fix
+  title: Normalize case and guard empty shingle sets in Jaccard
+  task: |
+    Fix jaccard_shingles(text_a, text_b, k=3).
+    Raise ValueError("invalid k") if k <= 0.
+    Lowercase and split text_a and text_b into words to build k-word tuple shingles.
+    Return 0.0 if either shingle set is empty (avoiding ZeroDivisionError), else return |A & B| / |A | B|.
+  starter: |
+    def jaccard_shingles(text_a, text_b, k=3):
+        if k <= 0:
+            raise ValueError("invalid k")
+        wa = text_a.split()
+        wb = text_b.split()
+        sa = {tuple(wa[i : i + k]) for i in range(len(wa) - k + 1)}
+        sb = {tuple(wb[i : i + k]) for i in range(len(wb) - k + 1)}
+        return len(sa & sb) / len(sa | sb)
+  solution: |
+    def jaccard_shingles(text_a, text_b, k=3):
+        if k <= 0:
+            raise ValueError("invalid k")
+        wa = text_a.lower().split()
+        wb = text_b.lower().split()
+        sa = {tuple(wa[i : i + k]) for i in range(max(0, len(wa) - k + 1))}
+        sb = {tuple(wb[i : i + k]) for i in range(max(0, len(wb) - k + 1))}
+        if not sa or not sb:
+            return 0.0
+        return len(sa & sb) / len(sa | sb)
+  tests: |
+    assert jaccard_shingles("Reset API key now", "reset api key now", k=3) == 1.0
+    assert jaccard_shingles("too short", "also short", k=3) == 0.0
+    assert jaccard_shingles("", "", k=2) == 0.0
+    try:
+        jaccard_shingles("a b c", "a b c", k=0)
+    except ValueError as exc:
+        assert str(exc) == "invalid k"
+    else:
+        raise AssertionError("Expected ValueError")
+  hint_levels:
+  - What happens when text_a has fewer than k words or differs only in uppercase letters?
+  - Check len(wa) < k and empty sets before dividing by len(sa | sb).
+  - Lowercase both inputs with .lower() and return 0.0 when not sa or not sb.
+  explanation: |-
+    Lowercasing before splitting prevents case differences from masking duplicate shingles, and
+    returning 0.0 when either shingle set is empty prevents ZeroDivisionError on short inputs.
+- id: st09
+  type: code
+  title: Filter low-quality training records
+  task: |
+    Write filter_quality_records(records, min_chars=20, min_alpha_ratio=0.5, max_dup_line_ratio=0.5).
+    Raise ValueError("invalid quality thresholds") if min_chars < 0, not (0.0 <= min_alpha_ratio <= 1.0),
+    or not (0.0 <= max_dup_line_ratio <= 1.0).
+    For each record dict (with "text"), reject if len(text.strip()) < min_chars, if alphabetic ratio
+    over non-whitespace characters is < min_alpha_ratio, or if duplicate-line ratio
+    (1.0 - len(set(non_empty_lines)) / len(non_empty_lines)) is > max_dup_line_ratio.
+    Return kept records in order.
+  exercise: exercises/practice.py
+  function: filter_quality_records
+  test_class: FilterQualityRecords
+  hint_levels:
+  - Validate min_chars, min_alpha_ratio, and max_dup_line_ratio at the start.
+  - Guard against empty non-whitespace lists before dividing for alpha_ratio.
+  - Strip each non-empty line in text.splitlines() before computing duplicate-line ratio.
+- id: st10
+  type: read
+  title: Detect train/eval leakage with n-gram containment
+  body: |
+    Benchmark questions rarely leak in isolation; they appear inside long training articles or wrapped
+    in prompt templates. Symmetric Jaccard divides by the entire union (`|eval | train|`), making a
+    10-word eval question inside a 10,000-word training index look tiny.
+    Instead, measure asymmetric **n-gram overlap** (containment): `|eval_ngrams & train_ngrams| / |eval_ngrams|`.
+    And always split and decontaminate *before* generating synthetic paraphrases so augmented copies
+    never cross into training.
+- id: st11
+  type: predict
+  title: Contrast Jaccard vs asymmetric containment for leakage
+  code: |
+    train = {("capital", "of", "france"), ("paris", "is", "capital"), ("blue", "sky", "clear")}
+    eval_grams = {("capital", "of", "france"), ("france", "in", "europe")}
+    jaccard = len(eval_grams & train) / len(eval_grams | train)
+    containment = len(eval_grams & train) / len(eval_grams)
+    print(round(jaccard, 2), round(containment, 2))
+  answer: 3
+  choices:
+  - text: '0.5 0.25'
+    why: Containment divides by len(eval_grams) = 2 (0.5), whereas Jaccard divides by union size 4 (0.25).
+  - text: '0.33 0.5'
+    why: The union of 3 train grams and 2 eval grams with 1 overlap has size 4, so 1 / 4 = 0.25.
+  - text: '0.25 1.0'
+    why: Only 1 of the 2 eval grams appears in train, so containment is 1 / 2 = 0.5.
+  - text: '0.25 0.5'
+    why: Asymmetric containment exposes the 50% eval overlap even though union size dilutes Jaccard to 0.25.
+  hint_levels:
+  - "Count the shared 3-gram ('capital', 'of', 'france'): intersection size is 1."
+  - Union size is 3 + 2 - 1 = 4; eval_grams size is 2.
+  - Compute 1 / 4 = 0.25 and 1 / 2 = 0.5.
+- id: st12
+  type: parsons
+  title: Compute eval 2-gram containment against training tokens
+  task: Build 2-gram sets for train and eval tokens, then print rounded eval containment.
+  lines:
+  - train_words = "reset user token safely".split()
+  - eval_words = "please reset user token".split()
+  - 'train_grams = {tuple(train_words[i : i + 2]) for i in range(len(train_words) - 1)}'
+  - 'eval_grams = {tuple(eval_words[i : i + 2]) for i in range(len(eval_words) - 1)}'
+  - print(round(len(eval_grams & train_grams) / len(eval_grams), 2))
+  expected_stdout: '0.67'
+  accepted_orders:
+  - [1, 0, 2, 3, 4]
+  - [0, 1, 3, 2, 4]
+  - [1, 0, 3, 2, 4]
+  hint_levels:
+  - Split both train_words and eval_words before building their 2-gram sets.
+  - Build train_grams and eval_grams using set comprehensions.
+  - Print the rounded intersection-over-eval_grams ratio last.
+- id: st13
+  type: code
+  title: Audit an evaluation split for exact and n-gram leakage
+  task: |
+    Write detect_eval_leakage(train_texts, eval_texts, ngram_size=3, min_containment=0.5).
+    Raise ValueError("invalid leakage parameters") if ngram_size < 1 or not (0.0 < min_containment <= 1.0).
+    Build canonical exact strings (" ".join(text.lower().split())) and alphanumeric word n-grams
+    (re.findall(r"[a-z0-9]+", text.lower())) across train_texts.
+    For each eval text by index: if its non-empty canonical string matches train_exact, append
+    {"eval_index": idx, "kind": "exact", "containment": 1.0}; otherwise, if it has at least ngram_size
+    tokens and n-gram containment >= min_containment, append
+    {"eval_index": idx, "kind": "ngram", "containment": containment}.
+  exercise: exercises/practice.py
+  function: detect_eval_leakage
+  test_class: DetectEvalLeakage
+  hint_levels:
+  - Validate ngram_size and min_containment first, then pre-index train_exact and train_ngrams.
+  - Check exact canonical match before n-gram containment so exact copies report kind="exact".
+  - Skip n-gram division when len(eval_tokens) < ngram_size.
+- id: st14
+  type: predict
+  title: Split train and eval before augmenting training rows
+  code: |
+    raw_docs = ["doc-a", "doc-b", "doc-c"]
+    train = raw_docs[:2]
+    eval_split = raw_docs[2:]
+    augmented_train = train + [d + "-para" for d in train]
+    leak = set(augmented_train) & set(eval_split)
+    print(len(augmented_train), len(leak))
+  answer: 1
+  choices:
+  - text: '4 1'
+    why: doc-c was isolated into eval_split before augmenting train, so leak is empty (0).
+  - text: '4 0'
+    why: Splitting first keeps eval_split clean (0 leaked items) while train expands from 2 to 4 rows.
+  - text: '3 0'
+    why: train has 2 items plus 2 paraphrased items, giving len(augmented_train) == 4.
+  - text: '2 0'
+    why: augmented_train concatenates train and its 2 paraphrases, totaling 4 items.
+  hint_levels:
+  - Count elements in train (2) and its paraphrased list (2).
+  - Notice doc-c is never inside train or augmented_train.
+  - Print len(augmented_train) and len(leak).
+- id: st15
+  type: terminal
+  title: Run a dataset hygiene and leakage audit in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain near-dedup, containment leakage, and split ordering
+  prompt: In two to four English sentences, explain why exact SHA-256 hashing misses near-duplicates,
+    why asymmetric n-gram containment catches eval leakage better than Jaccard similarity, and why
+    decontamination must happen before data augmentation.
+  rubric:
+  - Explain that a small edit changes a cryptographic hash completely, requiring k-word shingles and Jaccard similarity.
+  - Explain that asymmetric containment divides by eval n-gram count so large training sets do not mask leaked items.
+  - Explain that augmenting before splitting leaks paraphrased copies across train and eval.
+  model_answer: Exact SHA-256 hashing catches identical normalized text, but changing a single word
+    produces a completely different digest, so k-word shingling with Jaccard similarity is needed for
+    near-duplicates. Asymmetric n-gram containment (`|eval & train| / |eval|`) is preferred over
+    symmetric Jaccard for leakage checks because a tiny eval prompt inside a large training corpus
+    would otherwise have a huge union denominator and look artificially safe. Splitting and
+    decontaminating before synthetic augmentation ensures paraphrases of an eval example never spill
+    into training.
+- id: st17
+  type: boss
+  title: Ship a clean, leak-free dataset pipeline
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass detect_eval_leakage in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

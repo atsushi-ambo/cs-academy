@@ -1,0 +1,2 @@
+- find: WHERE email = NULL
+  replace: WHERE email IS NULL

@@ -1,0 +1,275 @@
+unit: s6.m04.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Declarative desired state vs imperative steps
+  body: |
+    An **imperative** script lists commands step by step ("create VPC, add subnet, add instance"). Running it twice often fails or creates duplicate resources.
+    A **declarative** IaC tool compares your **desired state** (code) against the **current state** (state file / live resources) and plans only the differences: `create`, `update`, `delete`, or `noop`.
+- id: st02
+  type: predict
+  title: Classify a resource that exists in both states with a new value
+  code: |
+    current = {"web": {"replicas": 2}}
+    desired = {"web": {"replicas": 4}}
+    rid = "web"
+    if rid not in current:
+        action = "create"
+    elif rid not in desired:
+        action = "delete"
+    elif current[rid] != desired[rid]:
+        action = "update"
+    else:
+        action = "noop"
+    print(action)
+  choices:
+  - text: create
+    why: '"web" already exists in current.'
+  - text: delete
+    why: '"web" is still present in desired.'
+  - text: update
+    why: '"web" exists in both, and its config changed from replicas 2 to 4.'
+  - text: noop
+    why: The two dictionaries are not equal.
+  answer: 2
+  hint_levels:
+  - '"web" is in both current and desired.'
+  - Compare current["web"] with desired["web"].
+  - They differ, so action is "update".
+- id: st03
+  type: try
+  title: Make the plan a no-op
+  task: Change desired["web"]["replicas"] so current and desired match and the script prints "noop".
+  starter: |
+    current = {"web": {"replicas": 2}}
+    desired = {"web": {"replicas": 3}}
+    print("noop" if current == desired else "update")
+  check:
+    stdout_line: noop
+- id: st04
+  type: read
+  title: Idempotency and configuration drift
+  body: |
+    **Idempotency** means applying the same desired configuration repeatedly converges to the same result: the second apply has zero creates, updates, or deletes.
+    **Configuration drift** happens when the live cloud environment diverges from the recorded state—for example, someone edits a Security Group port manually in the console.
+- id: st05
+  type: predict
+  title: Second apply is idempotent
+  code: |
+    desired = {"vpc": {"cidr": "10.0.0.0/16"}}
+    after_first = dict(desired)
+    changes_on_second = [k for k in desired if after_first.get(k) != desired[k]]
+    print(len(changes_on_second))
+  choices:
+  - text: '1'
+    why: after_first already equals desired, so no resource differs.
+  - text: '0'
+    why: Applying the same desired state again requires 0 changes.
+  - text: vpc
+    why: len(...) prints an integer count, not a resource name.
+  - text: '[]'
+    why: It prints len(changes_on_second), which is 0.
+  answer: 1
+  hint_levels:
+  - Check whether after_first["vpc"] != desired["vpc"].
+  - They are equal, so changes_on_second is [].
+  - len([]) is 0.
+- id: st06
+  type: predict
+  title: Detect drifted resource IDs
+  code: |
+    state = {"sg": {"port": 443}, "db": {"size": "small"}}
+    live = {"sg": {"port": 22}, "db": {"size": "small"}}
+    drifted = sorted(k for k in state if live.get(k) != state[k])
+    print(drifted)
+  choices:
+  - text: "['db']"
+    why: db matches in both state and live.
+  - text: "['sg']"
+    why: sg has port 22 live instead of 443 in state.
+  - text: "['db', 'sg']"
+    why: Only sg drifted.
+  - text: '[]'
+    why: sg differs between state and live.
+  answer: 1
+  hint_levels:
+  - Compare live[k] with state[k] for "sg" and "db".
+  - '"db" matches, while "sg" has port 22 vs 443.'
+  - drifted contains ["sg"].
+- id: st07
+  type: fix
+  title: Fix drift detection for resources deleted outside IaC
+  task: |
+    Fix find_drift(state, live). Return a sorted list of all resource IDs
+    where state and live differ—including resources present in state but missing
+    from live, or present in live but missing from state.
+  starter: |
+    def find_drift(state, live):
+        return sorted(k for k in state if live.get(k) != state[k])
+  solution: |
+    def find_drift(state, live):
+        all_keys = set(state) | set(live)
+        return sorted(k for k in all_keys if state.get(k) != live.get(k))
+  tests: |
+    assert find_drift({"a": 1}, {"a": 1}) == []
+    assert find_drift({"a": 1}, {"a": 2}) == ["a"]
+    assert find_drift({"a": 1}, {}) == ["a"]
+    assert find_drift({}, {"extra": 9}) == ["extra"]
+    assert find_drift({"a": 1, "b": 2}, {"b": 2, "c": 3}) == ["a", "c"]
+  hint_levels:
+  - What happens if a resource exists in live but not in state?
+  - 'Loop over the union of keys: set(state) | set(live).'
+  - Compare state.get(k) != live.get(k) and sort the matching keys.
+  explanation: Checking the union of state and live keys catches modified, deleted, and unmanaged extra resources.
+- id: st08
+  type: parsons
+  title: Count planned creates and deletes
+  task: Arrange the lines so they count resources to create and print "create=1".
+  lines:
+  - 'current = {"vpc": "v1"}'
+  - 'desired = {"vpc": "v1", "db": "d1"}'
+  - creates = len(set(desired) - set(current))
+  - print(f"create={creates}")
+  expected_stdout: create=1
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st09
+  type: code
+  title: Plan IaC changes
+  task: |
+    Implement plan_changes(current, desired).
+    current and desired are dicts mapping resource_id -> config dict.
+    Return a dict mapping every resource_id in (current | desired) to:
+    - "create" if only in desired
+    - "delete" if only in current
+    - "update" if in both and current[rid] != desired[rid]
+    - "noop" if in both and current[rid] == desired[rid].
+    Do not mutate current or desired.
+  exercise: exercises/practice.py
+  function: plan_changes
+  test_class: PlanChanges
+  hint_levels:
+  - Iterate over set(current) | set(desired).
+  - Check membership in current and desired first, then equality.
+  - Store the action string in a new result dict and return it.
+- id: st10
+  type: read
+  title: Applying a plan safely
+  body: |
+    Once a team reviews the `plan` output, `apply` executes the creates, updates, and deletes and writes the new state.
+    Good IaC engines also report a summary count of actions (`create`, `update`, `delete`, `noop`) so you can verify immediately that no unexpected deletions occurred.
+- id: st11
+  type: predict
+  title: Count each action type in a plan
+  code: |
+    plan = {"vpc": "noop", "web": "update", "db": "create", "old": "delete"}
+    counts = {a: list(plan.values()).count(a) for a in ("create", "update", "delete", "noop")}
+    print(counts["create"], counts["delete"])
+  choices:
+  - text: 1 1
+    why: There is 1 create (db) and 1 delete (old).
+  - text: 2 1
+    why: Only db is "create".
+  - text: 1 0
+    why: old is marked "delete".
+  - text: 4 0
+    why: Each action appears once across the 4 resources.
+  answer: 0
+  hint_levels:
+  - Count how many values in plan equal "create" (1).
+  - Count how many values in plan equal "delete" (1).
+  - 'Print both counts separated by a space: "1 1".'
+- id: st12
+  type: predict
+  title: Deep copy prevents mutating desired state
+  code: |
+    import copy
+    desired = {"web": {"replicas": 2}}
+    state = copy.deepcopy(desired)
+    state["web"]["replicas"] = 5
+    print(desired["web"]["replicas"])
+  choices:
+  - text: '5'
+    why: deepcopy creates an independent nested dict, so desired is unaffected.
+  - text: '2'
+    why: Mutating state["web"] does not change desired["web"] because of deepcopy.
+  - text: web
+    why: The expression prints the integer replicas value.
+  - text: None
+    why: replicas is set to 2 in desired.
+  answer: 1
+  hint_levels:
+  - copy.deepcopy copies nested dictionaries as well as the outer dict.
+  - Changing state["web"]["replicas"] to 5 leaves desired untouched.
+  - desired["web"]["replicas"] is still 2.
+- id: st13
+  type: code
+  title: Detect configuration drift
+  task: |
+    Implement detect_drift(state, live).
+    state and live are dicts mapping resource_id -> config dict.
+    Return a sorted list of resource IDs where state and live do not match
+    (changed values, missing from live, or extra in live).
+    Do not mutate state or live.
+  exercise: exercises/practice.py
+  function: detect_drift
+  test_class: DetectDrift
+  hint_levels:
+  - 'Combine keys from both dicts: set(state) | set(live).'
+  - Include a key when state.get(k) != live.get(k).
+  - Return the sorted list of drifted keys.
+- id: st14
+  type: code
+  title: Apply an IaC plan and summarize counts
+  task: |
+    Implement apply_plan(current, desired).
+    Compute the plan actions ("create", "update", "delete", "noop") for every key
+    in current | desired. Return a tuple (new_state, counts) where:
+    - new_state is a deep copy of desired (independent of inputs)
+    - counts is a dict with keys "create", "update", "delete", "noop" and integer counts.
+    Do not mutate current or desired.
+  exercise: exercises/practice.py
+  function: apply_plan
+  test_class: ApplyPlan
+  hint_levels:
+  - Import copy inside the function and build new_state = copy.deepcopy(desired).
+  - 'Initialize counts = {"create": 0, "update": 0, "delete": 0, "noop": 0}.'
+  - Loop over set(current) | set(desired), increment the matching action count, and return (new_state, counts).
+- id: st15
+  type: explain
+  title: Explain idempotency and drift to a teammate
+  prompt: In 2-4 sentences, explain why declarative IaC relies on idempotency and why making a quick manual fix in the AWS console causes configuration drift.
+  rubric:
+  - Define idempotency (applying the same config repeatedly produces no extra changes).
+  - Explain that manual console changes diverge from the code and state file (drift).
+  - State how to handle changes safely (update the IaC code, review plan, then apply).
+  model_answer: Declarative IaC is idempotent, meaning you can run apply repeatedly and it only makes changes when desired state differs from current state—otherwise every resource is a no-op. Editing a setting manually in the AWS console causes configuration drift because live infrastructure no longer matches Git and the state file, and the next apply may revert the fix. Instead, make the change in code, review the plan diff, and apply it cleanly.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: run a local IaC plan simulation'
+  guide: handson.md
+  check: Verify the first diff prints +, ~, = and a second run with current == desired prints all noop.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the apply_plan tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

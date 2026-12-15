@@ -1,0 +1,303 @@
+unit: s7.capstone.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Package and run the service declaratively on Kubernetes
+  body: |
+    Running the capstone service on Kubernetes means declaring the desired state in manifests:
+    pinned container image tags, CPU and memory requests/limits, non-root **security contexts**,
+    and automated **CI release gates** that verify every change before rollout.
+- id: st02
+  type: read
+  title: Separate readiness probes from liveness probes
+  body: |
+    A **readiness probe** decides whether a Pod should receive traffic from a Service.
+    A **liveness probe** decides whether Kubernetes should kill and restart the container.
+    Never fail a liveness probe just because an external database is temporarily unreachable —
+    restarting healthy Pods turns a brief dependency blip into a crash-loop outage.
+- id: st03
+  type: predict
+  title: Compute minimum available pods during a rolling update
+  code: |
+    replicas = 4
+    max_unavailable = 1
+    max_surge = 1
+    min_available = replicas - max_unavailable
+    max_pods = replicas + max_surge
+    print(min_available, max_pods)
+  answer: 2
+  choices:
+  - text: 4 5
+    why: With max_unavailable = 1, up to 1 pod can be down, leaving 3 minimum available.
+  - text: 3 4
+    why: With max_surge = 1, Kubernetes can temporarily schedule 4 + 1 = 5 pods.
+  - text: 3 5
+    why: At least 4 - 1 = 3 pods stay available, and at most 4 + 1 = 5 pods exist during rollout.
+  - text: 2 6
+    why: Both max_unavailable and max_surge are 1, not 2.
+  hint_levels:
+  - min_available is replicas minus max_unavailable.
+  - max_pods is replicas plus max_surge.
+  - Compute 4 - 1 = 3 and 4 + 1 = 5.
+- id: st04
+  type: try
+  title: Replace a mutable latest image tag with a pinned commit SHA
+  task: Change the image tag from `:latest` to `:sha-9f2c1a` so the CI policy check prints `approved`.
+  starter: |
+    image = "ghcr.io/team/triage-api:latest"
+    if ":" in image and not image.endswith(":latest"):
+        print("approved")
+    else:
+        print("rejected")
+  check:
+    stdout_line: approved
+- id: st05
+  type: code
+  title: Audit a Kubernetes container spec
+  task: |
+    Write audit_container_spec(container). container is a dict modeled on a Kubernetes container spec.
+    Return a sorted list of violation code strings for every rule that fails:
+    - "mutable_tag": "image" is missing, not a string, has no ":", or ends with ":latest".
+    - "missing_readiness": "readinessProbe" is missing or falsy.
+    - "missing_liveness": "livenessProbe" is missing or falsy.
+    - "missing_resources": "resources" does not contain non-empty "requests" ("cpu" and "memory")
+      and "limits" ("cpu" and "memory").
+    - "root_user": "securityContext" does not have runAsNonRoot set to True.
+    Do not mutate container.
+  exercise: exercises/practice.py
+  function: audit_container_spec
+  test_class: AuditContainerSpec
+  hint_levels:
+  - Check each of the five rules independently and append its violation code on failure.
+  - For resources, verify both requests and limits dicts contain truthy "cpu" and "memory" values.
+  - Return sorted(violations).
+- id: st06
+  type: read
+  title: Enforce strict CI promotion gates
+  body: |
+    CI should build once, run lint, unit tests, evals, and manifest audits, and only promote an
+    **immutable tag** when every required check explicitly reports `"passed"`.
+    A missing or `"skipped"` check must block deployment just like a `"failed"` check.
+- id: st07
+  type: predict
+  title: Decide whether CI can deploy to staging
+  code: |
+    required = ["lint", "unit_tests", "manifest_audit"]
+    checks = {"lint": "passed", "unit_tests": "passed", "manifest_audit": "skipped"}
+    can_deploy = all(checks.get(name) == "passed" for name in required)
+    print(can_deploy)
+  answer: 1
+  choices:
+  - text: 'True'
+    why: manifest_audit is "skipped", not "passed", so all(...) returns False.
+  - text: 'False'
+    why: Every required check must equal "passed", and "skipped" fails the gate.
+  - text: skipped
+    why: all(...) returns a boolean value, not the status string.
+  - text: 'None'
+    why: all(...) always returns True or False.
+  hint_levels:
+  - Check the status of each job in required.
+  - manifest_audit has value "skipped".
+  - Does "skipped" == "passed"?
+- id: st08
+  type: fix
+  title: Block release when any required CI check is missing or skipped
+  task: |
+    Fix can_promote_release(checks, required).
+    checks is a dict mapping job_name -> status string. required is a non-empty sequence of required job names.
+    Return True only if every job in required is present in checks and has status == "passed".
+    Return False if required is empty or any required check is missing or not "passed".
+  starter: |
+    def can_promote_release(checks, required):
+        for job in required:
+            if checks.get(job) == "failed":
+                return False
+        return True
+  solution: |
+    def can_promote_release(checks, required):
+        if not required:
+            return False
+        return all(checks.get(job) == "passed" for job in required)
+  tests: |
+    assert can_promote_release({"lint": "passed", "test": "passed"}, ["lint", "test"]) is True
+    assert can_promote_release({"lint": "passed"}, ["lint", "test"]) is False
+    assert can_promote_release({"lint": "passed", "test": "skipped"}, ["lint", "test"]) is False
+    assert can_promote_release({"lint": "passed", "test": "failed"}, ["lint", "test"]) is False
+    assert can_promote_release({"lint": "passed"}, []) is False
+  hint_levels:
+  - Checking only for "failed" accidentally allows missing or "skipped" jobs through.
+  - Also guard against an empty required list.
+  - Return bool(required) and all(checks.get(job) == "passed" for job in required).
+  explanation: |-
+    Positive allowlisting (status == "passed") prevents accidental deploys when a CI job is renamed, skipped, or omitted.
+    For r required jobs, this runs in O(r) time and O(1) extra space.
+- id: st09
+  type: parsons
+  title: Sequence the CI build and deploy pipeline
+  task: Build the immutable image tag from the commit SHA and print `deploy triage-api:sha-42ab`.
+  lines:
+  - sha = "42ab"
+  - tag = f"triage-api:sha-{sha}"
+  - passed = True
+  - action = "deploy" if passed else "block"
+  - print(action, tag)
+  expected_stdout: deploy triage-api:sha-42ab
+  accepted_orders:
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define sha before building tag.
+  - Define passed before computing action.
+  - Print action and tag last.
+- id: st10
+  type: predict
+  title: Choose probe outcomes during a temporary database outage
+  code: |
+    process_alive = True
+    db_reachable = False
+    liveness_ok = process_alive
+    readiness_ok = process_alive and db_reachable
+    print(liveness_ok, readiness_ok)
+  answer: 0
+  choices:
+  - text: True False
+    why: The process stays alive (no restart loop), while readiness turns False so traffic stops routing to the Pod.
+  - text: False False
+    why: Failing liveness on a DB outage would trigger unnecessary Pod restarts.
+  - text: True True
+    why: Readiness requires db_reachable to be True.
+  - text: False True
+    why: process_alive is True, and readiness_ok is False because db_reachable is False.
+  hint_levels:
+  - liveness_ok checks only process_alive.
+  - readiness_ok requires both process_alive and db_reachable.
+  - Substitute True and False into both expressions.
+- id: st11
+  type: code
+  title: Evaluate Kubernetes Deployment rollout status
+  task: |
+    Write evaluate_rollout(desired, ready, updated, unavailable, max_unavailable).
+    All arguments are non-negative integers with desired >= 1.
+    - If unavailable > max_unavailable, return "degraded".
+    - Else if ready == desired and updated == desired and unavailable == 0, return "complete".
+    - Otherwise return "progressing".
+  exercise: exercises/practice.py
+  function: evaluate_rollout
+  test_class: EvaluateRollout
+  hint_levels:
+  - Check the degraded condition (unavailable > max_unavailable) first.
+  - Next check whether ready == desired, updated == desired, and unavailable == 0.
+  - Return "progressing" for all other valid in-flight states.
+- id: st12
+  type: read
+  title: Keep CI fast with path-aware stage planning
+  body: |
+    Running every slow job on a documentation-only PR wastes developer time and CI runners.
+    Map changed file paths to the exact stages needed: docs changes only need lint, while Python, Dockerfile,
+    or `k8s/` changes trigger tests, container builds, manifest checks, and staging deploys.
+- id: st13
+  type: predict
+  title: Return HTTP 503 from /readyz when the database check fails
+  code: |
+    def readyz(db_ok):
+        return (200, "ok") if db_ok else (503, "db_unavailable")
+
+    print(readyz(False)[0], readyz(True)[0])
+  answer: 3
+  choices:
+  - text: 200 503
+    why: The first call passes False (503) and the second passes True (200).
+  - text: 500 200
+    why: The handler returns 503 Service Unavailable, not 500.
+  - text: db_unavailable ok
+    why: Indexing [0] prints the integer status codes, not the message strings.
+  - text: 503 200
+    why: readyz(False)[0] is 503 and readyz(True)[0] is 200.
+  hint_levels:
+  - Check what readyz(False) returns and take element [0].
+  - Check what readyz(True) returns and take element [0].
+  - Print the two status codes separated by a space.
+- id: st14
+  type: code
+  title: Plan CI stages from changed file paths
+  task: |
+    Write plan_ci_stages(changed_files).
+    Always include "lint".
+    - If any path ends with ".py", include "unit_tests" and "docker_build" and "deploy_staging".
+    - If any path is "Dockerfile" or ends with "/Dockerfile", include "docker_build" and "deploy_staging".
+    - If any path starts with "k8s/", include "manifest_check" and "deploy_staging".
+    Return the selected stages in canonical pipeline order:
+    ["lint", "unit_tests", "docker_build", "manifest_check", "deploy_staging"].
+  exercise: exercises/practice.py
+  function: plan_ci_stages
+  test_class: PlanCiStages
+  hint_levels:
+  - Collect needed stages in a set starting with {"lint"}.
+  - Check each file path against the three rules (.py, Dockerfile, k8s/).
+  - Filter the canonical order list to keep only stages in your set.
+- id: st15
+  type: predict
+  title: Sum cluster CPU and memory requests across replicas
+  code: |
+    replicas = 3
+    cpu_m = 250
+    mem_mi = 512
+    print(replicas * cpu_m, replicas * mem_mi)
+  answer: 1
+  choices:
+  - text: 250 512
+    why: That is the request for a single replica, not 3 replicas.
+  - text: 750 1536
+    why: 3 * 250m = 750m CPU and 3 * 512 MiB = 1536 MiB memory.
+  - text: 750 1024
+    why: 3 * 512 is 1536, not 1024.
+  - text: 1000 1536
+    why: 3 * 250 is 750, not 1000.
+  hint_levels:
+  - Multiply replicas (3) by cpu_m (250).
+  - Multiply replicas (3) by mem_mi (512).
+  - Print both products separated by a space.
+- id: st16
+  type: terminal
+  title: Validate a Kubernetes Deployment manifest locally
+  guide: handson.md
+  check: Optional and ungraded. Verify your Deployment passes every audit rule and dry-run check.
+- id: st17
+  type: explain
+  title: Explain probe separation and immutable image tags
+  prompt: In three to five English sentences, explain why readiness and liveness probes should differ during a database outage, and why CI should reject `:latest` container tags.
+  rubric:
+  - Distinguishes readiness (stop routing traffic) from liveness (restart container).
+  - Explains that failing liveness on external DB errors causes cascading restart loops.
+  - Explains that `:latest` breaks reproducibility and clean rollbacks.
+  model_answer: A readiness probe removes a Pod from Service traffic when its database is unreachable, while a liveness probe should only check that the application process itself is healthy. If liveness fails on an external database outage, Kubernetes restarts healthy Pods in a crash loop and makes recovery slower. In CI, we ban the mutable `:latest` tag and deploy commit-SHA tags instead so every cluster replica runs the exact tested artifact and rollbacks are deterministic.
+- id: st18
+  type: boss
+  title: Kubernetes and CI release gate
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  - st05
+  pass_rule: Answer at least four of five predict questions correctly and pass the container spec audit in st05.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  vocab: true

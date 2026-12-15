@@ -1,0 +1,50 @@
+id: s7.m03.u14
+title: Design cloud file storage (chunking and delta sync)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m03.u01
+objectives:
+- Split files into content-addressed chunks hashed with SHA-256 for deduplication.
+- Compute delta sync diffs so clients upload only missing blocks after an edit.
+- Separate relational file metadata (folders, versions, block lists) from immutable object block storage.
+- Classify sync states into up-to-date, fast-forward, upload, and conflict using base/client/server versions.
+skills:
+- sysdesign.cloud-storage
+- sysdesign.delta-sync
+- sysdesign.content-addressing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+- kind: official_doc
+  title: Python bytes objects
+  url: https://docs.python.org/3/library/stdtypes.html#bytes-objects
+vocab:
+- en: chunking
+  ja: 大きなファイルを固定長または内容ベースの小ブロックに分割する処理
+- en: delta sync
+  ja: ファイル全体ではなく変更された差分ブロックだけを転送する同期方式
+- en: content addressing
+  ja: ブロック内容のハッシュ値そのものを識別子として保存・参照する方式
+- en: block storage
+  ja: ファイルの分割ブロック本体を不変オブジェクトとして格納するストレージ層
+- en: metadata database
+  ja: ファイル名・階層・バージョン・ブロック一覧を管理するメタデータDB
+- en: deduplication
+  ja: 同一ハッシュのブロックを1つだけ保存して容量と通信量を削減する仕組み
+- en: sync conflict
+  ja: 同じ基準バージョンからクライアントとサーバーの双方が独立に更新した競合状態
+- en: fast-forward
+  ja: ローカル未変更のままサーバー側の新バージョンをそのまま取り込める状態

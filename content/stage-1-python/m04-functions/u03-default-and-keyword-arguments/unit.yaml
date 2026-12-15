@@ -1,0 +1,40 @@
+id: s1.m04.u03
+title: "Default and keyword arguments"
+stage: 1
+module: "Functions"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m04.u01
+objectives:
+  - Define functions with default parameter values for common settings.
+  - Call functions with keyword arguments to make call sites self-documenting.
+  - Avoid the mutable default argument bug by using None as the default.
+  - Collect variable positional (*args) and keyword (**kwargs) arguments cleanly.
+skills:
+  - python.functions.defaults
+  - python.functions.kwargs
+  - python.functions.mutable-default
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 4.9 More on Defining Functions"
+    url: https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions
+  - kind: official_doc
+    title: "Python FAQ: Why are default values shared between objects?"
+    url: https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects
+vocab:
+  - {en: default argument, ja: デフォルト引数（省略時に使われる既定値）}
+  - {en: keyword argument, ja: キーワード引数（名前を指定して渡す引数）}
+  - {en: positional argument, ja: 位置引数（順番で渡す引数）}
+  - {en: mutable default, ja: ミュータブルなデフォルト引数（リストや辞書などの変更可能な既定値）}
+  - {en: sentinel value, ja: 番兵値（未指定を表す None などの特別な値）}
+  - {en: variadic arguments, ja: 可変長引数（*args や **kwargs）}
+  - {en: keyword-only parameter, ja: キーワード専用引数（* の後ろに定義する引数）}
+  - {en: override, ja: 上書きする}

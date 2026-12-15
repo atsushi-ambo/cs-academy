@@ -1,0 +1,52 @@
+id: s3.m02.u10
+title: SQL query tuning and fixing real-world antipatterns
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s3.m02.u04
+- s3.m02.u06
+objectives:
+- Rewrite non-sargable predicates and leading wildcards into index-friendly range queries.
+- Design composite and covering indexes respecting the leftmost prefix rule and column selectivity.
+- Eliminate N+1 query loops using batched IN (...) and GROUP BY queries.
+- Refactor fragile Entity-Attribute-Value (EAV) schemas into typed relational tables with constraints.
+skills:
+- sql.query-tuning
+- sql.composite-indexes
+- sql.sargable-predicates
+- sql.eav-refactoring
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: SQLite Query Planning and Indexes
+  url: https://www.sqlite.org/queryplanner.html
+- kind: official_doc
+  title: SQLite EXPLAIN QUERY PLAN
+  url: https://www.sqlite.org/eqp.html
+vocab:
+- en: non-sargable predicate
+  ja: 非SARGable述語（列を関数や計算で包みインデックスを使えなくする条件式）
+- en: covering index
+  ja: カバリングインデックス（クエリに必要な列をすべて含み表参照を不要にする索引）
+- en: composite index
+  ja: 複合インデックス（複数列の組み合わせ順で作成されるインデックス）
+- en: leftmost prefix rule
+  ja: 最左プレフィックス規則（複合インデックスが先頭列から順にしか使われない制約）
+- en: EAV antipattern
+  ja: EAVアンチパターン（属性名と値のペアで汎用化し型や制約を失う設計）
+- en: implicit wildcard
+  ja: 前方一致以外のワイルドカード（'%term'のように先頭が曖昧で索引が効かないLIKE検索）
+- en: selectivity
+  ja: 選択性（条件によって行がどれだけ少数に絞り込まれるかの度合い）
+- en: keyset seek
+  ja: キーセットシーク（インデックス順の最終キーを使って高速に次ページを引く手法）

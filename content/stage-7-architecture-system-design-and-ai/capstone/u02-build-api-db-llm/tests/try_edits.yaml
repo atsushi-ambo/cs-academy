@@ -1,0 +1,2 @@
+- find: allowed = {"bug", "access", "general"}
+  replace: allowed = {"billing", "bug", "access", "general"}

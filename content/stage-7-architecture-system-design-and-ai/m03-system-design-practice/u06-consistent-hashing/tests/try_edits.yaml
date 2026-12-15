@@ -1,0 +1,2 @@
+- find: key_pos = 40
+  replace: key_pos = 95

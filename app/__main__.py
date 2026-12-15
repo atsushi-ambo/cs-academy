@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .content import ROOT, ContentError, load_catalog
 from .learning import Learning
-from .server import HOST, PORT, Server
+from .server import HOST, PORT, Server, parse_allowed_hosts
 from .storage import BACKUP_DB, Store
 
 
@@ -26,9 +26,13 @@ def main():
         backups = Path(os.environ.get("CS_ACADEMY_BACKUP_DIR", "~/cs-academy-backups"))
         store = Store(ROOT / "data" / BACKUP_DB, backups, catalog)
         if args.command == "run":
-            with Server(Learning(store)) as server:
+            extra_hosts = parse_allowed_hosts(os.environ.get("CS_ACADEMY_ALLOWED_HOSTS", ""))
+            with Server(Learning(store), extra_hosts=extra_hosts) as server:
                 store.initialize()
                 print(f"CS Academy is ready at http://{HOST}:{PORT}", flush=True)
+                if extra_hosts:
+                    hosts = ", ".join(extra_hosts)
+                    print(f"Allowed remote hosts (Tailscale Serve): {hosts}", flush=True)
                 server.serve_forever()
         elif args.command == "backup":
             print(store.backups / store.backup())

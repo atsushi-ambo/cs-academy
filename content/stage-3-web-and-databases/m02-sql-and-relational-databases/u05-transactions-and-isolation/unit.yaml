@@ -1,0 +1,49 @@
+id: s3.m02.u05
+title: Transactions and isolation
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s3.m02.u04
+objectives:
+- Group multi-step SQL writes into atomic transactions that commit or roll back cleanly.
+- Explain ACID properties and how isolation prevents dirty reads and lost updates.
+- Write atomic conditional UPDATE statements to avoid check-then-act race conditions.
+skills:
+- sql.transactions
+- sql.acid-isolation
+- sql.atomic-updates
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: PostgreSQL Tutorial — Transactions
+  url: https://www.postgresql.org/docs/current/tutorial-transactions.html
+- kind: official_doc
+  title: Python sqlite3 — Controlling Transactions
+  url: https://docs.python.org/3/library/sqlite3.html#sqlite3-controlling-transactions
+vocab:
+- en: transaction
+  ja: ひとまとまりとして実行されるDB操作の単位
+- en: atomicity
+  ja: 原子性（すべて成功するか、すべて取り消される性質）
+- en: commit
+  ja: トランザクションの変更を確定すること
+- en: rollback
+  ja: トランザクションの変更をすべて取り消すこと
+- en: isolation
+  ja: 同時実行トランザクション間の干渉を抑える性質
+- en: dirty read
+  ja: 未確定（未コミット）の変更を別トランザクションが読んでしまう現象
+- en: lost update
+  ja: 同時更新で片方の変更が上書きされて消える現象
+- en: savepoint
+  ja: トランザクション内で部分ロールバックするための目印

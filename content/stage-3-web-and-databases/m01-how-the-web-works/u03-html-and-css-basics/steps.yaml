@@ -1,0 +1,257 @@
+unit: s3.m01.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Semantic HTML elements and escaping
+  body: |
+    An **HTML element** pairs an opening tag, optional **attribute** key-value pairs, content, and a closing tag,
+    such as `<a href="/notes">Notes</a>`.
+    **Semantic HTML** picks tags that match meaning (`<main>`, `<nav>`, `<ul>`, `<button>`) rather than using `<div>` everywhere.
+    Whenever you place untrusted text inside HTML, apply **HTML escaping** (`html.escape`) so `<`, `>`, `&`, and `"` cannot break markup or inject scripts.
+- id: st02
+  type: predict
+  title: Escape user text for HTML
+  code: |
+    import html
+    user_input = "<b>hi & bye</b>"
+    print(html.escape(user_input))
+  choices:
+  - text: '&lt;b&gt;hi &amp; bye&lt;/b&gt;'
+    why: html.escape converts <, >, and & into safe HTML character entities.
+  - text: '<b>hi & bye</b>'
+    why: html.escape replaces special characters instead of leaving tags raw.
+  - text: 'hi & bye'
+    why: html.escape encodes tags rather than stripping them.
+  - text: '&lt;b&gt;hi & bye&lt;/b&gt;'
+    why: Ampersand (&) is also escaped to &amp;.
+  answer: 0
+  hint_levels:
+  - Remember which characters html.escape transforms.
+  - '< becomes &lt;, > becomes &gt;, and & becomes &amp;.'
+  - Put the escaped pieces back together around "hi" and "bye".
+- id: st03
+  type: parsons
+  title: Build a safe HTML list
+  task: Escape each item, wrap it in <li> tags, and print a single <ul> element.
+  lines:
+  - import html
+  - items = ["A & B", "C"]
+  - lis = [f"<li>{html.escape(x)}</li>" for x in items]
+  - result = "<ul>" + "".join(lis) + "</ul>"
+  - print(result)
+  expected_stdout: '<ul><li>A &amp; B</li><li>C</li></ul>'
+- id: st04
+  type: fix
+  title: Escape attribute quotes safely
+  task: |
+    Fix escape_link(url, label) so both the href attribute and the link text are safely HTML-escaped with quote=True.
+    Example: escape_link('/q?a=1&b="x"', 'A < B') -> '<a href="/q?a=1&amp;b=&quot;x&quot;">A &lt; B</a>'.
+  starter: |
+    def escape_link(url, label):
+        return f'<a href="{url}">{label}</a>'
+  solution: |
+    def escape_link(url, label):
+        import html
+        return f'<a href="{html.escape(url, quote=True)}">{html.escape(label, quote=True)}</a>'
+  tests: |
+    assert escape_link("/docs", "Docs") == '<a href="/docs">Docs</a>'
+    assert escape_link('/q?a=1&b="x"', "A < B") == '<a href="/q?a=1&amp;b=&quot;x&quot;">A &lt; B</a>'
+  hint_levels:
+  - Import html inside the function.
+  - Escape both url and label with html.escape(..., quote=True).
+  - Return the formatted <a href="...">...</a> string.
+  explanation: Escaping both attribute values (with quote=True) and text content prevents attribute breakout and HTML injection.
+- id: st05
+  type: code
+  title: Render a safe HTML element
+  task: |
+    Write render_tag(tag, text, attrs=None). Escape text with html.escape(str(text), quote=True).
+    If attrs is provided and non-empty, format each key/value as key="escaped_value" separated by single spaces.
+    Example: render_tag("a", "Docs", {"href": "/docs?a=1&b=2"}) -> '<a href="/docs?a=1&amp;b=2">Docs</a>'.
+  exercise: exercises/practice.py
+  function: render_tag
+  test_class: RenderTag
+  hint_levels:
+  - Import html inside render_tag.
+  - Format each attribute as f'{k}="{html.escape(str(v), quote=True)}"' and prepend a space if any exist.
+  - Return f"<{tag}{attr_str}>{html.escape(str(text), quote=True)}</{tag}>".
+- id: st06
+  type: read
+  title: CSS selectors and specificity
+  body: |
+    A **CSS selector** targets elements by tag name (`p`), class (`.card`), or ID (`#hero`).
+    When two rules set the same property on one element, CSS compares **specificity** as a 3-tuple:
+    `(id_count, class_count, element_count)`.
+    Because tuples compare left to right, `(1, 0, 0)` beats `(0, 10, 0)`. If specificity ties, the rule declared later wins.
+- id: st07
+  type: predict
+  title: Compare two CSS rules
+  code: |
+    spec_id = (1, 0, 0)
+    spec_classes = (0, 3, 1)
+    print("id" if spec_id > spec_classes else "classes")
+  choices:
+  - text: classes
+    why: Tuple comparison checks index 0 (IDs) first, where 1 > 0.
+  - text: id
+    why: One ID selector (1, 0, 0) outweighs any number of classes (0, 3, 1).
+  - text: 'True'
+    why: The conditional expression returns "id" or "classes", not a boolean.
+  - text: (1, 0, 0)
+    why: The print outputs the chosen label string, not the tuple.
+  answer: 1
+  hint_levels:
+  - Python compares tuples element by element from left to right.
+  - 'Compare the first elements: 1 vs 0.'
+  - Since spec_id > spec_classes is True, "id" is printed.
+- id: st08
+  type: predict
+  title: Cascade tie-breaker
+  code: |
+    rules = [
+        (".btn", (0, 1, 0), "blue"),
+        (".primary", (0, 1, 0), "green"),
+    ]
+    winner = max(enumerate(rules), key=lambda item: (item[1][1], item[0]))
+    print(winner[1][2])
+  choices:
+  - text: blue
+    why: Both rules have specificity (0, 1, 0), so the later rule index (1 > 0) wins.
+  - text: green
+    why: When specificity ties, CSS picks the rule that appears later in the stylesheet.
+  - text: .primary
+    why: winner[1][2] selects the color value, not the selector name.
+  - text: (0, 1, 0)
+    why: winner[1][2] is the third field of the rule tuple ("green").
+  answer: 1
+  hint_levels:
+  - Compare the key tuple (specificity, index) for both rules.
+  - Both have specificity (0, 1, 0), so index 1 beats index 0.
+  - Extract the color at winner[1][2].
+- id: st09
+  type: code
+  title: Compute selector specificity
+  task: |
+    Write css_specificity(selector). Split selector on whitespace and count tokens starting with "#" as IDs,
+    tokens starting with "." as classes, and all other tokens as elements. Return (ids, classes, elements).
+    Example: css_specificity("#nav .item a") -> (1, 1, 1).
+  exercise: exercises/practice.py
+  function: css_specificity
+  test_class: CssSpecificity
+  hint_levels:
+  - Split selector with selector.split() to handle any whitespace.
+  - Check token.startswith("#") and token.startswith("."); otherwise count it as an element.
+  - Return the tuple (ids, classes, elements).
+- id: st10
+  type: read
+  title: The CSS box model
+  body: |
+    Every HTML element renders as a rectangular **box model**: content inside, then padding, border, and margin.
+    Under the default `content-box`, setting `width: 200px` sizes only the content, so padding and border add extra width.
+    Under **border-box** (`box-sizing: border-box`), `width: 200px` includes padding and border, making layouts far easier to predict.
+- id: st11
+  type: predict
+  title: Content-box total width
+  code: |
+    width, padding, border, margin = 200, 16, 4, 10
+    rendered_box = width + 2 * padding + 2 * border
+    print(rendered_box)
+  choices:
+  - text: '200'
+    why: Under content-box, left and right padding and border are added to width.
+  - text: '220'
+    why: Both left and right sides add padding (32) and border (8), totaling 40.
+  - text: '240'
+    why: 200 + 2*16 + 2*4 = 240 pixels for the border box width.
+  - text: '260'
+    why: Margin is outside the border and is not included in rendered_box here.
+  answer: 2
+  hint_levels:
+  - Multiply padding by 2 and border by 2 for left and right sides.
+  - Compute 200 + 32 + 8.
+  - The printed integer is 240.
+- id: st12
+  type: try
+  title: Switch to border-box
+  task: Change border_box to True so the outer width prints 220 instead of 260.
+  starter: |
+    width, padding, border, margin = 200, 16, 4, 10
+    border_box = False
+    outer = width + 2 * margin if border_box else width + 2 * padding + 2 * border + 2 * margin
+    print(outer)
+  check:
+    stdout_line: '220'
+- id: st13
+  type: predict
+  title: Compare content-box and border-box
+  code: |
+    w, pad, bdr = 100, 10, 5
+    content_box = w + 2 * pad + 2 * bdr
+    border_box = w
+    print(content_box - border_box)
+  choices:
+  - text: '15'
+    why: Both left and right sides contribute padding and border (2*10 + 2*5).
+  - text: '20'
+    why: Do not forget the 2 * 5 border width.
+  - text: '30'
+    why: content_box is 130 and border_box is 100, so the difference is 30.
+  - text: '130'
+    why: The expression prints the difference content_box - border_box.
+  answer: 2
+  hint_levels:
+  - Calculate content_box = 100 + 20 + 10 = 130.
+  - Subtract border_box (100) from 130.
+  - Print 30.
+- id: st14
+  type: code
+  title: Calculate total box width
+  task: |
+    Write total_box_width(width, padding=0, border=0, margin=0, border_box=False).
+    Return the total horizontal space including margins on both sides.
+    When border_box is True, width already includes padding and border, so return width + 2 * margin.
+    When border_box is False, return width + 2 * padding + 2 * border + 2 * margin.
+  exercise: exercises/practice.py
+  function: total_box_width
+  test_class: TotalBoxWidth
+  hint_levels:
+  - Check if border_box is True first.
+  - In border-box mode, add only 2 * margin to width.
+  - In content-box mode, add 2 * padding + 2 * border + 2 * margin to width.
+- id: st15
+  type: explain
+  title: Explain specificity and border-box
+  prompt: In 2-4 English sentences, explain why #header overrides .title in CSS and why many stylesheets set box-sizing to border-box.
+  rubric:
+  - State that ID selectors have higher specificity than class selectors.
+  - Explain that border-box includes padding and border inside the declared width.
+  - Note that border-box prevents unexpected width overflow when adding padding or borders.
+  model_answer: In CSS, specificity is compared as (IDs, classes, elements), so #header (1, 0, 0) always overrides .title (0, 1, 0). Setting box-sizing to border-box includes padding and border inside an element's declared width. This makes layout math predictable and prevents boxes from overflowing their containers when padding is added.
+- id: st16
+  type: terminal
+  title: Inspect box model and specificity in a local page
+  guide: handson.md
+  check: Serve the sample HTML page and verify the rendered widths and winning color rule.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st07
+  - st08
+  - st11
+  - st13
+  - st05
+  - st09
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st07
+  - st08
+  - st11
+  - st13
+  vocab: true

@@ -1,0 +1,51 @@
+id: s7.m03.u12
+title: Design search autocomplete (typeahead)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m03.u01
+- s2.m06.u01
+objectives:
+- Aggregate and normalize search query logs to compute suggestion weights offline.
+- Build a prefix Trie that caches top-k suggestions at every node for O(p) lookup latency.
+- Explain why live writes are decoupled from the read-only Trie via periodic snapshots.
+- Reduce server QPS using client-side debouncing, minimum prefix length, and browser caching.
+skills:
+- sysdesign.search-autocomplete
+- sysdesign.prefix-trie
+- sysdesign.debouncing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python collections.Counter
+  url: https://docs.python.org/3/library/collections.html#collections.Counter
+- kind: official_doc
+  title: Python Sorting HOWTO
+  url: https://docs.python.org/3/howto/sorting.html
+vocab:
+- en: typeahead
+  ja: 入力途中の文字からリアルタイムに検索候補を提示する機能
+- en: prefix trie
+  ja: 共通の接頭辞で文字列を木構造に格納し高速に前方一致検索するデータ構造
+- en: top-k caching
+  ja: 各トライノードに上位k件の候補を事前計算して保持する高速化手法
+- en: debouncing
+  ja: 連続入力が一定時間止まってからAPIリクエストを送信する負荷軽減手法
+- en: query log
+  ja: ユーザーが過去に検索したクエリ文字列と回数の記録
+- en: offline aggregation
+  ja: 検索ログをバッチ処理で集計しトライを再構築するオフライン処理
+- en: read-only snapshot
+  ja: 読み取り専用で配布・差し替えされる事前構築済みトライデータ
+- en: prefix length
+  ja: ユーザーが入力した先頭文字列の長さ（p）

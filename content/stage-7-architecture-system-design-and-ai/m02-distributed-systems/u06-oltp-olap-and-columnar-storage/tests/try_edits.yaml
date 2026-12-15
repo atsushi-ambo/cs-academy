@@ -1,0 +1,2 @@
+- find: row_idx = 0
+  replace: row_idx = 1

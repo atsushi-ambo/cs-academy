@@ -1,0 +1,296 @@
+unit: s7.capstone.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Write the design doc before the first line of code
+  body: |
+    In this capstone, you will design, build, deploy, operate, and present a small **Support Ticket Triage Service**
+    with an HTTP API, a SQLite database, and an LLM classifier.
+    Senior engineers write a concise **design doc** in English before writing code.
+    A good design doc aligns teammates on the problem, measurable **SLOs**, and key **trade-offs** while changes are still cheap.
+- id: st02
+  type: read
+  title: Separate goals, non-goals, and SLOs
+  body: |
+    Clear scope prevents **scope creep**. State both what the system will do (**goals**) and what it will explicitly
+    skip for v1 (**non-goals**), such as multi-region failover or custom model fine-tuning.
+    Pair scope with an **SLO** (for example, 99.9% monthly availability). The remaining 0.1% is your **error budget** —
+    the exact allowance for deploys, incidents, and maintenance.
+- id: st03
+  type: predict
+  title: Calculate a monthly error budget in minutes
+  code: |
+    window_minutes = 30 * 24 * 60
+    availability_pct = 99.9
+    budget = round(window_minutes * (100 - availability_pct) / 100, 2)
+    print(budget)
+  answer: 1
+  choices:
+  - text: '4.32'
+    why: 4.32 minutes corresponds to 99.99% availability, not 99.9%.
+  - text: '43.2'
+    why: 30 days is 43,200 minutes, and 0.1% of 43,200 is 43.2 minutes.
+  - text: '432.0'
+    why: 432.0 minutes is 1% of 30 days (99.0% availability).
+  - text: '4320.0'
+    why: 4,320 minutes is 10% of a 30-day window.
+  hint_levels:
+  - First compute the total minutes in 30 days (30 * 24 * 60).
+  - The allowed downtime fraction is (100 - 99.9) / 100 = 0.001.
+  - Multiply 43,200 by 0.001 to get 43.2.
+- id: st04
+  type: try
+  title: Bring the end-to-end latency within the p95 budget
+  task: Reduce the LLM timeout budget from 900 ms to 600 ms so the total p95 latency fits inside the 800 ms SLO. The script must print `budget_ok 770`.
+  starter: |
+    api_ms = 50
+    db_ms = 120
+    llm_ms = 900
+    total_ms = api_ms + db_ms + llm_ms
+    if total_ms <= 800:
+        print("budget_ok", total_ms)
+    else:
+        print("over_budget", total_ms)
+  check:
+    stdout_line: budget_ok 770
+- id: st05
+  type: code
+  title: Validate required sections of a design doc
+  task: |
+    Write validate_design_doc(doc). doc is a dictionary representing an English design doc.
+    Check these required sections in exact order:
+    ("title", "context", "goals", "non_goals", "slo", "tradeoffs").
+    - "title", "context", and "slo" must be strings that are non-empty after strip().
+    - "goals", "non_goals", and "tradeoffs" must be non-empty lists of non-blank strings.
+    Return a list of section names that are missing or invalid, preserving the canonical order above.
+    Do not mutate doc.
+  exercise: exercises/practice.py
+  function: validate_design_doc
+  test_class: ValidateDesignDoc
+  hint_levels:
+  - Iterate over the required keys in the exact canonical order.
+  - Split validation into string sections and list-of-non-blank-strings sections.
+  - Use isinstance(..., str) and s.strip() for strings, and isinstance(..., list) plus all(...) for list sections.
+- id: st06
+  type: read
+  title: Estimate traffic and LLM token cost early
+  body: |
+    A design doc should include back-of-the-envelope capacity and cost estimates.
+    Multiply daily ticket volume by average tokens per ticket and 30 days, then divide by 1,000,000 to apply a
+    per-million-token price. Order-of-magnitude math reveals whether an LLM call is affordable before you build it.
+- id: st07
+  type: predict
+  title: Estimate peak QPS from daily request volume
+  code: |
+    daily_requests = 86400
+    avg_qps = daily_requests / 86400
+    peak_multiplier = 4
+    print(int(avg_qps * peak_multiplier))
+  answer: 2
+  choices:
+  - text: '1'
+    why: 1 is the average QPS before applying the peak traffic multiplier.
+  - text: '2'
+    why: The peak multiplier is 4, not 2.
+  - text: '4'
+    why: 86,400 requests/day is 1 request/second on average, so 4x peak is 4 QPS.
+  - text: '86400'
+    why: Dividing by 86,400 seconds per day converts daily requests to requests per second.
+  hint_levels:
+  - There are 86,400 seconds in a day.
+  - avg_qps equals 86400 / 86400 = 1.0.
+  - Multiply 1.0 by peak_multiplier (4) and convert to int.
+- id: st08
+  type: fix
+  title: Fix the monthly LLM cost calculation
+  task: |
+    Fix estimate_monthly_cost(daily_requests, avg_tokens, cost_per_million_tokens).
+    Assume a 30-day month. Return the monthly USD cost rounded to 2 decimal places.
+    For example, 10_000 daily requests * 500 tokens * 30 days = 150,000,000 tokens; at $2.00 per million, return 300.0.
+  starter: |
+    def estimate_monthly_cost(daily_requests, avg_tokens, cost_per_million_tokens):
+        monthly_tokens = daily_requests * avg_tokens
+        return round((monthly_tokens / 1000) * cost_per_million_tokens, 2)
+  solution: |
+    def estimate_monthly_cost(daily_requests, avg_tokens, cost_per_million_tokens):
+        monthly_tokens = daily_requests * avg_tokens * 30
+        return round((monthly_tokens / 1_000_000) * cost_per_million_tokens, 2)
+  tests: |
+    assert estimate_monthly_cost(10_000, 500, 2.0) == 300.0
+    assert estimate_monthly_cost(0, 500, 2.0) == 0.0
+    assert estimate_monthly_cost(1_000, 1_000, 0.5) == 15.0
+    assert estimate_monthly_cost(500, 800, 1.25) == 15.0
+  hint_levels:
+  - Check both the time period (days in a month) and the token divisor.
+  - Multiply daily tokens by 30 for a 30-day month.
+  - Divide monthly_tokens by 1_000_000 instead of 1000 before multiplying by cost_per_million_tokens.
+  explanation: |-
+    Forgetting the 30-day multiplier or using 1,000 instead of 1,000,000 creates an order-of-magnitude budget error.
+    This calculation uses O(1) time and O(1) space.
+- id: st09
+  type: parsons
+  title: Assemble a one-line ADR header
+  task: 'Build the ADR metadata and print the formatted decision header `ADR-001 [Accepted]: Use SQLite for v1`.'
+  lines:
+  - adr_id = "ADR-001"
+  - status = "Accepted"
+  - title = "Use SQLite for v1"
+  - 'header = f"{adr_id} [{status}]: {title}"'
+  - print(header)
+  expected_stdout: 'ADR-001 [Accepted]: Use SQLite for v1'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define adr_id, status, and title before formatting the header.
+  - Build header using an f-string after all three variables exist.
+  - Print header on the final line.
+- id: st10
+  type: predict
+  title: Filter out-of-scope features against non-goals
+  code: |
+    proposed = ["ticket_api", "multi_region", "llm_triage", "custom_finetune"]
+    non_goals = {"multi_region", "custom_finetune"}
+    in_scope = [item for item in proposed if item not in non_goals]
+    print(",".join(in_scope))
+  answer: 0
+  choices:
+  - text: ticket_api,llm_triage
+    why: Only items not present in non_goals remain, keeping their original order.
+  - text: multi_region,custom_finetune
+    why: That selects the excluded non-goals instead of the in-scope items.
+  - text: ticket_api,multi_region,llm_triage,custom_finetune
+    why: The list comprehension filters out every item found in non_goals.
+  - text: llm_triage,ticket_api
+    why: List comprehension preserves the order of proposed.
+  hint_levels:
+  - Check which items in proposed are NOT in non_goals.
+  - Preserve the order from proposed.
+  - Join the remaining items with a comma.
+- id: st11
+  type: code
+  title: Compute error budget minutes and error rate
+  task: |
+    Write error_budget_minutes(availability_pct, window_days).
+    Validate that 0 < availability_pct <= 100 and window_days > 0; otherwise raise ValueError("invalid slo").
+    Return the allowed downtime in minutes rounded to 2 decimal places.
+    Use 1440 minutes per day. For example, error_budget_minutes(99.9, 30) returns 43.2.
+  exercise: exercises/practice.py
+  function: error_budget_minutes
+  test_class: ErrorBudgetMinutes
+  hint_levels:
+  - Guard invalid inputs first with ValueError("invalid slo").
+  - Compute total_minutes = window_days * 1440.
+  - Return round(total_minutes * (100 - availability_pct) / 100, 2).
+- id: st12
+  type: read
+  title: Compare alternatives with a weighted decision matrix
+  body: |
+    Every design doc should evaluate at least two realistic alternatives (for example, SQLite vs managed Postgres for v1).
+    Assign explicit weights to criteria like operational simplicity, latency, and migration path.
+    Writing down the weights makes disagreements concrete and easy to revisit later.
+- id: st13
+  type: predict
+  title: Score two database options with weights
+  code: |
+    weights = {"simplicity": 3, "scale": 2}
+    sqlite = {"simplicity": 5, "scale": 2}
+    postgres = {"simplicity": 3, "scale": 5}
+    s_score = sum(sqlite[k] * w for k, w in weights.items())
+    p_score = sum(postgres[k] * w for k, w in weights.items())
+    print(s_score, p_score)
+  answer: 3
+  choices:
+  - text: 7 8
+    why: That sums unweighted scores instead of multiplying by weights.
+  - text: 19 15
+    why: Postgres scores 3*3 + 5*2 = 19, while SQLite scores 5*3 + 2*2 = 19 as well.
+  - text: 15 19
+    why: SQLite gets 5*3 + 2*2 = 19, not 15.
+  - text: 19 19
+    why: SQLite is 5*3 + 2*2 = 19 and Postgres is 3*3 + 5*2 = 19.
+  hint_levels:
+  - Multiply each criterion score by its weight.
+  - 'SQLite: 5*3 + 2*2 = 15 + 4.'
+  - 'Postgres: 3*3 + 5*2 = 9 + 10.'
+- id: st14
+  type: code
+  title: Rank architecture options by weighted score
+  task: |
+    Write score_architecture_options(options, weights).
+    options maps option_name (str) to a dict of criterion_name -> int score.
+    weights maps criterion_name -> int weight. Missing criteria default to 0.
+    Return a list of (option_name, total_score) tuples sorted by total_score descending,
+    then option_name ascending for ties. Do not mutate inputs.
+  exercise: exercises/practice.py
+  function: score_architecture_options
+  test_class: ScoreArchitectureOptions
+  hint_levels:
+  - For each option, sum scores.get(criterion, 0) * weight across weights.items().
+  - Collect (name, total) pairs in a list.
+  - 'Sort with key=lambda pair: (-pair[1], pair[0]).'
+- id: st15
+  type: predict
+  title: Check whether component latencies fit the SLO
+  code: |
+    slo_ms = 500
+    stages = [("auth", 20), ("db", 60), ("llm", 380), ("render", 30)]
+    total = sum(ms for _, ms in stages)
+    print(total <= slo_ms, slo_ms - total)
+  answer: 1
+  choices:
+  - text: False -10
+    why: 20 + 60 + 380 + 30 equals 490, which is 10 ms under 500.
+  - text: True 10
+    why: The stages sum to 490 ms, leaving 10 ms of headroom under the 500 ms SLO.
+  - text: True 490
+    why: The second value printed is slo_ms - total (10), not total.
+  - text: False 10
+    why: Since 490 <= 500 is True, the first value is True.
+  hint_levels:
+  - 'Sum the four stage durations: 20 + 60 + 380 + 30.'
+  - Compare 490 <= 500.
+  - Compute 500 - 490 for the remaining headroom.
+- id: st16
+  type: terminal
+  title: Draft and check your English design doc
+  guide: handson.md
+  check: Optional and ungraded. Verify your design doc covers all six required sections and an ADR.
+- id: st17
+  type: explain
+  title: Justify one non-goal and one trade-off in English
+  prompt: In three to five English sentences, state one v1 non-goal for the Support Ticket Triage Service and explain one architectural trade-off (chosen option, benefit, cost, and mitigation).
+  rubric:
+  - Names a concrete v1 non-goal and why deferring it protects delivery speed.
+  - States both the benefit and the downside of a chosen architectural option.
+  - Includes a practical mitigation or revisit trigger.
+  model_answer: For v1, multi-region active-active failover is a non-goal because our internal support team operates in a single region and can tolerate a 99.9% monthly SLO. We chose SQLite over managed Postgres to minimize operational complexity and ship the vertical slice in one week. The trade-off is lower concurrent write throughput, which we mitigate by keeping write transactions short and isolating database access behind a repository layer so we can migrate to Postgres if traffic exceeds 50 writes per second.
+- id: st18
+  type: boss
+  title: Design doc review gate
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the weighted option scoring task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  vocab: true

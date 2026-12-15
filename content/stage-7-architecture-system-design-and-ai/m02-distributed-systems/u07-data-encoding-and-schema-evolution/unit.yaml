@@ -1,0 +1,50 @@
+id: s7.m02.u07
+title: Data encoding and schema evolution (Protobuf, Avro)
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u05
+objectives:
+- Encode integers compactly using base-128 varint encoding.
+- Decode tag-numbered binary records while preserving backward and forward compatibility.
+- Resolve Avro writer and reader schemas by field name without embedding field tags in payloads.
+- Explain how rolling upgrades require both backward and forward schema compatibility.
+skills:
+- distributed.binary-encoding
+- distributed.schema-evolution
+- distributed.protobuf-avro
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (bytes and bytearray)
+  url: https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview
+- kind: official_doc
+  title: Python struct — interpret bytes as packed binary data
+  url: https://docs.python.org/3/library/struct.html
+vocab:
+- en: serialization (encoding)
+  ja: シリアライズ／エンコーディング（メモリ上のデータをバイト列に変換すること）
+- en: deserialization (decoding)
+  ja: デシリアライズ／デコーディング（バイト列をメモリ上のデータ構造へ復元すること）
+- en: backward compatibility
+  ja: 後方互換性（新しいコードが古いコードの書いたデータを読めること）
+- en: forward compatibility
+  ja: 前方互換性（古いコードが新しいコードの書いたデータを読めること）
+- en: varint
+  ja: 可変長整数（小さい整数を少ないバイト数で表現するエンコード方式）
+- en: field tag
+  ja: フィールドタグ（Protobuf等でフィールド名の代わりに付与する不変の番号）
+- en: writer schema
+  ja: ライタースキーマ（データをエンコードした側が使用したスキーマ）
+- en: reader schema
+  ja: リーダースキーマ（データをデコードする側が期待するスキーマ）

@@ -1,0 +1,2 @@
+- find: "del live[1000]"
+  replace: "del live[1000]\ndel live[2000]"

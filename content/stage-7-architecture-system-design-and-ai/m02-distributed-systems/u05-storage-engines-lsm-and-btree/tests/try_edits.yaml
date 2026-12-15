@@ -1,0 +1,2 @@
+- find: 'for table in sstables:'
+  replace: 'for table in reversed(sstables):'

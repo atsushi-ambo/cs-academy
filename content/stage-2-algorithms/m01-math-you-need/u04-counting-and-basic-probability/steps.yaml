@@ -1,0 +1,277 @@
+# Play sequence for Counting and basic probability.
+unit: s2.m01.u04
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Rules of sum and product"
+    body: |
+      Counting tells you how large a search space is before you write code.
+
+      - **Rule of sum**: If choice A has `m` options and disjoint choice B has
+        `n` options, picking A *or* B gives `m + n` outcomes.
+      - **Rule of product**: If step 1 has `m` options and step 2 has `n`
+        options, doing step 1 *then* step 2 gives `m * n` outcomes.
+
+      For example, a 3-character lowercase code has `26 * 26 * 26 = 17576`
+      possibilities.
+
+  - id: st02
+    type: try
+    title: "Count PIN combinations"
+    starter: |
+      digits = 10
+      length = 3
+      print(digits ** length)
+    task: "Run the code for 3-digit PINs. Then change length to 4 so it prints 10000."
+    check: {stdout_line: "10000"}
+
+  - id: st03
+    type: predict
+    title: "Permutations vs combinations"
+    code: |
+      import math
+      print(math.perm(5, 2), math.comb(5, 2))
+    choices:
+      - text: "20 10"
+        why: "Correct. Choosing 2 ordered items from 5 gives 5 * 4 = 20 permutations; ignoring order divides by 2! to get 10 combinations."
+      - text: "10 20"
+        why: "Permutations count order, so math.perm(5, 2) is larger than math.comb(5, 2)."
+      - text: "25 10"
+        why: "Permutations do not repeat items, so it is 5 * 4 = 20, not 5 * 5."
+      - text: "20 5"
+        why: "Dividing 20 by 2! gives 10, not 5."
+    answer: 0
+    hint_levels:
+      - "perm(5, 2) counts ordered pairs without repetition: 5 * 4."
+      - "comb(5, 2) divides perm(5, 2) by 2! = 2."
+      - "It prints: 20 10."
+
+  - id: st04
+    type: read
+    title: "Pigeonhole principle"
+    body: |
+      If you place `n + 1` items into `n` buckets, at least one bucket must
+      hold **at least 2 items**.
+
+      In computer science, this guarantees hash collisions whenever the number
+      of keys exceeds the number of hash buckets, and proves why no lossless
+      compression algorithm can shrink every possible file.
+
+  - id: st05
+    type: predict
+    title: "Pairs from n elements"
+    code: |
+      n = 6
+      pairs = n * (n - 1) // 2
+      print(pairs)
+    choices:
+      - text: "30"
+        why: "n * (n - 1) counts ordered pairs; dividing by 2 gives unordered pairs."
+      - text: "15"
+        why: "Correct. There are 6 * 5 // 2 = 15 unordered pairs among 6 items (same as C(6, 2))."
+      - text: "12"
+        why: "6 * 5 // 2 is 30 // 2 = 15."
+      - text: "36"
+        why: "36 is n * n, which includes self-pairs and double-counts order."
+    answer: 1
+    hint_levels:
+      - "Substitute n = 6 into n * (n - 1) // 2."
+      - "6 * 5 is 30."
+      - "30 // 2 is 15."
+
+  - id: st06
+    type: parsons
+    title: "Compute C(5, 2) iteratively"
+    task: "Arrange the lines to compute the binomial coefficient C(5, 2) using integer multiplication and division, then print it."
+    lines:
+      - "n, k = 5, 2"
+      - "result = 1"
+      - "for i in range(1, k + 1):"
+      - "    result = result * (n - k + i) // i"
+      - "print(result)"
+    expected_stdout: "10"
+    hint_levels:
+      - "Initialize n, k and result = 1 before the loop."
+      - "Loop i from 1 to k and update result inside the loop."
+      - "Print result after the loop finishes."
+
+  - id: st07
+    type: read
+    title: "Probability and the complement rule"
+    body: |
+      When all outcomes in a finite **sample space** `S` are equally likely,
+      the probability of event `E` is `|E| / |S|`.
+
+      Two events `A` and `B` are **independent** when `P(A and B) = P(A) * P(B)`.
+      To compute "at least one success in `k` trials", use the **complement**:
+
+      ```python
+      P(at least one) = 1 - P(none) = 1 - (1 - p) ** k
+      ```
+
+  - id: st08
+    type: predict
+    title: "Complement of two coin flips"
+    code: |
+      p_tail = 0.5
+      p_at_least_one_head = 1 - (p_tail ** 2)
+      print(p_at_least_one_head)
+    choices:
+      - text: "0.25"
+        why: "0.25 is the probability of getting zero heads (TT), not at least one."
+      - text: "0.5"
+        why: "Three of the four equally likely outcomes (HH, HT, TH) have at least one head."
+      - text: "0.75"
+        why: "Correct. P(zero heads) = 0.5 ** 2 = 0.25, so P(at least one head) = 1 - 0.25 = 0.75."
+      - text: "1.0"
+        why: "There is still a 0.25 chance of getting TT."
+    answer: 2
+    hint_levels:
+      - "Compute p_tail ** 2 first: 0.5 * 0.5 = 0.25."
+      - "Subtract from 1: 1 - 0.25."
+      - "It prints: 0.75."
+
+  - id: st09
+    type: predict
+    title: "Independent server availability"
+    code: |
+      p_fail = 0.1
+      p_both_fail = round(p_fail * p_fail, 4)
+      p_service_up = round(1 - p_both_fail, 4)
+      print(p_both_fail, p_service_up)
+    choices:
+      - text: "0.2 0.8"
+        why: "Independent probabilities multiply (0.1 * 0.1), not add."
+      - text: "0.01 0.99"
+        why: "Correct. Both independent servers fail with probability 0.01, so the service stays up with probability 0.99."
+      - text: "0.1 0.9"
+        why: "That is the failure and uptime probability of a single server, not two redundant servers."
+      - text: "0.01 0.9"
+        why: "1 - 0.01 is 0.99, not 0.9."
+    answer: 1
+    hint_levels:
+      - "Multiply 0.1 * 0.1 for two independent failures."
+      - "1 - 0.01 = 0.99."
+      - "It prints: 0.01 0.99."
+
+  - id: st10
+    type: fix
+    title: "Fix the factorial loop"
+    task: "factorial(n) should return n! for n >= 0 (with 0! == 1). Fix the range and initial value."
+    starter: |
+      def factorial(n):
+          total = 0
+          for i in range(1, n):
+              total *= i
+          return total
+    tests: |
+      assert factorial(0) == 1
+      assert factorial(1) == 1
+      assert factorial(5) == 120
+      assert factorial(6) == 720
+    solution: |
+      def factorial(n):
+          total = 1
+          for i in range(1, n + 1):
+              total *= i
+          return total
+    explanation: "Multiplying into 0 always yields 0, and range(1, n) stops at n - 1. Start total at 1 and loop through range(1, n + 1)."
+    hint_levels:
+      - "What happens when you multiply anything by 0?"
+      - "Does range(1, n) include n itself?"
+      - "Set total = 1 and loop over range(1, n + 1)."
+
+  - id: st11
+    type: read
+    title: "Expected value"
+    body: |
+      The **expected value** `E[X]` of a random variable is the weighted average
+      of its outcomes:
+
+      ```python
+      E[X] = sum(value * prob for value, prob in outcomes)
+      ```
+
+      In algorithms, expected value tells you the average runtime of randomized
+      methods like quicksort or hash-table lookups.
+
+  - id: st12
+    type: predict
+    title: "Expected value of a biased die"
+    code: |
+      outcomes = [(1, 0.5), (2, 0.25), (4, 0.25)]
+      ev = sum(v * p for v, p in outcomes)
+      print(ev)
+    choices:
+      - text: "2.33"
+        why: "Expected value weights each outcome by its probability, not an unweighted mean."
+      - text: "2.0"
+        why: "Correct. 1*0.5 + 2*0.25 + 4*0.25 = 0.5 + 0.5 + 1.0 = 2.0."
+      - text: "7.0"
+        why: "7 is the sum of the values without multiplying by probabilities."
+      - text: "1.5"
+        why: "4 * 0.25 adds 1.0, bringing 0.5 + 0.5 up to 2.0."
+    answer: 1
+    hint_levels:
+      - "Multiply each value by its probability: 1*0.5, 2*0.25, 4*0.25."
+      - "Add the three products: 0.5 + 0.5 + 1.0."
+      - "It prints: 2.0."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: exact combinations"
+    exercise: exercises/practice.py
+    function: count_combinations
+    test_class: CountCombinations
+    hint_levels:
+      - "Return 0 when k < 0 or k > n. You can also use k = min(k, n - k) by symmetry."
+      - "Start result = 1 and loop i from 1 to k."
+      - "Update result = result * (n - k + i) // i in each step and return result."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: at least one success"
+    exercise: exercises/practice.py
+    function: prob_at_least_one
+    test_class: ProbAtLeastOne
+    hint_levels:
+      - "Use the complement: P(at least one) = 1 - P(zero successes)."
+      - "For one trial, failure probability is (1 - p); for trials independent runs, it is (1 - p) ** trials."
+      - "return 1.0 - (1.0 - p) ** trials"
+
+  - id: st15
+    type: code
+    title: "Exercise 3: expected value"
+    exercise: exercises/practice.py
+    function: expected_value
+    test_class: ExpectedValue
+    hint_levels:
+      - "Each element of outcomes is a (value, probability) pair."
+      - "Multiply value * prob for each pair and sum them."
+      - "return float(sum(value * prob for value, prob in outcomes))"
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: birthday collision experiment"
+    guide: handson.md
+    check: "collisions.py runs and prints the exact collision probability for 23 people."
+
+  - id: st17
+    type: explain
+    prompt: "Explain the difference between permutations and combinations, and why the complement rule makes 'at least one' probabilities easy to compute."
+    rubric:
+      - contrasts ordered permutations with unordered combinations
+      - explains P(at least one) = 1 - P(none)
+      - gives a concrete example such as passwords, teams, or server retries
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Counting and Probability"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st13, st14]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

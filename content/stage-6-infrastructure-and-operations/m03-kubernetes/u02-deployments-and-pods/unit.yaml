@@ -1,0 +1,50 @@
+id: s6.m03.u02
+title: Deployments and Pods
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u01
+objectives:
+- Explain the relationship between Deployments, ReplicaSets, and Pods.
+- Match Pods using Kubernetes label selectors (all key-value pairs must match).
+- Validate a Deployment manifest and inspect Pod lifecycle phases and logs.
+skills:
+- ops.k8s-deployments
+- ops.k8s-pods-labels
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Basics - Deploy an app
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/deploy-app/deploy-intro/
+- kind: official_doc
+  title: Kubernetes Deployments
+  url: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+- kind: official_doc
+  title: Labels and Selectors
+  url: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+vocab:
+- en: Pod
+  ja: ネットワークやボリュームを共有するKubernetes最小の配置単位
+- en: Deployment
+  ja: レプリカ数管理やローリング更新を宣言的に行うリソース
+- en: ReplicaSet
+  ja: 指定された数のPodが稼働し続けるよう維持するコントローラ
+- en: label
+  ja: Kubernetesオブジェクトに付けるキーと値のメタデータ
+- en: selector
+  ja: ラベル条件に一致するオブジェクトを選び出すフィルタ
+- en: Pod template
+  ja: Deploymentが新しいPodを生成する際のひな型定義
+- en: self-healing
+  ja: 障害で消えたPodをコントローラが自動的に再作成する性質
+- en: CrashLoopBackOff
+  ja: コンテナが起動失敗を繰り返して待機時間が増えている状態

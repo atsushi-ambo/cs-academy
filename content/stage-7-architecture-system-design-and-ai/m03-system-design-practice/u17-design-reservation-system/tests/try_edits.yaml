@@ -1,0 +1,2 @@
+- find: client_version = 3
+  replace: client_version = 4

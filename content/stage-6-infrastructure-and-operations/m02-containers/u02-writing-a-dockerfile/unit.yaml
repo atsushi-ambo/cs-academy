@@ -1,0 +1,47 @@
+id: s6.m02.u02
+title: Writing a Dockerfile for your Stage 3 app
+stage: 6
+module: Containers
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m02.u01
+objectives:
+- Write a clean Dockerfile using FROM, WORKDIR, COPY, RUN, EXPOSE, and exec-form CMD.
+- Order instructions to maximize Docker layer cache hits during development.
+- Use .dockerignore and exec-form CMD so builds stay fast and PID 1 receives SIGTERM.
+skills:
+- ops.dockerfile-authoring
+- ops.build-caching
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Dockerfile reference
+  url: https://docs.docker.com/reference/dockerfile/
+- kind: official_doc
+  title: Building best practices
+  url: https://docs.docker.com/build/building/best-practices/
+vocab:
+- en: Dockerfile
+  ja: コンテナイメージの構築手順を記述する設計ファイル
+- en: build context
+  ja: docker build時にデーモンへ送られるディレクトリ一式
+- en: layer cache
+  ja: 変更のない手順のビルド結果を再利用する仕組み
+- en: cache invalidation
+  ja: ある層の変更により以降の層を再ビルドすること
+- en: exec form
+  ja: シェルを介さず配列形式で直接プロセスを起動する書式
+- en: shell form
+  ja: /bin/sh -c 経由でコマンドを実行する書式
+- en: .dockerignore
+  ja: ビルドコンテキストから除外するファイルを指定する設定
+- en: PID 1
+  ja: コンテナ内で最初に起動しシグナルを受け取るプロセス

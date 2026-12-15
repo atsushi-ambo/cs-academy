@@ -1,0 +1,236 @@
+unit: s0.m05.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: The four parts of a great technical question
+  body: |
+    Whether you are asking a teammate or an AI assistant, include four clear parts:
+    1. **Goal**: what you want to achieve.
+    2. **Minimal reproducible example** (repro): the shortest code and command that triggers the problem.
+    3. **Expected result**: what you thought would happen.
+    4. **Actual result**: the exact output or traceback you got, plus **context** (like Python 3.13).
+- id: st02
+  type: predict
+  title: Checking if a question has all required parts
+  code: |
+    required = ["goal", "repro", "expected", "actual"]
+    report = {"goal": "sum list", "repro": "sum([])", "expected": "0"}
+    missing = [k for k in required if k not in report]
+    print(missing)
+  choices:
+  - text: "[]"
+    why: The key "actual" is missing from report.
+  - text: "['actual']"
+    why: Three keys are present; only "actual" is absent.
+  - text: "['goal', 'repro', 'expected']"
+    why: The comprehension collects keys NOT in report.
+  - text: "['expected', 'actual']"
+    why: '"expected" is present in report with value "0".'
+  answer: 1
+  hint_levels:
+  - Check which keys from required are NOT in report.
+  - goal, repro, and expected are all in report.
+  - Only "actual" is missing, so missing is ['actual'].
+- id: st03
+  type: try
+  title: Complete a bug report before asking
+  task: 'Fill in report["actual"] with "KeyError: port" so the checker prints ready.'
+  starter: |
+    report = {"goal": "read port", "repro": "cfg['port']", "expected": "8080"}
+    report["actual"] = ""
+    if report["actual"].strip():
+        print("ready")
+    else:
+        print("missing actual")
+  check:
+    stdout_line: ready
+- id: st04
+  type: read
+  title: Never paste secrets to people or AI
+  body: |
+    Before copying logs or `.env` files into a chat, Slack message, or AI prompt, always **redact** any **secret** (such as `API_KEY`, `PASSWORD`, or `TOKEN`).
+    Replace secret values with `[REDACTED]` while keeping non-sensitive settings like `PORT=8080` visible so helpers still have context.
+- id: st05
+  type: predict
+  title: Redacting a sensitive line
+  code: |
+    line = "API_KEY=sk-secret-99"
+    key, value = line.split("=", 1)
+    safe = f"{key}=[REDACTED]" if key == "API_KEY" else line
+    print(safe)
+  choices:
+  - text: API_KEY=sk-secret-99
+    why: key equals "API_KEY", so the value is replaced with [REDACTED].
+  - text: API_KEY=[REDACTED]
+    why: The key stays visible for context while the secret value is hidden.
+  - text: '[REDACTED]'
+    why: The format string keeps "{key}=" in front of [REDACTED].
+  - text: sk-secret-99
+    why: The secret value is never printed.
+  answer: 1
+  hint_levels:
+  - Split line on "=" into key ("API_KEY") and value ("sk-secret-99").
+  - Since key == "API_KEY", the f-string builds "API_KEY=[REDACTED]".
+  - Output is API_KEY=[REDACTED].
+- id: st06
+  type: parsons
+  title: Build a redaction check
+  task: Arrange the lines to redact TOKEN and print TOKEN=[REDACTED].
+  lines:
+  - 'secrets = {"TOKEN", "API_KEY"}'
+  - key = "TOKEN"
+  - out = f"{key}=[REDACTED]" if key in secrets else key
+  - print(out)
+  expected_stdout: |
+    TOKEN=[REDACTED]
+- id: st07
+  type: fix
+  title: Treat blank strings as missing report fields
+  task: 'Return a list of missing section names from ["goal", "repro", "expected", "actual"]. A section is missing if the key is absent OR its value is blank after strip().'
+  starter: |
+    def missing_sections(report):
+        required = ["goal", "repro", "expected", "actual"]
+        return [k for k in required if k not in report]
+  solution: |
+    def missing_sections(report):
+        required = ["goal", "repro", "expected", "actual"]
+        return [k for k in required if not report.get(k, "").strip()]
+  tests: |
+    assert missing_sections({"goal": "a", "repro": "b", "expected": "c", "actual": "   "}) == ["actual"]
+    assert missing_sections({"goal": "a", "repro": "b", "expected": "c", "actual": "d"}) == []
+    assert missing_sections({}) == ["goal", "repro", "expected", "actual"]
+  hint_levels:
+  - What does the starter return when report["actual"] is "   "?
+  - '`k not in report` is False even if the value is empty or spaces only.'
+  - Check `not report.get(k, "").strip()` instead.
+  explanation: Checking `not report.get(k, "").strip()` catches both absent keys and empty/whitespace-only values.
+- id: st08
+  type: read
+  title: Always verify AI answers with tests
+  body: |
+    AI assistants can write confident-sounding code that has subtle bugs or wrong **assumptions** (such as using a feature from a different Python version).
+    Treat every AI answer as a draft: read it, run it on your minimal reproducible example, and **verify** both normal cases and edge cases with tests.
+- id: st09
+  type: predict
+  title: Checking if a test catches a wrong assumption
+  code: |
+    def avg(nums):
+        return sum(nums) / len(nums) if nums else 0
+
+    print(avg([]), avg([2, 4]))
+  choices:
+  - text: 0 3.0
+    why: The empty list safely returns 0, and (2 + 4) / 2 is 3.0.
+  - text: 0 3
+    why: In Python, `/` always returns a float (3.0).
+  - text: 0.0 3.0
+    why: The else branch returns integer 0, not 0.0.
+  - text: 0 6
+    why: sum([2, 4]) is 6, divided by len 2 gives 3.0.
+  answer: 0
+  hint_levels:
+  - For avg([]), `if nums` is False so it returns 0.
+  - For avg([2, 4]), `6 / 2` evaluates to float 3.0.
+  - Output is 0 3.0.
+- id: st10
+  type: code
+  title: Redact secrets from config text
+  exercise: exercises/practice.py
+  function: redact_secrets
+  test_class: RedactSecrets
+  hint_levels:
+  - Convert secret_keys to a set and loop over text.splitlines().
+  - If "=" is in line, split once on "=" and check if key.strip() is in the secret set.
+  - Append f"{clean_key}=[REDACTED]" for secrets or the original line otherwise, then join with "\n".
+- id: st11
+  type: predict
+  title: Joining Markdown sections
+  code: |
+    sections = ["## Goal\nFix bug", "## Actual\nKeyError"]
+    print(len("\n\n".join(sections).splitlines()))
+  choices:
+  - text: '4'
+    why: Joining with "\n\n" inserts one blank line between the two 2-line sections (2 + 1 + 2 = 5).
+  - text: '5'
+    why: Two lines for Goal, one blank line, and two lines for Actual make 5 lines total.
+  - text: '2'
+    why: Each section contains a newline, so splitlines() produces more than 2 lines.
+  - text: '6'
+    why: There is only one blank line between the two sections.
+  answer: 1
+  hint_levels:
+  - Write out the joined string line by line.
+  - 'Line 1: "## Goal", Line 2: "Fix bug", Line 3: "", Line 4: "## Actual", Line 5: "KeyError".'
+  - Total line count is 5.
+- id: st12
+  type: read
+  title: Structuring a reusable bug report
+  body: |
+    Formatting your question with Markdown headings (`## Goal`, `## Repro`, `## Expected`, `## Actual`) makes it easy to paste into GitHub issues, Slack threads, or AI chats.
+    Next, write `format_bug_report` to generate that clean template automatically.
+- id: st13
+  type: predict
+  title: Stripping messy whitespace before formatting
+  code: |
+    goal = "  Fix parser \n"
+    print(f"## Goal\n{goal.strip()}")
+  choices:
+  - text: "## Goal\n  Fix parser"
+    why: strip() removes leading spaces as well as trailing spaces and newlines.
+  - text: "## Goal\nFix parser"
+    why: goal.strip() leaves clean "Fix parser" right below "## Goal".
+  - text: "## Goal Fix parser"
+    why: There is a "\n" between ## Goal and the body.
+  - text: "Fix parser"
+    why: The "## Goal" heading is printed on line 1.
+  answer: 1
+  hint_levels:
+  - goal.strip() removes leading spaces and the trailing newline.
+  - The f-string puts "## Goal" on line 1 and "Fix parser" on line 2.
+  - Output is ## Goal followed by Fix parser on the next line.
+- id: st14
+  type: code
+  title: Format a four-part Markdown bug report
+  exercise: exercises/practice.py
+  function: format_bug_report
+  test_class: FormatBugReport
+  hint_levels:
+  - Strip each of the four arguments with .strip().
+  - 'Build four strings: "## Goal\n...", "## Repro\n...", "## Expected\n...", "## Actual\n...".'
+  - Join the four sections with "\n\n" and return the result.
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. What four pieces of information make a technical question easy to answer, and what should you always do before pasting a `.env` file or accepting an AI's fix?
+  rubric:
+  - Name goal, minimal repro, expected result, and actual output/traceback.
+  - State to redact secrets (API keys/passwords) before sharing.
+  - State to verify AI suggestions by running code/tests.
+  model_answer: A good technical question includes your goal, a minimal reproducible example, the expected result, and the actual output or traceback. Before pasting any config or `.env` file, always redact secrets like API keys or passwords. Finally, always verify an AI's suggested fix by running it and checking edge cases with tests.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Gather context and redact a secret'
+  guide: handson.md
+  check: Check that python3 --version prints your version and API_KEY is replaced with [REDACTED].
+- id: st17
+  type: boss
+  title: 'Unit challenge: Asking good questions'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

@@ -1,0 +1,2 @@
+- find: 'results = {"lint": "pass", "test": "fail", "build": "pass"}'
+  replace: 'results = {"lint": "pass", "test": "pass", "build": "pass"}'

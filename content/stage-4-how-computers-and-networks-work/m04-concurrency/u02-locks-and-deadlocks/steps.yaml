@@ -1,0 +1,279 @@
+unit: s4.m04.u02
+steps:
+- id: st01
+  type: read
+  title: Mutual exclusion with locks
+  body: |
+    A **mutex** (mutual-exclusion lock) ensures only one thread enters a critical section at a time.
+    When Thread A calls `acquire()`, it becomes the lock owner. If Thread B calls `acquire()` while A holds the lock, B blocks until A calls `release()`.
+    Always use `with lock:` in Python so the lock is released even if an exception is raised.
+- id: st02
+  type: predict
+  title: Lock ownership and blocking
+  code: |
+    owner = None
+    blocked = []
+    for tid, op in [("A", "acquire"), ("B", "acquire"), ("A", "release")]:
+        if op == "acquire":
+            if owner is None:
+                owner = tid
+            else:
+                blocked.append(tid)
+        elif op == "release" and owner == tid:
+            owner = blocked.pop(0) if blocked else None
+    print(owner, blocked)
+  choices:
+  - text: B []
+    why: A acquires first, B blocks in the wait queue, and when A releases, B becomes the new owner leaving blocked empty.
+  - text: None []
+    why: When A releases, waiting thread B immediately takes ownership.
+  - text: A ['B']
+    why: The third event releases A's lock and wakes B.
+  - text: None ['B']
+    why: Releasing pops B from blocked and sets owner = 'B'.
+  answer: 0
+  hint_levels:
+  - 'Step 1: `owner` becomes `"A"`.'
+  - 'Step 2: `"B"` cannot acquire, so `blocked` becomes `["B"]`.'
+  - 'Step 3: `"A"` releases, popping `"B"` as the new `owner`.'
+- id: st03
+  type: read
+  title: How deadlocks happen (circular wait)
+  body: |
+    Suppose Thread 1 holds Lock A and waits for Lock B, while Thread 2 holds Lock B and waits for Lock A.
+    Neither thread can ever release its lock—this is a **deadlock**.
+    A deadlock requires four conditions simultaneously: **mutual exclusion**, **hold and wait**, **no preemption**, and **circular wait**.
+    Breaking even one condition—most commonly **circular wait** via consistent **lock ordering**—makes deadlock impossible.
+- id: st04
+  type: predict
+  title: Detecting a 2-thread circular wait
+  code: |
+    holds = {"T1": "A", "T2": "B"}
+    wants = {"T1": "B", "T2": "A"}
+    lock_owner = {lock: tid for tid, lock in holds.items()}
+    waits_on = {tid: lock_owner[lock] for tid, lock in wants.items()}
+    print(waits_on["T1"], waits_on["T2"], waits_on[waits_on["T1"]] == "T1")
+  choices:
+  - text: T2 T1 True
+    why: T1 waits on T2 (owner of B) and T2 waits on T1 (owner of A), forming a cycle.
+  - text: T1 T2 False
+    why: T1 wants B which is owned by T2, so waits_on["T1"] is "T2".
+  - text: B A True
+    why: waits_on maps each thread to the owning thread ID, not the lock name.
+  - text: T2 T1 False
+    why: waits_on[waits_on["T1"]] is waits_on["T2"] which equals "T1", so True.
+  answer: 0
+  hint_levels:
+  - "Map each lock to its owner: `A -> T1`, `B -> T2`."
+  - T1 wants B (owned by T2), T2 wants A (owned by T1).
+  - "`waits_on[\"T2\"] == \"T1\"` is True, so `T2 T1 True`."
+- id: st05
+  type: try
+  title: Break the deadlock with consistent lock ordering
+  task: Change Thread 2's lock order to `("A", "B")` so both threads acquire in alphabetical order and print `safe`.
+  starter: |
+    t1_order = ("A", "B")
+    t2_order = ("B", "A")
+    print("safe" if t1_order == t2_order else "deadlock-risk")
+  check:
+    stdout_line: "safe"
+- id: st06
+  type: fix
+  title: Always acquire two account locks in sorted ID order
+  task: |
+    `lock_pair(src_id, dst_id)` returns the ordered tuple of account lock IDs `(first, second)` to acquire for a transfer between `src_id` and `dst_id` (where `src_id != dst_id`) so transfers in opposite directions never deadlock.
+    Fix the bug where it returns `(src_id, dst_id)` in caller order instead of sorted order.
+  starter: |
+    def lock_pair(src_id, dst_id):
+        return (src_id, dst_id)
+  solution: |
+    def lock_pair(src_id, dst_id):
+        return (src_id, dst_id) if src_id < dst_id else (dst_id, src_id)
+  tests: |
+    assert lock_pair(1, 5) == (1, 5)
+    assert lock_pair(5, 1) == (1, 5)
+    assert lock_pair("b", "a") == ("a", "b")
+    assert lock_pair("a", "b") == ("a", "b")
+  hint_levels:
+  - If Thread 1 transfers 1 -> 5 and Thread 2 transfers 5 -> 1, both must lock 1 before 5.
+  - Compare `src_id` and `dst_id` and put the smaller one first.
+  - Return `(src_id, dst_id) if src_id < dst_id else (dst_id, src_id)`.
+  explanation: "Acquiring locks in a strict total order eliminates circular wait: no thread holding a higher-ID lock ever waits on a lower-ID lock."
+- id: st07
+  type: read
+  title: Releasing locks on exceptions
+  body: |
+    If a thread acquires a lock, raises an exception (such as insufficient funds), and forgets to call `release()`, every other thread waiting for that lock hangs forever.
+    Context managers (`with lock:`) guarantee `release()` runs in a `finally` block whether the body succeeds or raises.
+- id: st08
+  type: predict
+  title: try/finally guarantees lock release
+  code: |
+    locked = False
+    try:
+        locked = True
+        raise ValueError("insufficient funds")
+    except ValueError:
+        status = "error"
+    finally:
+        locked = False
+    print(status, locked)
+  choices:
+  - text: error False
+    why: The except block sets status='error' and finally always releases the lock (locked=False).
+  - text: error True
+    why: The finally block runs even after an exception is caught, setting locked to False.
+  - text: ok False
+    why: ValueError is raised, so status becomes 'error'.
+  - text: ok True
+    why: Both the except and finally blocks execute.
+  answer: 0
+  hint_levels:
+  - Does `except ValueError:` catch the raised error?
+  - Does `finally:` run afterward?
+  - "`status` is `\"error\"` and `locked` becomes `False`."
+- id: st09
+  type: parsons
+  title: Order locks before transferring funds
+  task: Arrange all lines to acquire locks in sorted order and print the ordered lock pair `(1, 2)`.
+  lines:
+  - src, dst = 2, 1
+  - first, second = (src, dst) if src < dst else (dst, src)
+  - acquired = (first, second)
+  - print(acquired)
+  expected_stdout: (1, 2)
+  hint_levels:
+  - Define `src, dst` first.
+  - Sort into `first, second`, pack into `acquired`, then print.
+  - "Order: src/dst, first/second, acquired, print(acquired)."
+- id: st10
+  type: code
+  title: Detect deadlock in a wait-for graph
+  task: |
+    Write `has_deadlock(holds, wants)` where:
+    - "`holds` is a dict mapping `lock_name -> owner_tid` (which thread currently holds each lock)."
+    - "`wants` is a dict mapping `tid -> lock_name` (which lock each blocked thread is waiting for)."
+    Return `True` if there is a cycle in the wait-for graph (a thread transitively waits on itself), else `False`.
+    If a thread wants a lock that has no owner in `holds`, it is not waiting on any thread.
+  exercise: exercises/practice.py
+  function: has_deadlock
+  test_class: HasDeadlock
+  hint_levels:
+  - Build `waits_on[tid] = holds[lock]` for each `(tid, lock)` in `wants` when `lock in holds`.
+  - From each starting thread, follow `curr = waits_on.get(curr)` while tracking a `seen` set for this walk.
+  - If `curr in seen`, you found a cycle—return `True`. If no walk finds a cycle, return `False`.
+  explanation: Since each thread waits on at most one lock, the wait-for graph has out-degree <= 1; walking from each node detects any cycle in O(V^2) worst case (or O(V) with global coloring).
+- id: st11
+  type: read
+  title: Thread-safe bank account operations
+  body: |
+    In a concurrent bank account model, `deposit`, `withdraw`, and `transfer` must check invariants (like `amount > 0`, `balance >= amount`, and `open`) inside the critical section.
+    Acquiring locks in sorted account-ID order lets two opposite transfers (`A -> B` and `B -> A`) run concurrently without deadlocking.
+- id: st12
+  type: predict
+  title: Validating a locked transfer
+  code: |
+    balances = {"A": 100, "B": 50}
+    amt = 40
+    if amt > 0 and balances["A"] >= amt:
+        balances["A"] -= amt
+        balances["B"] += amt
+    print(balances["A"], balances["B"], balances["A"] + balances["B"])
+  choices:
+  - text: 60 90 150
+    why: 40 moves atomically from A (100->60) to B (50->90), preserving the total sum 150.
+  - text: 100 50 150
+    why: 40 > 0 and 100 >= 40 are both True, so the transfer succeeds.
+  - text: 60 50 110
+    why: Both debit and credit happen inside the critical section, preserving total 150.
+  - text: 140 10 150
+    why: A is debited (-40) and B is credited (+40), not the reverse.
+  answer: 0
+  hint_levels:
+  - Subtract 40 from A and add 40 to B.
+  - Check total `60 + 90`.
+  - Output is `60 90 150`.
+- id: st13
+  type: code
+  title: Execute ordered atomic bank transfers
+  task: |
+    Write `apply_transfers(balances, transfers)` where `balances` is a dict `account_id -> int` and `transfers` is a list of `(src, dst, amount)` tuples.
+    Do not mutate the input `balances`; work on a copy.
+    For each transfer:
+    - Acquire locks in sorted order `(min(src, dst), max(src, dst))` (record each acquired pair in a log list).
+    - If `src != dst`, `amount > 0`, both accounts exist, and `copy[src] >= amount`, move `amount` from `src` to `dst` and record `"ok"`; otherwise leave balances unchanged and record `"rejected"`.
+    Return `(new_balances, statuses, lock_order_log)` where `statuses` is the list of `"ok"`/`"rejected"` strings and `lock_order_log` is the list of `(first_lock, second_lock)` pairs.
+  exercise: exercises/practice.py
+  function: apply_transfers
+  test_class: ApplyTransfers
+  hint_levels:
+  - Copy `balances` with `acc = dict(balances)`.
+  - For each `(src, dst, amount)`, append `(src, dst) if src <= dst else (dst, src)` to `lock_order_log`.
+  - Validate `src != dst and amount > 0 and src in acc and dst in acc and acc[src] >= amount`, updating `acc` and `statuses`.
+  explanation: Combining sorted lock acquisition with atomic invariant checks guarantees both freedom from deadlocks and conservation of total funds.
+- id: st14
+  type: read
+  title: Coarse-grained vs fine-grained locking
+  body: |
+    One global lock is simple and deadlock-free, but forces unrelated work to wait in line.
+    Per-resource (fine-grained) locks increase concurrency, provided every code path acquires multiple locks in one consistent global order.
+- id: st15
+  type: predict
+  title: Three-thread deadlock cycle
+  code: |
+    waits = {"T1": "T2", "T2": "T3", "T3": "T1"}
+    seen = set()
+    curr = "T1"
+    while curr and curr not in seen:
+        seen.add(curr)
+        curr = waits.get(curr)
+    print(curr, len(seen))
+  choices:
+  - text: T1 3
+    why: Walking T1 -> T2 -> T3 -> T1 returns to T1 after visiting 3 threads, proving a 3-thread deadlock.
+  - text: None 3
+    why: T3 points back to T1, so curr stops at "T1" (in seen), not None.
+  - text: T3 3
+    why: After adding T3, curr advances to waits["T3"] which is "T1".
+  - text: T1 4
+    why: seen is a set of unique visited threads {T1, T2, T3}, so its length is 3.
+  answer: 0
+  hint_levels:
+  - "Trace `curr`: `\"T1\"` -> `\"T2\"` -> `\"T3\"` -> `\"T1\"`."
+  - When `curr` is `"T1"` the second time, `"T1" in seen` stops the loop.
+  - "`curr` is `\"T1\"` and `len(seen)` is `3`."
+- id: st16
+  type: terminal
+  title: "At home: run lock-ordered concurrent transfers"
+  guide: handson.md
+  check: Run the Python script with two threads transferring in opposite directions using sorted lock order and verify total funds stay constant without hanging.
+- id: st17
+  type: explain
+  title: Explain how lock ordering prevents deadlock
+  prompt: Write 2-4 English sentences explaining what a circular wait deadlock is and how consistent lock ordering prevents it when transferring between two bank accounts.
+  rubric:
+  - Describe a circular wait (e.g. Thread 1 holds A and waits for B while Thread 2 holds B and waits for A).
+  - Explain that consistent lock ordering requires every thread to acquire locks in the same global order (e.g. lower account ID first).
+  - Explain that this makes a cycle impossible because no thread holding a higher lock ever waits for a lower lock.
+  model_answer: A circular wait deadlock occurs when Thread 1 holds lock A while waiting for lock B, and Thread 2 holds lock B while waiting for lock A, so neither can proceed. Consistent lock ordering requires every thread to acquire locks in the same global order, such as sorting by account ID. Because no thread holding a higher-ID lock ever waits on a lower-ID lock, a circular wait cycle cannot form.
+- id: st18
+  type: boss
+  title: "Unit challenge: Locks and deadlocks"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

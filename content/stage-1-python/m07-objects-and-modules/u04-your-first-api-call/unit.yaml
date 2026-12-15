@@ -1,0 +1,41 @@
+id: s1.m07.u04
+title: "Your first API call (HTTP + JSON, an LLM API)"
+stage: 1
+module: "Objects and Modules"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+  - s1.m06.u03
+  - s1.m07.u03
+objectives:
+  - Describe the parts of an HTTP JSON API request (method, URL, headers, JSON body) and response (status code, body).
+  - Build a chat-completions request payload with model, messages (system/user roles), and temperature.
+  - Read API keys from environment variables instead of hardcoding secrets in source code.
+  - Parse and validate mock LLM API JSON responses and handle non-200 HTTP status codes cleanly.
+skills:
+  - python.api.http-json
+  - python.api.llm-payloads
+  - python.api.error-handling
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: urllib.request — Extensible library for opening URLs"
+    url: https://docs.python.org/3/library/urllib.request.html
+  - kind: official_doc
+    title: "Python Standard Library: json — JSON encoder and decoder"
+    url: https://docs.python.org/3/library/json.html
+vocab:
+  - {en: endpoint, ja: エンドポイント（API が公開しているURL）}
+  - {en: payload, ja: ペイロード（リクエストやレスポンスの本体データ）}
+  - {en: HTTP header, ja: HTTPヘッダ（認証情報やデータ形式などのメタ情報）}
+  - {en: status code, ja: ステータスコード（200・401・429・500 などの処理結果番号）}
+  - {en: bearer token, ja: ベアラートークン（Authorization ヘッダで送るAPIキー）}
+  - {en: serialization, ja: シリアライズ（辞書などを JSON 文字列やバイト列へ変換すること）}
+  - {en: rate limit, ja: レート制限（一定時間あたりのAPI呼び出し回数制限、HTTP 429）}
+  - {en: environment variable, ja: 環境変数（APIキーなどの秘密情報をコード外から渡す仕組み）}

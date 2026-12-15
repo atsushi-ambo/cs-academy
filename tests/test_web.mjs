@@ -235,9 +235,70 @@ test("Boss step submits quiz answers and code sources", async () => {
   const radios = main.all("input");
   radios[1].events.change();
   main.all("textarea")[0].value = "def f(): return 1";
-  const [submit] = main.all("button");
+  const submit = main.all("button").find((item) => item.textContent === "Boss に挑戦");
   await submit.events.click();
   assert.deepEqual(posts, [
     {unit, step: step.id, action: "boss", answers: [1], sources: {[probId]: "def f(): return 1"}},
   ]);
+});
+
+test("Path filters by query and completion status", async () => {
+  const pathData = {
+    stages: [{
+      number: 1, title: "Python", completed_units: 1, playable_units: 2,
+      modules: [{
+        id: "s1.m03", title: "Collections",
+        units: [
+          {id: "s1.m03.u01", title: "Lists", total: 5, completed: 5, status: "completed", blockers: [], stars: 2},
+          {id: "s1.m03.u02", title: "Tuples", total: 5, completed: 0, status: "draft", blockers: [], stars: 0},
+        ],
+      }],
+    }],
+  };
+  const {main, load} = await boot((_, path) => path === "/api/path" ? pathData : summary);
+  await load("path");
+  assert.equal(main.all("li").length, 2);
+  const unfinished = main.all("button").find((item) => item.textContent === "未修了");
+  unfinished.events.click();
+  assert.deepEqual(main.all("li").map((li) => li.all("strong")[0].textContent), ["Tuples"]);
+  const search = main.all("input")[0];
+  search.value = "nomatch";
+  search.events.input();
+  assert.equal(main.all("li").length, 0);
+});
+
+test("Today renders learning calendar and mobile code toolbar inserts snippets", async () => {
+  const calData = {
+    ...summary,
+    calendar: [
+      {date: "2026-12-10", xp: 0, level: 0},
+      {date: "2026-12-11", xp: 20, level: 2},
+    ],
+  };
+  const {main, load} = await boot((_, path) => path === "/api/today" ? calData : {
+    unit: "Lists", index: 1, total: 1, completed_steps: [],
+    step: {id: uid + "/st02", type: "try", title: "Try", starter: "x"},
+  });
+  await load("today");
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("学習カレンダー")));
+  await load("play", uid);
+  const area = main.all("textarea")[0];
+  const tabBtn = main.all("button").find((b) => b.textContent === "Tab");
+  assert.ok(tabBtn);
+  tabBtn.events.click();
+  assert.equal(area.value, "x    ");
+});
+
+test("Vocab trainer renders flashcards and toggles meaning", async () => {
+  const vocabData = {
+    stages: [{number: 1, title: "Python"}],
+    terms: [{stage: 1, unit_id: uid, unit_title: "Lists", en: "append", ja: "末尾に追加する"}],
+  };
+  const {main, load} = await boot((_, path) => path === "/api/vocab" ? vocabData : summary);
+  await load("vocab");
+  assert.ok(main.all("p").some((p) => p.textContent === "append"));
+  const toggle = main.all("button").find((b) => b.textContent === "意味を表示/隠す");
+  assert.ok(toggle);
+  toggle.events.click();
+  assert.ok(main.all("p").some((p) => p.textContent === "末尾に追加する"));
 });

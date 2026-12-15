@@ -30,6 +30,50 @@ PLACEMENT_SOLUTIONS = {
     ),
     "s1.m03.u04": "def common_tags(first, second):\n    return sorted(set(first) & set(second))\n",
     "s1.m03.u05": "def squared_evens(nums):\n    return [n * n for n in nums if n % 2 == 0]\n",
+    "s1.m04.u01": (
+        "def classify_latency(ms):\n"
+        "    return 'fast' if ms < 100 else 'ok' if ms <= 500 else 'slow'\n"
+    ),
+    "s1.m05.u01": (
+        "def parse_port(raw):\n"
+        "    try:\n"
+        "        port = int(raw)\n"
+        "    except ValueError:\n"
+        "        return None\n"
+        "    return port if 1 <= port <= 65535 else None\n"
+    ),
+    "s1.m07.u01": (
+        "class Counter:\n"
+        "    def __init__(self, start=0):\n"
+        "        self.value = start\n\n"
+        "    def inc(self, step=1):\n"
+        "        self.value += step\n"
+    ),
+    "s2.m03.u02": (
+        "def is_balanced(text):\n"
+        "    pairs = {')': '(', ']': '[', '}': '{'}\n"
+        "    stack = []\n"
+        "    for ch in text:\n"
+        "        if ch in '([{':\n"
+        "            stack.append(ch)\n"
+        "        elif ch in pairs:\n"
+        "            if not stack or stack.pop() != pairs[ch]:\n"
+        "                return False\n"
+        "    return not stack\n"
+    ),
+    "s2.m04.u01": (
+        "def find_index(values, target):\n"
+        "    lo, hi = 0, len(values) - 1\n"
+        "    while lo <= hi:\n"
+        "        mid = (lo + hi) // 2\n"
+        "        if values[mid] == target:\n"
+        "            return mid\n"
+        "        if values[mid] < target:\n"
+        "            lo = mid + 1\n"
+        "        else:\n"
+        "            hi = mid - 1\n"
+        "    return -1\n"
+    ),
     RECURSION: (
         "def scan_pages(n):\n"
         "    if n == 0:\n"
@@ -45,12 +89,26 @@ def docker_units(catalog):
     return [uid for uid in (LISTS, FOR, RECURSION) if uid in catalog.play]
 
 
+def placement_runs(catalog, units):
+    for uid in units:
+        spec = catalog.placements.get(uid)
+        if spec is None:
+            continue
+        key = spec["problem"]
+        yield key, catalog.problems[key].starter, None
+        yield key, PLACEMENT_SOLUTIONS[uid], None
+
+
 def docker_runner(catalog, units):
-    in_docker = list(dict.fromkeys((key, source, stdin)
-                                   for key, source, stdin, _ in journey_runs(catalog, units)))
+    in_docker = list(dict.fromkeys([
+        *((key, source, stdin) for key, source, stdin, _ in journey_runs(catalog, units)),
+        *placement_runs(catalog, units),
+    ]))
     others = [uid for uid in catalog.play if uid not in units]
-    on_host = list(dict.fromkeys((key, source, stdin)
-                                 for key, source, stdin, _ in journey_runs(catalog, others)))
+    on_host = list(dict.fromkeys([
+        *((key, source, stdin) for key, source, stdin, _ in journey_runs(catalog, others)),
+        *placement_runs(catalog, others),
+    ]))
     results = dict(zip(in_docker, parallel(run_problem, in_docker), strict=True))
     results.update(zip(on_host, local_journey(catalog, [(*run, None) for run in on_host]), strict=True))
 

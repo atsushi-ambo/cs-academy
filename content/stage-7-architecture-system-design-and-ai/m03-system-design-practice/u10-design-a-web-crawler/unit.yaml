@@ -1,0 +1,51 @@
+id: s7.m03.u10
+title: Design a web crawler (frontier and Bloom filters)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s2.m06.u03
+objectives:
+- Design a URL frontier that enforces per-host politeness delays and crawl priority.
+- Implement a space-efficient Bloom filter for billion-URL deduplication and explain false positives.
+- Normalize URLs and detect spider traps to avoid infinite crawl loops.
+- Separate URL deduplication from content deduplication (hashes/SimHash).
+skills:
+- sysdesign.web-crawler
+- sysdesign.bloom-filter
+- sysdesign.url-frontier
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: RFC 9309 Robots Exclusion Protocol
+  url: https://www.rfc-editor.org/rfc/rfc9309
+- kind: official_doc
+  title: Python urllib.parse module
+  url: https://docs.python.org/3/library/urllib.parse.html
+vocab:
+- en: URL frontier
+  ja: 次にクロールすべきURLを優先度と礼儀ルールに従って管理するキュー群
+- en: politeness
+  ja: 同一ホストへ短時間に連続アクセスしないように制御する礼儀ルール
+- en: Bloom filter
+  ja: 偽陽性を許容する代わりに極めて省メモリで集合所属判定を行う確率的データ構造
+- en: false positive
+  ja: 未登録の要素を「登録済み」と誤判定すること
+- en: spider trap
+  ja: 無限に深いURLや動的カレンダー等でクローラを閉じ込める罠
+- en: robots.txt
+  ja: サイト管理者がクローラに許可・禁止パスやクロール間隔を伝える規約ファイル
+- en: URL normalization
+  ja: 大文字小文字やフラグメント、末尾スラッシュ等を統一して重複を減らす処理
+- en: content deduplication
+  ja: 異なるURLでも本文が同一のページを再処理しないための重複排除

@@ -1,0 +1,322 @@
+# Play sequence for Sliding window.
+unit: s2.m08.u02
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Fixed-size windows: update incrementally"
+    body: |
+      Recomputing `sum(nums[i:i + k])` at every index takes `O(n * k)` time.
+      A **fixed-size sliding window** computes the first window sum once, then
+      slides right by one position in `O(1)`:
+
+      ```python
+      window += nums[i] - nums[i - k]
+      ```
+
+      Add the element entering on the right, subtract the element leaving on
+      the left. Total time drops to `O(n)`.
+
+  - id: st02
+    type: try
+    title: "Slide a fixed window of size k"
+    starter: |
+      nums = [2, 1, 5, 1, 3, 2]
+      k = 2
+      window = sum(nums[:k])
+      best = window
+      for i in range(k, len(nums)):
+          window += nums[i] - nums[i - k]
+          if window > best:
+              best = window
+      print(best)
+    task: "Run the code with k = 2. Then change k to 3 so it finds the best 3-element window sum and prints 9."
+    check: {stdout_line: "9"}
+
+  - id: st03
+    type: predict
+    title: "Every fixed window sum"
+    code: |
+      nums = [4, 2, 7, 1, 5]
+      k = 3
+      window = sum(nums[:k])
+      sums = [window]
+      for i in range(k, len(nums)):
+          window += nums[i] - nums[i - k]
+          sums.append(window)
+      print(sums)
+    choices:
+      - text: "[13, 10, 13]"
+        why: "Correct. Windows are [4,2,7]=13, [2,7,1]=10, and [7,1,5]=13."
+      - text: "[13, 14, 13]"
+        why: "The second window drops 4 and adds 1: 13 + 1 - 4 = 10."
+      - text: "[13, 10, 8]"
+        why: "The third window drops 2 and adds 5: 10 + 5 - 2 = 13."
+      - text: "[6, 9, 8, 6]"
+        why: "k is 3, so each window has 3 elements, not 2."
+    answer: 0
+    hint_levels:
+      - "First window [4, 2, 7] sums to 13."
+      - "Second window: 13 + 1 - 4 = 10. Third window: 10 + 5 - 2 = 13."
+      - "It prints: [13, 10, 13]."
+
+  - id: st04
+    type: read
+    title: "Variable-size windows: expand and shrink"
+    body: |
+      When the window length is **not** fixed—like finding the longest
+      substring with unique characters or the shortest subarray with sum at
+      least `target`—use two pointers `left` and `right`:
+
+      1. **Expand** `right` one step and include `nums[right]` in the window state.
+      2. **Shrink** `left` in a `while` loop until the window constraint is restored.
+      3. Record the best window length.
+
+      Even though there is a `while` inside a `for`, `left` only moves forward
+      and can advance at most `n` times total—so the algorithm is still `O(n)`.
+
+  - id: st05
+    type: predict
+    title: "Longest window with sum <= limit"
+    code: |
+      nums = [3, 1, 2, 7, 4, 2, 1, 1]
+      limit = 8
+      left = total = best = 0
+      for right, x in enumerate(nums):
+          total += x
+          while total > limit:
+              total -= nums[left]
+              left += 1
+          best = max(best, right - left + 1)
+      print(best)
+    choices:
+      - text: "3"
+        why: "The subarray [4, 2, 1, 1] has sum 8 and length 4."
+      - text: "4"
+        why: "Correct. [4, 2, 1, 1] sums to 8 (<= 8) and has length 4, the longest valid window."
+      - text: "5"
+        why: "Any 5 consecutive elements in nums sum to more than 8."
+      - text: "2"
+        why: "[3, 1, 2] already has length 3 with sum 6, and [4, 2, 1, 1] reaches length 4."
+    answer: 1
+    hint_levels:
+      - "Look for the longest contiguous slice of nums whose sum is <= 8."
+      - "[3, 1, 2] has sum 6 (len 3); [4, 2, 1, 1] has sum 8 (len 4)."
+      - "It prints: 4."
+
+  - id: st06
+    type: parsons
+    title: "Count distinct characters in a shrinking window"
+    task: "Arrange the lines to compute the length of the longest substring of 'abca' with all unique characters and print it."
+    lines:
+      - "s = 'abca'"
+      - "seen, left, best = set(), 0, 0"
+      - "for right, ch in enumerate(s):"
+      - "    while ch in seen:"
+      - "        seen.remove(s[left]); left += 1"
+      - "    seen.add(ch); best = max(best, right - left + 1)"
+      - "print(best)"
+    expected_stdout: "3"
+    hint_levels:
+      - "Define s and initialize seen, left, best first."
+      - "Inside the for loop, shrink while ch in seen before adding ch and updating best."
+      - "Print best after the loop finishes."
+
+  - id: st07
+    type: read
+    title: "When sliding window does (and does not) work"
+    body: |
+      Variable-size sliding windows for sums require **monotonicity**: expanding
+      right increases the sum and shrinking left decreases it. That holds when
+      all numbers are **non-negative**.
+
+      If an array contains **negative numbers**, shrinking `left` might
+      *increase* the sum, breaking the invariant. For arrays with negatives, use
+      **prefix sums + a hash map** instead (covered in the next unit).
+
+  - id: st08
+    type: predict
+    title: "Longest unique substring with duplicates"
+    code: |
+      s = "pwwkew"
+      last_seen = {}
+      left = best = 0
+      for right, ch in enumerate(s):
+          if ch in last_seen and last_seen[ch] >= left:
+              left = last_seen[ch] + 1
+          last_seen[ch] = right
+          best = max(best, right - left + 1)
+      print(best)
+    choices:
+      - text: "2"
+        why: "'wke' and 'kew' both have 3 distinct characters."
+      - text: "3"
+        why: "Correct. The longest substring without repeating characters is 'wke' (or 'kew'), length 3."
+      - text: "4"
+        why: "'pwke' is a subsequence, not a contiguous substring."
+      - text: "6"
+        why: "'w' repeats multiple times in 'pwwkew'."
+    answer: 1
+    hint_levels:
+      - "Remember a substring must be contiguous."
+      - "Trace windows: 'pw' (2), 'w' (1), 'wk' (2), 'wke' (3), 'kew' (3)."
+      - "The maximum length is 3."
+
+  - id: st09
+    type: predict
+    title: "Minimum subarray length with sum >= target"
+    code: |
+      nums = [2, 3, 1, 2, 4, 3]
+      target = 7
+      left = total = 0
+      best = len(nums) + 1
+      for right, x in enumerate(nums):
+          total += x
+          while total >= target:
+              best = min(best, right - left + 1)
+              total -= nums[left]
+              left += 1
+      print(best)
+    choices:
+      - text: "2"
+        why: "Correct. [4, 3] has sum 7 and length 2, the shortest valid subarray."
+      - text: "3"
+        why: "[3, 1, 2] sums to 6, [1, 2, 4] has length 3, and [4, 3] improves it to length 2."
+      - text: "4"
+        why: "[2, 3, 1, 2] has length 4, but later windows shrink to [4, 3] of length 2."
+      - text: "1"
+        why: "No single element in nums is >= 7."
+    answer: 0
+    hint_levels:
+      - "Check contiguous subarrays whose sum is at least 7."
+      - "[2,3,1,2] (len 4), [3,1,2,4] -> [1,2,4] (len 3), [4,3] (len 2)."
+      - "It prints: 2."
+
+  - id: st10
+    type: fix
+    title: "Fix the leaving index in a fixed window"
+    task: "Fix max_avg_window(nums, k) so it subtracts the element leaving the window (at index i - k) and returns the maximum average of length k."
+    starter: |
+      def max_avg_window(nums, k):
+          window = sum(nums[:k])
+          best = window
+          for i in range(k, len(nums)):
+              window += nums[i] - nums[i - 1]
+              if window > best:
+                  best = window
+          return best / k
+    tests: |
+      assert max_avg_window([1, 12, -5, -6, 50, 3], 4) == 12.75
+      assert max_avg_window([5, 5, 5], 2) == 5.0
+      assert max_avg_window([4, 2, 7, 1], 2) == 4.5
+    solution: |
+      def max_avg_window(nums, k):
+          window = sum(nums[:k])
+          best = window
+          for i in range(k, len(nums)):
+              window += nums[i] - nums[i - k]
+              if window > best:
+                  best = window
+          return best / k
+    explanation: "When index i enters a window of size k, the element leaving the window is at index i - k, not i - 1."
+    hint_levels:
+      - "Which index was at the left edge of the previous window?"
+      - "For window [i-k, ..., i-1], sliding to [i-k+1, ..., i] drops nums[i - k]."
+      - "Change nums[i - 1] to nums[i - k]."
+
+  - id: st11
+    type: read
+    title: "Counting shrinks proves O(n) time"
+    body: |
+      In a variable-size window, `right` moves from `0` to `n - 1` (`n` steps)
+      and `left` only ever increases from `0` up to `n` (at most `n` steps
+      **across the entire run**, not per iteration). That means each element
+      enters the window once and leaves at most once: `<= 2n` operations, or
+      `O(n)`.
+
+  - id: st12
+    type: predict
+    title: "Total left-pointer shrinks across a full run"
+    code: |
+      nums = [1, 1, 5, 1, 1]
+      limit = 4
+      left = total = shrinks = 0
+      for right, x in enumerate(nums):
+          total += x
+          while total > limit:
+              total -= nums[left]
+              left += 1
+              shrinks += 1
+      print(left, shrinks)
+    choices:
+      - text: "3 3"
+        why: "Correct. When 5 enters at index 2, left advances past indices 0, 1, and 2 (3 shrinks total), leaving [1, 1] with sum 2."
+      - text: "2 2"
+        why: "Even after dropping both 1s, total is still 5 > 4, so left must also drop 5 itself (left=3)."
+      - text: "5 5"
+        why: "The final two 1s sum to 2 <= 4, so no further shrinks happen."
+      - text: "3 4"
+        why: "left starts at 0 and increments by 1 on every shrink, so left always equals shrinks."
+    answer: 0
+    hint_levels:
+      - "Notice left and shrinks start at 0 and increment together, so they must be equal."
+      - "When x = 5 enters, total becomes 7 > 4, so indices 0 (1), 1 (1), and 2 (5) are all dropped."
+      - "After that, total stays <= 4, so it prints: 3 3."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: maximum fixed window sum"
+    exercise: exercises/practice.py
+    function: max_window_sum
+    test_class: MaxWindowSum
+    hint_levels:
+      - "Return None if k <= 0 or k > len(nums)."
+      - "Compute window = sum(nums[:k]) and best = window."
+      - "Slide i from k to len(nums) - 1, updating window += nums[i] - nums[i - k] and best = max(best, window)."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: longest substring without repeating characters"
+    exercise: exercises/practice.py
+    function: longest_unique_substring
+    test_class: LongestUniqueSubstring
+    hint_levels:
+      - "Keep a dict last_seen mapping each character to its most recent index, plus left = 0 and best = 0."
+      - "If ch is in last_seen and last_seen[ch] >= left, jump left to last_seen[ch] + 1."
+      - "Update last_seen[ch] = right and best = max(best, right - left + 1)."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: minimum subarray length with sum >= target"
+    exercise: exercises/practice.py
+    function: min_subarray_len
+    test_class: MinSubarrayLen
+    hint_levels:
+      - "Maintain left = 0, total = 0, and best = len(nums) + 1."
+      - "Add nums[right] to total; while total >= target, update best = min(best, right - left + 1), subtract nums[left], and increment left."
+      - "Return 0 if best == len(nums) + 1 else best."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: moving average monitor"
+    guide: handson.md
+    check: "moving_avg.py runs and prints the rolling latency averages."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why a sliding window with an inner while loop still runs in O(n) time, and why negative numbers break variable-size sum windows."
+    rubric:
+      - explains that left and right each move forward at most n times total
+      - explains monotonicity of sums for non-negative numbers
+      - explains why negative values prevent safely shrinking the left pointer
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Sliding Window"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st14, st15]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

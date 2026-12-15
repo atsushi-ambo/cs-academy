@@ -1,0 +1,2 @@
+- find: 'method": "tool/run'
+  replace: 'method": "tools/call'

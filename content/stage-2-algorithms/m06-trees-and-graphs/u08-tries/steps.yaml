@@ -1,0 +1,346 @@
+unit: s2.m06.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Share prefixes instead of scanning every word
+  body: |
+    A search box needs to suggest commands starting with `"git "`, or a router needs the longest matching IP prefix.
+    A hash set checks an exact word in O(L) time, where L is the word length, but finding every word with a given **prefix** forces a scan of all N stored strings.
+
+    A **trie** (pronounced "try", from retrieval) is a tree where each edge is labeled with one character.
+    Every path from the **root node** spells a prefix, so words that share a prefix share the same upper nodes.
+- id: st02
+  type: read
+  title: Represent a trie with nested dictionaries
+  body: |
+    In Python, a compact trie uses a dictionary at each node: keys are single characters and values are child dictionaries.
+    A special **end-of-word marker** such as `"$": True` records that a complete word ends at that node.
+
+    ```text
+    root
+     └─ 'c'
+         └─ 'a'
+             ├─ 't' ─ '$'
+             └─ 'r' ─ '$'
+    ```
+
+    Inserting or looking up a word of length L takes O(L) time, independent of how many other words are in the trie.
+- id: st03
+  type: predict
+  title: Shared prefixes merge into one path
+  code: |
+    root = {}
+    for word in ["cat", "car"]:
+        node = root
+        for ch in word:
+            node = node.setdefault(ch, {})
+        node["$"] = True
+    print(sorted(root["c"]["a"].keys()))
+  choices:
+  - text: "['r', 't']"
+    why: Both words walk through 'c' and 'a', then branch to 't' and 'r'.
+  - text: "['car', 'cat']"
+    why: Keys at each node are single characters, not full words.
+  - text: "['$', 'r', 't']"
+    why: Neither word ends at 'a', so '$' is only stored under 't' and 'r'.
+  - text: "['t']"
+    why: setdefault reuses the existing 'a' node instead of overwriting it.
+  answer: 0
+  hint_levels:
+  - Trace what setdefault returns when 'c' and 'a' already exist.
+  - Only the final character of each word creates a new key under root['c']['a'].
+  - Both 't' and 'r' are keys in root['c']['a'], and sorted orders them alphabetically.
+- id: st04
+  type: read
+  title: Tell a prefix apart from a full word
+  body: |
+    Walking the characters of `"ca"` in a trie that holds `"cat"` succeeds without raising a `KeyError`.
+    That tells you `"ca"` is a **prefix** of at least one stored word, not that `"ca"` itself was inserted.
+    To check for an exact **lookup**, verify both that every character path exists and that `"$"` is in the final node.
+- id: st05
+  type: predict
+  title: Prefix match without an end-of-word marker
+  code: |
+    root = {}
+    node = root
+    for ch in "cat":
+        node = node.setdefault(ch, {})
+    node["$"] = True
+
+    cur = root
+    for ch in "ca":
+        cur = cur.get(ch)
+    print(cur is not None, "$" in cur)
+  choices:
+  - text: True True
+    why: The marker '$' was placed under 't', not under 'a'.
+  - text: True False
+    why: The path for 'ca' exists, but 'ca' was never marked as a complete word.
+  - text: False False
+    why: Both 'c' and 'a' exist as nodes along the path to 'cat'.
+  - text: False True
+    why: If cur were None, checking '$' in cur would fail; here cur is the 'a' dict.
+  answer: 1
+  hint_levels:
+  - Check which node receives node["$"] = True.
+  - After the second loop, cur points to root["c"]["a"].
+  - root["c"]["a"] is a dict containing only 't', so cur is not None is True and '$' in cur is False.
+- id: st06
+  type: try
+  title: Add another branch under a shared prefix
+  task: Insert "cap" into the list of words so that root["c"]["a"] has three child letters.
+  starter: |
+    root = {}
+    for word in ["cat", "car"]:
+        node = root
+        for ch in word:
+            node = node.setdefault(ch, {})
+        node["$"] = True
+    print(sorted(root["c"]["a"].keys()))
+  check:
+    stdout_line: "['p', 'r', 't']"
+- id: st07
+  type: parsons
+  title: Insert a word and verify its marker
+  task: Build a trie containing "go" and print whether the end-of-word marker is present.
+  lines:
+  - root = {}
+  - node = root
+  - 'for ch in "go":'
+  - '    node = node.setdefault(ch, {})'
+  - node["$"] = True
+  - print("$" in root["g"]["o"])
+  expected_stdout: 'True'
+- id: st08
+  type: fix
+  title: Require the end-of-word marker on exact lookup
+  task: 'Return True only when word was explicitly inserted into root (not merely a prefix of another word). Leave root unchanged.'
+  starter: |
+    def contains_word(root, word):
+        node = root
+        for ch in word:
+            if ch not in node:
+                return False
+            node = node[ch]
+        return True
+  solution: |
+    def contains_word(root, word):
+        node = root
+        for ch in word:
+            if ch not in node:
+                return False
+            node = node[ch]
+        return "$" in node
+  tests: |
+    trie = {"c": {"a": {"t": {"$": True}}}}
+    assert contains_word(trie, "cat") is True
+    assert contains_word(trie, "ca") is False
+    assert contains_word(trie, "c") is False
+    assert contains_word(trie, "cats") is False
+    assert contains_word({"$": True}, "") is True
+    assert contains_word({}, "") is False
+  hint_levels:
+  - What does contains_word(trie, "ca") return right now?
+  - Reaching the end of the loop only proves the prefix exists.
+  - Replace return True with return "$" in node.
+  explanation: Checking "$" in node distinguishes a complete inserted word from an interior prefix node in O(L) time.
+- id: st09
+  type: code
+  title: Build a nested-dict trie
+  task: 'Return a nested-dict trie containing all strings in words, marking each word end with "$": True. Do not mutate the input list. Example: build_trie(["hi"]) returns {"h": {"i": {"$": True}}}.'
+  exercise: exercises/practice.py
+  function: build_trie
+  test_class: BuildTrie
+  hint_levels:
+  - "Start with root = {} and iterate over every word in words."
+  - For each word, reset node = root and step through its characters with setdefault.
+  - After the character loop, set node["$"] = True and return root at the end.
+- id: st10
+  type: predict
+  title: Count words inside a prefix subtree
+  code: |
+    root = {}
+    for w in ["app", "apple", "apt", "bat"]:
+        n = root
+        for ch in w:
+            n = n.setdefault(ch, {})
+        n["$"] = True
+
+    def count_words(node):
+        total = 1 if "$" in node else 0
+        for k, child in node.items():
+            if k != "$":
+                total += count_words(child)
+        return total
+
+    print(count_words(root["a"]["p"]))
+  choices:
+  - text: '2'
+    why: '"app" itself also has a "$" marker at the "ap" -> "p" node.'
+  - text: '3'
+    why: The subtree under "ap" contains "app", "apple", and "apt".
+  - text: '4'
+    why: '"bat" is under root["b"], not under root["a"]["p"].'
+  - text: '1'
+    why: Recursive traversal visits all descendants, not just direct children.
+  answer: 1
+  hint_levels:
+  - Which of the four words begin with "ap"?
+  - Remember that "app" is a prefix of "apple", so both have "$" markers in this subtree.
+  - '"app", "apple", and "apt" all lie under root["a"]["p"], giving 3.'
+- id: st11
+  type: read
+  title: Autocomplete and memory trade-offs
+  body: |
+    To power **autocomplete**, walk down to the node for the user's prefix, then run DFS over that subtree to collect every path ending in `"$"`.
+    Sorting the child keys at each node yields suggestions in alphabetical order without sorting the entire dictionary.
+
+    Tries trade memory for fast prefix operations: each node stores a dictionary whose size depends on the **branching factor** (alphabet size).
+    Compressed tries (also called **radix** trees) merge chains of single-child nodes to save memory in routing tables and key-value stores.
+- id: st12
+  type: predict
+  title: Collect sorted autocomplete results
+  code: |
+    root = {}
+    for w in ["run", "rust", "ruby"]:
+        n = root
+        for ch in w:
+            n = n.setdefault(ch, {})
+        n["$"] = True
+
+    out = []
+    def dfs(node, path):
+        if "$" in node:
+            out.append(path)
+        for ch in sorted(k for k in node if k != "$"):
+            dfs(node[ch], path + ch)
+
+    dfs(root["r"]["u"], "ru")
+    print(out)
+  choices:
+  - text: "['run', 'rust', 'ruby']"
+    why: Sorting child keys visits 'b' before 'n' and 's', regardless of insertion order.
+  - text: "['ruby', 'run', 'rust']"
+    why: Visiting child characters in sorted order emits words lexicographically.
+  - text: "['by', 'n', 'st']"
+    why: The initial path argument is "ru", so each result includes the prefix.
+  - text: "['rust', 'run', 'ruby']"
+    why: sorted() visits keys in ascending order, not reverse order.
+  answer: 1
+  hint_levels:
+  - Notice the initial path passed to dfs is "ru".
+  - The children of root["r"]["u"] are 'b', 'n', and 's'.
+  - sorted() visits 'b' -> "ruby", then 'n' -> "run", then 's' -> "rust".
+- id: st13
+  type: code
+  title: Return sorted autocomplete suggestions
+  task: 'Return a sorted list of words in trie that start with prefix. If limit is not None, return at most limit words. Return [] if prefix is absent or limit == 0. Do not mutate trie.'
+  exercise: exercises/practice.py
+  function: autocomplete
+  test_class: Autocomplete
+  hint_levels:
+  - First walk down the characters of prefix; if any character is missing, return [].
+  - Run DFS from the prefix node, visiting character keys (excluding "$") in sorted order.
+  - Stop early once len(results) == limit when limit is not None.
+- id: st14
+  type: predict
+  title: Deleting a word preserves longer words
+  code: |
+    root = {}
+    for w in ["go", "goal"]:
+        n = root
+        for ch in w:
+            n = n.setdefault(ch, {})
+        n["$"] = True
+
+    del root["g"]["o"]["$"]
+    print("$" in root["g"]["o"], "$" in root["g"]["o"]["a"]["l"])
+  choices:
+  - text: True True
+    why: The "$" marker at "go" was deleted.
+  - text: False False
+    why: Removing "$" at "go" leaves the child branch "a" -> "l" intact.
+  - text: False True
+    why: '"go" is no longer a complete word, while "goal" still has its marker.'
+  - text: True False
+    why: Only the marker at "go" was removed, not the marker at "goal".
+  answer: 2
+  hint_levels:
+  - Which key is removed by del root["g"]["o"]["$"]?
+  - Does removing "$" delete the sibling key "a"?
+  - '"$" in root["g"]["o"] becomes False, while root["g"]["o"]["a"]["l"]["$"] remains True.'
+- id: st15
+  type: code
+  title: Count matches for many prefixes
+  task: 'Given a list of words and a list of prefixes, return a dict mapping each prefix to the number of unique words in words that start with that prefix. Use a trie so each query walks only the prefix length plus its subtree (or precomputed counts). Do not mutate inputs.'
+  exercise: exercises/practice.py
+  function: count_prefix_matches
+  test_class: CountPrefixMatches
+  hint_levels:
+  - Deduplicate words (for example with set(words)) before inserting into the trie.
+  - You can store a subtree word count at every node during insertion, or count "$" markers in the prefix subtree.
+  - Storing a count integer on each node while inserting unique words makes every prefix lookup O(len(prefix)).
+- id: st16
+  type: explain
+  title: Explain why tries beat hash sets for prefixes
+  prompt: Write 2-4 English sentences explaining why a trie is faster than a hash set for autocomplete prefix queries and what memory trade-off it introduces.
+  rubric:
+  - State that a trie walks the prefix in O(P) time and only visits words in that subtree.
+  - Contrast with a hash set, which must inspect every stored word to find prefix matches.
+  - Mention the extra node/dictionary memory overhead of a trie.
+  model_answer: A trie finds the node for a prefix of length P in O(P) time and only traverses words inside that subtree, whereas a hash set has to scan every stored string to check prefixes. Because each character transition uses a node and child map, a trie uses more memory than a flat hash set, especially when the branching factor is large.
+- id: st17
+  type: terminal
+  title: 'Hands-on: explore a prefix tree in Python'
+  guide: handson.md
+  check: The sample script prints the sorted autocomplete matches for "ap".
+- id: st18
+  type: boss
+  title: 'Mini boss: tries review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Check whether any stored word starts with prefix
+    task: 'Return True if at least one word in trie starts with prefix, otherwise False. An empty trie has no words, even for prefix "".'
+    starter: |
+      def has_prefix(trie, prefix):
+          node = trie
+          for ch in prefix:
+              if ch not in node:
+                  return False
+              node = node[ch]
+          return True
+    solution: |
+      def has_prefix(trie, prefix):
+          if not trie:
+              return False
+          node = trie
+          for ch in prefix:
+              if ch not in node:
+                  return False
+              node = node[ch]
+          return True
+    tests: |
+      assert has_prefix({}, "") is False
+      assert has_prefix({}, "a") is False
+      trie = {"a": {"p": {"p": {"$": True}}}}
+      assert has_prefix(trie, "") is True
+      assert has_prefix(trie, "ap") is True
+      assert has_prefix(trie, "app") is True
+      assert has_prefix(trie, "apt") is False
+    hint_levels:
+    - "Test what happens when trie is {} and prefix is \"\"."
+    - An empty trie contains zero words, so even the empty prefix has no match.
+    - "Guard with if not trie: return False before the loop."
+    explanation: Guarding against an empty trie ensures an empty prefix only matches when at least one word exists.
+review_cards:
+  from_steps: *id001
+  vocab: true

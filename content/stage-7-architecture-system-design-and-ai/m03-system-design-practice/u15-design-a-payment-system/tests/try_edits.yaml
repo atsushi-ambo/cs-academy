@@ -1,0 +1,2 @@
+- find: credit = 400
+  replace: credit = 500

@@ -1,0 +1,282 @@
+unit: s3.m03.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why API tests need isolation
+  body: |
+    An in-process **test client** calls your API handlers directly without opening a real TCP port, making tests fast and reliable.
+    Follow **Arrange-Act-Assert** and keep **test isolation**: each test should start with a fresh **fixture** (a new store or in-memory database).
+    Shared mutable state across tests creates **flaky test** failures that depend on test execution order.
+- id: st02
+  type: predict
+  title: Mutable default argument breaks test isolation
+  code: |
+    def make_store(items=[]):
+        items.append("note")
+        return items
+
+    a = make_store()
+    b = make_store()
+    print(len(a), len(b))
+  choices:
+  - text: 1 1
+    why: The default list [] is created once at function definition time and shared by both calls.
+  - text: 1 2
+    why: Both a and b point to the same list object, so after the second call its length is 2 for both.
+  - text: 2 2
+    why: a and b reference the exact same list, which now has two "note" entries.
+  - text: 0 1
+    why: Each call appends one item, so the shared list reaches length 2.
+  answer: 2
+  hint_levels:
+  - In Python, default argument `items=[]` is evaluated once, not on every call.
+  - Both `a` and `b` are references to the same list object.
+  - After two appends, len(a) and len(b) are both 2.
+- id: st03
+  type: fix
+  title: Fix shared mutable default in a test fixture
+  task: |
+    Fix create_isolated_store(initial=None) so each call returns a brand-new list copy
+    and never shares state across calls.
+  starter: |
+    def create_isolated_store(initial=[]):
+        return initial
+  solution: |
+    def create_isolated_store(initial=None):
+        return [] if initial is None else list(initial)
+  tests: |
+    s1 = create_isolated_store()
+    s1.append("x")
+    s2 = create_isolated_store()
+    assert s2 == []
+    seed = ["a"]
+    s3 = create_isolated_store(seed)
+    s3.append("b")
+    assert seed == ["a"]
+  hint_levels:
+  - Never use [] as a default argument value.
+  - Use initial=None and return [] when initial is None.
+  - Return list(initial) when initial is passed so the caller's seed list is not mutated.
+  explanation: Returning a fresh list on every call guarantees test isolation and prevents state from leaking between test cases.
+- id: st04
+  type: predict
+  title: Assert both status code and payload
+  code: |
+    def fake_post(body):
+        if not body.get("name"):
+            return 422, {"error": "name required"}
+        return 201, {"id": 1, "name": body["name"]}
+
+    s1, _ = fake_post({"name": ""})
+    s2, b2 = fake_post({"name": "Pen"})
+    print(s1, s2, b2["id"])
+  choices:
+  - text: 422 201 1
+    why: Empty name returns 422; valid name returns 201 with id 1.
+  - text: 400 200 1
+    why: fake_post returns 422 on validation failure and 201 on creation.
+  - text: 422 200 1
+    why: Creation returns 201 Created, not 200.
+  - text: 201 201 1
+    why: Empty string is falsy, so the first call returns 422.
+  answer: 0
+  hint_levels:
+  - 'Trace fake_post({"name": ""}) -> s1 = 422.'
+  - 'Trace fake_post({"name": "Pen"}) -> s2 = 201, b2["id"] = 1.'
+  - Print 422 201 1.
+- id: st05
+  type: try
+  title: Expect 201 Created on POST
+  task: Change expected from 200 to 201 so the contract assertion prints PASS.
+  starter: |
+    actual_status = 201
+    expected = 200
+    print("PASS" if actual_status == expected else "FAIL")
+  check:
+    stdout_line: PASS
+- id: st06
+  type: code
+  title: Build an isolated in-memory test app
+  task: |
+    Write make_test_app(). Return a callable client(method, path, body=None) with fresh isolated state:
+    - POST /items: require non-empty stripped string body["name"] (else 422 {"error": "name required"});
+      assign sequential integer id starting at 1 and return (201, {"id": id, "name": stripped}).
+    - GET /items: return (200, list of item dicts sorted by id).
+    - GET /items/<id>: return (200, item) or (404, {"error": "not found"}).
+    - DELETE /items/<id>: delete and return (204, None) or (404, {"error": "not found"}).
+  exercise: exercises/practice.py
+  function: make_test_app
+  test_class: MakeTestApp
+  hint_levels:
+  - Initialize items = {} and next_id = [1] inside make_test_app() so each call is isolated.
+  - Validate POST /items name, trim whitespace, store the item, and return (201, dict(item)).
+  - Handle GET /items, GET /items/<id>, and DELETE /items/<id> with 404 fallback for missing or non-digit IDs.
+- id: st07
+  type: read
+  title: Dependency injection and fakes for external APIs
+  body: |
+    Endpoints often call external services (payment gateways, weather APIs, LLMs).
+    Using **dependency injection**—passing the external client as a parameter—lets tests swap in a fast, deterministic **fake**
+    instead of making real network requests.
+    You can verify both happy paths and upstream errors (502 Bad Gateway) offline in milliseconds.
+- id: st08
+  type: predict
+  title: Test an upstream failure with a fake
+  code: |
+    def fetch_price(sku, client):
+        try:
+            return 200, {"sku": sku, "price": client(sku)}
+        except RuntimeError:
+            return 502, {"error": "upstream down"}
+
+    def broken_fake(sku):
+        raise RuntimeError("timeout")
+
+    status, body = fetch_price("A1", broken_fake)
+    print(status, body["error"])
+  choices:
+  - text: 200 timeout
+    why: broken_fake raises RuntimeError, which is caught and mapped to 502.
+  - text: 502 upstream down
+    why: The except block catches RuntimeError and returns 502 with "upstream down".
+  - text: 500 upstream down
+    why: The handler returns status 502, not 500.
+  - text: 502 timeout
+    why: The error body uses the fixed message "upstream down", not the raw exception text.
+  answer: 1
+  hint_levels:
+  - broken_fake raises RuntimeError("timeout").
+  - 'fetch_price catches RuntimeError and returns (502, {"error": "upstream down"}).'
+  - Print status and body["error"].
+- id: st09
+  type: parsons
+  title: Arrange-Act-Assert with a fake dependency
+  task: Arrange the lines into an Arrange-Act-Assert test that prints OK.
+  lines:
+  - 'def get_temp(city, fetcher): return 200, fetcher(city)'
+  - 'fake_fetcher = lambda city: 21'
+  - status, temp = get_temp("Tokyo", fake_fetcher)
+  - assert status == 200 and temp == 21
+  - print("OK")
+  expected_stdout: OK
+- id: st10
+  type: code
+  title: Write a CRUD contract test helper
+  task: |
+    Write run_crud_contract(client). Against the given test client:
+    1. POST /items with {"name": "Book"} -> assert status == 201 and created["name"] == "Book".
+    2. GET /items/<id> -> assert status == 200 and matching id and name.
+    3. DELETE /items/<id> -> assert status == 204.
+    4. GET /items/<id> -> assert status == 404.
+    Return True if all assertions pass.
+  exercise: exercises/practice.py
+  function: run_crud_contract
+  test_class: RunCrudContract
+  hint_levels:
+  - Capture item_id = created["id"] from the POST /items response.
+  - Assert status 200 on GET, status 204 on DELETE, and status 404 on the follow-up GET.
+  - Return True at the end.
+- id: st11
+  type: predict
+  title: Verify a fake is never called on invalid input
+  code: |
+    calls = []
+    def fake_llm(text):
+        calls.append(text)
+        return "summary"
+
+    def summarize(text, llm):
+        if not text.strip():
+            return 422, {"error": "empty"}
+        return 200, {"summary": llm(text)}
+
+    status, _ = summarize("   ", fake_llm)
+    print(status, len(calls))
+  choices:
+  - text: 422 0
+    why: Validation fails before llm() is called, so calls remains empty.
+  - text: 422 1
+    why: Early return on empty text prevents calling fake_llm.
+  - text: 200 1
+    why: "'   '.strip() is empty, triggering the 422 branch."
+  - text: 200 0
+    why: The status returned for blank text is 422, not 200.
+  answer: 0
+  hint_levels:
+  - Check whether "   ".strip() is empty.
+  - Notice summarize returns 422 before calling llm(text).
+  - Therefore len(calls) stays 0.
+- id: st12
+  type: predict
+  title: Delete must actually remove the resource
+  code: |
+    store = {1: "Pen"}
+    # Delete item 1, then check lookup
+    del store[1]
+    print(200 if 1 in store else 404)
+  choices:
+  - text: '200'
+    why: Key 1 was deleted from store, so 1 in store is False.
+  - text: '404'
+    why: After deleting key 1, a follow-up GET must see 404 Not Found.
+  - text: '204'
+    why: The print checks the follow-up lookup (200 or 404), not the DELETE status.
+  - text: None
+    why: The conditional expression evaluates to the integer 404.
+  answer: 1
+  hint_levels:
+  - After `del store[1]`, check whether `1 in store` is True or False.
+  - Since it is False, the else branch evaluates to 404.
+  - Print 404.
+- id: st13
+  type: code
+  title: Handle weather endpoint with injected fetcher
+  task: |
+    Write handle_weather_endpoint(city, fetcher).
+    If city is not a non-empty string after strip(), return (422, {"error": "city required"}) without calling fetcher.
+    Otherwise call temp = fetcher(city.strip()). If fetcher raises any Exception, return (502, {"error": "upstream unavailable"}).
+    On success, return (200, {"city": city.strip(), "temp_c": temp}).
+  exercise: exercises/practice.py
+  function: handle_weather_endpoint
+  test_class: HandleWeatherEndpoint
+  hint_levels:
+  - Validate `isinstance(city, str) and city.strip()` before calling fetcher.
+  - 'Wrap fetcher(clean_city) in try/except Exception and return (502, {"error": "upstream unavailable"}) on failure.'
+  - 'Return (200, {"city": clean_city, "temp_c": temp}) on success.'
+- id: st14
+  type: explain
+  title: Explain test isolation and dependency injection
+  prompt: In 2-4 English sentences, explain why API tests need isolated state per test and how dependency injection makes testing external APIs fast and deterministic.
+  rubric:
+  - Explain that shared state causes order-dependent flaky tests.
+  - Explain that dependency injection allows passing fakes/stubs instead of live network clients.
+  - Mention testing both success and error cases (such as 502) deterministically offline.
+  model_answer: Isolated state per test ensures one test's inserts or deletes never leak into another, preventing order-dependent flaky tests. With dependency injection, endpoints accept external clients as parameters so tests can pass lightweight fakes instead of calling live network services. That makes tests fast, deterministic, offline, and able to verify both success and upstream failure paths like 502.
+- id: st15
+  type: terminal
+  title: Run an isolated unittest API suite
+  guide: handson.md
+  check: Run python3 -m unittest on the lab test file and confirm both tests pass with isolated state.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st12
+  - st06
+  - st10
+  - st13
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st12
+  vocab: true

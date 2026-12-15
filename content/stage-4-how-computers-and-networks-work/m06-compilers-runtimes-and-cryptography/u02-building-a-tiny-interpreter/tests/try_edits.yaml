@@ -1,0 +1,2 @@
+- find: '("let", "y", ("num", 2)'
+  replace: '("let", "y", ("num", 5)'

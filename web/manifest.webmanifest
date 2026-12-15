@@ -1,0 +1,17 @@
+{
+  "name": "CS Academy",
+  "short_name": "CS Academy",
+  "description": "Self-paced CS, Python, Algorithms, Web, Infra & AI learning app",
+  "start_url": "/#today",
+  "display": "standalone",
+  "background_color": "#11191b",
+  "theme_color": "#172124",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

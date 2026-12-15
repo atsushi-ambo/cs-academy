@@ -1,0 +1,39 @@
+id: s2.m08.u01
+title: "Two pointers"
+stage: 2
+module: "Problem-Solving Patterns"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s2.m02.u01
+  - s2.m03.u05
+objectives:
+  - Solve sorted-array pair problems in O(n) time and O(1) space with opposite-end pointers.
+  - Compact or filter arrays in place using slow and fast same-direction pointers.
+  - Justify pointer movement rules with a monotonic invariant.
+  - Solve classic optimization problems like Container With Most Water in linear time.
+skills:
+  - algo.patterns.two-pointers
+  - algo.complexity.linear-time
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75: Two Pointers"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: two pointers, ja: 二重ポインタ（ツークロスポインタ／シャクトリ法の基礎）}
+  - {en: opposite-direction pointers, ja: 両端から中央へ向かうポインタ}
+  - {en: slow and fast pointers, ja: 低速ポインタと高速ポインタ}
+  - {en: in-place, ja: インプレース（追加配列を使わずその場で書き換える）}
+  - {en: sorted order, ja: ソート済み（昇順または降順に並んだ状態）}
+  - {en: palindrome, ja: 回文（前から読んでも後ろから読んでも同じ列）}
+  - {en: monotonic, ja: 単調な（増加または減少のみをする）}
+  - {en: shrink, ja: 範囲を狭める}

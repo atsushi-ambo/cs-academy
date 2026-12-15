@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,14 +15,18 @@ HOST = "127.0.0.1"
 PORT = 4350
 TEST_PORT = 4356
 WEB = ROOT / "web"
+ALLOWED_HOST_PATTERN = re.compile(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?")
 STATIC = {
     "/": ("index.html", "text/html"),
     "/app.css": ("app.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
     "/markdown.js": ("markdown.js", "text/javascript"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
 }
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "manifest-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+       "frame-ancestors 'none'")
 GET_ROUTES = {
     "/api/today": "today",
     "/api/path": "path",
@@ -29,6 +34,7 @@ GET_ROUTES = {
     "/api/reviews": "reviews",
     "/api/placement": "placement",
     "/api/reference": "reference",
+    "/api/vocab": "vocab",
 }
 POST_ROUTES = {
     "/api/play": "play",
@@ -49,8 +55,26 @@ def invalid_constant(_):
     raise ValueError("Non-JSON number")
 
 
-def handler_for(learning, port):
-    allowed_hosts = [f"{HOST}:{port}", f"localhost:{port}"]
+def parse_allowed_hosts(raw):
+    hosts = []
+    for entry in (raw or "").split(","):
+        host = entry.strip()
+        if not host:
+            continue
+        if not ALLOWED_HOST_PATTERN.fullmatch(host) or ".." in host:
+            raise ValueError(f"Invalid allowed host: {host}")
+        if host not in hosts:
+            hosts.append(host)
+    return tuple(hosts)
+
+
+def handler_for(learning, port, extra_hosts=None):
+    local_hosts = (f"{HOST}:{port}", f"localhost:{port}")
+    remote_hosts = (
+        parse_allowed_hosts(os.environ.get("CS_ACADEMY_ALLOWED_HOSTS", ""))
+        if extra_hosts is None else parse_allowed_hosts(",".join(extra_hosts))
+    )
+    allowed_hosts = (*local_hosts, *remote_hosts)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "CS-Academy"
@@ -65,7 +89,14 @@ def handler_for(learning, port):
 
         def read_body(self):
             host = self.headers["Host"]
-            expect(self.headers.get_all("Origin") == [f"http://{host}"], "Origin rejected", 403)
+            allowed_origins = [[f"http://{host}"]]
+            if host in remote_hosts:
+                allowed_origins.append([f"https://{host}"])
+            elif remote_hosts:
+                for remote in remote_hosts:
+                    allowed_origins.append([f"https://{remote}"])
+                    allowed_origins.append([f"http://{remote}"])
+            expect(self.headers.get_all("Origin") in allowed_origins, "Origin rejected", 403)
             expect(self.headers.get_all("X-CS-Academy") == ["1"], "Required header missing", 403)
             expect(not self.headers.get_all("Transfer-Encoding"), "Unsupported transfer encoding")
             lengths = self.headers.get_all("Content-Length") or []
@@ -176,10 +207,10 @@ def handler_for(learning, port):
 class Server(ThreadingHTTPServer):
     daemon_threads = False
 
-    def __init__(self, learning, *, test=False):
+    def __init__(self, learning, *, test=False, extra_hosts=None):
         port = TEST_PORT if test else PORT
         self.slots = BoundedSemaphore(12)
-        super().__init__((HOST, port), handler_for(learning, port))
+        super().__init__((HOST, port), handler_for(learning, port, extra_hosts=extra_hosts))
 
     def get_request(self):
         client, address = super().get_request()

@@ -1,0 +1,338 @@
+unit: s7.m04.u17
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why multi-agent systems need budgets, compaction, and HITL gates
+  body: |
+    Delegating work across specialist agents keeps each prompt focused, yet introduces three
+    production hazards: agents can bounce tasks back and forth in infinite **handoff** loops, raw
+    multi-turn tool logs can overflow the context window, and autonomous agents can trigger
+    destructive mutations without oversight.
+    Reliable agent runtimes combine a strict **step budget**, episodic-to-semantic **memory
+    compaction**, and **human-in-the-loop** approval checkpoints.
+- id: st02
+  type: predict
+  title: Stop ping-pong handoff loops with hop and visit caps
+  code: |
+    trace = ["triage", "billing", "triage", "billing"]
+    max_hops, max_visits = 6, 2
+    target = "triage"
+    blocked = len(trace) >= max_hops or trace.count(target) >= max_visits
+    print(len(trace), trace.count(target), blocked)
+  answer: 2
+  choices:
+  - text: '4 2 False'
+    why: trace.count('triage') is 2, which satisfies >= max_visits (2) and makes blocked True.
+  - text: '4 1 False'
+    why: "'triage' appears twice in trace (at indices 0 and 2), so trace.count('triage') is 2."
+  - text: '4 2 True'
+    why: Although 4 hops is under max_hops=6, 'triage' has already reached max_visits=2, so the handoff is blocked.
+  - text: '5 2 True'
+    why: target has not been appended yet, so len(trace) is still 4.
+  hint_levels:
+  - Count the elements in trace and how many times 'triage' appears.
+  - Evaluate 4 >= 6 (False) or 2 >= 2 (True).
+  - Print len(trace), count, and the combined boolean.
+- id: st03
+  type: try
+  title: Enforce a tighter handoff step budget
+  task: Change max_hops from 6 to 4 so the 4-step trace prints STOP.
+  starter: |
+    max_hops = 6
+    trace = ["planner", "researcher", "coder", "reviewer"]
+    print("STOP" if len(trace) >= max_hops else "CONTINUE")
+  check:
+    stdout_line: 'STOP'
+- id: st04
+  type: code
+  title: Gate multi-agent handoffs with hop and visit limits
+  task: |
+    Write route_handoff(trace, target_agent, max_hops=6, max_agent_visits=2).
+    Raise ValueError("invalid handoff policy") if target_agent is not a non-empty stripped string,
+    max_hops <= 0, or max_agent_visits <= 0.
+    Copy trace without mutating it. Return {"allowed": False, "reason": ..., "trace": copy} with
+    reasons checked in order: "max_hops_exceeded" (len(trace) >= max_hops), "self_handoff"
+    (trace and trace[-1] == target_agent), "agent_visit_limit" (trace.count(target_agent) >= max_agent_visits).
+    Otherwise append target_agent and return {"allowed": True, "reason": "ok", "trace": updated_trace}.
+  exercise: exercises/practice.py
+  function: route_handoff
+  test_class: RouteHandoff
+  hint_levels:
+  - Validate target_agent, max_hops, and max_agent_visits first, and copy trace with list(trace).
+  - Check len(trace) >= max_hops before self_handoff and agent_visit_limit.
+  - Only append target_agent when all three checks pass.
+- id: st05
+  type: read
+  title: Compact episodic logs into bounded semantic memory
+  body: |
+    Keeping every raw tool payload in **episodic memory** rapidly crowds out instructions and
+    triggers context rot.
+    Production agents retain only the most recent episodic turns verbatim and promote durable facts
+    (user preferences, account IDs, resolved constraints) into deduplicated, versioned **semantic
+    memory**—performing **memory compaction** whenever total tokens approach the budget.
+- id: st06
+  type: predict
+  title: Keep the newest episodic turns inside a token budget
+  code: |
+    budget = 100
+    episodic = [("e1", 30), ("e2", 40), ("e3", 35)]
+    kept = []
+    used = 0
+    for eid, tok in reversed(episodic[-2:]):
+        if used + tok <= budget:
+            kept.append(eid)
+            used += tok
+    kept.reverse()
+    print(kept, used)
+  answer: 1
+  choices:
+  - text: "['e3', 'e2'] 75"
+    why: kept.reverse() restores chronological order, yielding ['e2', 'e3'].
+  - text: "['e2', 'e3'] 75"
+    why: Slicing [-2:] selects e2 and e3 (40 + 35 = 75 <= 100), and reversing restores chronological order.
+  - text: "['e1', 'e2'] 70"
+    why: episodic[-2:] selects the last two events (e2 and e3), dropping the oldest event e1.
+  - text: "['e1', 'e2', 'e3'] 105"
+    why: Only the last 2 events are inspected, keeping total tokens (75) under budget 100.
+  hint_levels:
+  - Check what episodic[-2:] slices from the 3-element list.
+  - Trace used = 0 -> +35 -> +40 = 75, both <= 100.
+  - Remember kept.reverse() runs before print().
+- id: st07
+  type: predict
+  title: Prevent stale versions from overwriting semantic facts
+  code: |
+    facts = {}
+    updates = [
+        ("region", "us-east", 1),
+        ("region", "eu-west", 2),
+        ("region", "ap-northeast", 1),
+    ]
+    for key, val, ver in updates:
+        if key not in facts or ver > facts[key][1]:
+            facts[key] = (val, ver)
+    print(facts["region"][0], facts["region"][1])
+  answer: 3
+  choices:
+  - text: 'ap-northeast 1'
+    why: Version 1 is not > version 2, so the stale third update is ignored.
+  - text: 'us-east 1'
+    why: The second update has version 2 > 1, replacing us-east with eu-west.
+  - text: 'eu-west 1'
+    why: facts['region'] stores both the value and its winning version (2).
+  - text: 'eu-west 2'
+    why: Version-gated merging keeps ('eu-west', 2) and rejects the out-of-order version 1 update.
+  hint_levels:
+  - Track facts['region'] after each tuple in updates.
+  - After tuple 2, facts['region'] is ('eu-west', 2).
+  - Tuple 3 checks 1 > 2, which is False.
+- id: st08
+  type: fix
+  title: Guard semantic fact merges against stale versions and retractions
+  task: |
+    Fix merge_semantic_facts(existing, incoming).
+    Both existing and incoming map fact keys to {"value": str | None, "version": int}.
+    Return a new dict keeping the higher version for each key, and delete any key whose winning
+    entry has "value" is None (a retraction tombstone).
+  starter: |
+    def merge_semantic_facts(existing, incoming):
+        merged = dict(existing)
+        for key, entry in incoming.items():
+            merged[key] = entry
+        return merged
+  solution: |
+    def merge_semantic_facts(existing, incoming):
+        merged = {
+            key: dict(entry)
+            for key, entry in existing.items()
+            if entry["value"] is not None
+        }
+        for key, entry in incoming.items():
+            current = merged.get(key)
+            if current is None or entry["version"] > current["version"]:
+                if entry["value"] is None:
+                    merged.pop(key, None)
+                else:
+                    merged[key] = dict(entry)
+        return merged
+  tests: |
+    existing = {
+        "tier": {"value": "pro", "version": 3},
+        "region": {"value": "us-east", "version": 2},
+    }
+    incoming = {
+        "tier": {"value": "free", "version": 1},
+        "region": {"value": None, "version": 3},
+        "locale": {"value": "en-US", "version": 1},
+    }
+    out = merge_semantic_facts(existing, incoming)
+    assert out == {
+        "tier": {"value": "pro", "version": 3},
+        "locale": {"value": "en-US", "version": 1},
+    }
+    assert "region" in existing
+  hint_levels:
+  - "Notice two bugs: older incoming versions overwrite newer existing ones, and None values are not removed."
+  - Check entry["version"] > current["version"] before updating a key.
+  - When a winning entry has value is None, remove the key from merged with pop(..., None).
+  explanation: |-
+    Comparing monotonic versions stops delayed or replayed updates from regressing memory state,
+    and dropping None tombstones lets users or workflows retract outdated facts cleanly.
+- id: st09
+  type: code
+  title: Compact episodic and semantic memory within a token budget
+  task: |
+    Write compact_memory(episodic_events, semantic_facts, token_budget, recent_keep=2).
+    Raise ValueError("invalid memory budget") if token_budget < 0 or recent_keep < 0.
+    Each event/fact is a dict with a "tokens" integer.
+    Walk episodic_events[-recent_keep:] (or [] when recent_keep == 0) from newest to oldest,
+    adding each event that fits within remaining token_budget, then reverse to preserve chronological
+    order. Next pack semantic_facts in order as long as each fits within remaining token_budget.
+    Return {"episodic": ..., "semantic": ..., "used_tokens": ..., "dropped_episodic": len(episodic_events) - len(kept_episodic)}.
+  exercise: exercises/practice.py
+  function: compact_memory
+  test_class: CompactMemory
+  hint_levels:
+  - Validate token_budget >= 0 and recent_keep >= 0 first.
+  - Slice episodic_events[-recent_keep:] only when recent_keep > 0, iterate reversed(...), then reverse kept_episodic.
+  - Pack semantic_facts sequentially using the remaining token_budget.
+- id: st10
+  type: read
+  title: Protect irreversible actions with HITL approval checkpoints
+  body: |
+    Not every tool call needs human review: read-only lookups and bounded low-risk writes can run
+    automatically.
+    High-impact operations—deletions, external money transfers, permission changes, or large writes—
+    must pause at an **approval gate** and persist a **checkpoint**. Once a human approves, the
+    runtime resumes from that saved checkpoint rather than re-running earlier side effects.
+- id: st11
+  type: predict
+  title: Classify tool calls by risk tier and write threshold
+  code: |
+    actions = [("read", 0), ("write", 50), ("write", 250), ("delete", 0)]
+    decisions = []
+    for kind, amt in actions:
+        if kind == "read" or (kind == "write" and amt <= 100):
+            decisions.append("auto")
+        else:
+            decisions.append("hitl")
+    print(decisions)
+  answer: 0
+  choices:
+  - text: "['auto', 'auto', 'hitl', 'hitl']"
+    why: Reads and writes <= 100 execute automatically, while writes > 100 and deletes pause for HITL.
+  - text: "['auto', 'hitl', 'hitl', 'hitl']"
+    why: The second action is a write with amt=50 <= 100, so it qualifies for 'auto'.
+  - text: "['auto', 'auto', 'auto', 'hitl']"
+    why: A write of 250 exceeds the 100 threshold and routes to 'hitl'.
+  - text: "['auto', 'auto', 'hitl', 'auto']"
+    why: delete is never read or write <= 100, so it falls into the else branch ('hitl').
+  hint_levels:
+  - Check each (kind, amt) pair against kind == "read" or (kind == "write" and amt <= 100).
+  - The first two tuples satisfy the condition; the last two fail it.
+  - Collect the four strings in order.
+- id: st12
+  type: parsons
+  title: Resume or pause a checkpointed high-risk step
+  task: Check whether the refund step has human approval, pausing if unapproved or resuming otherwise.
+  lines:
+  - 'steps = ["fetch", "refund", "notify"]'
+  - 'completed_idx, approval = 1, "approved"'
+  - 'if steps[completed_idx] == "refund" and approval != "approved":'
+  - '    print("PAUSED")'
+  - 'else:'
+  - '    print("RESUME:" + steps[completed_idx])'
+  expected_stdout: 'RESUME:refund'
+  accepted_orders:
+  - [1, 0, 2, 3, 4, 5]
+  hint_levels:
+  - Initialize steps and (completed_idx, approval) before checking the condition.
+  - Guard the high-risk "refund" step with if ... and approval != "approved":.
+  - Print "PAUSED" in the if branch and "RESUME:" + steps[completed_idx] in the else branch.
+- id: st13
+  type: code
+  title: Implement a fail-closed HITL approval gate
+  task: |
+    Write evaluate_hitl_gate(action, auto_write_limit=100.0, approval=None).
+    Raise ValueError("invalid gate input") if auto_write_limit < 0 or approval not in (None, "approved", "rejected").
+    action is a dict with "kind" and optional "amount" (default 0.0).
+    If kind == "read", return {"decision": "execute", "checkpoint_required": False, "reason": "read_only"}.
+    If kind == "write" and amount <= auto_write_limit, return {"decision": "execute", "checkpoint_required": False, "reason": "within_auto_limit"}.
+    For all other actions (high-value writes, deletes, external transfers, unknown kinds):
+    return "execute" ("human_approved") if approval == "approved", "rejected" ("human_rejected") if
+    approval == "rejected", or "pending_approval" ("requires_human_approval") otherwise, all with
+    checkpoint_required=True.
+  exercise: exercises/practice.py
+  function: evaluate_hitl_gate
+  test_class: EvaluateHitlGate
+  hint_levels:
+  - Validate auto_write_limit >= 0 and approval in (None, "approved", "rejected") first.
+  - Handle low-risk read and bounded write cases with checkpoint_required=False.
+  - Fail closed for everything else by checking approval == "approved", "rejected", or returning "pending_approval".
+- id: st14
+  type: predict
+  title: Skip completed side-effecting steps on checkpoint resume
+  code: |
+    steps = ["fetch", "charge", "email"]
+    checkpoint_done = {"fetch"}
+    ran = []
+    for step in steps:
+        if step not in checkpoint_done:
+            ran.append(step)
+    print(ran)
+  answer: 1
+  choices:
+  - text: "['fetch', 'charge', 'email']"
+    why: "'fetch' is already in checkpoint_done, so it is skipped when resuming."
+  - text: "['charge', 'email']"
+    why: Skipping steps recorded in checkpoint_done executes only remaining work ('charge' and 'email').
+  - text: "['fetch']"
+    why: The condition runs steps that are NOT in checkpoint_done.
+  - text: "['email']"
+    why: Neither 'charge' nor 'email' is in checkpoint_done, so both run.
+  hint_levels:
+  - Check membership in checkpoint_done = {"fetch"} for each step.
+  - "'fetch' is skipped; 'charge' and 'email' are not in checkpoint_done."
+  - Print the collected list ran.
+- id: st15
+  type: terminal
+  title: Trace handoffs, memory compaction, and HITL gates in your terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain bounded handoffs, memory compaction, and HITL checkpoints
+  prompt: In two to four English sentences, explain how handoff budgets prevent multi-agent loops,
+    how episodic-to-semantic memory compaction keeps context bounded, and why HITL gates pair with
+    checkpoints.
+  rubric:
+  - Explain that max_hops, self-handoff checks, and per-agent visit caps stop ping-pong loops.
+  - Explain that compaction retains recent episodic turns and deduplicated semantic facts within a token budget.
+  - Explain that HITL checkpoints pause high-risk actions for human review and resume without repeating completed steps.
+  model_answer: Bounded handoff budgets (`max_hops` and per-agent visit caps) stop ping-pong
+    delegation loops before token spend explodes. Episodic-to-semantic memory compaction preserves
+    only the newest raw turns alongside deduplicated, versioned facts so long workflows stay inside
+    the context budget. Checkpointed HITL approval gates pause high-risk or irreversible actions
+    until a human approves, then resume from the saved step index without duplicating
+    already-completed side effects.
+- id: st17
+  type: boss
+  title: Ship a safe multi-agent orchestrator
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  - st13
+  pass_rule: Answer at least four of five predict questions correctly and pass evaluate_hitl_gate in st13.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st07
+  - st11
+  - st14
+  vocab: true

@@ -1,0 +1,2 @@
+- find: pvc_class = "standard"
+  replace: pvc_class = "fast"

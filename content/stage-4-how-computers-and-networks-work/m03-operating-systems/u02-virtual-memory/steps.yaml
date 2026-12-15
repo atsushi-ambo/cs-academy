@@ -1,0 +1,287 @@
+unit: s4.m03.u02
+steps:
+- id: st01
+  type: read
+  title: Every process gets its own virtual address space
+  body: |
+    Two running processes can both have a variable at address `0x1000` without overwriting each other.
+    That works because programs use **virtual addresses**, and the CPU's **MMU** translates them into **physical addresses** in RAM using each process's **page table**.
+    Memory is divided into fixed-size **pages** (commonly 4096 bytes).
+- id: st02
+  type: predict
+  title: Splitting a virtual address into VPN and offset
+  code: |
+    page_size = 4096
+    vaddr = 8200
+    vpn, offset = divmod(vaddr, page_size)
+    print(vpn, offset)
+  choices:
+  - text: 2 8
+    why: 8200 = 2 * 4096 + 8, so virtual page number is 2 and offset is 8.
+  - text: 2 8200
+    why: offset is the remainder within the page (8200 % 4096 = 8).
+  - text: 1 4104
+    why: 4096 fits into 8200 twice (2 * 4096 = 8192).
+  - text: 8 2
+    why: divmod returns (quotient, remainder) = (vpn, offset).
+  answer: 0
+  hint_levels:
+  - Compute `8200 // 4096` for VPN.
+  - Compute `8200 % 4096` for offset.
+  - "`2 * 4096 = 8192`, leaving remainder `8`."
+- id: st03
+  type: read
+  title: Translating VPN to physical frame number (PFN)
+  body: |
+    The **page table** maps each **virtual page number (VPN)** to a **physical frame number (PFN)** plus permission bits (read/write/execute).
+    The physical address is `pfn * page_size + offset`.
+    Notice that the byte `offset` inside the page never changes during translation.
+- id: st04
+  type: predict
+  title: Computing a physical address
+  code: |
+    page_size = 4096
+    page_table = {0: 5, 1: 9, 2: 3}
+    vaddr = 4100
+    vpn, offset = divmod(vaddr, page_size)
+    paddr = page_table[vpn] * page_size + offset
+    print(vpn, paddr)
+  choices:
+  - text: 1 36868
+    why: 4100 is VPN 1, offset 4. Page table maps VPN 1 to PFN 9, and 9 * 4096 + 4 = 36868.
+  - text: 1 9
+    why: PFN 9 must be multiplied by page_size (4096) and added to offset 4.
+  - text: 0 20484
+    why: 4100 >= 4096, so VPN is 1, not 0.
+  - text: 1 36864
+    why: Don't forget to add the offset (4) to 9 * 4096 = 36864.
+  answer: 0
+  hint_levels:
+  - Split 4100 by 4096 to get `vpn=1, offset=4`.
+  - Look up `page_table[1]` -> `9`.
+  - Compute `9 * 4096 + 4 = 36868`.
+- id: st05
+  type: try
+  title: Map VPN 2 to physical frame 7
+  task: Update `page_table` so virtual address `8200` translates to physical address `28680` (`7 * 4096 + 8`).
+  starter: |
+    page_size = 4096
+    page_table = {0: 5, 1: 9, 2: 3}
+    vpn, offset = divmod(8200, page_size)
+    print(page_table[vpn] * page_size + offset)
+  check:
+    stdout_line: "28680"
+- id: st06
+  type: fix
+  title: Handle page faults on unmapped VPNs
+  task: |
+    `translate_addr(page_table, page_size, vaddr)` should return `("ok", paddr)` if `vpn` is in `page_table`, or `("page_fault", vpn)` if not.
+    Fix the bug where it forgets to add `offset` to `pfn * page_size`.
+  starter: |
+    def translate_addr(page_table, page_size, vaddr):
+        vpn, offset = divmod(vaddr, page_size)
+        if vpn not in page_table:
+            return ("page_fault", vpn)
+        return ("ok", page_table[vpn] * page_size)
+  solution: |
+    def translate_addr(page_table, page_size, vaddr):
+        vpn, offset = divmod(vaddr, page_size)
+        if vpn not in page_table:
+            return ("page_fault", vpn)
+        return ("ok", page_table[vpn] * page_size + offset)
+  tests: |
+    pt = {0: 4, 2: 1}
+    assert translate_addr(pt, 4096, 100) == ("ok", 4 * 4096 + 100)
+    assert translate_addr(pt, 4096, 8200) == ("ok", 4096 + 8)
+    assert translate_addr(pt, 4096, 4096) == ("page_fault", 1)
+  hint_levels:
+  - The physical address needs both the frame base and the byte offset inside the page.
+  - Check the return statement when `vpn` is found.
+  - Return `("ok", page_table[vpn] * page_size + offset)`.
+  explanation: Translation replaces the VPN with the PFN while preserving the lower offset bits verbatim.
+- id: st07
+  type: read
+  title: Process isolation through separate page tables
+  body: |
+    Each process has its own page table.
+    Process A's VPN `0` can point to physical frame `12`, while Process B's VPN `0` points to physical frame `45`.
+    Neither process can read the other's private frames because the MMU only translates through the currently running process's page table.
+- id: st08
+  type: predict
+  title: Same virtual address, different physical frames
+  code: |
+    ram = {12 * 100 + 5: "secretA", 45 * 100 + 5: "secretB"}
+    pt_a = {0: 12}
+    pt_b = {0: 45}
+    vaddr = 5
+    val_a = ram[pt_a[vaddr // 100] * 100 + vaddr % 100]
+    val_b = ram[pt_b[vaddr // 100] * 100 + vaddr % 100]
+    print(val_a, val_b)
+  choices:
+  - text: secretA secretB
+    why: The same virtual address 5 maps to frame 12 for A and frame 45 for B.
+  - text: secretA secretA
+    why: Each process uses its own page table, so they reach different physical frames.
+  - text: secretB secretA
+    why: pt_a maps VPN 0 to frame 12 ("secretA") and pt_b maps VPN 0 to frame 45 ("secretB").
+  - text: 12 45
+    why: The code reads the strings stored in `ram`, not the frame numbers.
+  answer: 0
+  hint_levels:
+  - Compute the physical address for `pt_a` and `pt_b` with `vaddr = 5`.
+  - Look up `1205` and `4505` in `ram`.
+  - Output is `secretA secretB`.
+- id: st09
+  type: parsons
+  title: Check a TLB cache before the page table
+  task: Arrange all lines to check `tlb` first, fall back to `page_table` on miss, and print `"miss"` and the PFN `7`.
+  lines:
+  - "tlb = {0: 2}"
+  - "page_table = {0: 2, 1: 7}"
+  - vpn = 1
+  - hit = vpn in tlb
+  - pfn = tlb[vpn] if hit else page_table[vpn]
+  - print("hit" if hit else "miss", pfn)
+  expected_stdout: miss 7
+  accepted_orders:
+  - [1, 0, 2, 3, 4, 5]
+  - [0, 2, 1, 3, 4, 5]
+  - [2, 0, 1, 3, 4, 5]
+  hint_levels:
+  - Define `tlb`, `page_table`, and `vpn` before checking `hit = vpn in tlb`.
+  - Compute `pfn` using `hit`, then print the result.
+  - VPN 1 is absent from `tlb`, so it prints `miss 7`.
+- id: st10
+  type: code
+  title: Translate with read/write permission checks
+  task: |
+    Write `mmu_translate(page_table, page_size, vaddr, write=False)` where `page_table` maps `vpn -> (pfn, writable)` (`writable` is a bool).
+    - Compute `vpn, offset = divmod(vaddr, page_size)`.
+    - If `vpn` is not in `page_table`, return `("page_fault", None)`.
+    - If `write` is `True` and `not writable`, return `("protection_fault", None)`.
+    - Otherwise return `("ok", pfn * page_size + offset)`.
+  exercise: exercises/practice.py
+  function: mmu_translate
+  test_class: MmuTranslate
+  hint_levels:
+  - Use `divmod(vaddr, page_size)` to get `vpn` and `offset`.
+  - Check `vpn not in page_table` first, then unpack `pfn, writable = page_table[vpn]`.
+  - If `write and not writable`, return `("protection_fault", None)`; else return `("ok", pfn * page_size + offset)`.
+  explanation: The MMU enforces both presence (page faults) and memory protection bits (protection faults) on every memory access in O(1) time.
+- id: st11
+  type: read
+  title: The TLB caches recent translations
+  body: |
+    Looking up a page table in RAM on every memory access would double memory latency.
+    The CPU keeps a small hardware cache called the **TLB** (Translation Lookaside Buffer) storing recent `VPN -> PFN` entries.
+    A TLB hit avoids reading the page table from RAM; a TLB miss fetches the entry from the page table and inserts it into the TLB (evicting an older entry if full).
+- id: st12
+  type: predict
+  title: Counting TLB hits across sequential accesses
+  code: |
+    page_size = 4096
+    tlb = set()
+    hits = 0
+    for vaddr in [100, 104, 108, 5000]:
+        vpn = vaddr // page_size
+        if vpn in tlb:
+            hits += 1
+        else:
+            tlb.add(vpn)
+    print(hits, len(tlb))
+  choices:
+  - text: 2 2
+    why: 100 misses (loads VPN 0), 104 and 108 hit VPN 0 (2 hits), 5000 misses (loads VPN 1) -> 2 hits, 2 TLB entries.
+  - text: 3 2
+    why: The first access to VPN 0 (100) is a cold miss, leaving 2 hits (104 and 108).
+  - text: 0 4
+    why: 100, 104, and 108 all share VPN 0, so only 2 distinct VPNs are cached.
+  - text: 2 1
+    why: 5000 is on VPN 1, so tlb ends with {0, 1} (length 2).
+  answer: 0
+  hint_levels:
+  - Compute `vaddr // 4096` for each of `[100, 104, 108, 5000]`.
+  - The VPN sequence is `0, 0, 0, 1`.
+  - First 0 misses, next two 0s hit (hits=2), 1 misses (len(tlb)=2).
+- id: st13
+  type: code
+  title: Simulate a FIFO TLB
+  task: |
+    Write `simulate_tlb(vaddrs, page_size, capacity)` where `vaddrs` is a list of virtual addresses and `capacity >= 1` is the maximum number of VPNs the TLB holds.
+    Use FIFO eviction: when a VPN misses and the TLB is full, evict the oldest inserted VPN before inserting the new one.
+    Return a tuple `(hits, misses)`.
+  exercise: exercises/practice.py
+  function: simulate_tlb
+  test_class: SimulateTlb
+  hint_levels:
+  - Maintain a list `tlb = []` storing VPNs in insertion order.
+  - For each `vaddr`, compute `vpn = vaddr // page_size`. If `vpn in tlb`, increment `hits`; else increment `misses`, pop index 0 if `len(tlb) == capacity`, and append `vpn`.
+  - Return `(hits, misses)`.
+  explanation: Spatial locality keeps nearby accesses on the same VPN, giving high TLB hit rates even with a tiny capacity.
+- id: st14
+  type: read
+  title: Demand paging and swap
+  body: |
+    When a **page fault** occurs for a valid address whose page is not yet in RAM (for example, lazily loaded from a binary or swap file), the OS kernel pauses the process, loads the page into a free physical frame, updates the page table, and restarts the instruction.
+- id: st15
+  type: predict
+  title: Page fault triggers lazy load
+  code: |
+    page_table = {0: 10}
+    next_frame = 11
+    faults = 0
+    for vpn in [0, 2, 2]:
+        if vpn not in page_table:
+            faults += 1
+            page_table[vpn] = next_frame
+            next_frame += 1
+    print(faults, page_table[2])
+  choices:
+  - text: 1 11
+    why: VPN 0 is already mapped; the first access to VPN 2 faults and maps it to frame 11; the second access hits.
+  - text: 2 12
+    why: After the first fault maps VPN 2 to 11, the second access to VPN 2 does not fault.
+  - text: 1 10
+    why: Frame 10 belongs to VPN 0; VPN 2 gets next_frame = 11.
+  - text: 0 11
+    why: VPN 2 starts absent from page_table, so 1 fault occurs.
+  answer: 0
+  hint_levels:
+  - Trace `vpn = 0`, then `vpn = 2`, then `vpn = 2` again.
+  - Only the first `vpn = 2` is missing from `page_table`.
+  - "`faults` is 1 and `page_table[2]` is 11."
+- id: st16
+  type: terminal
+  title: "At home: inspect OS page size and process memory"
+  guide: handson.md
+  check: Check your machine's hardware page size and inspect a running Python process's virtual memory footprint.
+- id: st17
+  type: explain
+  title: Explain why two processes can share virtual address 0x1000
+  prompt: Write 2-4 English sentences explaining how virtual memory lets two processes both use address 0x1000 safely and what happens if one tries to write to a read-only page.
+  rubric:
+  - Explain that each process has its own page table mapping virtual pages to distinct physical frames.
+  - State that the MMU translates virtual addresses using the active process's page table.
+  - Explain that writing to a read-only page triggers a protection fault (often resulting in SIGSEGV).
+  model_answer: Each process has its own page table, so virtual address 0x1000 in Process A and Process B can map to completely different physical frames in RAM. The CPU's MMU translates every memory access through the active process's page table, keeping them isolated. If a process tries to write to a page marked read-only, the MMU raises a protection fault and the OS typically terminates it with a segmentation fault.
+- id: st18
+  type: boss
+  title: "Unit challenge: Virtual memory"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

@@ -1,0 +1,2 @@
+- find: image = "ghcr.io/team/triage-api:latest"
+  replace: image = "ghcr.io/team/triage-api:sha-9f2c1a"

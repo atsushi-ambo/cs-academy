@@ -1,0 +1,2 @@
+- find: window_start = event_time // window_size
+  replace: window_start = (event_time // window_size) * window_size

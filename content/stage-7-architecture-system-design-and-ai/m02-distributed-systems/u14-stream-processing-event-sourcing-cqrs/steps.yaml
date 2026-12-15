@@ -1,0 +1,373 @@
+unit: s7.m02.u14
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Event time vs processing time in stream windowing
+  body: |
+    In **stream processing**, data arrives continuously with no fixed end.
+    To compute metrics like "orders per minute," processors slice time into **tumbling windows**—fixed-length, non-overlapping buckets such as `[0, 60)`, `[60, 120)`, `[120, 180)`.
+    Crucially, an event that occurred at `event_time = 55` might be delayed in a mobile network and arrive at `processing_time = 64`.
+    Bucketing by **event time** `(event_time // window_size) * window_size` places it in the correct `[0, 60)` window, even if it arrives late or gets replayed hours later!
+- id: st02
+  type: read
+  title: Watermarks and late-arriving events
+  body: |
+    Because network delays are unbounded, a stream processor cannot wait forever before emitting a window's result.
+    Instead, it tracks a **watermark** `W`—a heuristic timestamp asserting "we expect no more events with `event_time < W`."
+    Once `W` passes a window's end time, the processor emits the aggregate. If a straggler arrives *after* the watermark, the processor either drops it, routes it to a side output, or emits a correction update.
+- id: st03
+  type: predict
+  title: Assigning late events to tumbling windows by event time
+  code: |
+    window_size = 10
+    events = [(5, 100), (12, 50), (9, 25)]
+    totals = {}
+    for event_time, amount in events:
+        bucket = (event_time // window_size) * window_size
+        totals[bucket] = totals.get(bucket, 0) + amount
+    print(totals[0], totals[10])
+  answer: 1
+  choices:
+  - text: 100 75
+    why: The late event at event_time=9 belongs to bucket (9 // 10) * 10 = 0, not 10!
+  - text: 125 50
+    why: Events at t=5 (100) and t=9 (25) both land in bucket 0 (125); t=12 lands in bucket 10 (50).
+  - text: 100 50
+    why: The third event (9, 25) is added to totals[0], making it 125.
+  - text: 175 0
+    why: Event t=12 maps to bucket (12 // 10) * 10 = 10, not 0.
+  hint_levels:
+  - Compute (event_time // 10) * 10 for 5 (-> 0), 12 (-> 10), and 9 (-> 0).
+  - "Sum bucket 0: 100 + 25 = 125; bucket 10: 50."
+  - The script prints 125 50.
+- id: st04
+  type: try
+  title: Compute the tumbling window start timestamp
+  task: Multiply (event_time // window_size) by window_size so event_time=27 prints window start 20 instead of 2.
+  starter: |
+    event_time = 27
+    window_size = 10
+    window_start = event_time // window_size
+    print(window_start)
+  check:
+    stdout_line: '20'
+- id: st05
+  type: code
+  title: Aggregate a stream into event-time tumbling windows
+  task: |
+    Write tumble_window_sum(events, window_size).
+    events is a list of (event_time, amount) tuples where event_time is a non-negative int and window_size is a positive int.
+    Assign each event to bucket = (event_time // window_size) * window_size and sum amounts per bucket.
+    Return a dict mapping window_start -> total_amount (omitting windows with no events).
+    Return {} if events is empty. Keep events unchanged.
+  exercise: exercises/practice.py
+  function: tumble_window_sum
+  test_class: TumbleWindowSum
+  hint_levels:
+  - Initialize an empty dict totals = {}.
+  - For each event_time, amount in events, compute bucket = (event_time // window_size) * window_size.
+  - Update totals[bucket] = totals.get(bucket, 0) + amount and return totals.
+- id: st06
+  type: predict
+  title: Rebuilding account balance with event sourcing
+  code: |
+    events = [
+        {"type": "deposit", "amount": 100},
+        {"type": "withdraw", "amount": 40},
+        {"type": "withdraw", "amount": 90},
+        {"type": "deposit", "amount": 20},
+    ]
+    balance = 0
+    for ev in events:
+        if ev["type"] == "deposit":
+            balance += ev["amount"]
+        elif ev["type"] == "withdraw" and balance >= ev["amount"]:
+            balance -= ev["amount"]
+    print(balance)
+  answer: 2
+  choices:
+  - text: '-10'
+    why: The guard balance >= ev["amount"] rejects the 90 withdrawal when balance is 60.
+  - text: '60'
+    why: After the rejected 90 withdrawal, the final deposit of 20 brings balance to 80.
+  - text: '80'
+    why: 0 + 100 = 100, - 40 = 60, 90 is rejected (60 < 90), + 20 = 80.
+  - text: '120'
+    why: The valid withdrawal of 40 is subtracted from 100 before the final deposit.
+  hint_levels:
+  - "Trace balance step by step: 0 -> 100 -> 60."
+  - "At {\"type\": \"withdraw\", \"amount\": 90}, 60 >= 90 is False, so balance stays 60."
+  - "Final deposit adds 20: 60 + 20 = 80."
+- id: st07
+  type: fix
+  title: Drop events older than the watermark
+  task: |
+    Fix filter_by_watermark(events, watermark).
+    events is a list of (event_time, payload) tuples.
+    Return a new list keeping only events where event_time >= watermark.
+  starter: |
+    def filter_by_watermark(events, watermark):
+        return [(t, p) for t, p in events if t > watermark]
+  solution: |
+    def filter_by_watermark(events, watermark):
+        return [(t, p) for t, p in events if t >= watermark]
+  tests: |
+    assert filter_by_watermark([(8, "a"), (10, "b"), (12, "c")], 10) == [(10, "b"), (12, "c")]
+    assert filter_by_watermark([(5, "late")], 10) == []
+  hint_levels:
+  - Events right at the watermark boundary (event_time == watermark) are on time, not late.
+  - The starter code uses strict >, accidentally dropping events with t == watermark.
+  - Change t > watermark to t >= watermark.
+  explanation: |-
+    Including event_time == watermark keeps boundary events while filtering out truly late arrivals with event_time < watermark.
+    Filtering n events runs in O(n) time and O(n) space.
+- id: st08
+  type: read
+  title: Event sourcing and CQRS
+  body: |
+    In **event sourcing**, instead of overwriting rows in place, the system stores an immutable append-only log of domain events (`AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`).
+    Current state is simply a deterministic **fold (reduce)** over that event log!
+    Pairing event sourcing with **CQRS (Command Query Responsibility Segregation)** separates the write side (validating commands and appending events) from one or more read-side **projections** (specialized materialized views optimized for fast queries, search, or dashboards).
+- id: st09
+  type: predict
+  title: Two CQRS projections derived from the same event log
+  code: |
+    events = [
+        ("order_placed", "u1", 50),
+        ("order_placed", "u2", 30),
+        ("order_placed", "u1", 20),
+    ]
+    spend_by_user = {}
+    order_count = 0
+    for _, user, amt in events:
+        spend_by_user[user] = spend_by_user.get(user, 0) + amt
+        order_count += 1
+    print(spend_by_user["u1"], order_count)
+  answer: 0
+  choices:
+  - text: 70 3
+    why: The user-spend read model sums u1's orders (50 + 20 = 70), while the global counter counts all 3 orders.
+  - text: 50 3
+    why: u1 placed two orders (50 and 20), totaling 70.
+  - text: 70 2
+    why: order_count increments on every event (3 total), not unique users.
+  - text: 100 3
+    why: 100 is total spend across both u1 and u2, whereas spend_by_user["u1"] is 70.
+  hint_levels:
+  - "Sum amounts for \"u1\": 50 + 20 = 70."
+  - "Count total events: 3."
+  - The script prints 70 3.
+- id: st10
+  type: parsons
+  title: Skip duplicate events using a processed-ID set
+  task: Arrange the lines to apply payment deltas idempotently while skipping duplicate event IDs and print the final balance.
+  lines:
+  - 'events = [("e1", 50), ("e1", 50), ("e2", 25)]'
+  - 'seen = set()'
+  - 'balance = 0'
+  - 'for eid, delta in events:'
+  - '    if eid not in seen:'
+  - '        seen.add(eid)'
+  - '        balance += delta'
+  - 'print(balance)'
+  expected_stdout: '75'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 6
+    - 5
+    - 7
+  hint_levels:
+  - Initialize events, seen = set(), and balance = 0 before the loop.
+  - Inside the loop, check if eid not in seen before adding eid to seen and updating balance.
+  - Print balance (75, since duplicate "e1" is applied only once).
+- id: st11
+  type: code
+  title: Rebuild account state from an event-sourcing log
+  task: |
+    Write rebuild_account_state(events).
+    events is a list of dicts, each with "type" ("deposit" or "withdraw") and "amount" (positive int).
+    Start with balance = 0 and applied = 0.
+    Process events in order:
+    - If type == "deposit": add amount to balance and increment applied by 1.
+    - If type == "withdraw": if balance >= amount, subtract amount from balance and increment applied by 1; otherwise ignore the event.
+    Return {"balance": balance, "applied": applied}. Keep events unchanged.
+  exercise: exercises/practice.py
+  function: rebuild_account_state
+  test_class: RebuildAccountState
+  hint_levels:
+  - Initialize balance = 0 and applied = 0.
+  - For each event, handle "deposit" unconditionally and "withdraw" only when balance >= event["amount"].
+  - "Return {\"balance\": balance, \"applied\": applied}."
+- id: st12
+  type: read
+  title: At-least-once delivery + idempotency = effectively-once
+  body: |
+    In a distributed network, **exact-once delivery** at the transport layer is impossible because a sender cannot tell whether an acknowledgement was lost after the receiver processed a message.
+    Instead, reliable stream processors combine **at-least-once delivery** (retry until acknowledged) with **idempotent consumers**:
+    - Every event carries a unique `event_id` (or idempotency key).
+    - The consumer records each processed `event_id` atomically alongside its state update (e.g., in the same database transaction).
+    - If a redelivered duplicate arrives, the consumer sees `event_id in processed_ids` and skips it—achieving **effectively-once** semantics!
+- id: st13
+  type: predict
+  title: Deduplicating redelivered payment events
+  code: |
+    balances = {"u1": 100}
+    processed = {"ev-1"}
+    incoming = [
+        {"event_id": "ev-1", "account": "u1", "delta": -30},
+        {"event_id": "ev-2", "account": "u1", "delta": -30},
+        {"event_id": "ev-2", "account": "u1", "delta": -30},
+    ]
+    for ev in incoming:
+        if ev["event_id"] not in processed:
+            balances[ev["account"]] = balances.get(ev["account"], 0) + ev["delta"]
+            processed.add(ev["event_id"])
+    print(balances["u1"], len(processed))
+  answer: 1
+  choices:
+  - text: 40 2
+    why: ev-1 was already in processed, so only ev-2 is applied once (100 - 30 = 70).
+  - text: 70 2
+    why: ev-1 is skipped (already processed), ev-2 applies once (-30 -> 70), and the second ev-2 is skipped.
+  - text: 10 3
+    why: Duplicate event IDs are skipped and sets only store unique IDs.
+  - text: 70 3
+    why: processed is a set containing only {"ev-1", "ev-2"}, so len(processed) is 2.
+  hint_levels:
+  - ev-1 is already in processed, so it is skipped.
+  - The first ev-2 updates balances["u1"] from 100 to 70 and adds "ev-2" to processed.
+  - The second ev-2 is skipped, leaving balance 70 and len(processed) == 2.
+- id: st14
+  type: fix
+  title: Record event_id after applying an idempotent update
+  task: |
+    Fix process_once(processed_ids, event_id, fn).
+    If event_id is already in processed_ids, return False without calling fn().
+    Otherwise call fn(), add event_id to processed_ids, and return True.
+  starter: |
+    def process_once(processed_ids, event_id, fn):
+        if event_id in processed_ids:
+            return False
+        fn()
+        return True
+  solution: |
+    def process_once(processed_ids, event_id, fn):
+        if event_id in processed_ids:
+            return False
+        fn()
+        processed_ids.add(event_id)
+        return True
+  tests: |
+    seen = set()
+    calls = []
+    assert process_once(seen, "e1", lambda: calls.append(1)) is True
+    assert process_once(seen, "e1", lambda: calls.append(1)) is False
+    assert calls == [1]
+  hint_levels:
+  - Look at what the starter code forgets to do after calling fn().
+  - Because event_id is never added to processed_ids, a duplicate call runs fn() again!
+  - Add processed_ids.add(event_id) before returning True.
+  explanation: |-
+    Recording event_id in processed_ids ensures subsequent retries of the same event become safe no-ops.
+    Set lookup and insertion run in O(1) average time and O(1) extra space per unique event.
+- id: st15
+  type: predict
+  title: Why idempotency beats non-idempotent retries
+  code: |
+    # Non-idempotent retry vs idempotent set-state retry
+    counter_retries = 0
+    for _ in range(3):
+        counter_retries += 10
+    status = "pending"
+    for _ in range(3):
+        status = "paid"
+    print(counter_retries, status)
+  answer: 0
+  choices:
+  - text: 30 paid
+    why: Retrying an unguarded increment (+= 10) triples the charge to 30, whereas setting status="paid" is naturally idempotent.
+  - text: 10 paid
+    why: The loop runs 3 times without deduplication, so counter_retries reaches 30.
+  - text: 30 pending
+    why: status is set to "paid" on every iteration.
+  - text: 10 pending
+    why: counter_retries becomes 30 and status becomes "paid".
+  hint_levels:
+  - "Trace the first loop: 0 + 10 + 10 + 10 = 30."
+  - "Trace the second loop: assigning status = \"paid\" three times still leaves \"paid\"."
+  - The script prints 30 paid.
+- id: st16
+  type: code
+  title: Apply payment events idempotently
+  task: |
+    Write apply_idempotent_payments(balances, processed_ids, events).
+    balances is a dict mapping account (str) -> int balance.
+    processed_ids is a set of already-processed event_id strings.
+    events is a list of dicts, each with "event_id" (str), "account" (str), and "delta" (int).
+    Work on copies of balances and processed_ids so inputs are not mutated.
+    For each event in order:
+    - If event["event_id"] is already in new_processed, skip it.
+    - Otherwise add event["delta"] to new_balances[account] (defaulting missing accounts to 0) and add event["event_id"] to new_processed.
+    Return (new_balances, new_processed).
+  exercise: exercises/practice.py
+  function: apply_idempotent_payments
+  test_class: ApplyIdempotentPayments
+  hint_levels:
+  - "Copy both inputs: new_balances = dict(balances) and new_processed = set(processed_ids)."
+  - For each event, check if event["event_id"] in new_processed; if so, continue.
+  - Update new_balances[acct] = new_balances.get(acct, 0) + event["delta"] and new_processed.add(eid), then return (new_balances, new_processed).
+- id: st17
+  type: terminal
+  title: Simulate event-time windowing and idempotent event sourcing
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain event sourcing, CQRS, and effectively-once processing
+  prompt: In two to four English sentences, explain why stream windows should use event time rather than processing time, how event sourcing and CQRS separate writes from read views, and how idempotency achieves effectively-once processing.
+  rubric:
+  - Explain that event time assigns delayed or replayed events to the window when they actually occurred (with watermarks handling late arrivals).
+  - Explain that event sourcing stores an immutable append-only event log while CQRS builds tailored read projections from it.
+  - Explain that combining at-least-once delivery with idempotency keys / deduplication prevents duplicate side effects.
+  model_answer: Stream processors should bucket tumbling windows by event time (using watermarks to bound late arrivals) so delayed or replayed events land in the window when they actually occurred. Event sourcing persists an immutable log of domain events as the source of truth, and CQRS derives separate read-optimized views by folding that log. Finally, because networks cannot guarantee exact-once delivery, systems pair at-least-once retries with idempotent deduplication keys to achieve effectively-once state updates.
+- id: st19
+  type: boss
+  title: Stream processing and event sourcing challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the idempotent payment processor code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

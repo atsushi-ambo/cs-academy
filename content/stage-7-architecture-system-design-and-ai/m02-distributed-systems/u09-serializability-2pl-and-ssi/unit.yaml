@@ -1,0 +1,50 @@
+id: s7.m02.u09
+title: 'Serializability: 2PL and Serializable Snapshot Isolation'
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u08
+objectives:
+- Contrast pessimistic Two-Phase Locking (2PL) with optimistic Serializable Snapshot Isolation (SSI).
+- Implement shared/exclusive lock acquisition and lock upgrades in a 2PL lock table.
+- Detect deadlocks by finding cycles in a transaction wait-for graph.
+- Detect dangerous rw-antidependency structures in Serializable Snapshot Isolation (SSI).
+skills:
+- distributed.serializability
+- distributed.two-phase-locking
+- distributed.ssi
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python standard types (sets and mappings)
+  url: https://docs.python.org/3/library/stdtypes.html
+- kind: official_doc
+  title: Python data structures tutorial
+  url: https://docs.python.org/3/tutorial/datastructures.html
+vocab:
+- en: serializability
+  ja: 直列化可能性（並行トランザクションの結果が何らかの直列実行と同じになる最強の分離保証）
+- en: two-phase locking (2PL)
+  ja: 2相ロッキング（読み取り共有ロック・書き込み排他ロックで競合を防ぐ悲観的制御）
+- en: shared lock (S-lock)
+  ja: 共有ロック（複数の読み取りトランザクションが同時に保持できるロック）
+- en: exclusive lock (X-lock)
+  ja: 排他ロック（他の読み書きをすべてブロックする書き込み用ロック）
+- en: deadlock
+  ja: デッドロック（複数のトランザクションが互いのロック解放を待ち合って停止する状態）
+- en: wait-for graph
+  ja: 待ちグラフ（トランザクション間のロック待ち依存関係を表す有向グラフ）
+- en: Serializable Snapshot Isolation (SSI)
+  ja: 直列化可能スナップショット分離（SIに競合検知を加えて直列化可能性を保証する楽観的手法）
+- en: rw-antidependency
+  ja: 読み書き逆依存（あるトランザクションが読んだ行を並行トランザクションが後から書き換える関係）

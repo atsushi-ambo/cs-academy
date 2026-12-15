@@ -1,0 +1,275 @@
+unit: s6.m04.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: VPCs, subnets, and AWS IP reservations
+  body: |
+    An Amazon VPC is your isolated virtual network with a CIDR block such as `10.0.0.0/16`.
+    Inside a VPC, you carve out smaller subnets (such as `10.0.1.0/24`) in specific Availability Zones.
+    In every AWS VPC subnet, AWS reserves **5 IP addresses** (network address, VPC router, DNS server, future use, and broadcast), so a `/24` subnet with 256 total addresses has `256 - 5 = 251` usable IPs.
+- id: st02
+  type: predict
+  title: Count AWS-usable IPs in a /28 subnet
+  code: |
+    import ipaddress
+    net = ipaddress.ip_network("10.0.1.0/28")
+    print(net.num_addresses - 5)
+  choices:
+  - text: '16'
+    why: 16 is the total address count before subtracting the 5 AWS-reserved IPs.
+  - text: '11'
+    why: A /28 has 2^(32-28) = 16 addresses, and 16 - 5 = 11 usable IPs in AWS.
+  - text: '14'
+    why: Standard networking reserves 2 IPs, while AWS VPC subnets reserve 5.
+  - text: '251'
+    why: 251 is for a /24 subnet, not a /28 subnet.
+  answer: 1
+  hint_levels:
+  - A /28 has 2**(32 - 28) = 16 total addresses.
+  - Subtract the 5 AWS-reserved addresses.
+  - 16 - 5 = 11.
+- id: st03
+  type: try
+  title: Place an IP inside the private subnet
+  task: Change ip so it belongs to 10.0.2.0/24 and the script prints "True".
+  starter: |
+    import ipaddress
+    subnet = ipaddress.ip_network("10.0.2.0/24")
+    ip = ipaddress.ip_address("10.0.1.15")
+    print(ip in subnet)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: read
+  title: IAM policy evaluation precedence
+  body: |
+    AWS IAM evaluates all policy statements that match a requested `(action, resource)` pair using three rules:
+    1. Start with **Implicit Deny** (if nothing allows the request, it is denied).
+    2. An **Allow** statement permits the request—unless overridden.
+    3. An **Explicit Deny** always overrides any `Allow`.
+- id: st05
+  type: predict
+  title: Explicit Deny overrides Allow
+  code: |
+    effects = ["Allow", "Deny"]
+    if "Deny" in effects:
+        decision = "deny"
+    elif "Allow" in effects:
+        decision = "allow"
+    else:
+        decision = "deny"
+    print(decision)
+  choices:
+  - text: allow
+    why: An explicit Deny always overrides Allow in IAM.
+  - text: deny
+    why: Because "Deny" is in effects, the first branch runs and prints "deny".
+  - text: Allow
+    why: The output is lowercase "deny", not "Allow".
+  - text: None
+    why: Every branch sets decision to a string.
+  answer: 1
+  hint_levels:
+  - 'Check the first if condition: "Deny" in effects.'
+  - '"Deny" is present in ["Allow", "Deny"].'
+  - Therefore decision is "deny".
+- id: st06
+  type: predict
+  title: Implicit Deny when no statement matches
+  code: |
+    matched = []
+    decision = "deny" if "Deny" in matched else ("allow" if "Allow" in matched else "deny")
+    print(decision)
+  choices:
+  - text: allow
+    why: No Allow statement matched the request.
+  - text: deny
+    why: With no matching statements, IAM defaults to Implicit Deny.
+  - text: empty
+    why: The code returns "deny", not "empty".
+  - text: '[]'
+    why: It prints decision, not matched.
+  answer: 1
+  hint_levels:
+  - '"Deny" in [] is False.'
+  - '"Allow" in [] is also False.'
+  - The else branch selects "deny".
+- id: st07
+  type: fix
+  title: Fix IAM wildcard action matching
+  task: |
+    Fix action_matches(pattern, action). A pattern matches an action if pattern == "*"
+    or pattern == action, or if pattern ends with "*" (like "s3:*") and action starts
+    with pattern[:-1].
+  starter: |
+    def action_matches(pattern, action):
+        return pattern == action
+  solution: |
+    def action_matches(pattern, action):
+        if pattern == "*":
+            return True
+        if pattern.endswith("*"):
+            return action.startswith(pattern[:-1])
+        return pattern == action
+  tests: |
+    assert action_matches("s3:GetObject", "s3:GetObject") is True
+    assert action_matches("s3:*", "s3:PutObject") is True
+    assert action_matches("s3:*", "ec2:RunInstances") is False
+    assert action_matches("*", "rds:DescribeDBInstances") is True
+  hint_levels:
+  - Handle "*" and trailing-wildcard patterns like "s3:*".
+  - If pattern.endswith("*"), check action.startswith(pattern[:-1]).
+  - Fall back to exact equality pattern == action.
+  explanation: IAM actions support exact matches and prefix wildcards ending with "*".
+- id: st08
+  type: parsons
+  title: Check whether a Security Group port range matches
+  task: Arrange the lines so they check if port 443 falls within [443, 443] and print "True".
+  lines:
+  - 'rule = {"from_port": 443, "to_port": 443}'
+  - port = 443
+  - allowed = rule["from_port"] <= port <= rule["to_port"]
+  - print(allowed)
+  expected_stdout: 'True'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st09
+  type: code
+  title: Compute AWS-usable IPs and check subnet membership
+  task: |
+    Implement ip_in_subnet(ip, cidr).
+    Use Python's ipaddress module inside the function.
+    Return True if ip belongs to cidr (with strict=False on ip_network), else False.
+  exercise: exercises/practice.py
+  function: ip_in_subnet
+  test_class: IpInSubnet
+  hint_levels:
+  - Import ipaddress inside the function.
+  - Parse the CIDR with ipaddress.ip_network(cidr, strict=False).
+  - Return ipaddress.ip_address(ip) in network.
+- id: st10
+  type: read
+  title: Security Groups as stateful allow firewalls
+  body: |
+    An AWS Security Group contains only **allow** rules (no deny rules).
+    An ingress rule specifies a protocol (e.g. `"tcp"`), a port range (`from_port` to `to_port`), and a `source_cidr` (e.g. `"10.0.0.0/16"`).
+    Because Security Groups are **stateful**, return traffic for an allowed inbound connection is automatically permitted.
+- id: st11
+  type: predict
+  title: Security Group rule matches protocol, port, and CIDR
+  code: |
+    import ipaddress
+    rule = {"protocol": "tcp", "from_port": 80, "to_port": 443, "source_cidr": "10.0.0.0/16"}
+    ok = (
+        rule["protocol"] == "tcp"
+        and rule["from_port"] <= 443 <= rule["to_port"]
+        and ipaddress.ip_address("10.0.5.9") in ipaddress.ip_network(rule["source_cidr"])
+    )
+    print(ok)
+  choices:
+  - text: 'False'
+    why: Protocol is tcp, 443 is in [80, 443], and 10.0.5.9 is inside 10.0.0.0/16.
+  - text: 'True'
+    why: All three Security Group conditions hold.
+  - text: '443'
+    why: ok is a boolean result.
+  - text: tcp
+    why: The expression prints the boolean ok.
+  answer: 1
+  hint_levels:
+  - Check protocol == "tcp" (True).
+  - Check 80 <= 443 <= 443 (True) and 10.0.5.9 in 10.0.0.0/16 (True).
+  - All three are True, so it prints True.
+- id: st12
+  type: predict
+  title: Security Group denies unmatched source IP
+  code: |
+    import ipaddress
+    allowed_net = ipaddress.ip_network("10.0.0.0/16")
+    print(ipaddress.ip_address("192.168.1.10") in allowed_net)
+  choices:
+  - text: 'True'
+    why: 192.168.1.10 is outside 10.0.0.0/16.
+  - text: 'False'
+    why: 192.168.1.10 does not match the 10.0.x.x prefix.
+  - text: 10.0.0.0/16
+    why: The in operator returns a boolean.
+  - text: None
+    why: Membership checks always return True or False.
+  answer: 1
+  hint_levels:
+  - Compare the first two octets of 192.168.1.10 with 10.0.0.0/16.
+  - They do not match.
+  - Membership returns False.
+- id: st13
+  type: code
+  title: Evaluate an IAM policy
+  task: |
+    Implement evaluate_iam(statements, action, resource).
+    statements is a list of dicts, each with:
+    - "effect": "Allow" or "Deny"
+    - "actions": list of action strings (exact match or "*" or prefix ending in "*")
+    - "resources": list of resource strings (exact match or "*" or prefix ending in "*")
+    Return "deny" if any matching statement has effect "Deny",
+    else "allow" if any matching statement has effect "Allow",
+    else "deny". Do not mutate statements.
+  exercise: exercises/practice.py
+  function: evaluate_iam
+  test_class: EvaluateIam
+  hint_levels:
+  - Write a small helper inside evaluate_iam to match exact strings or trailing "*" patterns.
+  - Collect effects of statements where both action and resource match.
+  - Check "Deny" before "Allow", and default to "deny".
+- id: st14
+  type: code
+  title: Check Security Group ingress rules
+  task: |
+    Implement security_group_allows(rules, protocol, port, source_ip).
+    rules is a list of dicts with keys "protocol", "from_port", "to_port", "source_cidr".
+    Return True if any rule matches protocol, has from_port <= port <= to_port,
+    and contains source_ip in ip_network(source_cidr, strict=False). Otherwise return False.
+  exercise: exercises/practice.py
+  function: security_group_allows
+  test_class: SecurityGroupAllows
+  hint_levels:
+  - Import ipaddress inside the function and parse source_ip once with ipaddress.ip_address(source_ip).
+  - Loop through rules checking protocol, port range, and ip in ip_network(rule["source_cidr"], strict=False).
+  - Return True on the first matching rule, or False after the loop.
+- id: st15
+  type: explain
+  title: Explain IAM precedence and private subnets
+  prompt: In 2-4 sentences, explain what happens in AWS IAM when a role has both an Allow and an Explicit Deny for the same S3 bucket, and why databases belong in private subnets.
+  rubric:
+  - State that Explicit Deny overrides Allow in IAM.
+  - Mention Implicit Deny as the default when no statement matches.
+  - Explain that private subnets have no direct inbound route from the public internet, reducing attack surface.
+  model_answer: In AWS IAM, requests start with an implicit deny, and an explicit Deny always overrides any Allow statement, so the role will be denied access to that S3 bucket. Databases belong in private subnets because private subnets have no direct route from an Internet Gateway, keeping the database unreachable from the public internet and only accessible from authorized app Security Groups.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: calculate VPC subnets in Python'
+  guide: handson.md
+  check: Run the Python subnet calculation and confirm /24 yields 251 AWS-usable IPs.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least 4 of 5 predicts right and pass the IAM evaluator tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

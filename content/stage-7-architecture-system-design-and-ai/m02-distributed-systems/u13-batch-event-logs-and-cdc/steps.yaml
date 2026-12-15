@@ -1,0 +1,335 @@
+unit: s7.m02.u13
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Batch processing with immutable inputs and MapReduce
+  body: |
+    **Batch processing** takes a bounded, immutable input dataset (like yesterday's logs) and produces a new output dataset without mutating the source.
+    Because inputs are immutable, failed jobs can simply retry cleanly!
+    In **MapReduce**, work splits into three phases:
+    1. **Map**: transform each input chunk into `(key, value)` pairs.
+    2. **Shuffle**: group all values sharing the same `key` together.
+    3. **Reduce**: aggregate each key's values into one final result.
+- id: st02
+  type: read
+  title: From batch files to partitioned event logs
+  body: |
+    Batch jobs wait hours for files to close. To react in seconds while keeping the same replayable durability, systems use an append-only **partitioned log** (like Apache Kafka).
+    Each topic is split into `P` independent **partitions**.
+    Producers hash an event's `key` (such as `user_id`) to pick a partition so all events for the same key land in the same partition in strict order.
+    Each record gets a sequential **offset** (`0, 1, 2, ...`) inside its partition, and multiple independent consumers track their own read offsets without deleting messages.
+- id: st03
+  type: predict
+  title: Tracing a Map-Shuffle-Reduce word count
+  code: |
+    chunks = ["Go fast", "go far"]
+    mapped = [(w.lower(), 1) for chunk in chunks for w in chunk.split()]
+    grouped = {}
+    for k, v in mapped:
+        grouped.setdefault(k, []).append(v)
+    reduced = {k: sum(vs) for k, vs in grouped.items()}
+    print(reduced["go"], len(reduced))
+  answer: 2
+  choices:
+  - text: 1 4
+    why: w.lower() normalizes "Go" and "go" to the same key "go", giving count 2 and 3 unique keys.
+  - text: 2 4
+    why: There are only 3 unique words ("go", "fast", "far"), not 4.
+  - text: 2 3
+    why: '"go" appears twice across both chunks, and there are 3 unique keys: go, fast, far.'
+  - text: 1 3
+    why: Both "Go" and "go" map to "go", so reduced["go"] is 2.
+  hint_levels:
+  - "List all lowercased words from [\"Go fast\", \"go far\"]: \"go\", \"fast\", \"go\", \"far\"."
+  - Shuffle groups "go" -> [1, 1], "fast" -> [1], "far" -> [1].
+  - reduced["go"] is 2 and len(reduced) is 3, printing 2 3.
+- id: st04
+  type: try
+  title: Normalize keys to lowercase in the Map stage
+  task: Lowercase each word with word.lower() in the map step so "Log" and "log" group together and print 2.
+  starter: |
+    chunks = ["Log event", "log replay"]
+    counts = {}
+    for chunk in chunks:
+        for word in chunk.split():
+            counts[word] = counts.get(word, 0) + 1
+    print(counts.get("log", 0))
+  check:
+    stdout_line: '2'
+- id: st05
+  type: code
+  title: Implement a MapReduce word-count pipeline
+  task: |
+    Write map_reduce_word_count(chunks).
+    chunks is a list of strings (documents/lines).
+    Split each chunk on whitespace (chunk.split()), lowercase every word, and count occurrences across all chunks via map -> shuffle -> reduce.
+    Return a dict mapping each lowercased word to its total integer count.
+    Return {} when chunks is empty or contains only whitespace. Keep chunks unchanged.
+  exercise: exercises/practice.py
+  function: map_reduce_word_count
+  test_class: MapReduceWordCount
+  hint_levels:
+  - "Map phase: produce (word.lower(), 1) for every word in chunk.split() across all chunks."
+  - "Shuffle phase: group values into a dict mapping word -> list of 1s (or accumulate counts)."
+  - "Reduce phase: sum each key's values and return the resulting dict."
+- id: st06
+  type: predict
+  title: Deterministic key routing in a partitioned log
+  code: |
+    num_partitions = 3
+    def route(key):
+        return sum(ord(c) for c in key) % num_partitions
+
+    p1 = route("u1")
+    p2 = route("u1")
+    print(p1 == p2, 0 <= p1 < num_partitions)
+  answer: 0
+  choices:
+  - text: True True
+    why: The deterministic hash always routes "u1" to the same partition within [0, num_partitions).
+  - text: True False
+    why: Modulo num_partitions always yields a value in 0..num_partitions-1.
+  - text: False True
+    why: Calling route("u1") twice with the same pure function returns the exact same partition ID.
+  - text: False False
+    why: Both comparisons evaluate to True.
+  hint_levels:
+  - route("u1") is deterministic, so p1 == p2 is True.
+  - Any integer % 3 is in {0, 1, 2}, so 0 <= p1 < 3 is True.
+  - The script prints True True.
+- id: st07
+  type: fix
+  title: Compute consumer lag from log end offset
+  task: |
+    Fix consumer_lag(partition_length, committed_offset).
+    partition_length is the total number of messages in the partition (offsets 0..partition_length-1).
+    committed_offset is the next offset the consumer will read.
+    Return how many unread messages remain (never negative; return 0 if committed_offset >= partition_length).
+  starter: |
+    def consumer_lag(partition_length, committed_offset):
+        return committed_offset - partition_length
+  solution: |
+    def consumer_lag(partition_length, committed_offset):
+        return max(0, partition_length - committed_offset)
+  tests: |
+    assert consumer_lag(10, 4) == 6
+    assert consumer_lag(10, 10) == 0
+    assert consumer_lag(10, 12) == 0
+  hint_levels:
+  - The subtraction in the starter code is reversed (producing negative lag when behind!).
+  - Lag is partition_length - committed_offset, clamped at 0.
+  - Return max(0, partition_length - committed_offset).
+  explanation: |-
+    Subtracting committed_offset from partition_length and clamping at 0 accurately measures unread messages in a partition.
+    Runs in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: Why dual writes race and how CDC fixes them
+  body: |
+    Suppose your service updates PostgreSQL and also updates Elasticsearch directly in application code (**dual writes**).
+    If Request 1 (`set name="A"`) and Request 2 (`set name="B"`) arrive concurrently, PostgreSQL might apply `A` then `B` while Elasticsearch receives `B` then `A`—leaving the two stores permanently out of sync!
+    **Change Data Capture (CDC)** solves this by designating one database as the **system of record** and tailing its write-ahead / replication log as an ordered stream of change events (`"c"` create, `"u"` update, `"d"` delete).
+    Every derived store (search index, cache, analytics warehouse) consumes the exact same ordered CDC log, guaranteeing convergence.
+- id: st09
+  type: predict
+  title: Replaying CDC create, update, and delete events
+  code: |
+    state = {"u1": "alice"}
+    events = [
+        {"op": "u", "key": "u1", "after": "alice-v2"},
+        {"op": "c", "key": "u2", "after": "bob"},
+        {"op": "d", "key": "u1", "after": None},
+    ]
+    for ev in events:
+        if ev["op"] in ("c", "u"):
+            state[ev["key"]] = ev["after"]
+        elif ev["op"] == "d":
+            state.pop(ev["key"], None)
+    print(state)
+  answer: 1
+  choices:
+  - text: "{'u1': 'alice-v2', 'u2': 'bob'}"
+    why: The third event has op="d" for u1, which deletes u1 from state.
+  - text: "{'u2': 'bob'}"
+    why: u1 is updated then deleted, while u2 is created with "bob".
+  - text: "{'u1': None, 'u2': 'bob'}"
+    why: op="d" calls state.pop("u1", None), removing key "u1" completely.
+  - text: "{}"
+    why: Only u1 was deleted; u2 remains in state.
+  hint_levels:
+  - Event 1 updates state["u1"] to "alice-v2".
+  - Event 2 creates state["u2"] = "bob".
+  - "Event 3 deletes \"u1\" via state.pop(\"u1\", None), leaving {'u2': 'bob'}."
+- id: st10
+  type: parsons
+  title: Append a keyed event to its target partition
+  task: Arrange the lines to route an event by key to a partition, record its offset, and print (partition_id, offset).
+  lines:
+  - 'partitions = [[], []]'
+  - 'key, payload = "user:7", "signup"'
+  - 'pid = sum(ord(c) for c in key) % len(partitions)'
+  - 'offset = len(partitions[pid])'
+  - 'partitions[pid].append((offset, key, payload))'
+  - 'print(pid, offset)'
+  expected_stdout: 0 0
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  hint_levels:
+  - Initialize partitions and key/payload first.
+  - Compute pid using sum(ord(c) for c in key) % len(partitions), then offset = len(partitions[pid]).
+  - Append (offset, key, payload) and print pid, offset.
+- id: st11
+  type: code
+  title: Append a record to a partitioned event log
+  task: |
+    Write append_partitioned_log(partitions, key, payload).
+    partitions is a non-empty list of lists, where each inner list holds (offset, key, payload) tuples for one partition.
+    Compute partition_id = sum(ord(c) for c in key) % len(partitions).
+    Compute offset = len(partitions[partition_id]).
+    Return (partition_id, offset, new_partitions) where new_partitions is a copy of partitions with (offset, key, payload) appended to new_partitions[partition_id].
+    Keep the original partitions and its inner lists unchanged.
+  exercise: exercises/practice.py
+  function: append_partitioned_log
+  test_class: AppendPartitionedLog
+  hint_levels:
+  - Copy partitions as new_partitions = [list(p) for p in partitions].
+  - Compute pid = sum(ord(c) for c in key) % len(new_partitions) and offset = len(new_partitions[pid]).
+  - Append (offset, key, payload) to new_partitions[pid] and return (pid, offset, new_partitions).
+- id: st12
+  type: read
+  title: Log compaction and initial snapshots in CDC
+  body: |
+    What if a brand-new search index needs to catch up from scratch, but the CDC log is 3 years old?
+    Two techniques make CDC practical at scale:
+    - **Initial snapshot + log tail**: take a consistent snapshot of the primary database at log offset `L`, load it into the derived store, and then stream CDC events from offset `L` onward.
+    - **Log compaction**: retain only the *most recent* value (or delete tombstone) for each key in the Kafka topic, so a new consumer can rebuild the full current state by reading the compacted topic from offset `0`.
+- id: st13
+  type: predict
+  title: Compacting a keyed event log to latest state
+  code: |
+    log = [(0, "k1", "v1"), (1, "k2", "v1"), (2, "k1", "v2"), (3, "k2", None)]
+    latest = {}
+    for offset, key, val in log:
+        latest[key] = (offset, val)
+    print(latest["k1"][1], latest["k2"][1])
+  answer: 2
+  choices:
+  - text: v1 v1
+    why: Later offsets overwrite earlier entries for the same key in log compaction.
+  - text: v2 v1
+    why: Offset 3 overwrites k2 with tombstone None.
+  - text: v2 None
+    why: "Log compaction keeps the latest entry per key: k1 -> v2 and k2 -> None (tombstone)."
+  - text: None v2
+    why: k1's latest value is v2 and k2's latest value is None.
+  hint_levels:
+  - "Walk log in order: k1 becomes (0, \"v1\") then (2, \"v2\"); k2 becomes (1, \"v1\") then (3, None)."
+  - latest["k1"][1] is "v2" and latest["k2"][1] is None.
+  - The script prints v2 None.
+- id: st14
+  type: fix
+  title: Handle deleting a key that is already absent in CDC
+  task: |
+    Fix apply_delete(state, key).
+    Return a copy of state with key removed if present; do NOT raise KeyError if key is absent.
+  starter: |
+    def apply_delete(state, key):
+        new_state = dict(state)
+        del new_state[key]
+        return new_state
+  solution: |
+    def apply_delete(state, key):
+        new_state = dict(state)
+        new_state.pop(key, None)
+        return new_state
+  tests: |
+    assert apply_delete({"a": 1, "b": 2}, "a") == {"b": 2}
+    assert apply_delete({"b": 2}, "missing") == {"b": 2}
+  hint_levels:
+  - del new_state[key] raises KeyError when key is not in new_state (e.g., replaying a delete event twice).
+  - Use new_state.pop(key, None) so missing keys are ignored safely.
+  - Return new_state.
+  explanation: |-
+    Using pop(key, None) makes CDC delete replay idempotent even if the same delete event is delivered more than once.
+    Copying d keys takes O(d) time and space.
+- id: st15
+  type: predict
+  title: Multiple independent consumer groups on one log
+  code: |
+    partition = ["e0", "e1", "e2", "e3"]
+    search_offset = 4
+    warehouse_offset = 2
+    warehouse_batch = partition[warehouse_offset:]
+    print(len(warehouse_batch), len(partition) - search_offset)
+  answer: 0
+  choices:
+  - text: 2 0
+    why: The warehouse consumer still has 2 unread events (e2, e3), while the search consumer has 0 lag.
+  - text: 4 0
+    why: partition[2:] slices from index 2 to the end, yielding 2 events, not 4.
+  - text: 2 2
+    why: search_offset is 4 == len(partition), so search lag is 0.
+  - text: 0 2
+    why: The warehouse has 2 unread events and search has 0 lag.
+  hint_levels:
+  - partition[2:] is ["e2", "e3"], which has length 2.
+  - len(partition) - search_offset is 4 - 4 = 0.
+  - Printing both gives 2 0.
+- id: st16
+  type: code
+  title: Apply a stream of CDC events to a derived store
+  task: |
+    Write apply_cdc_events(state, events).
+    state is a dict representing a derived view (e.g., cache or search index). Do not mutate state.
+    events is a list of dicts, each with keys "op" ("c", "u", or "d"), "key" (str), and "after" (value or None).
+    Apply events in order onto a shallow copy of state:
+    - If op is "c" or "u": set new_state[key] = event["after"].
+    - If op is "d": remove key from new_state if present (ignore if missing).
+    Return new_state. Keep state and events unchanged.
+  exercise: exercises/practice.py
+  function: apply_cdc_events
+  test_class: ApplyCdcEvents
+  hint_levels:
+  - "Copy state first: new_state = dict(state)."
+  - Loop through events; for op in ("c", "u"), assign new_state[ev["key"]] = ev["after"].
+  - For op == "d", call new_state.pop(ev["key"], None), then return new_state.
+- id: st17
+  type: terminal
+  title: Run a local MapReduce and CDC replay pipeline in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain why CDC beats dual writes for derived data
+  prompt: In two to four English sentences, explain why application-level dual writes cause inconsistencies between a database and a search index, and how partitioned event logs with CDC solve the problem.
+  rubric:
+  - Explain that concurrent dual writes can arrive in different orders or partially fail across two systems, leaving them permanently out of sync.
+  - Explain that CDC captures committed changes in order from the single system of record's log.
+  - Mention that derived stores consume the ordered partitioned log independently (and can rebuild from snapshots or compacted logs).
+  model_answer: Application-level dual writes fail when concurrent requests arrive in different orders at the database and search index, or when one write succeeds and the other crashes, leaving the two stores permanently out of sync. Change Data Capture (CDC) avoids this by making one database the single system of record and streaming its committed inserts, updates, and deletes in order into a partitioned event log. Derived systems like search indexes, caches, and analytics warehouses independently consume that log at their own offsets and always converge to the same state.
+- id: st19
+  type: boss
+  title: Batch, logs, and CDC pipeline challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the CDC replay code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

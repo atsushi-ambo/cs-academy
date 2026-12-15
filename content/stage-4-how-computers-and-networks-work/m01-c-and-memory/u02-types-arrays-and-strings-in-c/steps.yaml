@@ -1,0 +1,262 @@
+unit: s4.m01.u02
+steps:
+- id: st01
+  type: read
+  title: Fixed-width types and sizeof
+  body: |
+    In C, every variable occupies a fixed number of bytes in memory.
+    Headers like `<stdint.h>` give exact sizes: `uint8_t` is 1 byte (0..255), `int32_t` is 4 bytes, and `int64_t` is 8 bytes.
+    Unsigned arithmetic wraps modulo $2^n$: for a `uint8_t`, `255 + 1` wraps around to `0`.
+- id: st02
+  type: predict
+  title: Unsigned 8-bit wraparound
+  code: |
+    val = (250 + 10) % 256
+    print(val)
+  choices:
+  - text: "4"
+    why: 250 + 10 is 260, and 260 mod 256 wraps around to 4.
+  - text: "260"
+    why: A uint8_t only holds values 0..255, so 260 wraps modulo 256.
+  - text: "255"
+    why: Standard unsigned C arithmetic wraps rather than saturating at 255.
+  - text: "0"
+    why: 256 wraps to 0, while 260 leaves a remainder of 4.
+  answer: 0
+  hint_levels:
+  - Compute 250 + 10 first.
+  - Take the remainder modulo 256.
+  - 260 - 256 = 4.
+- id: st03
+  type: read
+  title: Contiguous arrays and byte addresses
+  body: |
+    A C array like `int32_t a[4]` stores 4 elements back-to-back in memory with no gaps.
+    If `a` starts at byte address `base`, then element `a[i]` lives at `base + i * sizeof(element)`.
+    C does **not** check whether `i` is in bounds at runtime.
+- id: st04
+  type: predict
+  title: Address of an array element
+  code: |
+    base = 1000
+    elem_size = 4
+    index = 3
+    addr = base + index * elem_size
+    print(addr)
+  choices:
+  - text: "1012"
+    why: Element 3 starts 3 * 4 = 12 bytes past base address 1000.
+  - text: "1003"
+    why: Each int32_t takes 4 bytes, not 1 byte.
+  - text: "1016"
+    why: Indexing is 0-based, so element 3 is at offset 3 * 4, not 4 * 4.
+  - text: "1004"
+    why: 1004 is the address of element 1, not element 3.
+  answer: 0
+  hint_levels:
+  - Multiply index by elem_size.
+  - Add that byte offset to base.
+  - 1000 + 3 * 4 = 1012.
+- id: st05
+  type: try
+  title: Compute the address of element 5
+  task: Change `index` so the printed address is `2040` for 8-byte elements.
+  starter: |
+    base = 2000
+    elem_size = 8
+    index = 2
+    print(base + index * elem_size)
+  check:
+    stdout_line: "2040"
+- id: st06
+  type: fix
+  title: Fix C strlen on a byte buffer
+  task: |
+    `c_strlen(buf)` models C's `strlen`: count how many bytes appear before the first `0` (null terminator).
+    Fix the bug where it returns the total buffer capacity instead of stopping at `0`.
+  starter: |
+    def c_strlen(buf):
+        count = 0
+        for b in buf:
+            count += 1
+        return count
+  solution: |
+    def c_strlen(buf):
+        count = 0
+        for b in buf:
+            if b == 0:
+                break
+            count += 1
+        return count
+  tests: |
+    assert c_strlen([104, 105, 0, 120, 121]) == 2
+    assert c_strlen([0, 65, 66]) == 0
+    assert c_strlen([65, 66, 67, 0]) == 3
+    assert c_strlen([65, 66]) == 2
+  hint_levels:
+  - In C, a string ends at the first byte equal to 0.
+  - Check `if b == 0:` before incrementing `count`.
+  - Break out of the loop when `b == 0` so trailing garbage bytes are ignored.
+  explanation: C strings do not store a separate length field; `strlen` scans bytes from index 0 and stops as soon as it sees `0` (`'\0'`).
+- id: st07
+  type: read
+  title: Null-terminated strings in C
+  body: |
+    C has no built-in string object. A string is simply an array of `char` bytes ending with `0` (`'\0'`).
+    So `"hi"` needs **3 bytes**: `[104, 105, 0]`.
+    Writing past the end of a fixed buffer overwrites neighboring memory—a **buffer overflow**.
+- id: st08
+  type: predict
+  title: Bytes needed for a C string
+  code: |
+    text = "cat"
+    c_bytes = [ord(ch) for ch in text] + [0]
+    print(len(text), len(c_bytes), c_bytes[-1])
+  choices:
+  - text: 3 4 0
+    why: The string has 3 characters, needs 4 bytes in memory, and ends with 0.
+  - text: 3 3 0
+    why: Appending the null terminator makes the byte array length 4.
+  - text: 4 4 0
+    why: Python's len("cat") is 3; only the C byte buffer includes the trailing 0.
+  - text: 3 4 116
+    why: The last element is the appended 0, not ord('t').
+  answer: 0
+  hint_levels:
+  - Check len("cat") vs len(c_bytes).
+  - What is the final element appended to c_bytes?
+  - len(text) is 3, len(c_bytes) is 4, and c_bytes[-1] is 0.
+- id: st09
+  type: parsons
+  title: Decode a null-terminated byte buffer
+  task: Arrange all lines to extract the string before the first null byte and print it.
+  lines:
+  - buf = [79, 75, 0, 88]
+  - end = buf.index(0)
+  - text = "".join(chr(b) for b in buf[:end])
+  - print(text)
+  expected_stdout: OK
+  hint_levels:
+  - Define buf first, then locate the first 0 byte.
+  - Slice buf up to `end` and convert each byte with chr().
+  - "Order: buf, end, text, print(text)."
+- id: st10
+  type: code
+  title: Reverse a C string in place
+  task: |
+    Write `reverse_c_string(buf)` that takes a list of integer bytes representing a null-terminated C string (guaranteed to contain at least one `0`).
+    Return a **new** list of the same length where the bytes before the first `0` are reversed, while the `0` and any bytes after it remain untouched.
+    Do not mutate `buf`.
+    Example: `reverse_c_string([97, 98, 99, 0, 120])` -> `[99, 98, 97, 0, 120]`.
+  exercise: exercises/practice.py
+  function: reverse_c_string
+  test_class: ReverseCString
+  hint_levels:
+  - Find the index of the first `0` byte in `buf`.
+  - Copy `buf` (or slice `buf[:end][::-1] + buf[end:]`).
+  - Returning `buf[:end][::-1] + buf[end:]` leaves `buf` unchanged and preserves trailing bytes.
+  explanation: Slicing up to the first `0` reverses only the active C string characters in O(n) time and keeps the null terminator and trailing buffer bytes intact.
+- id: st11
+  type: read
+  title: Safe bounded string copy
+  body: |
+    Copying a long string into a smaller buffer without checking capacity causes a buffer overflow.
+    Safe C code passes the destination buffer size and always reserves 1 byte for the trailing `'\0'`.
+- id: st12
+  type: predict
+  title: Embedded null byte stops reading early
+  code: |
+    buf = [65, 66, 0, 67, 68, 0]
+    end = buf.index(0)
+    print(end, "".join(chr(b) for b in buf[:end]))
+  choices:
+  - text: 2 AB
+    why: index(0) finds the first null byte at index 2, so C functions only see "AB".
+  - text: 5 ABCD
+    why: C string functions stop at the very first 0 byte, not the last one.
+  - text: 3 AB
+    why: The first 0 is at index 2 (after 65 at 0 and 66 at 1).
+  - text: 2 ABC
+    why: Slice buf[:2] includes indices 0 and 1 only.
+  answer: 0
+  hint_levels:
+  - Find the index of the first 0 in buf.
+  - Convert bytes at indices 0 and 1 to characters.
+  - Index is 2 and chr(65) + chr(66) is "AB".
+- id: st13
+  type: code
+  title: Bounded C string copy
+  task: |
+    Write `bounded_strcpy(src_text, buf_size)` that models copying ASCII string `src_text` into a C buffer of `buf_size` bytes (`buf_size >= 1`).
+    Return a list of length `buf_size` containing `ord(ch)` for as many leading characters of `src_text` as fit while reserving the last usable byte for `0`, padded with `0` bytes to length `buf_size`.
+    Example: `bounded_strcpy("hello", 4)` -> `[104, 101, 108, 0]`.
+  exercise: exercises/practice.py
+  function: bounded_strcpy
+  test_class: BoundedStrcpy
+  hint_levels:
+  - At most `buf_size - 1` characters can be copied so at least one `0` terminator fits.
+  - Convert `src_text[:buf_size - 1]` to byte values with `ord(ch)`.
+  - Pad with `[0] * (buf_size - len(copied))` so the returned list has length `buf_size`.
+  explanation: Reserving 1 byte for `'\0'` guarantees the buffer is always null-terminated and never overflows `buf_size`.
+- id: st14
+  type: read
+  title: Structs pack fields in memory
+  body: |
+    C `struct` types group fields together in memory. Compilers may insert small padding bytes between fields so 4-byte or 8-byte values align to multiples of their size.
+- id: st15
+  type: predict
+  title: Total bytes for an array of ints
+  code: |
+    sizeof_int32 = 4
+    count = 10
+    total_bytes = sizeof_int32 * count
+    print(total_bytes, total_bytes // sizeof_int32)
+  choices:
+  - text: 40 10
+    why: 10 elements of 4 bytes occupy 40 bytes, and dividing by sizeof(elem) recovers the element count 10.
+  - text: 10 10
+    why: total_bytes multiplies count by 4 bytes per element.
+  - text: 40 4
+    why: 40 // 4 is 10, the element count.
+  - text: 44 11
+    why: Integer arrays have no null terminator, so 10 elements take 40 bytes.
+  answer: 0
+  hint_levels:
+  - Compute 4 * 10.
+  - Divide 40 by 4.
+  - Output is `40 10`.
+- id: st16
+  type: terminal
+  title: "At home: inspect sizeof and C strings"
+  guide: handson.md
+  check: Run the C program printing sizeof for types, an array, and a string literal, and explain why sizeof("hi") is 3.
+- id: st17
+  type: explain
+  title: Explain why C strings need one extra byte
+  prompt: Write 2-4 English sentences explaining how C represents strings in memory, why `"hi"` takes 3 bytes, and what happens if the null terminator is missing.
+  rubric:
+  - State that a C string is a contiguous char array terminated by a 0 ('\0') byte.
+  - Explain that "hi" needs 2 bytes for 'h' and 'i' plus 1 byte for '\0' (3 bytes total).
+  - Explain that without a null terminator, functions like strlen keep reading past the buffer into adjacent memory.
+  model_answer: In C, a string is a contiguous array of char bytes ending with a 0 ('\0') null terminator. The string "hi" needs 3 bytes—two for the characters and one for '\0'. If the null terminator is missing, functions like strlen keep scanning past the end of the array into unrelated memory.
+- id: st18
+  type: boss
+  title: "Unit challenge: Types, arrays, and strings in C"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

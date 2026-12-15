@@ -1,0 +1,322 @@
+unit: s7.capstone.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Mitigate user impact before hunting for root cause
+  body: |
+    During a production incident, your first priority is **mitigation** — stopping user pain via a rollback,
+    feature-flag disable, or fallback mode.
+    Deep root-cause debugging happens after traffic is healthy again, when nobody is watching error budgets burn.
+- id: st02
+  type: read
+  title: Measure burn rate, TTD, TTM, and MTTR
+  body: |
+    **Burn rate** measures how fast you are consuming your monthly error budget:
+    `observed_error_rate / allowed_error_rate`.
+    A 14.4x burn rate on a 30-day budget exhausts 2% of the entire month's budget in a single hour — worth a page.
+    Track **TTD** (detected - started), **TTM** (mitigated - started), and **MTTR** (resolved - started) in every timeline.
+- id: st03
+  type: predict
+  title: Calculate the SLO burn rate during a spike
+  code: |
+    allowed_error_rate = 0.001
+    observed_error_rate = 0.015
+    burn_rate = round(observed_error_rate / allowed_error_rate, 1)
+    print(burn_rate)
+  answer: 2
+  choices:
+  - text: '1.5'
+    why: 0.015 / 0.001 is 15.0, not 1.5.
+  - text: '0.015'
+    why: That is the raw error rate, not the burn rate ratio.
+  - text: '15.0'
+    why: An error rate of 1.5% against a 0.1% budget burns the budget 15.0 times faster than normal.
+  - text: '150.0'
+    why: Dividing 0.015 by 0.001 moves the decimal three places, giving 15.0.
+  hint_levels:
+  - Burn rate is observed_error_rate divided by allowed_error_rate.
+  - Divide 0.015 by 0.001.
+  - Round the float to 1 decimal place to get 15.0.
+- id: st04
+  type: try
+  title: Lower the paging burn-rate threshold to catch fast outages
+  task: Change `page_threshold` from `20.0` to `14.4` so a 15.0x burn rate prints `PAGE`.
+  starter: |
+    burn_rate = 15.0
+    page_threshold = 20.0
+    if burn_rate >= page_threshold:
+        print("PAGE")
+    else:
+        print("TICKET")
+  check:
+    stdout_line: PAGE
+- id: st05
+  type: code
+  title: Compute incident TTD, TTM, and MTTR
+  task: |
+    Write compute_incident_metrics(started_min, detected_min, mitigated_min, resolved_min).
+    All arguments are non-negative integers representing minutes from an epoch.
+    Validate that 0 <= started_min <= detected_min <= mitigated_min <= resolved_min;
+    otherwise raise ValueError("invalid timeline").
+    Return {"ttd": detected_min - started_min, "ttm": mitigated_min - started_min, "mttr": resolved_min - started_min}.
+  exercise: exercises/practice.py
+  function: compute_incident_metrics
+  test_class: ComputeIncidentMetrics
+  hint_levels:
+  - Check the chained inequality 0 <= started_min <= detected_min <= mitigated_min <= resolved_min.
+  - Raise ValueError("invalid timeline") if the timestamps are out of order or negative.
+  - Return a dictionary with keys "ttd", "ttm", and "mttr".
+- id: st06
+  type: read
+  title: Quantify blast radius from structured request logs
+  body: |
+    Before changing production state, inspect structured logs to find the **blast radius**:
+    total requests, 5xx error count, error rate percentage, affected tenants, and the top failing endpoint.
+    Concrete numbers let you communicate clearly in the incident channel.
+- id: st07
+  type: predict
+  title: Read p95 latency from a sorted sample list
+  code: |
+    latencies = [120, 140, 150, 160, 180, 200, 210, 220, 250, 980]
+    idx = int(0.95 * (len(latencies) - 1))
+    print(idx, latencies[idx])
+  answer: 1
+  choices:
+  - text: 9 980
+    why: 0.95 * 9 is 8.55, and int(8.55) truncates to 8, not 9.
+  - text: 8 250
+    why: 0.95 * 9 = 8.55 -> int(8.55) = 8, and latencies[8] is 250.
+  - text: 9 250
+    why: Index 9 holds 980, while index 8 holds 250.
+  - text: 8 220
+    why: Index 7 is 220; index 8 is 250.
+  hint_levels:
+  - len(latencies) is 10, so len(latencies) - 1 is 9.
+  - Compute int(0.95 * 9) = int(8.55) = 8.
+  - Look up latencies[8] using 0-based indexing.
+- id: st08
+  type: fix
+  title: Fix error-spike window detection
+  task: |
+    Fix find_error_spike_window(buckets, threshold_pct).
+    buckets is a list of (minute_label, ok_count, error_count) tuples.
+    Return the list of minute_labels whose error percentage (error_count / (ok_count + error_count) * 100)
+    is >= threshold_pct. Skip buckets where ok_count + error_count == 0.
+  starter: |
+    def find_error_spike_window(buckets, threshold_pct):
+        spikes = []
+        for label, ok_count, err_count in buckets:
+            rate = (err_count / ok_count) * 100
+            if rate >= threshold_pct:
+                spikes.append(label)
+        return spikes
+  solution: |
+    def find_error_spike_window(buckets, threshold_pct):
+        spikes = []
+        for label, ok_count, err_count in buckets:
+            total = ok_count + err_count
+            if total == 0:
+                continue
+            rate = (err_count / total) * 100
+            if rate >= threshold_pct:
+                spikes.append(label)
+        return spikes
+  tests: |
+    buckets = [
+        ("10:00", 99, 1),
+        ("10:01", 0, 0),
+        ("10:02", 90, 10),
+        ("10:03", 0, 5),
+        ("10:04", 95, 5),
+    ]
+    assert find_error_spike_window(buckets, 5.0) == ["10:02", "10:03", "10:04"]
+    assert find_error_spike_window(buckets, 10.0) == ["10:02", "10:03"]
+    assert find_error_spike_window([], 1.0) == []
+  hint_levels:
+  - The denominator must be total = ok_count + err_count, not ok_count alone.
+  - Guard against total == 0 so idle minutes do not raise ZeroDivisionError.
+  - Also note that a 100% error bucket has ok_count == 0 and err_count > 0.
+  explanation: |-
+    Using ok_count as the denominator crashes on 100% outage buckets and overstates error rates.
+    For b buckets, this runs in O(b) time and O(b) space in the worst case.
+- id: st09
+  type: parsons
+  title: Order the incident response playbook
+  task: Sequence the incident lifecycle and print `mitigated -> postmortem`.
+  lines:
+  - stages = ["page", "assess_blast_radius", "rollback", "verify_recovery"]
+  - status = "mitigated" if "rollback" in stages else "ongoing"
+  - follow_up = "postmortem"
+  - summary = f"{status} -> {follow_up}"
+  - print(summary)
+  expected_stdout: mitigated -> postmortem
+  accepted_orders:
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+  hint_levels:
+  - Define stages before checking "rollback" in stages.
+  - Define both status and follow_up before formatting summary.
+  - Print summary last.
+- id: st10
+  type: predict
+  title: Pick the fastest safe mitigation after a bad deploy
+  code: |
+    deployed_minutes_ago = 6
+    error_rate_pct = 12.0
+    if deployed_minutes_ago <= 15 and error_rate_pct >= 5.0:
+        action = "rollback"
+    else:
+        action = "investigate"
+    print(action)
+  answer: 0
+  choices:
+  - text: rollback
+    why: A 12% error spike 6 minutes after a deploy meets both criteria for an immediate rollback.
+  - text: investigate
+    why: Waiting to investigate while 12% of requests fail burns error budget unnecessarily.
+  - text: 'True'
+    why: The script prints the action string, not the boolean condition.
+  - text: '12.0'
+    why: The script prints action, not error_rate_pct.
+  hint_levels:
+  - Check deployed_minutes_ago <= 15 (6 <= 15 is True).
+  - Check error_rate_pct >= 5.0 (12.0 >= 5.0 is True).
+  - Both conditions hold, so action is "rollback".
+- id: st11
+  type: code
+  title: Summarize incident blast radius from request logs
+  task: |
+    Write summarize_blast_radius(requests).
+    requests is a list of dicts with keys "endpoint" (str), "status" (int), and "tenant" (str).
+    Count any status >= 500 as an error.
+    Return a dict:
+    {
+      "total": len(requests),
+      "errors": error_count,
+      "error_rate_pct": round((error_count / total) * 100, 2) if total else 0.0,
+      "affected_tenants": sorted list of unique tenants with at least one 5xx error,
+      "top_failing_endpoint": endpoint with the highest 5xx count (tie-break alphabetically), or None if errors == 0,
+    }
+  exercise: exercises/practice.py
+  function: summarize_blast_radius
+  test_class: SummarizeBlastRadius
+  hint_levels:
+  - Track error_count, a set of affected_tenants, and a dict mapping endpoint -> 5xx count.
+  - Only count rows with req["status"] >= 500 as errors.
+  - 'For top_failing_endpoint, use min(counts.items(), key=lambda item: (-item[1], item[0]))[0] when counts is non-empty.'
+- id: st12
+  type: read
+  title: Write blameless postmortems that produce durable guardrails
+  body: |
+    A **blameless postmortem** assumes engineers acted reasonably with the information they had.
+    Instead of writing "engineer was careless", identify the missing guardrail (for example, "CI allowed an unindexed
+    migration without a query-timeout test").
+    Every **action item** needs an explicit owner, due date, and priority (`P0`, `P1`, or `P2`).
+- id: st13
+  type: predict
+  title: Detect blameful phrasing in a postmortem root cause
+  code: |
+    banned = ("careless", "negligent", "human error only")
+    root_cause = "Missing CI schema check allowed a broken SQLite migration."
+    flagged = [w for w in banned if w in root_cause.lower()]
+    print(len(flagged), bool(flagged))
+  answer: 3
+  choices:
+  - text: 1 True
+    why: None of the banned blameful phrases appear in root_cause.
+  - text: 0 True
+    why: An empty list is falsy in Python, so bool([]) is False.
+  - text: 3 False
+    why: flagged contains only matching phrases, so its length is 0.
+  - text: 0 False
+    why: The root cause focuses on the missing CI guardrail, so 0 banned phrases match.
+  hint_levels:
+  - Check whether any word in banned appears inside root_cause.lower().
+  - flagged is an empty list [].
+  - Print len([]) and bool([]).
+- id: st14
+  type: code
+  title: Audit a blameless postmortem document
+  task: |
+    Write audit_postmortem(doc). doc is a dictionary representing a postmortem.
+    Check these rules and return a sorted list of issue code strings:
+    - "missing_summary": "summary" missing or blank string.
+    - "missing_impact": "impact" missing or blank string.
+    - "invalid_timeline": "timeline" is not a non-empty list of (minute_int, event_str) pairs
+      with non-decreasing minute_int values and non-blank event_str.
+    - "blameful_root_cause": "root_cause" is missing/blank OR contains any of
+      ("careless", "negligent", "human error only") case-insensitively.
+    - "invalid_action_items": "action_items" is not a non-empty list of dicts, each having non-blank
+      "owner", non-blank "due_date", and "priority" in {"P0", "P1", "P2"}.
+  exercise: exercises/practice.py
+  function: audit_postmortem
+  test_class: AuditPostmortem
+  hint_levels:
+  - Validate summary and impact as non-blank strings.
+  - For timeline, verify each entry is a 2-tuple/list of (int, non-blank str) with minutes sorted non-decreasingly.
+  - For action_items, check owner, due_date, and priority in {"P0", "P1", "P2"}, then return sorted(issues).
+- id: st15
+  type: predict
+  title: Check remaining monthly error budget after an outage
+  code: |
+    monthly_budget_min = 43.2
+    outage_min = 18.5
+    remaining = round(monthly_budget_min - outage_min, 1)
+    print(remaining, remaining > 0)
+  answer: 2
+  choices:
+  - text: 25.7 True
+    why: 43.2 - 18.5 equals 24.7, not 25.7.
+  - text: 24.7 False
+    why: 24.7 is greater than 0, so remaining > 0 is True.
+  - text: 24.7 True
+    why: 43.2 - 18.5 = 24.7 minutes remain in the monthly error budget.
+  - text: -24.7 False
+    why: The outage (18.5 min) is smaller than the monthly budget (43.2 min).
+  hint_levels:
+  - Subtract 18.5 from 43.2.
+  - 43.2 - 18.5 = 24.7.
+  - Check whether 24.7 > 0.
+- id: st16
+  type: terminal
+  title: Triage a simulated outage log and draft a postmortem
+  guide: handson.md
+  check: Optional and ungraded. Verify your triage script isolates the failing endpoint and your postmortem passes all checks.
+- id: st17
+  type: explain
+  title: Explain blameless root cause and a P0 guardrail
+  prompt: In three to five English sentences, explain why a blameless postmortem focuses on system guardrails instead of individual mistakes, and describe one concrete P0 action item with an owner and verification signal.
+  rubric:
+  - Explains that blameless culture encourages honest reporting and fixes systemic weaknesses.
+  - Proposes a concrete P0 technical guardrail (e.g., CI gate, timeout, or canary rollback) rather than "be more careful".
+  - Specifies an owner and how you will verify the guardrail works.
+  model_answer: A blameless postmortem treats an incident as a system failure rather than an individual mistake, which encourages engineers to share exact timelines without fear. Telling people to "be more careful" does not prevent recurrence under pressure. Instead, our P0 action item owned by the backend on-call engineer is to add a CI integration test that enforces a 2-second LLM timeout and deterministic fallback, verified by a failing test when the timeout is removed.
+- id: st18
+  type: boss
+  title: Incident response and postmortem review
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the postmortem audit in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st07
+  - st10
+  - st13
+  - st15
+  vocab: true

@@ -1,0 +1,2 @@
+- find: 'visible = [val for tx, val in versions if tx <= snapshot]'
+  replace: 'visible = [val for tx, val in versions if tx <= snapshot and tx in committed]'

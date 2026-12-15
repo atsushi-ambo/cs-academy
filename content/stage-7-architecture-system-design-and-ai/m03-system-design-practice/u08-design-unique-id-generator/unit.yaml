@@ -1,0 +1,50 @@
+id: s7.m03.u08
+title: Design a unique ID generator (Snowflake)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m03.u01
+objectives:
+- Explain why 64-bit time-sortable IDs outperform UUIDv4 for B-tree database indexes.
+- Pack and unpack 64-bit Snowflake IDs across timestamp, datacenter, machine, and sequence bitfields.
+- Handle same-millisecond sequence increments, rollover, and backward clock skew safely.
+- Calculate throughput capacity per millisecond and timestamp lifespan from bit widths.
+skills:
+- sysdesign.snowflake-id
+- sysdesign.bit-packing
+- sysdesign.clock-skew
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python bitwise operations
+  url: https://docs.python.org/3/library/stdtypes.html#bitwise-operations-on-integer-types
+- kind: official_doc
+  title: RFC 9562 Universally Unique IDentifiers (UUID)
+  url: https://www.rfc-editor.org/rfc/rfc9562
+vocab:
+- en: Snowflake ID
+  ja: 時刻・ノードID・連番を64ビット整数に詰め込んだ分散一意ID
+- en: custom epoch
+  ja: タイムスタンプの起算点として独自に設定する基準時刻
+- en: bitmask
+  ja: 特定のビット範囲だけを取り出すためのマスク値
+- en: sequence number
+  ja: 同一ミリ秒内で発行されるIDを区別するための連番
+- en: clock skew
+  ja: サーバー間のシステム時刻のずれや逆行
+- en: B-tree locality
+  ja: 時系列順のキー挿入によりB木インデックスのページ分割を抑える性質
+- en: UUID
+  ja: 128ビットの汎用一意識別子
+- en: rollover
+  ja: 連番が最大値に達して次のミリ秒を待つ必要がある状態

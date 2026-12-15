@@ -1,0 +1,2 @@
+- find: peak_factor = 1
+  replace: peak_factor = 3

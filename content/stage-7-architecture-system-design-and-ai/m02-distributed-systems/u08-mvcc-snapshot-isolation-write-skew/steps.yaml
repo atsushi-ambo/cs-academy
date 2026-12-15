@@ -1,0 +1,360 @@
+unit: s7.m02.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why Read Committed is not enough for consistent snapshots
+  body: |
+    Under **Read Committed**, a transaction never sees uncommitted writes (**no dirty reads**), and writers never overwrite another writer's uncommitted row (**no dirty writes**).
+    However, a long-running query or backup can still experience **read skew**: reading account A before a transfer commits and account B after it commits, seeing money disappear or double temporarily.
+    **Snapshot Isolation** solves read skew by giving every transaction a consistent snapshot of the database as of its start time.
+- id: st02
+  type: read
+  title: How MVCC serves consistent snapshots without blocking readers
+  body: |
+    Databases implement snapshot isolation with **Multi-Version Concurrency Control (MVCC)**: each row keeps multiple versions tagged with the `txid` that created it.
+    A transaction with snapshot `S` sees a version created by `txid` only if:
+    1. `txid <= S` (it started at or before the snapshot), AND
+    2. `txid` is already **committed** (never an in-progress or aborted transaction).
+    Among all visible versions of a key, the transaction reads the one with the largest `txid`. Readers never block writers, and writers never block readers!
+- id: st03
+  type: predict
+  title: Choosing the visible MVCC version
+  code: |
+    versions = [(1, "v1"), (3, "v2"), (4, "v3"), (6, "v4")]
+    committed = {1, 3, 6}
+    snapshot = 5
+    visible = [(tx, val) for tx, val in versions if tx <= snapshot and tx in committed]
+    print(visible[-1][1])
+  answer: 1
+  choices:
+  - text: v1
+    why: Version (3, "v2") is also <= 5 and committed, and has a higher txid than 1.
+  - text: v2
+    why: txid 4 is uncommitted and txid 6 is after snapshot 5, so txid 3 ("v2") is the newest visible version.
+  - text: v3
+    why: txid 4 is not in committed, so it must be ignored.
+  - text: v4
+    why: txid 6 is greater than snapshot 5, so it is invisible to this snapshot.
+  hint_levels:
+  - Filter versions to keep only entries where tx <= 5 and tx in {1, 3, 6}.
+  - That leaves (1, "v1") and (3, "v2"); txid 4 is uncommitted and txid 6 is > 5.
+  - visible[-1][1] selects "v2".
+- id: st04
+  type: try
+  title: Exclude uncommitted versions during an MVCC read
+  task: Add `and tx in committed` to the filter condition so the uncommitted write "draft" is ignored and "v1" is printed.
+  starter: |
+    versions = [(1, "v1"), (2, "draft")]
+    committed = {1}
+    snapshot = 3
+    visible = [val for tx, val in versions if tx <= snapshot]
+    print(visible[-1])
+  check:
+    stdout_line: v1
+- id: st05
+  type: code
+  title: Implement an MVCC snapshot reader
+  task: |
+    Write mvcc_read(versions, snapshot_txid, committed_txids).
+    versions is a list of (txid, value) tuples for a single key (not necessarily sorted).
+    snapshot_txid is an integer representing the reader's snapshot boundary.
+    committed_txids is a set (or collection) of committed transaction IDs.
+    Return the value of the visible version with the highest txid such that txid <= snapshot_txid and txid in committed_txids.
+    Return None if no version is visible. Keep all inputs unchanged.
+  exercise: exercises/practice.py
+  function: mvcc_read
+  test_class: MvccRead
+  hint_levels:
+  - Filter versions to pairs where txid <= snapshot_txid and txid in committed_txids.
+  - If the filtered list is empty, return None.
+  - "Pick the pair with the maximum txid (max(visible, key=lambda pair: pair[0])) and return its value."
+- id: st06
+  type: predict
+  title: Catching a lost update with first-committer-wins
+  code: |
+    tx_a_writes = {"balance"}
+    concurrent_commits = [{"profile"}, {"balance", "updated_at"}]
+    conflict = any(tx_a_writes & other for other in concurrent_commits)
+    print(conflict)
+  answer: 0
+  choices:
+  - text: 'True'
+    why: tx_a_writes shares the key "balance" with the second concurrent commit, triggering an abort.
+  - text: 'False'
+    why: The intersection {"balance"} & {"balance", "updated_at"} is non-empty.
+  - text: "{'balance'}"
+    why: any(...) returns a boolean (True), not the intersecting set.
+  - text: 'None'
+    why: any(...) always evaluates to True or False.
+  hint_levels:
+  - Evaluate {"balance"} & {"profile"} (empty, falsy) and {"balance"} & {"balance", "updated_at"} (non-empty, truthy).
+  - any(...) returns True as soon as any intersection is non-empty.
+  - The script prints True.
+- id: st07
+  type: fix
+  title: Compare snapshots accurately for atomic compare-and-set
+  task: |
+    Fix cas_update(store, key, expected, new_value).
+    If store.get(key) == expected, update store[key] = new_value and return True.
+    Otherwise leave store unchanged and return False.
+  starter: |
+    def cas_update(store, key, expected, new_value):
+        if store.get(key) == expected:
+            store[key] = new_value
+            return False
+        return True
+  solution: |
+    def cas_update(store, key, expected, new_value):
+        if store.get(key) == expected:
+            store[key] = new_value
+            return True
+        return False
+  tests: |
+    s = {"counter": 10}
+    assert cas_update(s, "counter", 10, 11) is True
+    assert s["counter"] == 11
+    assert cas_update(s, "counter", 10, 12) is False
+    assert s["counter"] == 11
+  hint_levels:
+  - Look at the two return values in the starter code—they are inverted.
+  - A successful compare-and-set should return True; a mismatch should return False.
+  - Swap False and True in the two return statements.
+  explanation: |-
+    Compare-and-set prevents lost updates by verifying the row still holds the expected value before overwriting it.
+    Both dictionary lookup and update run in O(1) average time and O(1) space.
+- id: st08
+  type: read
+  title: Write skew—when snapshot isolation is not enough
+  body: |
+    Suppose a hospital requires at least one doctor to remain on call, and both Alice and Bob are currently on call.
+    Under Snapshot Isolation, Alice and Bob both start transactions at the same time:
+    1. Alice queries the on-call count (sees 2) and updates **her own row** (`alice = off`).
+    2. Bob queries the on-call count (sees 2) and updates **his own row** (`bob = off`).
+    3. Both commit! First-committer-wins does NOT abort either transaction because their write sets (`{"alice"}` and `{"bob"}`) are **disjoint**.
+    Now zero doctors are on call. This anomaly is called **write skew**: two concurrent transactions read an overlapping premise and write disjoint keys, breaking a multi-row invariant.
+- id: st09
+  type: predict
+  title: Observing write skew on two on-call doctors
+  code: |
+    snapshot_state = {"alice": True, "bob": True}
+    # Both transactions check the same snapshot
+    a_can_leave = sum(snapshot_state.values()) >= 2
+    b_can_leave = sum(snapshot_state.values()) >= 2
+    final_state = dict(snapshot_state)
+    if a_can_leave:
+        final_state["alice"] = False
+    if b_can_leave:
+        final_state["bob"] = False
+    print(sum(final_state.values()))
+  answer: 2
+  choices:
+  - text: '2'
+    why: Both doctors saw 2 on-call doctors in their snapshot and both went off call.
+  - text: '1'
+    why: Neither transaction saw the other's write before committing, so both left.
+  - text: '0'
+    why: Both a_can_leave and b_can_leave evaluated to True, leaving 0 doctors on call!
+  - text: 'False'
+    why: sum(final_state.values()) sums booleans as integers (0 + 0 = 0).
+  hint_levels:
+  - Both a_can_leave and b_can_leave evaluate sum(snapshot_state.values()) >= 2 -> True.
+  - final_state["alice"] becomes False and final_state["bob"] becomes False.
+  - sum([False, False]) prints 0, violating the "at least 1 doctor on call" invariant.
+- id: st10
+  type: parsons
+  title: Check for first-committer-wins write conflict
+  task: Arrange the lines to detect whether tx_writes conflicts with any concurrently committed write set and print the result.
+  lines:
+  - 'tx_writes = {"item:1", "item:2"}'
+  - 'concurrent = [{"item:3"}, {"item:2"}]'
+  - 'conflict = False'
+  - 'for committed_writes in concurrent:'
+  - '    if tx_writes & committed_writes:'
+  - '        conflict = True'
+  - '        break'
+  - 'print(conflict)'
+  expected_stdout: 'True'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  hint_levels:
+  - Initialize tx_writes, concurrent, and conflict = False before the loop.
+  - Check set intersection tx_writes & committed_writes inside the loop and break on match.
+  - Print conflict after the loop ends.
+- id: st11
+  type: code
+  title: Implement first-committer-wins conflict detection
+  task: |
+    Write has_write_conflict(tx_writes, concurrent_commits).
+    tx_writes is a set of keys written by the committing transaction.
+    concurrent_commits is a list of sets, each containing keys written by another transaction that committed after this transaction's snapshot started.
+    Return True if any set in concurrent_commits shares at least one key with tx_writes, and False otherwise.
+    Keep all inputs unchanged.
+  exercise: exercises/practice.py
+  function: has_write_conflict
+  test_class: HasWriteConflict
+  hint_levels:
+  - Loop through each committed_keys set in concurrent_commits.
+  - Use set intersection (tx_writes & committed_keys) or not tx_writes.isdisjoint(committed_keys).
+  - Return True on the first overlap, or False if none overlap.
+- id: st12
+  type: read
+  title: Phantoms and materializing conflicts
+  body: |
+    Write skew often involves a **phantom**: a query checks for the absence of rows (like "no existing booking for room 101 at 2pm") and inserts a new row.
+    Because no row existed yet to lock with `SELECT ... FOR UPDATE`, two concurrent transactions can both insert conflicting bookings!
+    Ways to prevent write skew include:
+    - Explicitly locking existing rows (`SELECT ... FOR UPDATE`) when rows exist.
+    - Adding a unique constraint or **materializing conflicts** into a dedicated lock table (e.g., `(room_id, time_slot)`).
+    - Upgrading to **Serializable** isolation (covered in the next unit).
+- id: st13
+  type: predict
+  title: Spotting disjoint writes with mutual read-write overlap
+  code: |
+    a_reads, a_writes = {"alice", "bob"}, {"alice"}
+    b_reads, b_writes = {"alice", "bob"}, {"bob"}
+    disjoint_writes = a_writes.isdisjoint(b_writes)
+    mutual_rw = bool(a_reads & b_writes) and bool(b_reads & a_writes)
+    print(disjoint_writes, mutual_rw)
+  answer: 0
+  choices:
+  - text: True True
+    why: Their write sets are disjoint (so snapshot isolation allows both), yet each writes a key the other read!
+  - text: False True
+    why: '{"alice"} and {"bob"} share no keys, so disjoint_writes is True.'
+  - text: True False
+    why: a_reads & b_writes is {"bob"} and b_reads & a_writes is {"alice"}, so mutual_rw is True.
+  - text: False False
+    why: Both conditions evaluate to True for this classic write-skew pair.
+  hint_levels:
+  - Check {"alice"}.isdisjoint({"bob"}) -> True.
+  - Check a_reads & b_writes ({"bob"}, truthy) and b_reads & a_writes ({"alice"}, truthy).
+  - Both booleans are True, printing True True.
+- id: st14
+  type: fix
+  title: Prevent double-booking with a unique slot key
+  task: |
+    Fix book_slot(booked_slots, room, hour, user).
+    booked_slots is a dict mapping (room, hour) -> user.
+    If (room, hour) is already booked, return False without modifying booked_slots.
+    Otherwise record booked_slots[(room, hour)] = user and return True.
+  starter: |
+    def book_slot(booked_slots, room, hour, user):
+        key = (room, hour)
+        booked_slots[key] = user
+        return key not in booked_slots
+  solution: |
+    def book_slot(booked_slots, room, hour, user):
+        key = (room, hour)
+        if key in booked_slots:
+            return False
+        booked_slots[key] = user
+        return True
+  tests: |
+    slots = {}
+    assert book_slot(slots, "R1", 14, "alice") is True
+    assert book_slot(slots, "R1", 14, "bob") is False
+    assert slots[("R1", 14)] == "alice"
+  hint_levels:
+  - In the starter code, booked_slots[key] = user runs BEFORE checking if key was already booked.
+  - Check if key in booked_slots first and return False immediately if it is.
+  - Only assign booked_slots[key] = user and return True when the slot is free.
+  explanation: |-
+    Materializing a unique (room, hour) key turns a phantom check-then-insert into a single-key conflict check.
+    Dictionary membership and insertion run in O(1) average time and O(1) extra space.
+- id: st15
+  type: predict
+  title: Distinguishing lost updates from write skew
+  code: |
+    cases = [
+        ({"x"}, {"x"}, {"x"}, {"x"}),
+        ({"a", "b"}, {"a"}, {"a", "b"}, {"b"}),
+    ]
+    labels = []
+    for ar, aw, br, bw in cases:
+        if aw & bw:
+            labels.append("lost-update")
+        elif (ar & bw) and (br & aw):
+            labels.append("write-skew")
+    print(labels)
+  answer: 1
+  choices:
+  - text: "['write-skew', 'lost-update']"
+    why: The first case writes the same key "x" (lost-update); the second writes disjoint keys "a" and "b" (write-skew).
+  - text: "['lost-update', 'write-skew']"
+    why: Case 1 has overlapping writes ({"x"}); case 2 has disjoint writes with mutual read-write overlap.
+  - text: "['lost-update', 'lost-update']"
+    why: In case 2, {"a"} & {"b"} is empty, so it falls into the elif branch.
+  - text: "['write-skew']"
+    why: Both cases append a label to labels.
+  hint_levels:
+  - Case 1 has aw & bw = {"x"} (truthy), appending "lost-update".
+  - Case 2 has aw & bw = set() (falsy), then ({"a","b"} & {"b"}) and ({"a","b"} & {"a"}) -> truthy, appending "write-skew".
+  - The script prints ['lost-update', 'write-skew'].
+- id: st16
+  type: code
+  title: Detect a write-skew pattern between two concurrent transactions
+  task: |
+    Write detect_write_skew(tx_a_reads, tx_a_writes, tx_b_reads, tx_b_writes).
+    All four arguments are sets of key names.
+    Return True if and only if:
+    1. tx_a_writes and tx_b_writes are disjoint (so snapshot isolation's first-committer-wins would not abort them), AND
+    2. tx_a_reads overlaps with tx_b_writes, AND
+    3. tx_b_reads overlaps with tx_a_writes.
+    Return False otherwise. Keep all input sets unchanged.
+  exercise: exercises/practice.py
+  function: detect_write_skew
+  test_class: DetectWriteSkew
+  hint_levels:
+  - Check that tx_a_writes.isdisjoint(tx_b_writes) is True.
+  - Check that bool(tx_a_reads & tx_b_writes) and bool(tx_b_reads & tx_a_writes) are both True.
+  - Combine all three conditions with and and return the boolean result.
+- id: st17
+  type: terminal
+  title: Simulate MVCC snapshots and write skew in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain MVCC and write skew to a teammate
+  prompt: In two to four English sentences, explain how MVCC provides snapshot isolation without blocking readers, and why write skew can still occur under snapshot isolation.
+  rubric:
+  - Explain that MVCC stores versioned rows tagged by transaction ID so each reader sees only committed versions at or before its snapshot.
+  - Note that snapshot isolation prevents dirty reads, read skew, and (with first-committer-wins) lost updates on the same row.
+  - Explain that write skew occurs when concurrent transactions read an overlapping premise and update disjoint keys, bypassing same-row write conflict checks.
+  model_answer: MVCC keeps multiple transaction-tagged versions of each row so a transaction reads the latest committed version at or before its snapshot ID without blocking writers. Snapshot isolation eliminates dirty reads, read skew, and same-row lost updates when paired with first-committer-wins conflict checks. However, write skew can still happen when two concurrent transactions read overlapping rows to check a shared invariant and then write to disjoint keys, so neither triggers a same-row write conflict.
+- id: st19
+  type: boss
+  title: Isolation anomalies and MVCC challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the write-skew detector code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

@@ -1,0 +1,2 @@
+- find: 'print(host)'
+  replace: 'print(f"{host=}")'

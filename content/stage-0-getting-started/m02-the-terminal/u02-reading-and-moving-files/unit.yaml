@@ -1,0 +1,45 @@
+id: s0.m02.u02
+title: Reading and moving files (cat, less, cp, mv, rm)
+stage: 0
+module: The Terminal
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m02.u01
+objectives:
+- Read short files with cat and page through long files with less.
+- Copy, move/rename, and remove files safely with cp, mv, and rm.
+- Model copy, move, and paged reading operations in Python.
+skills:
+- shell.files
+- shell.safety
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: MIT Missing Semester - Shell Tools
+  url: https://missing.csail.mit.edu/2020/shell-tools/
+vocab:
+- en: copy
+  ja: 元のファイルを残したまま複製する（cp）
+- en: move
+  ja: ファイルを別の場所へ移動・名前変更する（mv）
+- en: remove
+  ja: ファイルを削除する（rm）
+- en: overwrite
+  ja: 既存のファイル内容を上書きする
+- en: pager
+  ja: 長いファイルを1画面ずつ読むツール（less）
+- en: destination
+  ja: コピーや移動の送り先パス
+- en: recursive
+  ja: フォルダの中身まで再帰的に処理する（-r）
+- en: permanent
+  ja: ゴミ箱に入らず元に戻せない削除

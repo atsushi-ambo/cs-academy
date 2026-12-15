@@ -1,0 +1,49 @@
+id: s6.m03.u04
+title: Scaling and rolling updates
+stage: 6
+module: Kubernetes
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m03.u02
+objectives:
+- Calculate maximum surge and minimum available pod counts during a rolling update.
+- Trace how a Deployment replaces old ReplicaSet pods with new ones without downtime.
+- Decide when to pause or roll back a failing rollout.
+skills:
+- ops.k8s-rollouts
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Kubernetes Deployments
+  url: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+- kind: official_doc
+  title: Scaling your app (Kubernetes Basics)
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/scale/scale-intro/
+- kind: official_doc
+  title: Performing a rolling update (Kubernetes Basics)
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/update/update-intro/
+vocab:
+- en: ReplicaSet
+  ja: 指定数のPodを維持するコントローラ
+- en: horizontal scaling
+  ja: Podなどのインスタンス数を増減させる拡張方式
+- en: rolling update
+  ja: サービスを止めずに少しずつ新バージョンへ入れ替える更新方式
+- en: maxSurge
+  ja: 更新中に目標数を超えて一時的に追加できるPod数または割合
+- en: maxUnavailable
+  ja: 更新中に利用不能になってもよい最大Pod数または割合
+- en: rollback
+  ja: 直前の正常なリビジョンへ戻す操作
+- en: revision
+  ja: Deploymentの更新履歴の世代番号
+- en: zero-downtime deployment
+  ja: 通信を止めずに完了させるデプロイ

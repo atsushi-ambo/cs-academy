@@ -1,0 +1,277 @@
+# Play sequence for Logic and sets.
+unit: s2.m01.u01
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Propositions and implication"
+    body: |
+      A **proposition** is a statement that is either `True` or `False`.
+      Software specifications are built from propositions joined by `and`, `or`,
+      and `not`.
+
+      An **implication** "if `p`, then `q`" (written `p -> q`) is false **only**
+      when `p` is `True` and `q` is `False`. In Python, `p -> q` is written as:
+
+      ```python
+      (not p) or q
+      ```
+
+      Its **contrapositive** is `(not q) -> (not p)`, which always has the exact
+      same truth table as `p -> q`.
+
+  - id: st02
+    type: try
+    title: "Check an implication"
+    starter: |
+      p = True
+      q = False
+      implies = (not p) or q
+      print(implies)
+    task: "Run the code to see when p -> q is False. Then change q to True so the implication holds and prints True."
+    check: {stdout_line: "True"}
+
+  - id: st03
+    type: predict
+    title: "Implication with a false premise"
+    code: |
+      def implies(p, q):
+          return (not p) or q
+
+      print(implies(False, False), implies(True, False))
+    choices:
+      - text: "False False"
+        why: "When p is False, not p is True, so (not p) or q evaluates to True."
+      - text: "True False"
+        why: "Correct. A false premise makes the implication vacuously True, while True -> False is the one False case."
+      - text: "True True"
+        why: "True -> False breaks the promise, so the second result is False."
+      - text: "False True"
+        why: "The two results are swapped: False -> False is True and True -> False is False."
+    answer: 1
+    hint_levels:
+      - "Substitute p and q into (not p) or q."
+      - "For (False, False), not False is True. For (True, False), not True is False."
+      - "It prints: True False."
+
+  - id: st04
+    type: read
+    title: "De Morgan's laws"
+    body: |
+      Negating a combined condition flips `and` to `or`, and `or` to `and`:
+
+      - `not (a and b)` is equivalent to `(not a) or (not b)`
+      - `not (a or b)` is equivalent to `(not a) and (not b)`
+
+      Engineers use De Morgan's laws every day to simplify `if` guards and
+      avoid subtle bugs in access control or loop exit conditions.
+
+  - id: st05
+    type: predict
+    title: "Negating an OR guard"
+    code: |
+      is_admin = False
+      is_owner = True
+      left = not (is_admin or is_owner)
+      right = (not is_admin) and (not is_owner)
+      wrong = (not is_admin) or (not is_owner)
+      print(left, right, wrong)
+    choices:
+      - text: "False False True"
+        why: "Correct. By De Morgan's law, not (a or b) equals (not a) and (not b), both False here, whereas forgetting to flip 'or' gives True."
+      - text: "False False False"
+        why: "In wrong, not is_admin is True, so True or False is True."
+      - text: "True True False"
+        why: "is_owner is True, so is_admin or is_owner is True, and negating it gives False."
+      - text: "False True True"
+        why: "right uses 'and': True and False is False."
+    answer: 0
+    hint_levels:
+      - "Evaluate is_admin or is_owner first: False or True is True."
+      - "Then compare (not False) and (not True) against (not False) or (not True)."
+      - "left is False, right is False, wrong is True."
+
+  - id: st06
+    type: parsons
+    title: "Verify De Morgan's law for all pairs"
+    task: "Arrange the lines to check that not (a and b) == ((not a) or (not b)) for all 4 boolean pairs and print the result."
+    lines:
+      - "pairs = [(False, False), (False, True), (True, False), (True, True)]"
+      - "results = [(not (a and b)) == ((not a) or (not b)) for a, b in pairs]"
+      - "print(all(results))"
+    expected_stdout: "True"
+    hint_levels:
+      - "Define the 4 truth-table input pairs first."
+      - "Compute the list of boolean comparisons next."
+      - "Check all(results) and print it last."
+
+  - id: st07
+    type: read
+    title: "Set operations"
+    body: |
+      A **set** is an unordered collection of unique elements. Python supports
+      standard mathematical set operations directly:
+
+      - **Union** `A | B`: elements in `A` or `B` (or both)
+      - **Intersection** `A & B`: elements in both `A` and `B`
+      - **Difference** `A - B`: elements in `A` that are not in `B`
+      - **Symmetric difference** `A ^ B`: elements in exactly one of `A` or `B`
+      - **Subset** `A <= B`: every element of `A` is also in `B`
+
+  - id: st08
+    type: predict
+    title: "Permission intersection and difference"
+    code: |
+      required = {"read", "write", "deploy"}
+      granted = {"read", "write", "audit"}
+      missing = sorted(required - granted)
+      shared = sorted(required & granted)
+      print(missing, shared)
+    choices:
+      - text: "['audit'] ['read', 'write']"
+        why: "required - granted keeps items in required that are not in granted, not the other way around."
+      - text: "['deploy'] ['read', 'write']"
+        why: "Correct. 'deploy' is in required but not granted, while 'read' and 'write' are in both."
+      - text: "['audit', 'deploy'] ['read', 'write']"
+        why: "['audit', 'deploy'] is the symmetric difference (^), not required - granted."
+      - text: "['deploy'] ['audit', 'deploy', 'read', 'write']"
+        why: "& is intersection (common items), not union (|)."
+    answer: 1
+    hint_levels:
+      - "required - granted removes anything that appears in granted."
+      - "required & granted keeps only items present in both sets."
+      - "missing is ['deploy'] and shared is ['read', 'write']."
+
+  - id: st09
+    type: predict
+    title: "Subset and symmetric difference"
+    code: |
+      base = {1, 2}
+      full = {1, 2, 3}
+      print(base <= full, sorted(base ^ full))
+    choices:
+      - text: "True [3]"
+        why: "Correct. Every element of base is in full (True), and 3 is the only element in exactly one of the two sets."
+      - text: "False [3]"
+        why: "Both 1 and 2 are in full, so base <= full is True."
+      - text: "True [1, 2]"
+        why: "Symmetric difference removes elements shared by both sets."
+      - text: "True []"
+        why: "3 is in full but not in base, so base ^ full is {3}."
+    answer: 0
+    hint_levels:
+      - "<= checks whether every element of base belongs to full."
+      - "^ keeps elements that appear in one set or the other, but not both."
+      - "It prints: True [3]."
+
+  - id: st10
+    type: fix
+    title: "Fix the access guard"
+    task: "allow_access(is_banned, is_expired) should return True only when the user is neither banned nor expired. Fix the boolean expression."
+    starter: |
+      def allow_access(is_banned, is_expired):
+          return (not is_banned) or (not is_expired)
+    tests: |
+      assert allow_access(False, False) is True
+      assert allow_access(True, False) is False
+      assert allow_access(False, True) is False
+      assert allow_access(True, True) is False
+    solution: |
+      def allow_access(is_banned, is_expired):
+          return (not is_banned) and (not is_expired)
+    explanation: "By De Morgan's law, not (is_banned or is_expired) equals (not is_banned) and (not is_expired). Using 'or' lets banned users in if they are not expired."
+    hint_levels:
+      - "What does 'neither A nor B' mean in logic?"
+      - "It means not (is_banned or is_expired)."
+      - "Change 'or' to 'and' so both checks must pass."
+
+  - id: st11
+    type: read
+    title: "Quantifiers: all() and any()"
+    body: |
+      Mathematics uses two quantifiers to talk about collections:
+
+      - **Universal** ("for all x in S, P(x)"): `all(P(x) for x in S)`
+      - **Existential** ("there exists x in S such that P(x)"): `any(P(x) for x in S)`
+
+      On an empty collection, `all([])` is `True` (**vacuous truth**: there is no
+      counterexample) and `any([])` is `False` (there is no witness).
+
+  - id: st12
+    type: predict
+    title: "Quantifiers on an empty set"
+    code: |
+      nums = []
+      print(all(x > 0 for x in nums), any(x > 0 for x in nums))
+    choices:
+      - text: "False False"
+        why: "all([]) is True because no element in [] violates x > 0."
+      - text: "True True"
+        why: "any([]) is False because no element in [] satisfies x > 0."
+      - text: "True False"
+        why: "Correct. all([]) is vacuously True (no counterexample), and any([]) is False (no witness)."
+      - text: "False True"
+        why: "It is the opposite: all([]) is True and any([]) is False."
+    answer: 2
+    hint_levels:
+      - "all() looks for a counterexample; any() looks for a matching example."
+      - "In an empty list, there is neither a counterexample nor a matching example."
+      - "all([]) is True and any([]) is False."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: check all implications"
+    exercise: exercises/practice.py
+    function: implies_all
+    test_class: ImpliesAll
+    hint_levels:
+      - "For a single pair (p, q), p -> q is (not p) or q."
+      - "Use all(...) over every (p, q) in pairs."
+      - "return all((not p) or q for p, q in pairs)"
+
+  - id: st14
+    type: code
+    title: "Exercise 2: permission diff"
+    exercise: exercises/practice.py
+    function: permission_diff
+    test_class: PermissionDiff
+    hint_levels:
+      - "Convert both iterables to sets first."
+      - "Missing permissions are required_set - granted_set; extra are granted_set - required_set."
+      - "Return (sorted(missing), sorted(extra))."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: classify users"
+    exercise: exercises/practice.py
+    function: classify_users
+    test_class: ClassifyUsers
+    hint_levels:
+      - "Turn active and admins into sets: a = set(active), b = set(admins)."
+      - "Use a & b for both, a - b for only_active, b - a for only_admins, and a | b for either."
+      - "Sort each resulting set into a list and return the dictionary with the four keys."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: permission audit script"
+    guide: handson.md
+    check: "audit.py runs and prints the expected missing and extra permissions."
+
+  - id: st17
+    type: explain
+    prompt: "Explain De Morgan's laws in your own words and why an implication False -> False evaluates to True."
+    rubric:
+      - states both De Morgan equivalences accurately
+      - explains why an implication is only false when the premise is true and conclusion is false
+      - gives a concrete programming example
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Logic and Sets"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st13, st14]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

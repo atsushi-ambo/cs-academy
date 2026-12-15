@@ -1,0 +1,2 @@
+- find: ready = False
+  replace: ready = True

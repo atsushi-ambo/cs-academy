@@ -1,0 +1,40 @@
+id: s1.m06.u04
+title: "Regular expressions (basics)"
+stage: 1
+module: "Files and Text"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+  - s1.m06.u02
+objectives:
+  - Write raw string patterns using character classes (\d, \w, \s) and quantifiers (+, *, ?, {n,m}).
+  - Distinguish re.search, re.match, re.fullmatch, re.findall, and re.sub.
+  - Extract structured fields from text with capturing groups.
+  - Redact sensitive tokens or validate input formats safely with anchors.
+skills:
+  - python.regex.basics
+  - python.regex.groups
+  - python.regex.sub-and-findall
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python HOWTO: Regular Expression HOWTO"
+    url: https://docs.python.org/3/howto/regex.html
+  - kind: official_doc
+    title: "Python Standard Library: re — Regular expression operations"
+    url: https://docs.python.org/3/library/re.html
+vocab:
+  - {en: regular expression, ja: 正規表現（文字列のパターンを表す記法）}
+  - {en: raw string, ja: 'raw文字列（r"..." のようにバックスラッシュをそのまま扱う文字列）'}
+  - {en: character class, ja: '文字クラス（\d や [a-z] のようにマッチする文字の集合）'}
+  - {en: quantifier, ja: '量指定子（+ や * や {2,4} のように繰り返し回数を指定する記号）'}
+  - {en: capturing group, ja: キャプチャグループ（(...) で囲んで抽出する部分パターン）}
+  - {en: anchor, ja: アンカー（^ や $ や \b など位置にマッチする記号）}
+  - {en: redact, ja: マスクする・伏せ字にする（機密情報を隠す）}
+  - {en: match object, ja: マッチオブジェクト（re.search などが返す結果オブジェクト）}

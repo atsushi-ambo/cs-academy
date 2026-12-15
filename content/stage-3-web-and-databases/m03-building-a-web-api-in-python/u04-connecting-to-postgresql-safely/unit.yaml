@@ -1,0 +1,50 @@
+id: s3.m03.u04
+title: Connecting to PostgreSQL safely (parameters)
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s3.m02.u02
+- s3.m03.u03
+objectives:
+- Pass user input via parameterized queries (%s in psycopg, ? in sqlite3) instead of string formatting.
+- Handle single-item parameter tuples, dynamic IN clauses, and allowlisted ORDER BY identifiers safely.
+- Load database connection URLs from environment variables and close connections with context managers.
+skills:
+- db.parameterized-queries
+- db.sql-allowlist
+- db.connection-safety
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: psycopg 3 — Passing parameters to SQL queries
+  url: https://www.psycopg.org/psycopg3/docs/basic/params.html
+- kind: official_doc
+  title: Python sqlite3 — How to use placeholders to bind values
+  url: https://docs.python.org/3/library/sqlite3.html#how-to-use-placeholders-to-bind-values-in-sql-queries
+vocab:
+- en: parameterized query
+  ja: SQL文と値のパラメータを分離して安全に実行するクエリ
+- en: placeholder
+  ja: 値を後から安全に差し込むための記号（%sや?）
+- en: SQL injection
+  ja: 入力値にSQL文を混入させて不正実行させる攻撃
+- en: identifier allowlist
+  ja: 許可した列名や並び順だけをホワイトリストで受け入れる手法
+- en: DSN
+  ja: データベース接続先情報をまとめた接続文字列（DATABASE_URL等）
+- en: connection pool
+  ja: DB接続を再利用してオーバーヘッドを減らす仕組み
+- en: bind parameter
+  ja: プレースホルダにデータとして安全に紐付ける値
+- en: single-element tuple
+  ja: 末尾カンマが必要な1要素タプル（例：(user_id,)）

@@ -1,0 +1,262 @@
+unit: s5.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Pick the right diagram for the question
+  body: |
+    Three diagrams cover most software design docs:
+    1. **Sequence diagram**: shows messages between **participants** in time order (who calls whom, and in what order).
+    2. **Entity-relationship diagram (ER)**: shows data tables, keys, and **cardinality** (1:1, 1:N, M:N).
+    3. **Component diagram**: shows high-level services or modules and which ones depend on which.
+    Writing them in plain text (**diagrams as code**, such as Mermaid) lets you diff and review diagrams in Pull Requests.
+- id: st02
+  type: predict
+  title: Collect participants from sequence messages
+  code: |
+    messages = [
+        ("Browser", "API", "POST /orders"),
+        ("API", "DB", "INSERT order"),
+        ("DB", "API", "row id"),
+        ("API", "Browser", "201 Created"),
+    ]
+    participants = []
+    for src, dst, _ in messages:
+        for p in (src, dst):
+            if p not in participants:
+                participants.append(p)
+    print(participants)
+  choices:
+  - text: "['Browser', 'API', 'DB']"
+    why: Each participant is added in order of first appearance without duplicates.
+  - text: "['API', 'Browser', 'DB']"
+    why: The list preserves insertion order, not alphabetical order.
+  - text: "['Browser', 'API', 'API', 'DB']"
+    why: The `if p not in participants` check prevents duplicates.
+  - text: "['Browser', 'DB']"
+    why: API appears as both destination and source and is included second.
+  answer: 0
+  hint_levels:
+  - Trace `src` and `dst` for each tuple in `messages`.
+  - Add a participant only if it is not already in `participants`.
+  - Browser appears first, then API, then DB.
+- id: st03
+  type: read
+  title: Validate ER relationships and foreign keys
+  body: |
+    In an **ER diagram**, every **foreign key** on a child entity must point to an existing parent entity.
+    For example, `orders.user_id -> users.id` represents a one-to-many (`1:N`) relationship from `users` to `orders`.
+    Checking that every referenced entity exists catches typos and missing tables before writing SQL migrations.
+- id: st04
+  type: predict
+  title: Find dangling foreign-key references in an ER model
+  code: |
+    entities = {"users", "orders", "products"}
+    relations = [("orders", "users"), ("order_items", "orders"), ("order_items", "products")]
+    unknown = sorted({e for a, b in relations for e in (a, b) if e not in entities})
+    print(unknown)
+  choices:
+  - text: "['order_items']"
+    why: order_items appears in relations but is not defined in entities.
+  - text: "[]"
+    why: order_items is missing from the entities set.
+  - text: "['orders', 'products']"
+    why: Both orders and products are in entities.
+  - text: "['order_items', 'orders']"
+    why: orders is defined in entities.
+  answer: 0
+  hint_levels:
+  - Check every entity name appearing in `relations`.
+  - Compare each name against `entities`.
+  - Only `"order_items"` is not in `entities`.
+- id: st05
+  type: try
+  title: Fix a missing entity in an ER schema
+  starter: |
+    entities = {"users", "orders"}
+    refs = [("orders", "users"), ("orders", "coupons")]
+    missing = [b for _, b in refs if b not in entities]
+    print("missing refs:", len(missing))
+  task: 'Add `"coupons"` to `entities` so `missing refs: 0` is printed.'
+  check:
+    stdout_line: 'missing refs: 0'
+- id: st06
+  type: parsons
+  title: Render a Mermaid sequence line
+  task: Build and print a Mermaid sequence diagram message line from source, destination, and label.
+  lines:
+  - src = "Client"
+  - dst = "AuthAPI"
+  - label = "POST /login"
+  - 'print(f"{src}->>{dst}: {label}")'
+  expected_stdout: 'Client->>AuthAPI: POST /login'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+  - - 2
+    - 1
+    - 0
+    - 3
+- id: st07
+  type: read
+  title: Keep component dependencies acyclic
+  body: |
+    A **component diagram** maps directed edges `A -> B` ("component A depends on component B").
+    A **dependency cycle** (`A -> B -> A`) tightly couples modules so neither can be tested, built, or deployed independently.
+    Detecting cycles with depth-first search (DFS) using a recursion stack catches circular dependencies right in your design doc.
+- id: st08
+  type: predict
+  title: Count incoming dependencies (fan-in) of a component
+  code: |
+    deps = {
+        "web": ["auth", "orders"],
+        "orders": ["auth", "db"],
+        "auth": ["db"],
+        "db": [],
+    }
+    fan_in = sum(1 for targets in deps.values() if "db" in targets)
+    print(fan_in)
+  choices:
+  - text: '2'
+    why: Both orders and auth depend directly on db, so db has fan-in 2.
+  - text: '3'
+    why: web does not directly list db in its dependencies.
+  - text: '1'
+    why: Both orders and auth include "db".
+  - text: '0'
+    why: db is referenced by two other components.
+  answer: 0
+  hint_levels:
+  - Inspect each list in `deps.values()`.
+  - Count how many lists contain `"db"`.
+  - Both `"orders"` and `"auth"` contain `"db"`.
+- id: st09
+  type: fix
+  title: Fix Mermaid arrow syntax for synchronous vs reply messages
+  task: 'Fix `mermaid_message(src, dst, label, is_reply)` to return `f"{src}-->>{dst}: {label}"` for replies (`is_reply=True`) and `f"{src}->>{dst}: {label}"` for requests (`is_reply=False`).'
+  starter: |
+    def mermaid_message(src, dst, label, is_reply):
+        arrow = "->>" if is_reply else "-->>"
+        return f"{src}{arrow}{dst}: {label}"
+  solution: |
+    def mermaid_message(src, dst, label, is_reply):
+        arrow = "-->>" if is_reply else "->>"
+        return f"{src}{arrow}{dst}: {label}"
+  tests: |
+    assert mermaid_message("Client", "API", "GET /items", False) == "Client->>API: GET /items"
+    assert mermaid_message("API", "Client", "200 OK", True) == "API-->>Client: 200 OK"
+  hint_levels:
+  - In Mermaid sequence diagrams, solid arrows (`->>`) are requests and dashed arrows (`-->>`) are replies.
+  - The starter has the two arrows swapped.
+  - Use `"-->>" if is_reply else "->>"`.
+  explanation: Solid arrows represent calls/requests and dashed arrows represent responses/replies in Mermaid sequence diagrams.
+- id: st10
+  type: code
+  title: Extract sequence participants in order of appearance
+  task: 'Write `sequence_participants(messages)`. `messages` is a list of `(src, dst, label)` tuples. Return a list of unique participant names in the order they first appear (checking `src` then `dst` for each message).'
+  exercise: exercises/practice.py
+  function: sequence_participants
+  test_class: SequenceParticipantsTests
+  hint_levels:
+  - Keep a `seen` set and an `order` list.
+  - For each `(src, dst, _)` in `messages`, iterate over `(src, dst)`.
+  - If a participant is not in `seen`, add it to `seen` and append it to `order`.
+- id: st11
+  type: predict
+  title: Check self-dependency in a component graph
+  code: |
+    deps = {"api": ["api"], "db": []}
+    self_loops = [node for node, targets in deps.items() if node in targets]
+    print(self_loops)
+  choices:
+  - text: "['api']"
+    why: api lists itself in its dependency list, forming a length-1 cycle.
+  - text: "[]"
+    why: '"api" is in deps["api"].'
+  - text: "['db']"
+    why: db has an empty dependency list.
+  - text: "['api', 'db']"
+    why: Only api has a self-loop.
+  answer: 0
+  hint_levels:
+  - Check for each `node` whether `node in targets`.
+  - Is `"api"` in `["api"]`? Yes.
+  - Is `"db"` in `[]`? No.
+- id: st12
+  type: code
+  title: Validate ER diagram references and cardinalities
+  task: 'Write `er_validation_errors(entities, relations)`. `entities` is a collection of valid entity names. `relations` is a list of `(left, cardinality, right)` tuples where valid cardinalities are `{"1:1", "1:N", "N:1", "M:N"}`. Return a sorted list of unique error strings: `"unknown_entity:<name>"` for any left/right not in `entities`, and `"invalid_cardinality:<card>"` for any invalid cardinality.'
+  exercise: exercises/practice.py
+  function: er_validation_errors
+  test_class: ErValidationErrorsTests
+  hint_levels:
+  - Convert `entities` to a set and define `valid_cards = {"1:1", "1:N", "N:1", "M:N"}`.
+  - For each `(left, card, right)` in `relations`, check `left`, `right`, and `card`.
+  - Add formatted error strings to a set and return `sorted(errors)`.
+- id: st13
+  type: predict
+  title: Trace a two-node component cycle
+  code: |
+    deps = {"orders": ["billing"], "billing": ["orders"]}
+    has_two_cycle = any(a in deps.get(b, []) for a, bs in deps.items() for b in bs)
+    print(has_two_cycle)
+  choices:
+  - text: 'True'
+    why: orders depends on billing and billing depends on orders.
+  - text: 'False'
+    why: Both mutual edges exist, so `any(...)` evaluates to True.
+  - text: '2'
+    why: "`any(...)` always returns a Boolean."
+  - text: "['orders', 'billing']"
+    why: "`any(...)` returns True, not a list."
+  answer: 0
+  hint_levels:
+  - For `a = "orders"` and `b = "billing"`, check if `"orders"` is in `deps["billing"]`.
+  - '`deps["billing"]` is `["orders"]`.'
+  - Therefore `any(...)` is `True`.
+- id: st14
+  type: code
+  title: Detect any dependency cycle in a component graph
+  task: 'Write `has_dependency_cycle(deps)`. `deps` is a dict mapping each component name to a list of component names it depends on. Return True if there is any directed cycle (including self-loops or cycles of any length), and False otherwise.'
+  exercise: exercises/practice.py
+  function: has_dependency_cycle
+  test_class: HasDependencyCycleTests
+  hint_levels:
+  - "Use three-color DFS: `0` = unvisited, `1` = visiting (on current recursion stack), `2` = done."
+  - If DFS reaches a neighbor with state `1`, a cycle exists—return True.
+  - Run DFS from every node in `deps` (skipping nodes already marked `2`).
+- id: st15
+  type: explain
+  title: Choose diagrams for a new feature design doc
+  prompt: 'Write 2–4 English sentences. You are designing a payment service that talks to Stripe and stores invoices and line items in PostgreSQL. Explain which two diagram types (from sequence, ER, and component) you would include first and what each one clarifies.'
+  rubric:
+  - Picks two appropriate diagram types (e.g., sequence + ER, or sequence + component) and matches each to its right purpose.
+  - Explains clearly what each diagram clarifies for reviewers (such as request/webhook order vs. table keys/cardinality vs. service boundaries).
+  model_answer: I would include a sequence diagram first to show the exact order of calls and webhook callbacks between the browser, our payment service, and Stripe, including retry behavior on timeouts. I would also include an ER diagram to show the 1:N relationship and foreign keys between invoices and line items in PostgreSQL before writing migrations.
+- id: st16
+  type: terminal
+  title: Run the diagram validators locally
+  guide: handson.md
+  check: Run the unit tests and inspect a Mermaid sequence diagram snippet.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true

@@ -1,0 +1,51 @@
+id: s7.m03.u09
+title: Design a key-value store (quorums and vector clocks)
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u06
+- s7.m02.u01
+objectives:
+- Tune replication parameters N, W, and R to balance latency, availability, and consistency.
+- Prove when W + R > N guarantees overlap between the latest write and a quorum read.
+- Compare vector clocks to distinguish causal ordering from concurrent write conflicts.
+- Identify stale replicas during a quorum read to trigger read repair.
+skills:
+- sysdesign.quorum-consistency
+- sysdesign.vector-clocks
+- sysdesign.read-repair
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Dynamo Amazon Highly Available Key-Value Store (SOSP 2007)
+  url: https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf
+- kind: official_doc
+  title: Python dictionary operations
+  url: https://docs.python.org/3/library/stdtypes.html#mapping-types-dict
+vocab:
+- en: quorum
+  ja: 読み書きの成功とみなすために必要な最小レプリカ応答数
+- en: strong consistency
+  ja: 最新の書き込み結果が必ず後続の読み取りに反映される一貫性モデル
+- en: eventual consistency
+  ja: 一時的に古い値が見えても、更新が止まれば最終的に全レプリカが一致する性質
+- en: vector clock
+  ja: 各ノードの論理カウンタを組にして因果関係と競合を検出する仕組み
+- en: concurrent conflict
+  ja: 因果関係のない2つの書き込みが同時に発生し値が分岐した状態
+- en: read repair
+  ja: 読み取り時に古いレプリカを検知して最新値で修復する処理
+- en: hinted handoff
+  ja: 障害ノード宛ての書き込みを一時的に別ノードが預かり復旧後に転送する手法
+- en: sloppy quorum
+  ja: 本来の担当ノードが落ちた際に健全な別ノードで一時的にクォーラムを満たす方式

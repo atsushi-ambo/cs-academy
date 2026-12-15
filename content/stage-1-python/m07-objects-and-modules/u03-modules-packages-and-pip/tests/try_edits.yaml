@@ -1,0 +1,8 @@
+- find: |
+    import math
+
+    print(math.floor(4.2))
+  replace: |
+    from math import ceil
+
+    print(ceil(4.2))

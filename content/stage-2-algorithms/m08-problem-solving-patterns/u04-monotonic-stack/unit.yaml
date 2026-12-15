@@ -1,0 +1,38 @@
+id: s2.m08.u04
+title: "Monotonic stack"
+stage: 2
+module: "Problem-Solving Patterns"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+  - s2.m03.u02
+objectives:
+  - Maintain a monotonic decreasing or increasing stack of indices to find next/previous greater or smaller elements in O(n) time.
+  - Explain why popping in a while loop inside a for loop still runs in O(n) amortized time.
+  - Solve Daily Temperatures and Next Greater Element using a monotonic decreasing stack.
+  - Compute the largest rectangle in a histogram with a monotonic increasing stack.
+skills:
+  - algo.patterns.monotonic-stack
+  - algo.complexity.amortized-linear
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: external_practice
+    title: "LeetCode 75: Monotonic Stack"
+    url: https://leetcode.com/studyplan/leetcode-75/
+vocab:
+  - {en: monotonic stack, ja: 単調スタック（要素が単調増加または単調減少に保たれるスタック）}
+  - {en: next greater element, ja: 次のより大きい要素}
+  - {en: monotonic decreasing, ja: 単調減少（底から頂上へ向かって小さくなる）}
+  - {en: monotonic increasing, ja: 単調増加（底から頂上へ向かって大きくなる）}
+  - {en: span, ja: スパン（条件を満たす連続区間長）}
+  - {en: histogram, ja: ヒストグラム（棒グラフ）}
+  - {en: sentinel, ja: 番兵（末尾処理を一様にするためのダミー値）}
+  - {en: index stack, ja: インデックスを積むスタック}

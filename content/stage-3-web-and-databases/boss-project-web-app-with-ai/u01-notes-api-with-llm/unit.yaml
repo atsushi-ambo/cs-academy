@@ -1,0 +1,50 @@
+id: s3.boss.u01
+title: Build a notes API + page that summarizes notes with an LLM API
+stage: 3
+module: 'Project: a small web app with AI'
+version: 1
+status: draft
+estimated_minutes: 120
+prerequisites:
+- s3.m03.u05
+- s3.m04.u04
+objectives:
+- Combine HTTP validation, parameterized SQL persistence, safe HTML rendering, and an LLM summarizer in one cohesive app.
+- Isolate external LLM calls behind an injected client so the entire notes app can be tested deterministically offline.
+- Protect the app against SQL injection, XSS in rendered HTML, and API key leakage.
+skills:
+- project.notes-api
+- project.llm-integration
+- security.xss-and-sqli-defense
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python html.escape documentation
+  url: https://docs.python.org/3/library/html.html#html.escape
+- kind: official_doc
+  title: Python sqlite3 documentation
+  url: https://docs.python.org/3/library/sqlite3.html
+vocab:
+- en: end-to-end flow
+  ja: 入力検証・DB保存・外部API呼出・HTML描画までの一貫した処理
+- en: LLM client
+  ja: 大規模言語モデルAPIを呼び出すクライアント関数・層
+- en: mock client
+  ja: テスト用に固定の応答やエラーを返す擬似クライアント
+- en: XSS prevention
+  ja: HTMLエスケープ等でスクリプト注入を防ぐ対策
+- en: graceful degradation
+  ja: 外部API障害時でも中核機能（ノート保存等）を維持する設計
+- en: API key
+  ja: 外部サービス認証に使う秘密鍵（環境変数で管理）
+- en: prompt payload
+  ja: LLM APIへ送るsystem/userメッセージを含むJSONデータ
+- en: persistence
+  ja: データベース等へデータを永続保存すること

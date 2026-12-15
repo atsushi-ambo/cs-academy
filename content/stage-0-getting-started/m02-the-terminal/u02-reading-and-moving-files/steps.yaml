@@ -1,0 +1,246 @@
+unit: s0.m02.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Reading files with cat and less
+  body: |
+    `cat notes.txt` prints the whole file straight to the terminal. It is great for short files (a few lines).
+    For long files like server logs, `less app.log` opens a **pager** that shows one screen at a time.
+    Inside `less`, press `Space` to move forward, `b` to move back, and `q` to quit.
+- id: st02
+  type: predict
+  title: Concatenating two files with cat
+  code: |
+    files = {"a.txt": "hello\n", "b.txt": "world"}
+    print(files["a.txt"] + files["b.txt"])
+  choices:
+  - text: hello world
+    why: a.txt ends with a newline character \n, not a space.
+  - text: "hello\nworld"
+    why: Joining a.txt and b.txt puts world on the next line.
+  - text: helloworld
+    why: The \n at the end of a.txt creates a line break.
+  - text: a.txt b.txt
+    why: The code looks up the file contents in the dictionary.
+  answer: 1
+  hint_levels:
+  - Check what characters are stored in files["a.txt"].
+  - '"\n" starts a new line when printed.'
+  - The output is hello on line 1 and world on line 2.
+- id: st03
+  type: try
+  title: Copy without deleting the source
+  task: Comment out or remove the del line so both notes.txt and copy.txt exist (count is 2).
+  starter: |
+    files = {"notes.txt": "todo"}
+    files["copy.txt"] = files["notes.txt"]
+    del files["notes.txt"]
+    print(len(files))
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: Copying vs moving (cp vs mv)
+  body: |
+    `cp src dst` makes a **copy** at the **destination** `dst` and keeps `src`.
+    To copy an entire folder and its contents, pass the **recursive** flag: `cp -r dir1 dir2`.
+
+    `mv src dst` **moves** or renames `src` to `dst`, so `src` no longer exists under its old name.
+    Both `cp` and `mv` will **overwrite** an existing file at `dst` without asking unless you add `-i` (interactive).
+- id: st05
+  type: predict
+  title: Overwriting on copy
+  code: |
+    files = {"a.txt": "new", "b.txt": "old"}
+    files["b.txt"] = files["a.txt"]
+    print(files["a.txt"], files["b.txt"])
+  choices:
+  - text: new old
+    why: Assigning to files["b.txt"] overwrites "old" with "new".
+  - text: new new
+    why: Both keys now store "new" because cp keeps the source and overwrites the destination.
+  - text: old new
+    why: The copy goes from a.txt to b.txt, not the reverse.
+  - text: old old
+    why: a.txt keeps its original value "new".
+  answer: 1
+  hint_levels:
+  - Which key is on the left side of `=`?
+  - files["b.txt"] is replaced by files["a.txt"] ("new").
+  - Both files["a.txt"] and files["b.txt"] are now "new".
+- id: st06
+  type: parsons
+  title: Rename a file in a dictionary
+  task: Arrange the lines to move "old.txt" to "new.txt" and print the sorted keys.
+  lines:
+  - 'files = {"old.txt": "ok"}'
+  - text = files.pop("old.txt")
+  - files["new.txt"] = text
+  - print(list(files.keys()))
+  expected_stdout: |
+    ['new.txt']
+- id: st07
+  type: fix
+  title: Fix cp so it keeps the source file
+  task: 'Return a new dictionary with src copied to dst. Keep src in the result and do not mutate the input dictionary. If src is missing, return None.'
+  starter: |
+    def copy_file(files, src, dst):
+        if src not in files:
+            return None
+        updated = dict(files)
+        updated[dst] = updated.pop(src)
+        return updated
+  solution: |
+    def copy_file(files, src, dst):
+        if src not in files:
+            return None
+        updated = dict(files)
+        updated[dst] = updated[src]
+        return updated
+  tests: |
+    orig = {"a.txt": "1"}
+    assert copy_file(orig, "a.txt", "b.txt") == {"a.txt": "1", "b.txt": "1"}
+    assert orig == {"a.txt": "1"}
+    assert copy_file(orig, "missing.txt", "b.txt") is None
+  hint_levels:
+  - Look at what `.pop(src)` does to `updated`.
+  - '`.pop(src)` removes `src`, which behaves like `mv` instead of `cp`.'
+  - Replace `updated.pop(src)` with `updated[src]`.
+  explanation: Copying duplicates the value under `dst` while leaving `src` untouched.
+- id: st08
+  type: read
+  title: Removing files safely with rm
+  body: |
+    `rm temp.txt` deletes a file immediately. Deletion with `rm` is **permanent** — there is no Trash folder to undo it.
+    To delete a folder and everything inside it, people use `rm -r folder`, so always double-check the path before pressing Enter.
+    Running `ls` on the target first is a good habit before calling `rm`.
+- id: st09
+  type: predict
+  title: Deleting one key from the model
+  code: |
+    files = {"a.txt": "1", "b.txt": "2", "c.txt": "3"}
+    files.pop("b.txt", None)
+    print(sorted(files))
+  choices:
+  - text: "['a.txt', 'b.txt', 'c.txt']"
+    why: pop("b.txt", None) removes "b.txt" from files.
+  - text: "['a.txt', 'c.txt']"
+    why: Removing b.txt leaves a.txt and c.txt in sorted order.
+  - text: "['b.txt']"
+    why: sorted(files) lists the remaining keys, not the removed key.
+  - text: "['1', '3']"
+    why: sorted(files) sorts the dictionary keys, not the values.
+  answer: 1
+  hint_levels:
+  - What does files.pop("b.txt", None) do to the dictionary?
+  - "The key 'b.txt' is removed, leaving a.txt and c.txt."
+  - sorted(files) returns ['a.txt', 'c.txt'].
+- id: st10
+  type: code
+  title: Simulate mv in Python
+  exercise: exercises/practice.py
+  function: move_file
+  test_class: MoveFile
+  hint_levels:
+  - 'Check `if src not in files: return None` first.'
+  - Copy the dictionary with `updated = dict(files)` so you do not mutate the input.
+  - Pop `src` into a variable, store it at `updated[dst]`, and return `updated`.
+- id: st11
+  type: predict
+  title: Slicing page 1 in a pager
+  code: |
+    lines = ["L1", "L2", "L3", "L4", "L5"]
+    page_size = 2
+    print(lines[0:page_size])
+  choices:
+  - text: "['L1', 'L2']"
+    why: Slice 0:2 takes index 0 and index 1.
+  - text: "['L1', 'L2', 'L3']"
+    why: The stop index 2 is excluded in Python slices.
+  - text: "['L2', 'L3']"
+    why: Index 0 is the first item "L1".
+  - text: "['L1']"
+    why: Slice 0:2 has length 2.
+  answer: 0
+  hint_levels:
+  - Python list slices [start:stop] include start and exclude stop.
+  - Index 0 is "L1" and index 1 is "L2".
+  - lines[0:2] is ['L1', 'L2'].
+- id: st12
+  type: read
+  title: How a pager calculates slices
+  body: |
+    A pager like `less` displays a window of `page_size` lines at a time.
+    For 1-based page numbers:
+    - Page 1 starts at index `0` (`(1 - 1) * page_size`).
+    - Page 2 starts at index `page_size` (`(2 - 1) * page_size`).
+    - In general, page `p` slices `lines[(p - 1) * page_size : p * page_size]`.
+- id: st13
+  type: predict
+  title: Calculating page 2 start index
+  code: |
+    lines = ["L1", "L2", "L3", "L4", "L5"]
+    page = 2
+    size = 2
+    start = (page - 1) * size
+    print(lines[start:start + size])
+  choices:
+  - text: "['L1', 'L2']"
+    why: Page 2 starts at index 2, not 0.
+  - text: "['L2', 'L3']"
+    why: start is (2 - 1) * 2 = 2, which is "L3".
+  - text: "['L3', 'L4']"
+    why: start is 2 and stop is 4, taking indices 2 and 3.
+  - text: "['L4', 'L5']"
+    why: Index 2 is "L3", not "L4".
+  answer: 2
+  hint_levels:
+  - Compute start = (2 - 1) * 2.
+  - start is 2, so the slice is lines[2:4].
+  - lines[2] is "L3" and lines[3] is "L4".
+- id: st14
+  type: code
+  title: Return one page of lines
+  exercise: exercises/practice.py
+  function: page_lines
+  test_class: PageLines
+  hint_levels:
+  - Compute start = (page - 1) * page_size.
+  - Slice lines from start to start + page_size.
+  - 'Return list(lines[start : start + page_size]).'
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. What is the difference between `cp` and `mv`, and why should you be extra careful when running `rm`?
+  rubric:
+  - Explain that cp keeps the original file while mv removes the old path.
+  - Mention that rm deletes permanently without using Trash.
+  - Mention a safe habit (such as checking with ls first or using -i).
+  model_answer: '`cp` creates a duplicate at the destination and keeps the original file, whereas `mv` moves or renames the file so the old path disappears. You must be careful with `rm` because it deletes files permanently without sending them to the Trash. Always double-check the path with `ls` before deleting.'
+- id: st16
+  type: terminal
+  title: 'Hands-on: Copy, rename, read, and delete'
+  guide: handson.md
+  check: Check that backup.txt and final.txt appear after cp/mv, and only final.txt remains after rm.
+- id: st17
+  type: boss
+  title: 'Unit challenge: Reading and moving files'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

@@ -1,0 +1,2 @@
+- find: 'regs["R0"] += 5'
+  replace: 'regs["R0"] += 8'

@@ -1,0 +1,301 @@
+# Play sequence for Parsing a log file.
+unit: s1.m06.u02
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Anatomy of a server log line"
+    body: |
+      Server logs are plain text files where each line records one event:
+
+      ```text
+      [ERROR] api01: connection timed out after 5s
+      ```
+
+      A common mistake is calling `line.split()` with no limit—that splits the
+      message into individual words! Instead, use `maxsplit` or `partition()`:
+
+      ```python
+      line = "[ERROR] api01: connection timed out"
+      tag, rest = line.split(maxsplit=1)
+      level = tag.strip("[]")
+      host, sep, message = rest.partition(":")
+      ```
+
+      Now `level` is `"ERROR"`, `host` is `"api01"`, and `message.strip()` is
+      `"connection timed out"`.
+
+  - id: st02
+    type: try
+    title: "Extract the level and message"
+    starter: |
+      line = "[WARN] web01: high latency detected"
+      tag, rest = line.split(maxsplit=1)
+      print(tag)
+    task: "Run the code. Then strip the square brackets from tag using tag.strip('[]') so it prints WARN."
+    check: {stdout_line: "WARN"}
+
+  - id: st03
+    type: predict
+    title: "Why maxsplit=1 matters"
+    code: |
+      line = "[INFO] db01: backup finished ok"
+      parts = line.split(maxsplit=1)
+      print(len(parts), parts[0])
+    choices:
+      - text: "5 [INFO]"
+        why: "maxsplit=1 performs at most one split, producing at most 2 parts."
+      - text: "2 [INFO]"
+        why: "Correct. split(maxsplit=1) separates '[INFO]' from the rest of the line."
+      - text: "1 [INFO]"
+        why: "There is whitespace after '[INFO]', so one split produces 2 pieces."
+      - text: "2 INFO"
+        why: "split() does not strip the square brackets from '[INFO]'."
+    answer: 1
+    hint_levels:
+      - "How many pieces does split(maxsplit=1) return when a space exists?"
+      - "It splits once, giving ['[INFO]', 'db01: backup finished ok']."
+      - "len(parts) is 2 and parts[0] is '[INFO]'."
+
+  - id: st04
+    type: read
+    title: "Using partition() safely"
+    body: |
+      `text.partition(":")` **always** returns a 3-tuple `(before, sep, after)`:
+
+      - If `":"` is present: `("api01", ":", " timeout")`
+      - If `":"` is missing: `("api01", "", "")`
+
+      Unlike `split(":")`, `partition(":")` never raises `ValueError` during
+      unpacking, and it only splits on the **first** colon—so colons inside the
+      message (like `10:15:00` or `host:443`) stay intact!
+
+  - id: st05
+    type: predict
+    title: "Colons inside the message"
+    code: |
+      rest = "api01: upstream 10.0.0.5:8080 refused"
+      host, sep, msg = rest.partition(":")
+      print(host, "|", msg.strip())
+    choices:
+      - text: "api01 | upstream 10.0.0.5"
+        why: "partition(':') only splits at the first colon, leaving ':8080' inside msg."
+      - text: "api01 | upstream 10.0.0.5:8080 refused"
+        why: "Correct. partition(':') keeps every later colon intact inside msg."
+      - text: "api01: | upstream 10.0.0.5:8080 refused"
+        why: "The separator ':' goes into sep, not into host."
+      - text: "ValueError"
+        why: "partition() always returns exactly 3 strings, so unpacking never fails."
+    answer: 1
+    hint_levels:
+      - "Does partition(':') split on every colon or only the first one?"
+      - "Only the first colon: host='api01', sep=':', msg=' upstream 10.0.0.5:8080 refused'."
+      - "After strip(), it prints: api01 | upstream 10.0.0.5:8080 refused."
+
+  - id: st06
+    type: predict
+    title: "Detecting a missing delimiter with partition"
+    code: |
+      line = "corrupted line without colon"
+      left, sep, right = line.partition(":")
+      print(bool(sep), left)
+    choices:
+      - text: "True corrupted line without colon"
+        why: "There is no ':' in line, so sep is the empty string ''."
+      - text: "False corrupted line without colon"
+        why: "Correct. When ':' is not found, sep is '' (falsy) and left holds the entire string."
+      - text: "False "
+        why: "left still contains the original string when the delimiter is absent."
+      - text: "True "
+        why: "sep is empty because ':' does not appear in line."
+    answer: 1
+    hint_levels:
+      - "What does partition(':') return when ':' is not in the string?"
+      - "It returns (line, '', '')."
+      - "bool('') is False, so it prints: False corrupted line without colon."
+
+  - id: st07
+    type: read
+    title: "Skipping noise and counting events"
+    body: |
+      Real log files contain blank lines, comment headers, and occasional
+      truncated lines. A resilient log parser checks each line before using it:
+
+      ```python
+      counts = {}
+      for raw in lines:
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          tag, sep, _ = line.partition(" ")
+          if not sep:
+              continue
+          level = tag.strip("[]")
+          counts[level] = counts.get(level, 0) + 1
+      ```
+
+      Using `counts.get(level, 0) + 1` tallies any severity level cleanly in one
+      pass.
+
+  - id: st08
+    type: predict
+    title: "Counting levels while skipping blanks"
+    code: |
+      lines = ["[INFO] ok", "", "  # header", "[ERROR] fail", "[INFO] done"]
+      counts = {}
+      for raw in lines:
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          level = line.split(maxsplit=1)[0].strip("[]")
+          counts[level] = counts.get(level, 0) + 1
+      print(counts["INFO"], counts["ERROR"])
+    choices:
+      - text: "2 1"
+        why: "Correct. Blank and '#' lines are skipped, leaving 2 INFO and 1 ERROR entries."
+      - text: "3 1"
+        why: "The '# header' line is skipped after strip()."
+      - text: "1 1"
+        why: "There are two '[INFO]' lines: '[INFO] ok' and '[INFO] done'."
+      - text: "2 2"
+        why: "Only one line has '[ERROR]'."
+    answer: 0
+    hint_levels:
+      - "Which lines are skipped by 'if not line or line.startswith(\"#\"):'?"
+      - "'' and '  # header' are skipped."
+      - "Two INFO lines and one ERROR line remain, printing 2 1."
+
+  - id: st09
+    type: predict
+    title: "Normalizing mixed-case log levels"
+    code: |
+      raw = "  [error] api02: disk full  "
+      tag, _, rest = raw.strip().partition(" ")
+      level = tag.strip("[]").upper()
+      host, _, _ = rest.partition(":")
+      print(level, host.strip())
+    choices:
+      - text: "error api02"
+        why: ".upper() converts 'error' to 'ERROR'."
+      - text: "ERROR api02"
+        why: "Correct. strip() cleans outer spaces, strip('[]').upper() yields 'ERROR', and host is 'api02'."
+      - text: "[ERROR] api02"
+        why: "strip('[]') removes the square brackets before .upper()."
+      - text: "ERROR api02:"
+        why: "partition(':') excludes ':' from host."
+    answer: 1
+    hint_levels:
+      - "Trace strip(), partition(' '), strip('[]'), and upper()."
+      - "tag is '[error]', so level becomes 'ERROR'."
+      - "rest is 'api02: disk full', so host is 'api02'."
+
+  - id: st10
+    type: parsons
+    title: "Parse one log line"
+    task: "Arrange the lines to parse a log line into level, host, and message, then print them joined with '/'."
+    lines:
+      - 'line = "[ERROR] db01: disk full"'
+      - "tag, rest = line.split(maxsplit=1)"
+      - 'level = tag.strip("[]")'
+      - 'host, _, msg = rest.partition(":")'
+      - 'print(f"{level}/{host.strip()}/{msg.strip()}")'
+    expected_stdout: "ERROR/db01/disk full"
+    hint_levels:
+      - "Define line first, then split into tag and rest."
+      - "Strip brackets from tag and partition rest on ':'."
+      - "Print the formatted string last."
+
+  - id: st11
+    type: fix
+    title: "Fix message truncation at colons"
+    task: "extract_message(line) should return everything after the first ':' trimmed of whitespace. Fix the bug when the message itself contains ':'."
+    starter: |
+      def extract_message(line):
+          parts = line.split(":")
+          return parts[1].strip()
+    tests: |
+      assert extract_message("[INFO] api01: started") == "started"
+      assert extract_message("[ERROR] api01: failed at 10:15:00") == "failed at 10:15:00"
+    solution: |
+      def extract_message(line):
+          _, sep, message = line.partition(":")
+          return message.strip() if sep else ""
+    explanation: "split(':') breaks on every colon, dropping everything after the second colon. partition(':') splits only at the first colon."
+    hint_levels:
+      - "What does line.split(':') produce when the message contains '10:15:00'?"
+      - "Use partition(':') or split(':', 1) so only the first colon splits."
+      - "_, sep, message = line.partition(':') then return message.strip()."
+
+  - id: st12
+    type: fix
+    title: "Fix crash on blank lines"
+    task: "first_tokens(lines) should return the first word of each non-blank line, skipping empty/whitespace-only lines. Fix the IndexError."
+    starter: |
+      def first_tokens(lines):
+          return [line.split()[0] for line in lines]
+    tests: |
+      assert first_tokens(["[INFO] ok", "", "   ", "[WARN] slow"]) == ["[INFO]", "[WARN]"]
+      assert first_tokens([]) == []
+    solution: |
+      def first_tokens(lines):
+          return [line.split()[0] for line in lines if line.strip()]
+    explanation: "Calling split()[0] on a blank line raises IndexError because split() returns []. Guarding with `if line.strip()` skips blank lines."
+    hint_levels:
+      - "What does ''.split() return?"
+      - "It returns [], so [0] raises IndexError."
+      - "Filter with `if line.strip()`."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: parse a log line"
+    exercise: exercises/practice.py
+    function: parse_log_line
+    test_class: ParseLogLine
+    hint_levels:
+      - "Strip the line and return None if empty or if it doesn't start with '['."
+      - "Split once into tag and rest; verify tag starts with '[' and ends with ']'."
+      - "Partition rest on ':'; if sep is empty or host/level/message is empty, return None, else return {'level': ..., 'host': ..., 'message': ...}."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: count events by level"
+    exercise: exercises/practice.py
+    function: count_by_level
+    test_class: CountByLevel
+    hint_levels:
+      - "Iterate over each line, stripping whitespace and skipping malformed lines."
+      - "Extract the level inside [...] (normalize to uppercase) and verify the line has a host and message separated by ':'."
+      - "Increment counts[level] = counts.get(level, 0) + 1 and return counts."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: extract host errors"
+    exercise: exercises/practice.py
+    function: extract_host_errors
+    test_class: ExtractHostErrors
+    hint_levels:
+      - "Parse each line into level, host, and message; skip blank or malformed lines."
+      - "Keep only lines where level == 'ERROR' and parsed_host == host."
+      - "Append the stripped message to a list and return it."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: summarize a server log file"
+    guide: handson.md
+    check: "The commit exists and log_summary.py prints the expected level counts."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why partition(':') is safer than split(':') when parsing server log lines that may contain timestamps or malformed lines."
+    rubric: [explains partition splits only on first delimiter, explains colons in message stay intact, explains always returns 3-tuple without ValueError]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Log Triage"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st08, st09, st11, st13]
+
+review_cards:
+  from_steps: [st03, st05, st06, st08, st09]
+  vocab: true

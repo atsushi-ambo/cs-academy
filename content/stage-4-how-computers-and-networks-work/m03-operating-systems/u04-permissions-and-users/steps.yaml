@@ -1,0 +1,266 @@
+unit: s4.m03.u04
+steps:
+- id: st01
+  type: read
+  title: Users, groups, and rwx bitmasks
+  body: |
+    Every Unix process runs with a numeric **UID** (user ID) and **GID** (group ID). UID `0` is **root**.
+    Every file has an owner UID, a group GID, and 9 permission bits grouped into three 3-bit octets: **owner**, **group**, and **other**.
+    Within each group: `r = 4` (read), `w = 2` (write), `x = 1` (execute / traverse directory).
+    So `rwx = 7`, `r-x = 5`, `r-- = 4`, and `0o755` means `rwxr-xr-x`.
+- id: st02
+  type: predict
+  title: Decoding an octal permission mode
+  code: |
+    mode = 0o640
+    owner = (mode >> 6) & 7
+    group = (mode >> 3) & 7
+    other = mode & 7
+    print(owner, group, other)
+  choices:
+  - text: 6 4 0
+    why: Each octal digit is 3 bits, so shifting by 6, 3, and 0 extracts 6 (rw-), 4 (r--), and 0 (---).
+  - text: 6 4 4
+    why: The lowest 3 bits of 0o640 are 0, not 4.
+  - text: 0 4 6
+    why: The highest 3 bits (shifted by 6) hold owner (6), and the lowest hold other (0).
+  - text: 416 0 0
+    why: 0o640 in decimal is 416, but shifting and masking with & 7 extracts each octal digit.
+  answer: 0
+  hint_levels:
+  - "Remember `0o640` is octal: each digit occupies 3 bits."
+  - "`(0o640 >> 6) & 7` is 6, `(0o640 >> 3) & 7` is 4, `0o640 & 7` is 0."
+  - Output is `6 4 0`.
+- id: st03
+  type: read
+  title: Checking owner, group, or other (order matters!)
+  body: |
+    When a non-root process accesses a file, the kernel picks **exactly one** permission triplet:
+    1. If `proc_uid == file_uid`, check **owner** bits only (even if group bits are more permissive!).
+    2. Else if `file_gid in proc_groups`, check **group** bits only.
+    3. Else check **other** bits.
+    Root (`proc_uid == 0`) bypasses standard read/write checks.
+- id: st04
+  type: predict
+  title: Owner bits override more permissive group bits
+  code: |
+    mode = 0o044  # owner: ---, group: r--, other: r--
+    proc_uid, file_uid = 1000, 1000
+    bits = (mode >> 6) & 7 if proc_uid == file_uid else mode & 7
+    can_read = bool(bits & 4)
+    print(bits, can_read)
+  choices:
+  - text: 0 False
+    why: Because proc_uid matches file_uid, Unix checks only owner bits (0) and denies read even though group/other have r.
+  - text: 4 True
+    why: Unix does NOT fall back to group or other bits when the user is the file owner.
+  - text: 4 False
+    why: bits is 0 because (0o044 >> 6) & 7 is 0.
+  - text: 0 True
+    why: bool(0 & 4) is False.
+  answer: 0
+  hint_levels:
+  - Since `proc_uid == file_uid`, which branch selects `bits`?
+  - "`(0o044 >> 6) & 7` is `0`."
+  - "`bool(0 & 4)` is `False`, so it prints `0 False`."
+- id: st05
+  type: try
+  title: Make a secret key readable only by its owner
+  task: Change `mode` so owner has `rw-` (6) and group/other have `---` (0), printing `600`.
+  starter: |
+    mode = 0o644
+    print(f"{mode:03o}")
+  check:
+    stdout_line: "600"
+- id: st06
+  type: fix
+  title: Fix umask application
+  task: |
+    When a process creates a file with `default_mode` (e.g. `0o666`) and a `umask` (e.g. `0o022`), the resulting mode clears every bit set in `umask`: `default_mode & ~umask`.
+    Fix the bug where it subtracts `umask` instead of using bitwise AND with `~umask` (subtraction fails when `default_mode` does not have a bit set that `umask` has).
+  starter: |
+    def apply_umask(default_mode, umask):
+        return default_mode - umask
+  solution: |
+    def apply_umask(default_mode, umask):
+        return default_mode & ~umask
+  tests: |
+    assert apply_umask(0o666, 0o022) == 0o644
+    assert apply_umask(0o666, 0o077) == 0o600
+    assert apply_umask(0o666, 0o011) == 0o666
+    assert apply_umask(0o777, 0o022) == 0o755
+  hint_levels:
+  - "Consider `apply_umask(0o666, 0o011)`: bit 1 (execute) is already 0 in `0o666`."
+  - Subtraction turns `0o666 - 0o011` into `0o655` (wrong!), whereas masking clears only bits present in `umask`.
+  - Return `default_mode & ~umask`.
+  explanation: A umask is a bitmask of bits to strip, not a number to subtract. Bitwise `default_mode & ~umask` leaves already-zero bits untouched.
+- id: st07
+  type: read
+  title: Symbolic permission strings
+  body: |
+    `ls -l` prints the 9 permission bits as characters: `r`, `w`, `x`, or `-`.
+    For example, `0o750` becomes `"rwxr-x---"`.
+    On a **directory**, `r` lists filenames, `w` creates/deletes entries, and `x` allows `cd` / accessing files inside.
+- id: st08
+  type: predict
+  title: Converting one 3-bit octet to rwx
+  code: |
+    bits = 5
+    text = "".join(ch if bits & mask else "-" for ch, mask in [("r", 4), ("w", 2), ("x", 1)])
+    print(text)
+  choices:
+  - text: r-x
+    why: 5 in binary is 101 (4 + 1), which sets r and x while clearing w.
+  - text: rw-
+    why: rw- is 4 + 2 = 6, not 5.
+  - text: rwx
+    why: rwx is 4 + 2 + 1 = 7, not 5.
+  - text: -wx
+    why: -wx is 2 + 1 = 3, not 5.
+  answer: 0
+  hint_levels:
+  - Write 5 as a sum of powers of two from `{4, 2, 1}`.
+  - "`5 = 4 + 1`, so `r` (4) and `x` (1) are set, `w` (2) is `-`."
+  - Output is `r-x`.
+- id: st09
+  type: parsons
+  title: Format an octal mode as rwx for owner
+  task: Arrange all lines to extract the owner bits of `0o740` and print `rwx`.
+  lines:
+  - mode = 0o740
+  - owner = (mode >> 6) & 7
+  - out = ("r" if owner & 4 else "-") + ("w" if owner & 2 else "-") + ("x" if owner & 1 else "-")
+  - print(out)
+  expected_stdout: rwx
+  hint_levels:
+  - Define `mode` first, then extract `owner`.
+  - Build `out` from `owner` before printing.
+  - "Order: mode, owner, out, print(out)."
+- id: st10
+  type: code
+  title: Convert an octal mode to a 9-character symbolic string
+  task: |
+    Write `mode_to_symbolic(mode)` that takes an integer permission mode (0..0o777) and returns its 9-character Unix string (`"rwxr-xr-x"` for `0o755`, `"rw-------"` for `0o600`).
+  exercise: exercises/practice.py
+  function: mode_to_symbolic
+  test_class: ModeToSymbolic
+  hint_levels:
+  - Extract the three 3-bit groups using shifts `6`, `3`, and `0`.
+  - For each group, test `& 4` (`"r"`), `& 2` (`"w"`), and `& 1` (`"x"`).
+  - Join all 9 characters into one string and return it.
+  explanation: Shifting by 6, 3, and 0 extracts owner, group, and other triplets in O(1) time and space.
+- id: st11
+  type: read
+  title: Principle of least privilege
+  body: |
+    SSH refuses to use a private key with mode `0o644` because other users could read it; it requires `0o600`.
+    Following **least privilege**—running services under dedicated non-root UIDs and restricting secret files to `0o600` or `0o640`—limits the blast radius of any bug.
+- id: st12
+  type: predict
+  title: Checking group membership access
+  code: |
+    file_uid, file_gid, mode = 1000, 200, 0o640
+    proc_uid, proc_groups = 1001, {100, 200}
+    if proc_uid == 0:
+        allowed = True
+    elif proc_uid == file_uid:
+        allowed = bool(((mode >> 6) & 7) & 4)
+    elif file_gid in proc_groups:
+        allowed = bool(((mode >> 3) & 7) & 4)
+    else:
+        allowed = bool((mode & 7) & 4)
+    print(allowed)
+  choices:
+  - text: "True"
+    why: proc_uid 1001 is not root or owner, but belongs to group 200, whose bits are 4 (r--), allowing read.
+  - text: "False"
+    why: Group 200 is in proc_groups and the group octet of 0o640 is 4 (read allowed).
+  - text: "4"
+    why: bool(...) converts the bitmask result to True, not 4.
+  - text: "0"
+    why: The group branch runs (not other), and bool(...) produces True.
+  answer: 0
+  hint_levels:
+  - Check which `if`/`elif` branch matches `proc_uid=1001, proc_groups={100, 200}`.
+  - "The group branch runs: `(0o640 >> 3) & 7` is `4`."
+  - "`bool(4 & 4)` is `True`."
+- id: st13
+  type: code
+  title: Evaluate Unix file access
+  task: |
+    Write `can_access(proc_uid, proc_groups, file_uid, file_gid, mode, perm)` where `perm` is `"r"`, `"w"`, or `"x"`, `proc_groups` is a collection of GIDs, and `mode` is 0..0o777.
+    - "If `proc_uid == 0` (root): allow `\"r\"` and `\"w\"` always; allow `\"x\"` only if at least one execute bit (`mode & 0o111`) is set."
+    - "Otherwise: select owner bits if `proc_uid == file_uid`, else group bits if `file_gid in proc_groups`, else other bits; return `True` iff the requested bit (`r=4, w=2, x=1`) is set in that triplet."
+  exercise: exercises/practice.py
+  function: can_access
+  test_class: CanAccess
+  hint_levels:
+  - "Map `{\"r\": 4, \"w\": 2, \"x\": 1}[perm]` to get the needed bit."
+  - Handle `proc_uid == 0` first (`True` for `"r"`/`"w"`, `bool(mode & 0o111)` for `"x"`).
+  - Otherwise pick `(mode >> 6) & 7`, `(mode >> 3) & 7`, or `mode & 7` in strict owner -> group -> other order, and return `bool(triplet & needed)`.
+  explanation: Modeling exact Unix precedence (root, then owner, then group, then other) runs in O(1) time (or O(g) for group membership) and mirrors kernel permission checks.
+- id: st14
+  type: read
+  title: Changing permissions and ownership
+  body: |
+    In a terminal:
+    - "`chmod 600 secret.key` sets exact octal permissions."
+    - "`chmod +x script.sh` adds the execute bit."
+    - "`chown alice:devs app.log` changes the owner and group (requires root)."
+- id: st15
+  type: predict
+  title: Adding and removing bits with chmod
+  code: |
+    mode = 0o644
+    mode |= 0o111   # chmod +x
+    mode &= ~0o002  # chmod o-w
+    print(f"{mode:03o}")
+  choices:
+  - text: "755"
+    why: ORing 0o644 with 0o111 yields 0o755; clearing o-w leaves 0o755 unchanged.
+  - text: "644"
+    why: Bitwise OR with 0o111 sets all three execute bits.
+  - text: "757"
+    why: o-w clears the write bit for other, it does not set it.
+  - text: "753"
+    why: 0o755 already has other write bit = 0, so `& ~0o002` keeps it 5.
+  answer: 0
+  hint_levels:
+  - Compute `0o644 | 0o111` in octal (`6|1=7`, `4|1=5`, `4|1=5`).
+  - Does `0o755` have the `0o002` bit set? No (`5 = 4 + 1`).
+  - Result is `755`.
+- id: st16
+  type: terminal
+  title: "At home: inspect id, umask, and chmod"
+  guide: handson.md
+  check: Inspect your UID/GID and umask, create a file, chmod it to 600, and verify with ls -l.
+- id: st17
+  type: explain
+  title: Explain why owner 000 blocks the owner even if group has rwx
+  prompt: Write 2-4 English sentences explaining how Unix decides which permission triplet applies to a non-root user, and why a file with mode 0077 cannot be read by its own owner.
+  rubric:
+  - State that Unix checks owner, then group, then other in strict order and stops at the first match.
+  - Explain that for the file's owner, only the owner triplet (0 = ---) is checked.
+  - Explain that Unix does not fall back to the group or other triplets even when they are more permissive.
+  model_answer: When a non-root process accesses a file, Unix selects the first matching category in strict order—owner, then group, then other—and checks only that category's bits. Because the owner matches the owner category first, a file with mode 0077 has owner bits `---` and denies access without ever checking the group or other bits.
+- id: st18
+  type: boss
+  title: "Unit challenge: Permissions and users"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

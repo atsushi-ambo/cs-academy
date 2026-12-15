@@ -1,0 +1,49 @@
+id: s3.m03.u05
+title: Testing an API
+stage: 3
+module: Building a Web API in Python
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s3.m03.u04
+objectives:
+- Write isolated API tests using fresh state per test and the Arrange-Act-Assert structure.
+- Inject fake or stub dependencies so external APIs and databases are tested deterministically offline.
+- Verify both happy paths (200, 201, 204) and error contracts (404, 422, 502).
+skills:
+- testing.api-contracts
+- testing.test-isolation
+- testing.dependency-injection
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: FastAPI Testing with TestClient
+  url: https://fastapi.tiangolo.com/tutorial/testing/
+- kind: official_doc
+  title: Python unittest — Unit testing framework
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: test client
+  ja: ネットワークを使わずにAPIハンドラを直接テストするクライアント
+- en: test isolation
+  ja: 各テストが互いに状態へ影響しない独立した実行環境
+- en: fixture
+  ja: テスト実行前に用意する初期データや環境
+- en: dependency injection
+  ja: 外部サービスやDB接続を引数として外から差し替える設計
+- en: fake
+  ja: 本番の代わりに動作する軽量なテスト用実装
+- en: Arrange-Act-Assert
+  ja: 準備・実行・検証の3段階でテストを書く構成パターン
+- en: contract test
+  ja: ステータスコードやJSON構造などのAPI仕様を検証するテスト
+- en: flaky test
+  ja: 実行順や外部要因で成功と失敗が不安定に変わるテスト

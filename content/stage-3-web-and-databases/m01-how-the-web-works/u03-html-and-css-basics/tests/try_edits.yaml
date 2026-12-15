@@ -1,0 +1,2 @@
+- find: border_box = False
+  replace: border_box = True

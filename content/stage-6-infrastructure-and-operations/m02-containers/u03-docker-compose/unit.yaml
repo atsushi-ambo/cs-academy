@@ -1,0 +1,47 @@
+id: s6.m02.u03
+title: 'Docker Compose: app + database'
+stage: 6
+module: Containers
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m02.u02
+objectives:
+- Run a multi-container stack (API + PostgreSQL) with compose.yaml.
+- Connect containers using Compose service-name DNS instead of localhost.
+- Configure healthchecks, depends_on startup ordering, named volumes, and port mappings.
+skills:
+- ops.docker-compose
+- ops.service-networking
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Docker Compose overview
+  url: https://docs.docker.com/compose/
+- kind: official_doc
+  title: Compose file specification
+  url: https://docs.docker.com/reference/compose-file/
+vocab:
+- en: Docker Compose
+  ja: 複数のコンテナ構成をYAMLで一括管理するツール
+- en: service DNS
+  ja: Composeネットワーク内でサービス名をIPへ解決する仕組み
+- en: named volume
+  ja: Dockerが管理しコンテナ再作成後も残る名前付きデータ領域
+- en: healthcheck
+  ja: コンテナ内アプリが受付可能かを定期確認する検査
+- en: depends_on
+  ja: サービス間の起動順序や待機条件を指定する設定
+- en: port mapping
+  ja: ホスト側ポートとコンテナ側ポートを対応付ける設定
+- en: bridge network
+  ja: コンテナ同士が通信するための仮想ネットワーク
+- en: env file
+  ja: 環境変数をまとめて読み込む設定ファイル

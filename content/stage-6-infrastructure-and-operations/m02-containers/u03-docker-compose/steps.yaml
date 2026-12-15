@@ -1,0 +1,264 @@
+unit: s6.m02.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why containers cannot use localhost to reach each other
+  body: |
+    In a real app, your API container needs a PostgreSQL database container.
+    Docker Compose defines both in `compose.yaml` and places them on a shared **bridge network**.
+
+    Every container has its own network namespace, so `localhost` inside the `api` container means **the `api` container itself**, NOT the `db` container!
+    Instead, Compose runs an internal DNS server where each service name (`db`) resolves to that container's IP address—so `DATABASE_URL` uses `db:5432`.
+- id: st02
+  type: predict
+  title: Resolving a Compose service name
+  code: |
+    dns = {"api": "172.18.0.3", "db": "172.18.0.2"}
+    target = "localhost"
+    print(dns.get(target, "self (loopback)"))
+  choices:
+  - text: self (loopback)
+    why: localhost is not a Compose service name; inside api it points back to api itself.
+  - text: 172.18.0.2
+    why: To reach the database container, target must be "db", not "localhost".
+  - text: 172.18.0.3
+    why: dns.get("localhost", ...) falls back to the default because "localhost" is not in dns.
+  - text: None
+    why: get() has an explicit default value "self (loopback)".
+  answer: 0
+  hint_levels:
+  - Check whether "localhost" is a key in `dns`.
+  - It is not in `dns`, so `dns.get(...)` returns the default argument.
+  - The default argument is `"self (loopback)"`.
+- id: st03
+  type: try
+  title: Point the API to the db service name
+  task: Change only target from "localhost" to "db" so DNS resolves to the database container IP.
+  starter: |
+    dns = {"api": "172.18.0.3", "db": "172.18.0.2"}
+    target = "localhost"
+    print(dns.get(target, "self (loopback)"))
+  check:
+    stdout_line: 172.18.0.2
+- id: st04
+  type: fix
+  title: Resolve service names without confusing localhost
+  task: |
+    Fix resolve_service_host(service_ips, caller, target).
+    If target is "localhost" or "127.0.0.1", return service_ips[caller] (the caller's own IP).
+    Otherwise return service_ips.get(target) (or None if unknown).
+  starter: |
+    def resolve_service_host(service_ips, caller, target):
+        if target == "localhost":
+            return service_ips.get("db")
+        return service_ips.get(target)
+  solution: |
+    def resolve_service_host(service_ips, caller, target):
+        if target in ("localhost", "127.0.0.1"):
+            return service_ips[caller]
+        return service_ips.get(target)
+  tests: |
+    ips = {"api": "172.18.0.3", "db": "172.18.0.2"}
+    assert resolve_service_host(ips, "api", "db") == "172.18.0.2"
+    assert resolve_service_host(ips, "api", "localhost") == "172.18.0.3"
+    assert resolve_service_host(ips, "api", "127.0.0.1") == "172.18.0.3"
+    assert resolve_service_host(ips, "api", "cache") is None
+  hint_levels:
+  - Inside a container, both "localhost" and "127.0.0.1" refer to the calling container itself.
+  - Return `service_ips[caller]` when target is "localhost" or "127.0.0.1".
+  - Otherwise look up `service_ips.get(target)`.
+  explanation: Each container has its own loopback interface, so connecting to localhost inside `api` hits `api`, never `db`.
+- id: st05
+  type: read
+  title: Startup order, healthchecks, and volumes
+  body: |
+    `depends_on` tells Compose which service to start first—for example, `api` depends on `db`.
+    However, a container being *started* does not mean Postgres is ready to accept SQL connections yet!
+    Pair `depends_on` with `condition: service_healthy` and a `healthcheck` (e.g. `pg_isready`) on `db`.
+
+    Finally, mount a **named volume** (`pgdata:/var/lib/postgresql/data`) on `db` so `docker compose down` + `up` keeps your tables intact.
+- id: st06
+  type: predict
+  title: Dependencies must start before dependents
+  code: |
+    depends_on = {"api": ["db", "cache"], "db": [], "cache": []}
+    ready = [svc for svc, deps in depends_on.items() if not deps]
+    print(",".join(sorted(ready)))
+  choices:
+  - text: cache,db
+    why: Both cache and db have no dependencies, so they can start first; sorted() orders them alphabetically.
+  - text: db,cache
+    why: sorted(ready) puts "cache" before "db".
+  - text: api
+    why: api depends on both db and cache, so its dependency list is not empty.
+  - text: api,cache,db
+    why: Only services with an empty dependency list are included in ready.
+  answer: 0
+  hint_levels:
+  - Find which keys in depends_on have an empty list `[]`.
+  - Those are "db" and "cache".
+  - 'sorted(["db", "cache"]) is ["cache", "db"], joined as "cache,db".'
+- id: st07
+  type: parsons
+  title: Check if a database service has persistent storage
+  task: Order the lines to detect whether the db service mounts a volume at /var/lib/postgresql/data and print "persistent".
+  lines:
+  - 'volumes = ["pgdata:/var/lib/postgresql/data"]'
+  - 'targets = [v.split(":", 1)[1] for v in volumes]'
+  - persisted = "/var/lib/postgresql/data" in targets
+  - 'print("persistent" if persisted else "ephemeral")'
+  expected_stdout: persistent
+- id: st08
+  type: code
+  title: Compute deterministic Compose startup order
+  task: |
+    Implement startup_order(depends_on).
+    `depends_on` maps each service name to a list of service names it depends on
+    (every referenced dependency is also a key in `depends_on`).
+    Return a list of all services in a valid startup order where every dependency appears before
+    any service that depends on it. Break ties alphabetically (always pick the alphabetically
+    smallest ready service next). Raise ValueError if there is a dependency cycle.
+  exercise: exercises/practice.py
+  function: startup_order
+  test_class: StartupOrder
+  hint_levels:
+  - Track remaining dependencies for each service (e.g. a copy of sets).
+  - Repeatedly find all unscheduled services whose remaining dependencies are empty, pick `min(ready)`, append it to `order`, and remove it from other services' remaining sets.
+  - If `ready` is empty before all services are scheduled, raise `ValueError("cycle detected")`.
+- id: st09
+  type: predict
+  title: Checking for localhost inside DATABASE_URL
+  code: |
+    env = {"DATABASE_URL": "postgresql://app:pw@localhost:5432/notes"}
+    url = env.get("DATABASE_URL", "")
+    print("bad_host" if "@localhost" in url or "@127.0.0.1" in url else "ok")
+  choices:
+  - text: bad_host
+    why: '"@localhost" appears in DATABASE_URL, which will fail inside the API container.'
+  - text: ok
+    why: The condition `"@localhost" in url` is True.
+  - text: localhost
+    why: The ternary prints "bad_host" or "ok".
+  - text: 'True'
+    why: The ternary returns a string status.
+  answer: 0
+  hint_levels:
+  - Check if `"@localhost"` is a substring of `url`.
+  - It is present right after `pw` in the URL.
+  - Therefore the code prints `"bad_host"`.
+- id: st10
+  type: code
+  title: Validate a Compose service configuration
+  task: |
+    Implement validate_compose_service(service_name, config).
+    `config` is a dict that may contain:
+    - "environment": dict of env vars (optional)
+    - "healthcheck": dict or None (optional)
+    - "volumes": list of volume strings (optional)
+    - "image": string (optional)
+    Return a list of warning strings in this exact order:
+    1. "uses_localhost_db": if any value in environment contains "@localhost" or "@127.0.0.1"
+    2. "missing_healthcheck_for_db": if "postgres" in image.lower() and not config.get("healthcheck")
+    3. "unpersisted_db_data": if "postgres" in image.lower() and not config.get("volumes")
+  exercise: exercises/practice.py
+  function: validate_compose_service
+  test_class: ValidateComposeService
+  hint_levels:
+  - Safely read optional keys with `.get(...)` (defaulting to `{}`, `""`, or `[]`).
+  - Check `any("@localhost" in str(v) or "@127.0.0.1" in str(v) for v in env.values())`.
+  - Check `is_pg = "postgres" in config.get("image", "").lower()` for the two database warnings.
+- id: st11
+  type: predict
+  title: Parsing host:container port syntax
+  code: |
+    mapping = "127.0.0.1:8080:8000"
+    parts = mapping.split(":")
+    print(f"host={parts[1]} container={parts[2]}")
+  choices:
+  - text: host=8080 container=8000
+    why: In "host_ip:host_port:container_port", parts[1] is host_port (8080) and parts[2] is container_port (8000).
+  - text: host=127.0.0.1 container=8080
+    why: parts[0] is the bind IP; parts[1] is host port and parts[2] is container port.
+  - text: host=8000 container=8080
+    why: Host port always comes before container port in Compose port mappings.
+  - text: IndexError
+    why: Splitting on ":" produces 3 elements (indices 0, 1, 2).
+  answer: 0
+  hint_levels:
+  - Split `"127.0.0.1:8080:8000"` on `":"`.
+  - 'parts is ["127.0.0.1", "8080", "8000"].'
+  - 'parts[1] is "8080" and parts[2] is "8000".'
+- id: st12
+  type: predict
+  title: Binding ports to 127.0.0.1 keeps local services private
+  code: |
+    ports = ["127.0.0.1:5432:5432", "8000:8000"]
+    public = [p for p in ports if not p.startswith("127.0.0.1:")]
+    print(len(public))
+  choices:
+  - text: '1'
+    why: Only "8000:8000" binds all interfaces (0.0.0.0); 5432 is restricted to 127.0.0.1.
+  - text: '2'
+    why: The first entry starts with "127.0.0.1:", so it is excluded.
+  - text: '0'
+    why: '"8000:8000" does not start with "127.0.0.1:".'
+  - text: 8000:8000
+    why: The code prints `len(public)`, an integer.
+  answer: 0
+  hint_levels:
+  - Filter `ports` to items that do NOT start with `"127.0.0.1:"`.
+  - Only `"8000:8000"` remains in `public`.
+  - 'len(public) is 1.'
+- id: st13
+  type: code
+  title: Parse Docker Compose port mappings
+  task: |
+    Implement parse_port_mappings(ports).
+    `ports` is a list of strings in either `"host_port:container_port"` or
+    `"host_ip:host_port:container_port"` format.
+    Return a list of dicts, each with:
+    - "host_ip": string ("0.0.0.0" when omitted)
+    - "host_port": int
+    - "container_port": int
+    Raise ValueError if a port string does not have 2 or 3 colon-separated parts.
+  exercise: exercises/practice.py
+  function: parse_port_mappings
+  test_class: ParsePortMappings
+  hint_levels:
+  - Split each string with `entry.split(":")`.
+  - If `len(parts) == 2`, `host_ip = "0.0.0.0"`, `host_port = int(parts[0])`, `container_port = int(parts[1])`.
+  - If `len(parts) == 3`, `host_ip = parts[0]`, `host_port = int(parts[1])`, `container_port = int(parts[2])`; otherwise raise ValueError.
+- id: st14
+  type: explain
+  title: Explain why an API container cannot reach Postgres on localhost
+  prompt: In 2–4 sentences, explain why `DATABASE_URL=postgresql://app:pw@localhost:5432/notes` fails in Docker Compose, and two settings you should add to the `db` service for reliable local runs.
+  rubric:
+  - Explain that `localhost` inside the API container resolves to the API container itself, so it must use the Compose service name (`db:5432`).
+  - 'Mention adding a `healthcheck` (with `depends_on` `condition: service_healthy`) and a named `volume` for PostgreSQL data persistence.'
+  model_answer: 'Inside a container, `localhost` points to that container''s own loopback interface, not the database container, so the API should connect to `db:5432` using Compose''s internal DNS. On the `db` service, add a `healthcheck` (paired with `depends_on` `condition: service_healthy` on `api`) so the API waits until Postgres is ready, and attach a named volume so data survives `docker compose down`.'
+- id: st15
+  type: terminal
+  title: 'Optional terminal: start an app + Postgres stack with Compose'
+  guide: handson.md
+  check: Run docker compose up -d, verify service health and DNS resolution, and confirm data survives restart.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

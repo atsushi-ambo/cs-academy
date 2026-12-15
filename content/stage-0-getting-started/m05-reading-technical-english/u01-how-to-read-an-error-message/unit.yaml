@@ -1,0 +1,45 @@
+id: s0.m05.u01
+title: How to read an error message
+stage: 0
+module: Reading Technical English
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites:
+- s0.m01.u02
+objectives:
+- Read a Python traceback from the bottom up to find the error type and message first.
+- Locate the file path, line number, and function name in a stack frame.
+- Parse traceback error lines and user-code frames in Python.
+skills:
+- debugging.tracebacks
+- english.error-messages
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python Tutorial - Errors and Exceptions
+  url: https://docs.python.org/3/tutorial/errors.html
+vocab:
+- en: traceback
+  ja: エラーが起きた呼び出し履歴の一覧（トレースバック）
+- en: exception
+  ja: 実行中に発生したエラーの種別（例外）
+- en: stack frame
+  ja: 関数呼び出し1つ分のファイル名・行番号・関数名の記録
+- en: syntax error
+  ja: 実行前に見つかる文法の誤り（構文エラー）
+- en: runtime error
+  ja: プログラム実行中に起きるエラー（実行時エラー）
+- en: line number
+  ja: エラーが起きたソースコードの行番号
+- en: root cause
+  ja: 問題を引き起こした根本原因
+- en: call stack
+  ja: 現在の場所に至るまでの関数呼び出しの積み重ね

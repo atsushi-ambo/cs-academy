@@ -1,0 +1,2 @@
+- find: 'out.append(n & 0x7F)'
+  replace: 'out.append((n & 0x7F) | 0x80)'

@@ -1,0 +1,2 @@
+- find: 'report["actual"] = ""'
+  replace: 'report["actual"] = "KeyError: port"'

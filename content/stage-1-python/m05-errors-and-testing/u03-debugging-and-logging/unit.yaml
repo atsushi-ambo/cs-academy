@@ -1,0 +1,41 @@
+id: s1.m05.u03
+title: "Debugging with print, the debugger, and logging"
+stage: 1
+module: "Errors and Testing"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+  - s1.m05.u01
+  - s1.m05.u02
+objectives:
+  - Inspect values accurately with repr() and f"{var=}" debug expressions.
+  - Use breakpoint() and core pdb commands (n, s, p, c, q) to step through code.
+  - Configure Python's logging module with severity levels and formatters.
+  - Choose between print debugging, an interactive debugger, and structured logging.
+skills:
+  - python.debugging.print-repr
+  - python.debugging.pdb
+  - python.debugging.logging
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Standard Library: pdb — The Python Debugger"
+    url: https://docs.python.org/3/library/pdb.html
+  - kind: official_doc
+    title: "Python HOWTO: Logging"
+    url: https://docs.python.org/3/howto/logging.html
+vocab:
+  - {en: breakpoint, ja: ブレークポイント（実行を一時停止する地点）}
+  - {en: debugger, ja: デバッガ（コードを1行ずつ実行して状態を調べるツール）}
+  - {en: stack trace, ja: スタックトレース（エラー発生時の関数呼び出し履歴）}
+  - {en: log level, ja: ログレベル（DEBUG・INFO・WARNING・ERROR などの重要度）}
+  - {en: handler, ja: ハンドラ（ログの出力先を決める部品）}
+  - {en: formatter, ja: フォーマッタ（ログの表示形式を決める部品）}
+  - {en: reproduce, ja: 再現する（同じバグを繰り返し起こせるようにする）}
+  - {en: repr, ja: デバッグ向け文字列表現（型や空白が見える表現）}

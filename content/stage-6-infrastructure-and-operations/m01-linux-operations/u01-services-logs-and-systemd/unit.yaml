@@ -1,0 +1,47 @@
+id: s6.m01.u01
+title: Services, logs, and systemd
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s4.m03.u01
+objectives:
+- Read a systemd unit file and explain ExecStart, After, and Restart policies.
+- Inspect service status and filter journald logs by unit and severity.
+- Distinguish healthy, degraded, stopped, and crash-looping services.
+skills:
+- ops.systemd-basics
+- ops.log-triage
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: systemd.service manual
+  url: https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html
+- kind: official_doc
+  title: journalctl manual
+  url: https://www.freedesktop.org/software/systemd/man/latest/journalctl.html
+vocab:
+- en: daemon
+  ja: バックグラウンドで動き続ける常駐プロセス
+- en: systemd unit
+  ja: systemdが管理するサービスや設定の単位
+- en: restart policy
+  ja: プロセス終了時に再起動するか決める方針
+- en: exit code
+  ja: プロセス終了時に返す数値の終了状態
+- en: journald
+  ja: systemdが管理する構造化ログ収集システム
+- en: syslog priority
+  ja: ログの重要度を表す0から7の数値
+- en: crash loop
+  ja: サービスが起動直後に失敗と再起動を繰り返す状態
+- en: boot target
+  ja: 起動時に到達するシステム状態のまとまり

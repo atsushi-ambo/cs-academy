@@ -1,0 +1,2 @@
+- find: 'union(2, 3)'
+  replace: "union(2, 3)\nunion(1, 2)"

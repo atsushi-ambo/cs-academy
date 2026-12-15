@@ -1,0 +1,55 @@
+id: s7.m04.u12
+title: Structured outputs, retries, and model fallback routing
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u02
+- s7.m04.u06
+objectives:
+- Extract and validate strict JSON objects from raw LLM text including markdown code fences.
+- Classify retryable transient failures vs non-retryable client errors.
+- Compute capped exponential backoff delays for safe retry loops.
+- Route requests across primary and fallback model providers with attempt observability.
+skills:
+- ai.structured-outputs
+- ai.retry-backoff
+- ai.fallback-routing
+- ai.circuit-breaker
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+- kind: official_doc
+  title: Python Built-in Exceptions
+  url: https://docs.python.org/3/library/exceptions.html
+- kind: official_doc
+  title: HTTP Status Codes (MDN)
+  url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status
+vocab:
+- en: structured output
+  ja: 構造化出力（JSONスキーマ等に従う機械可読なモデル応答）
+- en: code fence
+  ja: コードフェンス（Markdownでコードを囲む ```json ... ``` 記法）
+- en: retryable error
+  ja: 再試行可能エラー（429や503・タイムアウトなど一時的な障害）
+- en: exponential backoff
+  ja: 指数バックオフ（再試行の待機時間を毎回2倍などに増やし上限で抑える戦略）
+- en: fallback routing
+  ja: フォールバックルーティング（主モデル障害時に予備モデルへ自動で切り替える制御）
+- en: circuit breaker
+  ja: サーキットブレーカー（連続失敗中のプロバイダを一時遮断し即座に迂回する仕組み）
+- en: fail fast
+  ja: フェイルファスト（認証エラー等の回復不能な失敗を再試行せず即座に返す方針）
+- en: attempt trace
+  ja: 試行トレース（各プロバイダの成否やエラー種別を記録した観測ログ）

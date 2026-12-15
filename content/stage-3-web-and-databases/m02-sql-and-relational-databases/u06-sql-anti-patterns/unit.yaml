@@ -1,0 +1,49 @@
+id: s3.m02.u06
+title: SQL anti-patterns
+stage: 3
+module: SQL and Relational Databases
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s3.m02.u05
+objectives:
+- Replace comma-separated lists in a column with a normalized junction table.
+- Spot and eliminate N+1 query loops using JOIN and GROUP BY.
+- Avoid NULL comparison traps, SELECT * fragility, and float rounding errors for money.
+skills:
+- sql.anti-patterns
+- sql.n-plus-one
+- sql.null-semantics
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: PostgreSQL NULL and Comparison Functions
+  url: https://www.postgresql.org/docs/current/functions-comparison.html
+- kind: official_doc
+  title: SQLite Datatypes and Expressions
+  url: https://www.sqlite.org/datatype3.html
+vocab:
+- en: anti-pattern
+  ja: よく見られるが問題を引き起こす設計・実装パターン
+- en: junction table
+  ja: 多対多の関連を表す中間テーブル
+- en: N+1 query problem
+  ja: 一覧取得後に各行ごとに追加クエリを発行してしまう性能問題
+- en: three-valued logic
+  ja: TRUE・FALSE・UNKNOWNの3値で評価されるSQLの論理
+- en: IS NULL
+  ja: NULLかどうかを正しく判定するSQL演算子
+- en: integer cents
+  ja: 小数誤差を避けるため最小通貨単位の整数で金額を扱う手法
+- en: explicit column list
+  ja: SELECT * ではなく必要な列名を明示する記述
+- en: normalization
+  ja: 重複や更新不整合を減らすためにテーブルを分割設計すること

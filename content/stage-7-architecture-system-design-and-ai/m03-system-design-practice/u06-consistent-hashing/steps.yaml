@@ -1,0 +1,275 @@
+unit: s7.m03.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: The modulo hashing remapping storm
+  body: |
+    In a distributed cache or sharded database, assigning a key with `hash(key) % N` breaks down whenever a server joins or crashes.
+    Changing `N` from 4 to 5 changes `k % N` for almost every key, triggering a thundering herd of cache misses against the database.
+    **Consistent hashing** maps both servers and keys onto a circular **hash ring** (for example `0` to `2^32 - 1`).
+    Each key is owned by the first server encountered moving **clockwise** from the key's position, wrapping around to `0` at the end.
+- id: st02
+  type: read
+  title: Minimal remapping when topology changes
+  body: |
+    When a new server joins a consistent hash ring of `N` nodes, it only takes over keys in the single arc between its predecessor and itself — roughly `1 / (N + 1)` of all keys.
+    Similarly, when a server leaves, only its own keys shift clockwise to the next neighbor; all other servers keep their keys untouched.
+    Using `bisect.bisect_left` on a sorted list of ring positions makes each lookup `O(log M)`, where `M` is the number of points on the ring.
+- id: st03
+  type: predict
+  title: Count keys remapped by modulo hashing
+  code: |
+    moved = sum(1 for k in range(10) if k % 4 != k % 5)
+    print(moved)
+  answer: 2
+  choices:
+  - text: '2'
+    why: Keys 4 through 9 all change bucket when switching from % 4 to % 5.
+  - text: '5'
+    why: Six keys (4, 5, 6, 7, 8, 9) produce different remainders.
+  - text: '6'
+    why: Only keys 0..3 stay in the same bucket; keys 4..9 (6 keys) move.
+  - text: '10'
+    why: Keys 0, 1, 2, and 3 have identical remainders under both 4 and 5.
+  hint_levels:
+  - Compare k % 4 and k % 5 for k = 0, 1, 2, 3.
+  - Check k = 4..9; for k = 4, 4 % 4 is 0 while 4 % 5 is 4.
+  - 'Count how many of the 10 keys differ: 10 - 4 = 6.'
+- id: st04
+  type: try
+  title: Trigger clockwise wrap-around on the hash ring
+  task: Change key_pos from 40 to 95 so the lookup wraps around to nodeA.
+  starter: |
+    import bisect
+    ring = [(10, "nodeA"), (50, "nodeB"), (90, "nodeC")]
+    positions = [p for p, _ in ring]
+    key_pos = 40
+    idx = bisect.bisect_left(positions, key_pos) % len(ring)
+    print(ring[idx][1])
+  check:
+    stdout_line: nodeA
+- id: st05
+  type: code
+  title: Hash a label onto a ring position
+  task: |
+    Write ring_position(label, ring_size=360).
+    Validate that label is a non-empty str and ring_size is an int > 0; otherwise raise ValueError.
+    Compute the SHA-256 hex digest of label encoded as UTF-8, convert it to an integer with int(digest, 16),
+    and return that integer modulo ring_size.
+  exercise: exercises/practice.py
+  function: ring_position
+  test_class: RingPosition
+  hint_levels:
+  - Check isinstance(label, str) and bool(label) and type(ring_size) is int and ring_size > 0.
+  - Use hashlib.sha256(label.encode("utf-8")).hexdigest() for a deterministic cross-run hash.
+  - Convert the hex string with int(..., 16) and take % ring_size.
+- id: st06
+  type: predict
+  title: Trace clockwise wrap-around with bisect_left
+  code: |
+    import bisect
+    ring = [(10, "A"), (50, "B"), (90, "C")]
+    positions = [p for p, _ in ring]
+    idx = bisect.bisect_left(positions, 95) % len(ring)
+    print(ring[idx][1])
+  answer: 0
+  choices:
+  - text: A
+    why: bisect_left returns 3 (past the end), and 3 % 3 wraps around to index 0 ("A").
+  - text: B
+    why: Index 1 ("B") is only chosen for positions in (10, 50].
+  - text: C
+    why: 95 is greater than 90, so moving clockwise passes C and wraps to A.
+  - text: IndexError
+    why: Applying % len(ring) prevents an out-of-bounds index.
+  hint_levels:
+  - Find what bisect_left([10, 50, 90], 95) returns.
+  - Apply modulo 3 to that index.
+  - Index 0 corresponds to (10, "A").
+- id: st07
+  type: fix
+  title: Compute the key remapping ratio
+  task: |
+    Fix remap_ratio(old_map, new_map) to return the fraction of keys in old_map whose assigned node changed in new_map.
+    If old_map is empty, return 0.0.
+    Round the result to 4 decimal places.
+  starter: |
+    def remap_ratio(old_map, new_map):
+        same = sum(1 for k, v in old_map.items() if new_map.get(k) == v)
+        return round(same / len(old_map), 4)
+  solution: |
+    def remap_ratio(old_map, new_map):
+        if not old_map:
+            return 0.0
+        moved = sum(1 for k, v in old_map.items() if new_map.get(k) != v)
+        return round(moved / len(old_map), 4)
+  tests: |
+    assert remap_ratio({}, {}) == 0.0
+    assert remap_ratio({"a": "n1", "b": "n2"}, {"a": "n1", "b": "n2"}) == 0.0
+    assert remap_ratio({"a": "n1", "b": "n2", "c": "n1", "d": "n2"}, {"a": "n1", "b": "n3", "c": "n1", "d": "n2"}) == 0.25
+    assert remap_ratio({"a": "n1", "b": "n2"}, {"a": "n2", "b": "n1"}) == 1.0
+  hint_levels:
+  - Guard against ZeroDivisionError when old_map is empty by returning 0.0.
+  - Count keys where new_map.get(k) != v (changed), not == v (unchanged).
+  - Divide moved by len(old_map) and round to 4 decimals.
+  explanation: |-
+    Remapping ratio measures the fraction of keys that moved to a different node.
+    Handling empty maps avoids ZeroDivisionError, and comparing with != counts moved keys rather than stationary ones.
+- id: st08
+  type: code
+  title: Build a hash ring with virtual nodes
+  task: |
+    Write build_ring(nodes, vnodes=3, ring_size=360).
+    Validate that nodes is non-empty, vnodes is an int >= 1, and ring_size is an int > 0; otherwise raise ValueError.
+    For each node in nodes and each index i in range(vnodes), compute pos = ring_position(f"{node}#{i}", ring_size)
+    and collect (pos, node). Return the list sorted by (pos, node).
+  exercise: exercises/practice.py
+  function: build_ring
+  test_class: BuildRing
+  hint_levels:
+  - Validate nodes, vnodes, and ring_size first and raise ValueError on invalid inputs.
+  - Create virtual node labels like f"{node}#{i}" for i in range(vnodes).
+  - Reuse ring_position(label, ring_size) and sort the resulting list of (pos, node) tuples.
+- id: st09
+  type: predict
+  title: Count total ring entries with virtual nodes
+  code: |
+    nodes = ["s1", "s2", "s3"]
+    vnodes = 50
+    print(len(nodes) * vnodes)
+  answer: 1
+  choices:
+  - text: '53'
+    why: Each physical node gets 50 virtual positions, so multiply rather than add.
+  - text: '150'
+    why: 3 physical nodes * 50 virtual nodes each = 150 points on the ring.
+  - text: '50'
+    why: 50 is the virtual node count per server, not the cluster total.
+  - text: '3'
+    why: 3 is only the physical server count.
+  hint_levels:
+  - Each of the 3 servers is placed on the ring 50 times.
+  - Multiply len(nodes) by vnodes.
+  - 3 * 50 = 150.
+- id: st10
+  type: read
+  title: Why virtual nodes eliminate hotspots
+  body: |
+    With only one point per physical server, random hash placement can leave one server owning 60% of the ring while another owns 5%.
+    Giving each physical server 100–200 **virtual nodes** (e.g., `server-a#0`, `server-a#1`, ...) interleaves slices across the ring:
+    - Standard deviation of key distribution drops dramatically.
+    - When a server crashes, its load spreads evenly across many surviving servers instead of overloading one neighbor.
+    - Larger machines can simply be assigned more virtual nodes (weighted consistent hashing).
+- id: st11
+  type: parsons
+  title: Look up a key on a hash ring
+  task: Order the lines to find the node owning position 50 on the ring and print n2.
+  lines:
+  - import bisect
+  - ring = [(20, "n1"), (80, "n2")]
+  - pos = [p for p, _ in ring]
+  - idx = bisect.bisect_left(pos, 50) % len(ring)
+  - print(ring[idx][1])
+  expected_stdout: n2
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+  hint_levels:
+  - Import bisect and define ring before extracting positions.
+  - Compute idx with bisect.bisect_left(pos, 50) % len(ring).
+  - Print ring[idx][1] last.
+- id: st12
+  type: predict
+  title: Estimate ideal remapping when adding a server
+  code: |
+    current_nodes = 4
+    ideal_percent = int(100 / (current_nodes + 1))
+    print(ideal_percent)
+  answer: 2
+  choices:
+  - text: '80'
+    why: 80% is roughly what modulo hashing remaps, not consistent hashing.
+  - text: '25'
+    why: After adding one node there are 5 nodes total, so each owns 1/5 (20%).
+  - text: '20'
+    why: Adding a 5th node ideally moves only 1/5 (20%) of keys.
+  - text: '5'
+    why: 5 is the new server count, not the percentage of keys moved.
+  hint_levels:
+  - Adding 1 node to 4 gives 5 nodes total.
+  - Divide 100 by 5.
+  - 100 / 5 = 20.
+- id: st13
+  type: predict
+  title: Check exact position matches with bisect_left
+  code: |
+    import bisect
+    pos = [10, 50, 90]
+    print(bisect.bisect_left(pos, 50))
+  answer: 1
+  choices:
+  - text: '0'
+    why: Index 0 is position 10, which is smaller than 50.
+  - text: '1'
+    why: bisect_left returns the leftmost index where 50 fits, which is index 1.
+  - text: '2'
+    why: bisect_right would return 2; bisect_left returns 1 on an exact match.
+  - text: '50'
+    why: bisect_left returns the list index, not the value itself.
+  hint_levels:
+  - Remember bisect_left returns an index into pos.
+  - On an exact match, bisect_left returns the index of the matching element.
+  - Value 50 is at index 1.
+- id: st14
+  type: code
+  title: Locate the owning node for a key
+  task: |
+    Write locate_node(ring, key, ring_size=360).
+    ring is a non-empty sorted list of (pos, node) tuples as returned by build_ring.
+    Raise ValueError if ring is empty.
+    Compute key_pos = ring_position(key, ring_size), find the first entry with pos >= key_pos using bisect_left
+    (wrapping around to index 0 if past the end), and return the node name.
+  exercise: exercises/practice.py
+  function: locate_node
+  test_class: LocateNode
+  hint_levels:
+  - Raise ValueError if not ring.
+  - Extract positions = [p for p, _ in ring] and compute key_pos = ring_position(key, ring_size).
+  - Use idx = bisect.bisect_left(positions, key_pos) % len(ring) and return ring[idx][1].
+- id: st15
+  type: terminal
+  title: Measure load balance with 1 vs 100 virtual nodes
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st16
+  type: explain
+  title: Explain consistent hashing and virtual nodes
+  prompt: In three to five English sentences, explain why consistent hashing beats modulo hashing during scaling and why virtual nodes are added to the ring.
+  rubric:
+  - Explain that modulo hashing remaps most keys when N changes, whereas consistent hashing remaps roughly 1/N keys.
+  - Explain that virtual nodes reduce load imbalance/hotspots and spread a failed node's load across multiple survivors.
+  model_answer: Modulo hashing remaps nearly every key whenever a server is added or removed, causing cache storms. Consistent hashing places keys and servers on a ring so only about 1/N of keys shift when topology changes. Adding virtual nodes places each physical server at many points around the ring, which evens out key distribution and spreads a failed node's traffic across all remaining servers.
+- id: st17
+  type: boss
+  title: Consistent hashing ring challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  - st14
+  pass_rule: Answer at least four of five predict questions correctly and pass the graded Code task in st14.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st13
+  vocab: true

@@ -365,3 +365,18 @@ review_cards:
   - st14
   - st17
   vocab: true
+
+placement:
+  questions: [st03, st05, st08, st12]
+  minimum_correct: 3
+  title: "Placement: classify latency"
+  starter: |
+    def classify_latency(ms):
+        """Return 'fast' if ms < 100, 'ok' if 100 <= ms <= 500, else 'slow'."""
+        raise NotImplementedError
+  tests: |
+    assert classify_latency(40) == "fast"
+    assert classify_latency(100) == "ok"
+    assert classify_latency(500) == "ok"
+    assert classify_latency(501) == "slow"
+    assert classify_latency(0) == "fast"

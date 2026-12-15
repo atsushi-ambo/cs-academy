@@ -1,0 +1,279 @@
+unit: s6.m02.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: A container is an isolated Linux process
+  body: |
+    A common misconception is that a container is a lightweight virtual machine with its own kernel.
+    In reality, a container is a **normal Linux process** running directly on the **host kernel**,
+    wrapped with three kernel features:
+    1. **Namespaces** isolate what a process can *see* (its own PID tree, network interfaces, filesystem mounts, hostname).
+    2. **cgroups** (control groups) limit what a process can *use* (CPU quota, memory cap, PID count).
+    3. **OverlayFS** stacks read-only image layers beneath a thin writable layer for that container.
+- id: st02
+  type: predict
+  title: PID namespaces isolate process visibility
+  code: |
+    processes = [
+        {"pid": 1, "ns": "web-ns", "cmd": "uvicorn"},
+        {"pid": 2, "ns": "db-ns", "cmd": "postgres"},
+    ]
+    visible = [p["cmd"] for p in processes if p["ns"] == "web-ns"]
+    print(",".join(visible))
+  choices:
+  - text: uvicorn
+    why: Only processes inside web-ns are visible to a viewer in web-ns.
+  - text: uvicorn,postgres
+    why: postgres runs in a different PID namespace (db-ns).
+  - text: postgres
+    why: The filter keeps ns == "web-ns", not "db-ns".
+  - text: '1'
+    why: The list comprehension collects p["cmd"], not p["pid"].
+  answer: 0
+  hint_levels:
+  - Check the `if` condition in the list comprehension.
+  - Only the first dictionary has ns == "web-ns".
+  - Joining ["uvicorn"] produces "uvicorn".
+- id: st03
+  type: try
+  title: Move a process into the same namespace
+  task: Change only the second process's namespace from "db-ns" to "web-ns" so both commands are visible.
+  starter: |
+    processes = [
+        {"pid": 1, "ns": "web-ns", "cmd": "uvicorn"},
+        {"pid": 2, "ns": "db-ns", "cmd": "postgres"},
+    ]
+    visible = [p["cmd"] for p in processes if p["ns"] == "web-ns"]
+    print(",".join(visible))
+  check:
+    stdout_line: uvicorn,postgres
+- id: st04
+  type: fix
+  title: Enforce PID namespace isolation
+  task: |
+    Fix can_see_process(viewer_ns, target_ns, is_host_ns).
+    A process in the host namespace (is_host_ns=True) can see all containers' processes.
+    Otherwise, a viewer can only see processes in the exact same namespace (viewer_ns == target_ns).
+  starter: |
+    def can_see_process(viewer_ns, target_ns, is_host_ns):
+        return viewer_ns == target_ns
+  solution: |
+    def can_see_process(viewer_ns, target_ns, is_host_ns):
+        return is_host_ns or viewer_ns == target_ns
+  tests: |
+    assert can_see_process("web", "web", False) is True
+    assert can_see_process("web", "db", False) is False
+    assert can_see_process("host", "db", True) is True
+    assert can_see_process("host", "web", True) is True
+  hint_levels:
+  - Notice that is_host_ns is currently ignored.
+  - From the host's root PID namespace, `ps aux` shows processes inside every container.
+  - Return True when is_host_ns is True or viewer_ns == target_ns.
+  explanation: Containers share the host kernel, so the host's root PID namespace can inspect every container process, while containers cannot see each other.
+- id: st05
+  type: read
+  title: Layered filesystems and copy-on-write
+  body: |
+    Container images are built from stacked **read-only layers** (for example: base OS -> Python runtime -> app code).
+    When you start a container, Docker mounts a thin **writable layer** on top using **OverlayFS**.
+
+    Lookups check layers from **top to bottom**:
+    - If a file exists in the writable layer, that version wins.
+    - If a file was deleted in the writable layer, OverlayFS records a **whiteout** marker (`None` in our model) so lower layers are hidden without modifying the read-only image.
+    - When the container is removed, its writable layer disappears—use a **volume** for data that must survive.
+- id: st06
+  type: predict
+  title: Top layer overrides lower read-only layers
+  code: |
+    layers = [
+        {"/app/config.ini": "dev"},
+        {"/app/config.ini": "prod"},
+    ]
+    result = None
+    for layer in reversed(layers):
+        if "/app/config.ini" in layer:
+            result = layer["/app/config.ini"]
+            break
+    print(result)
+  choices:
+  - text: prod
+    why: reversed(layers) checks the top layer first and stops as soon as it finds "/app/config.ini".
+  - text: dev
+    why: The lower layer is shadowed by the higher layer.
+  - text: None
+    why: The key exists in the top layer with value "prod".
+  - text: /app/config.ini
+    why: result stores the file contents ("prod"), not the path.
+  answer: 0
+  hint_levels:
+  - Note that `reversed(layers)` starts from the last element (top layer).
+  - 'The top layer has "/app/config.ini": "prod".'
+  - The loop breaks immediately and prints "prod".
+- id: st07
+  type: parsons
+  title: Resolve a file through OverlayFS layers
+  task: Order the lines so the top layer's whiteout (None) hides the file from the base layer and prints "deleted".
+  lines:
+  - 'layers = [{"/tmp/a": "v1"}, {"/tmp/a": None}]'
+  - found = "missing"
+  - 'for layer in reversed(layers):'
+  - '    if "/tmp/a" in layer:'
+  - '        found = "deleted" if layer["/tmp/a"] is None else layer["/tmp/a"]'
+  - '        break'
+  - print(found)
+  expected_stdout: deleted
+- id: st08
+  type: code
+  title: Simulate OverlayFS file lookup
+  task: |
+    Implement resolve_overlay(layers, path).
+    `layers` is a list of dicts ordered from bottom (base image) to top (container writable layer).
+    Each dict maps file paths to string contents, or `None` for a whiteout (deleted file).
+    Search from top to bottom. Return the string content if found, or `None` if missing or whited out.
+  exercise: exercises/practice.py
+  function: resolve_overlay
+  test_class: ResolveOverlay
+  hint_levels:
+  - Iterate over `reversed(layers)` so upper layers take precedence over lower ones.
+  - Check `if path in layer:` (not `layer.get(path)`), because a `None` value is an explicit whiteout!
+  - Immediately return `layer[path]` when `path in layer`, and return `None` if no layer contains `path`.
+- id: st09
+  type: read
+  title: Resource limits with cgroups
+  body: |
+    Namespaces hide other processes, but without **cgroups** one runaway container could eat 100% of host RAM and crash every neighbor.
+    Setting `--memory 256m` puts the container in a memory cgroup capped at 256 MB.
+    If the container exceeds that cap, the kernel's cgroup OOM killer terminates only that container (exit code 137) without harming the rest of the host.
+- id: st10
+  type: predict
+  title: Container cgroup OOM check
+  code: |
+    usage_mb = 260
+    limit_mb = 256
+    print("oom_killed" if usage_mb > limit_mb else "ok")
+  choices:
+  - text: oom_killed
+    why: 260 MB exceeds the 256 MB cgroup limit, triggering an OOM kill.
+  - text: ok
+    why: Usage is above the limit, not within it.
+  - text: '260'
+    why: The ternary prints a status label, not the usage number.
+  - text: '256'
+    why: The ternary prints a status label, not the limit.
+  answer: 0
+  hint_levels:
+  - Compare usage_mb (260) and limit_mb (256).
+  - 260 > 256 is True.
+  - The code prints "oom_killed".
+- id: st11
+  type: code
+  title: Check container cgroup memory status
+  task: |
+    Implement check_cgroup_memory(usage_mb, limit_mb).
+    If limit_mb <= 0, return "unbounded".
+    If usage_mb > limit_mb, return "oom_killed".
+    If usage_mb >= 0.9 * limit_mb, return "near_limit".
+    Otherwise return "ok".
+  exercise: exercises/practice.py
+  function: check_cgroup_memory
+  test_class: CheckCgroupMemory
+  hint_levels:
+  - Handle limit_mb <= 0 first so unbounded containers are flagged clearly.
+  - Next check usage_mb > limit_mb before checking the 90% threshold.
+  - Return "near_limit" when usage_mb >= 0.9 * limit_mb, else "ok".
+- id: st12
+  type: predict
+  title: Ephemeral writes disappear on container removal
+  code: |
+    mounts = [{"target": "/var/lib/postgresql/data", "type": "volume"}]
+    has_volume = any(m["type"] == "volume" for m in mounts)
+    print("persistent" if has_volume else "ephemeral")
+  choices:
+  - text: persistent
+    why: A volume mount stores data outside the container's ephemeral writable layer.
+  - text: ephemeral
+    why: There is a mount with type == "volume", so has_volume is True.
+  - text: volume
+    why: The print outputs "persistent" or "ephemeral".
+  - text: 'True'
+    why: The ternary converts the boolean into a label string.
+  answer: 0
+  hint_levels:
+  - Check whether any mount in mounts has `m["type"] == "volume"`.
+  - 'The single mount has "type": "volume", so has_volume is True.'
+  - The code prints "persistent".
+- id: st13
+  type: predict
+  title: Checking container namespace isolation
+  code: |
+    namespaces = {"pid", "net", "mnt"}
+    print("pid" in namespaces and "net" in namespaces)
+  choices:
+  - text: 'True'
+    why: Both "pid" and "net" are present in the namespaces set.
+  - text: 'False'
+    why: Both membership checks succeed.
+  - text: mnt
+    why: The expression evaluates a boolean `and`, not a set element.
+  - text: pid
+    why: 'The `in` operator returns a boolean.'
+  answer: 0
+  hint_levels:
+  - Check `"pid" in namespaces` (True).
+  - Check `"net" in namespaces` (True).
+  - 'True and True prints True.'
+- id: st14
+  type: code
+  title: Summarize container isolation settings
+  task: |
+    Implement container_isolation_summary(spec).
+    `spec` is a dict with:
+    - "namespaces": iterable of namespace names (e.g. ["pid", "net", "mnt"])
+    - "memory_limit_mb": int (0 or None means unbounded)
+    - "mounts": list of dicts with key "type" (e.g. "volume", "bind", "tmpfs")
+    Return a dict with four booleans:
+    - "pid_isolated": "pid" in namespaces
+    - "net_isolated": "net" in namespaces
+    - "memory_bounded": bool(memory_limit_mb and memory_limit_mb > 0)
+    - "has_persistent_volume": any mount has type == "volume"
+  exercise: exercises/practice.py
+  function: container_isolation_summary
+  test_class: ContainerIsolationSummary
+  hint_levels:
+  - Convert spec["namespaces"] to a set for clean membership checks.
+  - Check memory_limit_mb is not None and > 0 for memory_bounded.
+  - Use any(m.get("type") == "volume" for m in spec["mounts"]) for has_persistent_volume.
+- id: st15
+  type: explain
+  title: Explain containers vs VMs to a teammate
+  prompt: In 2–4 sentences, explain why a container starts in milliseconds unlike a VM, and why writing database files only to the container's writable layer is risky.
+  rubric:
+  - State that containers share the host Linux kernel (isolated via namespaces and cgroups) instead of booting a full guest OS kernel.
+  - Explain that the container's OverlayFS writable layer is ephemeral and lost when the container is removed, so databases need a volume.
+  model_answer: A container is a normal Linux process sharing the host kernel, isolated with namespaces and cgroups, so it does not need to boot a separate guest OS kernel like a VM. Because a container's OverlayFS writable layer is ephemeral and disappears when the container is deleted or recreated, storing database files there risks data loss; persistent data belongs on a volume.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: inspect a running container from the host'
+  guide: handson.md
+  check: Run a container with a memory limit, inspect PID 1 inside it, and compare with host processes.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st10
+  - st12
+  - st13
+  - st14
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st10
+  - st12
+  - st13
+  vocab: true

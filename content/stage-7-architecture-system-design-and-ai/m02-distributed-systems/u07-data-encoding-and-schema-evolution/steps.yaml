@@ -1,0 +1,343 @@
+unit: s7.m02.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why rolling upgrades need schema compatibility
+  body: |
+    In production services, you rarely stop every server at once to upgrade a data format.
+    During a rolling upgrade, old and new versions of your code run side by side, reading and writing the same database rows, RPCs, and message queues.
+    - **Backward compatibility**: new code can read data written by old code.
+    - **Forward compatibility**: old code can read data written by new code.
+    Designing encodings that support both lets teams ship schema changes without downtime.
+- id: st02
+  type: read
+  title: Compact binary encoding with varints and field tags
+  body: |
+    Text formats like JSON repeat every field name in every message.
+    Binary formats like **Protocol Buffers (Protobuf)** replace field names with numeric **field tags** (`1`, `2`, `3`) and compress small integers with **base-128 varints**.
+    In a varint, each byte stores 7 payload bits (little-endian) plus a top continuation bit (`0x80`): `1` means more bytes follow, `0` marks the final byte.
+    So `127` fits in 1 byte (`[127]`), while `150` takes 2 bytes (`[150 & 0x7F | 0x80, 150 >> 7] = [150, 1]`).
+- id: st03
+  type: predict
+  title: Decoding a 2-byte base-128 varint
+  code: |
+    raw = [0x96, 0x01]
+    value = 0
+    shift = 0
+    for b in raw:
+        value |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            break
+        shift += 7
+    print(value)
+  answer: 1
+  choices:
+  - text: '151'
+    why: 0x96 & 0x7F is 22, and 0x01 << 7 is 128; 22 + 128 = 150, not 151.
+  - text: '150'
+    why: Low 7 bits of 0x96 are 0x16 (22), high byte contributes 1 << 7 = 128; 22 + 128 = 150.
+  - text: '22'
+    why: The continuation bit 0x80 is set on 0x96, so the second byte 0x01 is also decoded.
+  - text: '149'
+    why: 22 + 128 equals 150.
+  hint_levels:
+  - "Mask off the continuation bit on 0x96: 0x96 & 0x7F = 0x16 = 22."
+  - Because 0x96 has bit 0x80 set, shift increases to 7 and the loop reads 0x01.
+  - Add 22 + (1 << 7) = 22 + 128 = 150.
+- id: st04
+  type: try
+  title: Set the continuation bit on multi-byte varints
+  task: Add `| 0x80` to the appended byte when more bits remain so encoding 300 prints `[172, 2]`.
+  starter: |
+    n = 300
+    out = []
+    while n >= 0x80:
+        out.append(n & 0x7F)
+        n >>= 7
+    out.append(n)
+    print(out)
+  check:
+    stdout_line: '[172, 2]'
+- id: st05
+  type: code
+  title: Encode a non-negative integer as a base-128 varint
+  task: |
+    Write encode_varint(n).
+    n is a non-negative integer (n >= 0).
+    Return a list of integer byte values (0..255) representing n in base-128 varint encoding:
+    - Repeatedly take the lowest 7 bits (n & 0x7F).
+    - If more bits remain (n >= 0x80), set the continuation bit (| 0x80), append the byte, and shift right by 7.
+    - Append the final 7-bit byte (with continuation bit 0) and return the list.
+    Example: encode_varint(0) returns [0]; encode_varint(150) returns [150, 1].
+  exercise: exercises/practice.py
+  function: encode_varint
+  test_class: EncodeVarint
+  hint_levels:
+  - Use a while n >= 0x80 loop to emit bytes with the 0x80 continuation bit set.
+  - Inside the loop, append (n & 0x7F) | 0x80 and then execute n >>= 7.
+  - After the loop ends, append the remaining n (even if n started at 0) and return the list.
+- id: st06
+  type: predict
+  title: Forward compatibility when an old reader sees an unknown tag
+  code: |
+    wire = [(1, "ada"), (2, "admin"), (3, "eu-west")]
+    old_schema = {1: ("name", ""), 2: ("role", "guest")}
+    record = {name: default for name, default in old_schema.values()}
+    for tag, val in wire:
+        if tag in old_schema:
+            record[old_schema[tag][0]] = val
+    print(record["name"], record["role"], len(record))
+  answer: 0
+  choices:
+  - text: ada admin 2
+    why: The old reader decodes tags 1 and 2 and safely ignores the new unknown tag 3.
+  - text: ada admin 3
+    why: Tag 3 is not in old_schema, so it is skipped and record keeps only 2 keys.
+  - text: ada guest 2
+    why: Tag 2 is present in wire with value "admin", overwriting the default "guest".
+  - text: ada eu-west 2
+    why: Tag 2 maps to "role" ("admin"), not tag 3 ("eu-west").
+  hint_levels:
+  - Check which tags in wire exist in old_schema (1 and 2).
+  - Tag 3 is ignored by the if tag in old_schema guard.
+  - "record has 2 entries (\"name\": \"ada\", \"role\": \"admin\"), printing ada admin 2."
+- id: st07
+  type: fix
+  title: Fill default values for backward compatibility
+  task: |
+    Fix decode_with_defaults(wire_fields, schema).
+    wire_fields is a list of (tag, value) pairs from an older writer.
+    schema maps tag -> (field_name, default_value).
+    Return a dict containing every field in schema, using wire values when present and default_value otherwise.
+  starter: |
+    def decode_with_defaults(wire_fields, schema):
+        record = {}
+        for tag, val in wire_fields:
+            if tag in schema:
+                record[schema[tag][0]] = val
+        return record
+  solution: |
+    def decode_with_defaults(wire_fields, schema):
+        record = {name: default for name, default in schema.values()}
+        for tag, val in wire_fields:
+            if tag in schema:
+                record[schema[tag][0]] = val
+        return record
+  tests: |
+    schema = {1: ("id", 0), 2: ("tier", "free")}
+    assert decode_with_defaults([(1, 42)], schema) == {"id": 42, "tier": "free"}
+    assert decode_with_defaults([(1, 42), (9, "extra")], schema) == {"id": 42, "tier": "free"}
+  hint_levels:
+  - In the starter code, fields missing from wire_fields never get added to record.
+  - Initialize record with every field's default value from schema before looping over wire_fields.
+  - "Set record = {name: default for name, default in schema.values()}."
+  explanation: |-
+    Pre-populating every schema field with its default ensures new readers can decode older records that predate newly added optional fields.
+    Decoding runs in O(s + w) time where s is schema size and w is wire field count.
+- id: st08
+  type: read
+  title: Field-tag rules vs Avro writer/reader schemas
+  body: |
+    In Protobuf, field names can be renamed freely, but **field tag numbers must never be reused** for a different meaning, because old data still carries the old tag number.
+    **Apache Avro** takes a different approach: encoded records contain no field names and no field tags at all—just concatenated values in schema order.
+    To decode an Avro payload, the library compares the **writer schema** (the exact schema used to write the bytes) with the **reader schema** (what the application expects), matching fields by name and filling defaults for new fields.
+- id: st09
+  type: predict
+  title: Resolving an Avro record across schema versions
+  code: |
+    writer_fields = ["id", "legacy_flag"]
+    reader_defaults = {"id": 0, "region": "global"}
+    raw_values = [101, True]
+    written = dict(zip(writer_fields, raw_values))
+    resolved = {k: written.get(k, default) for k, default in reader_defaults.items()}
+    print(resolved)
+  answer: 2
+  choices:
+  - text: "{'id': 101, 'legacy_flag': True}"
+    why: The reader schema drops legacy_flag because it is not in reader_defaults.
+  - text: "{'id': 0, 'region': 'global'}"
+    why: id exists in written with value 101, overriding default 0.
+  - text: "{'id': 101, 'region': 'global'}"
+    why: id comes from the writer (101), legacy_flag is dropped, and new field region uses its default.
+  - text: "{'id': 101, 'legacy_flag': True, 'region': 'global'}"
+    why: resolved only iterates over keys in reader_defaults.
+  hint_levels:
+  - "Build written = {\"id\": 101, \"legacy_flag\": True}."
+  - Iterate over reader_defaults keys ("id" and "region") using written.get(k, default).
+  - '"id" gets 101 and "region" gets "global", printing {''id'': 101, ''region'': ''global''}.'
+- id: st10
+  type: parsons
+  title: Decode a tagged record ignoring unknown tags
+  task: Arrange the lines to decode wire_fields against schema with defaults and print the resulting record.
+  lines:
+  - 'schema = {1: ("id", 0), 2: ("plan", "free")}'
+  - 'wire_fields = [(1, 7), (99, "ignored")]'
+  - 'record = {name: default for name, default in schema.values()}'
+  - 'for tag, val in wire_fields:'
+  - '    if tag in schema:'
+  - '        record[schema[tag][0]] = val'
+  - 'print(record)'
+  expected_stdout: "{'id': 7, 'plan': 'free'}"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Define schema and wire_fields, then pre-populate record with defaults.
+  - Loop over wire_fields and update record only when tag is in schema.
+  - Print record after the loop completes.
+- id: st11
+  type: code
+  title: Decode a tag-numbered binary record
+  task: |
+    Write decode_tagged_record(wire_fields, schema).
+    wire_fields is a list of (tag, value) tuples (where tag is an int).
+    schema is a dict mapping integer tag -> (field_name, default_value).
+    Start with every field in schema set to its default_value.
+    Apply each (tag, value) in wire_fields in order if tag is in schema (last value wins on duplicate tags; unknown tags are ignored).
+    Return the decoded dict without mutating inputs.
+  exercise: exercises/practice.py
+  function: decode_tagged_record
+  test_class: DecodeTaggedRecord
+  hint_levels:
+  - "Initialize record = {name: default for name, default in schema.values()}."
+  - Iterate over tag, value in wire_fields and check if tag in schema.
+  - Assign record[schema[tag][0]] = value and return record.
+- id: st12
+  type: read
+  title: Rules for safe schema evolution
+  body: |
+    Whether you use Protobuf or Avro, safe rolling upgrades obey two simple rules:
+    - **Adding a field**: make it optional or give it a default value so new readers can still read old records (backward compatibility), while old readers skip the unknown field (forward compatibility).
+    - **Removing a field**: only remove an optional/defaulted field, and in Protobuf mark its tag number `reserved` so nobody reuses it later.
+    Changing a field's type incompatibly (like turning a string into an integer) breaks both directions and should be done by adding a new field instead.
+- id: st13
+  type: predict
+  title: Detecting a dangerous Protobuf tag reuse
+  code: |
+    v1_tags = {1: "user_id", 2: "email"}
+    v2_tags = {1: "user_id", 2: "phone_number"}
+    conflicts = [
+        tag for tag in v1_tags
+        if tag in v2_tags and v1_tags[tag] != v2_tags[tag]
+    ]
+    print(conflicts)
+  answer: 1
+  choices:
+  - text: '[]'
+    why: Tag 2 changed meaning from email to phone_number.
+  - text: '[2]'
+    why: Tag 2 appears in both schemas with different field names, flagging a breaking tag reuse.
+  - text: '[1, 2]'
+    why: Tag 1 still maps to user_id in both schemas.
+  - text: "['email']"
+    why: The list comprehension collects tag numbers, not field names.
+  hint_levels:
+  - Compare v1_tags[1] vs v2_tags[1] (both "user_id").
+  - Compare v1_tags[2] ("email") vs v2_tags[2] ("phone_number").
+  - Only tag 2 differs, so conflicts prints [2].
+- id: st14
+  type: fix
+  title: Reject schema evolution that drops a required field
+  task: |
+    Fix is_backward_compatible(old_fields, new_required_fields).
+    old_fields is a set of field names present in older records.
+    new_required_fields is a set of field names that the new reader requires without defaults.
+    Return True only if every field in new_required_fields already existed in old_fields.
+  starter: |
+    def is_backward_compatible(old_fields, new_required_fields):
+        return old_fields.issubset(new_required_fields)
+  solution: |
+    def is_backward_compatible(old_fields, new_required_fields):
+        return new_required_fields.issubset(old_fields)
+  tests: |
+    assert is_backward_compatible({"id", "name"}, {"id"}) is True
+    assert is_backward_compatible({"id"}, {"id", "region"}) is False
+    assert is_backward_compatible({"id"}, set()) is True
+  hint_levels:
+  - Check which set must be a subset of the other.
+  - Old records only contain old_fields, so every required field in the new schema must already be in old_fields.
+  - Swap the order to new_required_fields.issubset(old_fields).
+  explanation: |-
+    A new reader can only read old records if every required (non-defaulted) field is already present in old_fields.
+    Set subset checking runs in O(r) average time where r is the number of required fields.
+- id: st15
+  type: predict
+  title: Comparing payload overhead of JSON vs tagged binary
+  code: |
+    json_record = '{"user_id":42,"active":true}'
+    tagged_bytes = 1 + 1 + 1 + 1
+    saved = len(json_record) - tagged_bytes
+    print(saved)
+  answer: 1
+  choices:
+  - text: '28'
+    why: 28 is len(json_record) before subtracting the 4 binary bytes.
+  - text: '24'
+    why: len(json_record) is 28 and tagged_bytes is 4, so 28 - 4 = 24 bytes saved.
+  - text: '4'
+    why: 4 is tagged_bytes, not the bytes saved.
+  - text: '23'
+    why: Count the characters in '{"user_id":42,"active":true}' carefully—there are 28 characters, so 28 - 4 = 24.
+  hint_levels:
+  - Count len('{"user_id":42,"active":true}') carefully (28 bytes in ASCII).
+  - tagged_bytes is 4 (tag+val for user_id, tag+val for active).
+  - 28 - 4 equals 24.
+- id: st16
+  type: code
+  title: Resolve an Avro record using writer and reader schemas
+  task: |
+    Write resolve_avro_record(writer_schema, reader_schema, raw_values).
+    writer_schema is a list of field names in the order they were encoded.
+    raw_values is a list of values matching writer_schema by position.
+    reader_schema is a dict mapping expected field_name -> default_value.
+    Return a dict containing every field in reader_schema:
+    - If the field appears in writer_schema, use its corresponding value from raw_values.
+    - Otherwise, use its default_value from reader_schema.
+    Fields present only in writer_schema are ignored. Keep all inputs unchanged.
+  exercise: exercises/practice.py
+  function: resolve_avro_record
+  test_class: ResolveAvroRecord
+  hint_levels:
+  - Zip writer_schema and raw_values into a temporary dict written = dict(zip(writer_schema, raw_values)).
+  - Iterate over reader_schema.items() and look up each field in written with its default fallback.
+  - "Return {field: written.get(field, default) for field, default in reader_schema.items()}."
+- id: st17
+  type: terminal
+  title: Inspect varint bytes and schema evolution in Python
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st18
+  type: explain
+  title: Explain Protobuf vs Avro schema evolution
+  prompt: In two to four English sentences, explain the difference between backward and forward compatibility, and contrast how Protobuf (field tags) and Avro (writer/reader schemas) evolve schemas safely.
+  rubric:
+  - Define backward compatibility (new code reads old data) and forward compatibility (old code reads new data).
+  - Explain that Protobuf uses immutable numeric field tags and skips unknown tags.
+  - Explain that Avro omits tags from payloads and resolves writer and reader schemas by field name using defaults.
+  model_answer: Backward compatibility means new code can read data written by older code, while forward compatibility means old code can read data written by newer code. Protobuf encodes numeric field tags in each message so old readers can skip unknown tags, as long as tag numbers are never reused. Avro omits tags from the payload and instead pairs a writer schema with a reader schema at decode time, matching fields by name and filling defaults for newly added fields.
+- id: st19
+  type: boss
+  title: Binary encoding and schema evolution challenge
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  - st16
+  pass_rule: Answer at least four of five predict questions correctly and pass the Avro schema resolution code task in st16.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st13
+  - st15
+  vocab: true

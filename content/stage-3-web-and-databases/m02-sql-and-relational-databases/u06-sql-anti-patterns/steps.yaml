@@ -1,0 +1,270 @@
+unit: s3.m02.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why comma-separated columns hurt
+  body: |
+    An **anti-pattern** is a common shortcut that causes bugs or slow queries later.
+    Storing `"sql,python"` in one text column breaks **normalization**: you cannot index individual tags,
+    enforce uniqueness, or match `"sql"` without `LIKE '%sql%'` accidentally matching `"nosql"`.
+    A **junction table** (`post_tags(post_id, tag)`) stores one tag per row cleanly.
+- id: st02
+  type: predict
+  title: Substring false match on comma-separated tags
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE posts (id INT, tags TEXT)")
+    conn.executemany("INSERT INTO posts VALUES (?, ?)", [(1, "sql,web"), (2, "nosql,cache")])
+    rows = conn.execute("SELECT id FROM posts WHERE tags LIKE '%sql%' ORDER BY id").fetchall()
+    print([r[0] for r in rows])
+  choices:
+  - text: '[1]'
+    why: "'%sql%' also matches 'nosql' in row 2."
+  - text: '[1, 2]'
+    why: LIKE '%sql%' matches the substring 'sql' inside 'nosql', causing a false positive.
+  - text: '[2]'
+    why: Row 1 also contains 'sql'.
+  - text: '[]'
+    why: Both rows contain the substring 'sql'.
+  answer: 1
+  hint_levels:
+  - Check whether '%sql%' matches 'sql,web'.
+  - Check whether '%sql%' also matches 'nosql,cache'.
+  - Both IDs 1 and 2 match.
+- id: st03
+  type: code
+  title: Normalize comma-separated tags
+  task: |
+    Write normalize_tags(conn). Read (id, tags) from raw_posts, split tags on ",",
+    strip whitespace, ignore empty strings, deduplicate tags per post, and insert (post_id, tag) into post_tags.
+    Commit when finished.
+  exercise: exercises/practice.py
+  function: normalize_tags
+  test_class: NormalizeTags
+  hint_levels:
+  - Query SELECT id, tags FROM raw_posts ORDER BY id.
+  - For each post, track a seen set while splitting tags on "," and stripping each piece.
+  - Insert non-empty unseen tags into post_tags and call conn.commit().
+- id: st04
+  type: read
+  title: Spotting the N+1 query problem
+  body: |
+    The **N+1 query problem** happens when code runs 1 query to list N parent rows, then runs N separate queries inside a loop to fetch child counts or details.
+    With 500 authors, that means 501 round trips to the database.
+    A single `LEFT JOIN ... GROUP BY` fetches every author and count in 1 query. Remember to use `COUNT(p.id)` instead of `COUNT(*)` so authors with zero posts get 0, not 1.
+- id: st05
+  type: predict
+  title: COUNT(*) vs COUNT(p.id) on LEFT JOIN
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE authors (id INT, name TEXT)")
+    conn.execute("CREATE TABLE posts (id INT, author_id INT)")
+    conn.execute("INSERT INTO authors VALUES (1, 'Grace')")
+    row = conn.execute("""
+        SELECT COUNT(*), COUNT(p.id)
+        FROM authors a LEFT JOIN posts p ON p.author_id = a.id
+        GROUP BY a.id
+    """).fetchone()
+    print(row[0], row[1])
+  choices:
+  - text: 0 0
+    why: LEFT JOIN emits one row for Grace with p.id = NULL, so COUNT(*) is 1.
+  - text: 1 0
+    why: COUNT(*) counts the NULL-padded joined row (1), while COUNT(p.id) skips NULLs (0).
+  - text: 1 1
+    why: COUNT(p.id) ignores NULL values, so it returns 0 when Grace has no posts.
+  - text: 0 1
+    why: COUNT(*) is 1 and COUNT(p.id) is 0, not the reverse.
+  answer: 1
+  hint_levels:
+  - Grace has no matching rows in posts, so LEFT JOIN produces one row with p.id = NULL.
+  - COUNT(*) counts all rows including rows where p.id is NULL.
+  - COUNT(p.id) counts only non-NULL values of p.id.
+- id: st06
+  type: predict
+  title: Counting N+1 round trips
+  code: |
+    authors = ["Ada", "Grace", "Linus", "Ken"]
+    queries = 1  # SELECT id, name FROM authors
+    for _ in authors:
+        queries += 1  # SELECT COUNT(*) FROM posts WHERE author_id = ?
+    print(queries)
+  choices:
+  - text: '1'
+    why: The loop executes one extra query per author.
+  - text: '4'
+    why: Do not forget the initial query that fetched the 4 authors.
+  - text: '5'
+    why: 1 initial query plus 4 per-author queries equals 5 (N + 1).
+  - text: '8'
+    why: Each iteration adds only 1 query, not 2.
+  answer: 2
+  hint_levels:
+  - Start with queries = 1 for the initial authors list.
+  - Add 1 for each of the 4 authors in the loop.
+  - 1 + 4 = 5.
+- id: st07
+  type: code
+  title: Replace N+1 with a single LEFT JOIN
+  task: |
+    Write author_post_counts(conn). Execute a SINGLE SQL query using LEFT JOIN and GROUP BY
+    to return [(author_name, post_count), ...] ordered by author_name.
+    Authors with zero posts must appear with count 0.
+  exercise: exercises/practice.py
+  function: author_post_counts
+  test_class: AuthorPostCounts
+  hint_levels:
+  - Join authors a LEFT JOIN posts p ON p.author_id = a.id.
+  - Use COUNT(p.id) so authors without posts get 0.
+  - GROUP BY a.id, a.name and ORDER BY a.name, then return .fetchall().
+- id: st08
+  type: read
+  title: NULL three-valued logic, SELECT *, and money floats
+  body: |
+    SQL uses **three-valued logic**: comparing anything to NULL with `=` yields UNKNOWN, never TRUE.
+    Always write **IS NULL** or `IS NOT NULL`.
+    Use an **explicit column list** instead of `SELECT *` so schema changes do not break positional unpacking.
+    Finally, store money as **integer cents** rather than binary floats to avoid rounding surprises like `0.1 + 0.2 != 0.3`.
+- id: st09
+  type: predict
+  title: Why = NULL returns zero rows
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (id INT, email TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, ?)", [(1, "a@x.com"), (2, None)])
+    eq_null = conn.execute("SELECT COUNT(*) FROM users WHERE email = NULL").fetchone()[0]
+    is_null = conn.execute("SELECT COUNT(*) FROM users WHERE email IS NULL").fetchone()[0]
+    print(eq_null, is_null)
+  choices:
+  - text: 1 1
+    why: In SQL, email = NULL evaluates to UNKNOWN, not TRUE, so it matches 0 rows.
+  - text: 0 1
+    why: "= NULL matches 0 rows, while IS NULL matches the row with None."
+  - text: 0 0
+    why: IS NULL correctly matches row 2 where email is NULL.
+  - text: 1 0
+    why: "= NULL never matches; IS NULL is the operator that matches NULL."
+  answer: 1
+  hint_levels:
+  - Remember SQL three-valued logic for `= NULL`.
+  - 'email = NULL is never true, so eq_null is 0.'
+  - 'email IS NULL matches user 2, so is_null is 1.'
+- id: st10
+  type: try
+  title: Fix a NULL filter
+  task: Replace WHERE email = NULL with WHERE email IS NULL so the count prints 1.
+  starter: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (id INT, email TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, ?)", [(1, "a@x.com"), (2, None)])
+    print(conn.execute("SELECT COUNT(*) FROM users WHERE email = NULL").fetchone()[0])
+  check:
+    stdout_line: '1'
+- id: st11
+  type: predict
+  title: Float rounding vs integer cents
+  code: |
+    float_ok = (0.1 + 0.2) == 0.3
+    cents_ok = (10 + 20) == 30
+    print(float_ok, cents_ok)
+  choices:
+  - text: True True
+    why: In binary floating point, 0.1 + 0.2 is 0.30000000000000004, not 0.3.
+  - text: False True
+    why: Binary float addition introduces a rounding error, whereas integer cents are exact.
+  - text: False False
+    why: Integer addition 10 + 20 == 30 is exact (True).
+  - text: True False
+    why: It is the float comparison that fails and the integer comparison that succeeds.
+  answer: 1
+  hint_levels:
+  - Binary floating point cannot represent 0.1 and 0.2 exactly.
+  - 0.1 + 0.2 == 0.3 evaluates to False in Python.
+  - Integer cents 10 + 20 == 30 evaluates to True.
+- id: st12
+  type: parsons
+  title: Sum prices in integer cents
+  task: Sum three item prices in integer cents and print the formatted dollar string "$3.00".
+  lines:
+  - prices_cents = [110, 95, 95]
+  - total_cents = sum(prices_cents)
+  - dollars, cents = divmod(total_cents, 100)
+  - print(f"${dollars}.{cents:02d}")
+  expected_stdout: $3.00
+- id: st13
+  type: fix
+  title: Fix NULL comparison and column selection
+  task: |
+    Fix count_missing_emails(conn) so it counts users whose email is NULL.
+  starter: |
+    def count_missing_emails(conn):
+        return conn.execute("SELECT COUNT(*) FROM users WHERE email = NULL").fetchone()[0]
+  solution: |
+    def count_missing_emails(conn):
+        return conn.execute("SELECT COUNT(*) FROM users WHERE email IS NULL").fetchone()[0]
+  tests: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users (id INT, email TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, ?)", [(1, "a@x.com"), (2, None), (3, None)])
+    assert count_missing_emails(conn) == 2
+  hint_levels:
+  - Never compare against NULL with =.
+  - Replace email = NULL with email IS NULL.
+  - Return the integer count from fetchone()[0].
+  explanation: SQL requires IS NULL to test for missing values because = NULL evaluates to UNKNOWN.
+- id: st14
+  type: code
+  title: Query unassigned tickets cleanly
+  task: |
+    Write find_unassigned_tickets(conn). Query table tickets (id, title, assignee_id)
+    selecting only title where assignee_id IS NULL, ordered alphabetically by title.
+    Return a list of title strings.
+  exercise: exercises/practice.py
+  function: find_unassigned_tickets
+  test_class: FindUnassignedTickets
+  hint_levels:
+  - Select only the title column (avoid SELECT *).
+  - Filter with WHERE assignee_id IS NULL and sort with ORDER BY title.
+  - Return [row[0] for row in rows].
+- id: st15
+  type: explain
+  title: Explain N+1 queries and comma-separated columns
+  prompt: In 2-4 English sentences, explain why storing comma-separated tags in one column and running N+1 queries in a loop are anti-patterns, and how to fix each.
+  rubric:
+  - Explain why comma-separated tags break indexing or exact matching, and mention a junction table.
+  - Explain why N+1 queries cause excessive database round trips.
+  - Mention replacing N+1 with a single JOIN/GROUP BY query.
+  model_answer: Storing comma-separated tags in one column prevents indexing individual tags and causes false substring matches; a normalized junction table fixes this with one row per tag. Running a query per parent row inside a loop causes N+1 database round trips that slow down as data grows. Replacing the loop with a single LEFT JOIN and GROUP BY fetches all counts in one query.
+- id: st16
+  type: terminal
+  title: Measure N+1 vs JOIN query counts
+  guide: handson.md
+  check: Run the trace callback script and verify N+1 executes 21 queries while LEFT JOIN executes 1.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st09
+  - st11
+  - st03
+  - st07
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st09
+  - st11
+  vocab: true

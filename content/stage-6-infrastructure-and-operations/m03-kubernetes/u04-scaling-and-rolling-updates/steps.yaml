@@ -1,0 +1,280 @@
+unit: s6.m03.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Scaling replicas horizontally
+  body: |
+    A Kubernetes Deployment owns a ReplicaSet, which keeps a target number of identical Pods running.
+    Horizontal scaling changes that `replicas` count up for more capacity or down to save resources.
+    When you scale from 2 to 5, the controller creates 3 new Pods. When you scale down, it terminates extra Pods.
+- id: st02
+  type: predict
+  title: Count pods created when scaling up
+  code: |
+    current = 2
+    desired = 5
+    delta = desired - current
+    print("create", delta)
+  choices:
+  - text: create 3
+    why: Desired 5 minus current 2 means 3 new pods must be created.
+  - text: create 5
+    why: Two pods are already running, so only the difference is created.
+  - text: create 2
+    why: Two is the starting count, not the change.
+  - text: create -3
+    why: Scaling up gives a positive delta.
+  answer: 0
+  hint_levels:
+  - Compare desired with current.
+  - Subtract current from desired.
+  - 5 - 2 is 3, printed after the word "create".
+- id: st03
+  type: try
+  title: Scale a Deployment to six replicas
+  task: Change desired so the script prints "scale to 6".
+  starter: |
+    desired = 2
+    print("scale to", desired)
+  check:
+    stdout_line: scale to 6
+- id: st04
+  type: read
+  title: Rolling updates with maxSurge and maxUnavailable
+  body: |
+    A rolling update replaces old Pods with new Pods in small batches instead of stopping everything at once.
+    `maxSurge` limits how many extra Pods can exist above `desired` during the update.
+    `maxUnavailable` limits how many Pods can be unavailable below `desired`.
+
+    When written as a percentage, Kubernetes rounds `maxSurge` **up** (`math.ceil`) and `maxUnavailable` **down** (`math.floor`).
+- id: st05
+  type: predict
+  title: Percentage rounding for maxSurge
+  code: |
+    import math
+    desired = 5
+    surge = math.ceil(desired * 25 / 100)
+    print(desired + surge)
+  choices:
+  - text: '6'
+    why: 25% of 5 is 1.25, which rounds up to 2, not 1.
+  - text: '7'
+    why: math.ceil(1.25) is 2, so 5 + 2 = 7 maximum pods.
+  - text: '5'
+    why: Surge allows extra pods above desired.
+  - text: '6.25'
+    why: Pod counts are integers, and math.ceil returns an int.
+  answer: 1
+  hint_levels:
+  - Compute 25% of 5 first.
+  - Apply math.ceil to 1.25.
+  - Add the rounded surge (2) to desired (5).
+- id: st06
+  type: predict
+  title: Percentage rounding for maxUnavailable
+  code: |
+    import math
+    desired = 5
+    unavailable = math.floor(desired * 25 / 100)
+    print(desired - unavailable)
+  choices:
+  - text: '3'
+    why: maxUnavailable rounds down, not up.
+  - text: '5'
+    why: One pod is allowed to be unavailable since floor(1.25) is 1.
+  - text: '4'
+    why: math.floor(1.25) is 1, so at least 5 - 1 = 4 pods stay available.
+  - text: '3.75'
+    why: math.floor returns an integer, so the result is an integer.
+  answer: 2
+  hint_levels:
+  - Compute 25% of 5 (1.25).
+  - Apply math.floor to 1.25 to get 1.
+  - Subtract 1 from desired (5).
+- id: st07
+  type: fix
+  title: Fix maxSurge calculation for integer or percent
+  task: |
+    Fix surge_count(desired, max_surge). max_surge is either a non-negative int
+    or a percentage string like "25%". Return the integer number of surge pods
+    (using math.ceil for percentages).
+  starter: |
+    import math
+
+    def surge_count(desired, max_surge):
+        if isinstance(max_surge, str):
+            pct = int(max_surge.rstrip("%"))
+            return math.floor(desired * pct / 100)
+        return max_surge
+  solution: |
+    import math
+
+    def surge_count(desired, max_surge):
+        if isinstance(max_surge, str):
+            pct = int(max_surge.rstrip("%"))
+            return math.ceil(desired * pct / 100)
+        return max_surge
+  tests: |
+    assert surge_count(4, "25%") == 1
+    assert surge_count(5, "25%") == 2
+    assert surge_count(3, 1) == 1
+    assert surge_count(10, "0%") == 0
+  hint_levels:
+  - Check which rounding function Kubernetes uses for maxSurge.
+  - maxSurge rounds up so small deployments still get surge room.
+  - Replace math.floor with math.ceil.
+  explanation: Kubernetes rounds maxSurge percentages up with math.ceil and leaves integer values unchanged.
+- id: st08
+  type: parsons
+  title: Order the rolling update step check
+  task: Arrange the lines so they compute the maximum total pods and print whether we can create a new pod.
+  lines:
+  - desired = 4
+  - max_total = desired + 1
+  - current_total = 4
+  - print("create_new" if current_total < max_total else "wait")
+  expected_stdout: create_new
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+  - - 2
+    - 0
+    - 1
+    - 3
+- id: st09
+  type: code
+  title: Compute maximum pods during a rollout
+  task: |
+    Implement max_pods_during_rollout(desired, max_surge).
+    desired is a positive int. max_surge is an int or a percentage string like "25%".
+    Return desired plus the surge count (rounded up for percentages).
+  exercise: exercises/practice.py
+  function: max_pods_during_rollout
+  test_class: MaxPodsDuringRollout
+  hint_levels:
+  - Handle string percentages separately from integer max_surge values.
+  - Strip "%" and use math.ceil(desired * pct / 100) for strings.
+  - Return desired + surge.
+- id: st10
+  type: read
+  title: Pausing and rolling back a bad revision
+  body: |
+    Each time you change a Deployment's pod template (such as the container image), Kubernetes creates a new ReplicaSet and increments the revision number.
+    Old ReplicaSets are kept at 0 replicas so you can roll back quickly with `kubectl rollout undo`.
+
+    If new Pods never become Ready, the rollout stalls while respecting `maxUnavailable`, keeping the old Pods serving traffic.
+- id: st11
+  type: predict
+  title: Active pods when a new revision fails
+  code: |
+    desired = 4
+    old_ready = 3
+    new_ready = 0
+    min_avail = 3
+    can_terminate_old = (old_ready - 1 + new_ready) >= min_avail
+    print(can_terminate_old)
+  choices:
+  - text: 'True'
+    why: Removing an old pod would drop ready pods to 2, below min_avail (3).
+  - text: 'False'
+    why: 3 - 1 + 0 = 2, which is less than 3, so Kubernetes stops terminating old pods.
+  - text: '2'
+    why: The expression is a comparison, so it prints a boolean.
+  - text: '3'
+    why: It prints the boolean comparison result, not min_avail.
+  answer: 1
+  hint_levels:
+  - Evaluate old_ready - 1 + new_ready.
+  - Compare 2 >= 3.
+  - 2 >= 3 is False.
+- id: st12
+  type: predict
+  title: Rollback picks the previous revision
+  code: |
+    revisions = [(1, "app:1.0"), (2, "app:1.1"), (3, "app:1.2-broken")]
+    target_rev, target_image = revisions[-2]
+    print(f"rev {target_rev}: {target_image}")
+  choices:
+  - text: 'rev 3: app:1.2-broken'
+    why: Index -2 selects the second-to-last item, not the last item.
+  - text: 'rev 1: app:1.0'
+    why: Index -2 selects revision 2, not revision 1.
+  - text: 'rev 2: app:1.1'
+    why: revisions[-2] is the previous revision before the broken revision 3.
+  - text: 'rev 2: app:1.2-broken'
+    why: Revision 2 carries image app:1.1.
+  answer: 2
+  hint_levels:
+  - Check what index -2 means in a 3-element list.
+  - Unpack the tuple (2, "app:1.1").
+  - 'Format as "rev 2: app:1.1".'
+- id: st13
+  type: code
+  title: Compute minimum available pods
+  task: |
+    Implement min_available_pods(desired, max_unavailable).
+    desired is a positive int. max_unavailable is an int or a percentage string like "25%".
+    Round percentage max_unavailable down with math.floor.
+    Return max(0, desired - unavailable).
+  exercise: exercises/practice.py
+  function: min_available_pods
+  test_class: MinAvailablePods
+  hint_levels:
+  - Check if max_unavailable is a percentage string or an int.
+  - Use math.floor(desired * pct / 100) for percentages.
+  - Subtract unavailable from desired and clamp at 0 with max(0, ...).
+- id: st14
+  type: code
+  title: Decide the next rollout action
+  task: |
+    Implement next_rollout_action(desired, old_pods, new_pods, new_ready, max_surge, max_unavailable).
+    Compute max_total (desired + surge, percentage rounded up) and min_avail (max(0, desired - unavailable), percentage rounded down).
+    Return:
+    - "complete" if old_pods == 0 and new_ready == desired
+    - "scale_up_new" if new_pods < desired and (old_pods + new_pods) < max_total
+    - "scale_down_old" if old_pods > 0 and (old_pods - 1 + new_ready) >= min_avail
+    - "wait" otherwise.
+  exercise: exercises/practice.py
+  function: next_rollout_action
+  test_class: NextRolloutAction
+  hint_levels:
+  - Check the completion condition first (old_pods == 0 and new_ready == desired).
+  - Compute max_total with math.ceil for percent max_surge, and min_avail with math.floor for percent max_unavailable.
+  - Check scale_up_new before scale_down_old, and fall back to "wait".
+- id: st15
+  type: explain
+  title: Explain a stalled rolling update
+  prompt: In 2-4 sentences, explain why a rolling update with desired=4, maxSurge=25%, and maxUnavailable=25% stops making progress when the new image crashes on startup, and how you recover.
+  rubric:
+  - State the maximum total pods (5) and minimum available pods (3).
+  - Explain that Kubernetes will not terminate more old pods once availability would drop below 3.
+  - Name rollback (kubectl rollout undo) to return to the previous healthy revision.
+  model_answer: With desired=4, maxSurge=25% allows 1 extra pod (5 total) and maxUnavailable=25% requires at least 3 available pods. When the new pods fail to become ready, Kubernetes stops terminating old pods so availability never drops below 3. To recover, run kubectl rollout undo to return to the previous healthy ReplicaSet.
+- id: st16
+  type: terminal
+  title: 'Optional terminal: scale and roll back in kind'
+  guide: handson.md
+  check: Verify READY counts after scaling, updating, and rolling back with kubectl rollout status.
+- id: st17
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  - st14
+  pass_rule: Get at least 4 of 5 predicts right and pass the final rollout planner tests.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st06
+  - st11
+  - st12
+  vocab: true

@@ -1,0 +1,288 @@
+unit: s4.m05.u02
+steps:
+- id: st01
+  type: read
+  title: IPv4 addresses and CIDR prefixes
+  body: |
+    An IPv4 address is a 32-bit integer written as four 8-bit octets (e.g. `192.168.1.10`).
+    **CIDR** notation like `192.168.1.0/24` specifies that the first `24` bits identify the **subnet** (network) and the remaining `32 - 24 = 8` bits identify hosts inside that subnet.
+    The lowest address is the **network address** (`192.168.1.0`) and the highest is the **broadcast address** (`192.168.1.255`), leaving $2^8 - 2 = 254$ usable host addresses.
+- id: st02
+  type: predict
+  title: Inspecting a /26 subnet with ipaddress
+  code: |
+    import ipaddress
+
+    net = ipaddress.IPv4Network("10.0.1.0/26")
+    print(str(net.network_address), str(net.broadcast_address), net.num_addresses)
+  choices:
+  - text: 10.0.1.0 10.0.1.63 64
+    why: A /26 prefix leaves 32 - 26 = 6 host bits, giving 2^6 = 64 addresses from .0 to .63.
+  - text: 10.0.1.0 10.0.1.255 256
+    why: /24 has 256 addresses; /26 has 2^(32-26) = 64 addresses.
+  - text: 10.0.1.1 10.0.1.62 62
+    why: network_address, broadcast_address, and num_addresses include .0 and .63 (64 total).
+  - text: 10.0.1.0 10.0.1.31 32
+    why: 32 addresses is /27 (5 host bits), whereas /26 has 6 host bits (64 addresses).
+  answer: 0
+  hint_levels:
+  - Compute `32 - 26 = 6` host bits.
+  - "`2 ** 6 = 64` addresses starting at `10.0.1.0`, so the last is `10.0.1.63`."
+  - Output is `10.0.1.0 10.0.1.63 64`.
+- id: st03
+  type: read
+  title: Same subnet or send to the router?
+  body: |
+    When Host A (`192.168.1.10/24`) wants to send a packet to IP `dst`, it checks whether `dst` belongs to its own subnet (`192.168.1.0/24`).
+    - If **yes**, A delivers it directly over the local link (Ethernet/ARP).
+    - If **no**, A forwards the packet to a router (often its **default gateway**, matching `0.0.0.0/0`).
+- id: st04
+  type: predict
+  title: Membership in a /24 subnet
+  code: |
+    import ipaddress
+
+    net = ipaddress.IPv4Network("192.168.10.0/24")
+    a = ipaddress.IPv4Address("192.168.10.42")
+    b = ipaddress.IPv4Address("192.168.11.42")
+    print(a in net, b in net)
+  choices:
+  - text: True False
+    why: 192.168.10.42 matches the first 24 bits (192.168.10), while 192.168.11.42 differs in the third octet.
+  - text: True True
+    why: A /24 prefix requires the first three octets (24 bits) to match; 10 != 11.
+  - text: False False
+    why: 192.168.10.42 is inside 192.168.10.0/24.
+  - text: False True
+    why: a matches 192.168.10.0/24 and b does not.
+  answer: 0
+  hint_levels:
+  - A /24 network matches the first three octets (`192.168.10`).
+  - Compare `a` (`192.168.10.42`) and `b` (`192.168.11.42`).
+  - Output is `True False`.
+- id: st05
+  type: try
+  title: Adjust CIDR prefix to hold 16 addresses
+  task: Change the prefix length in `net` so `net.num_addresses` prints `16`.
+  starter: |
+    import ipaddress
+
+    net = ipaddress.IPv4Network("10.0.0.0/24")
+    print(net.num_addresses)
+  check:
+    stdout_line: "16"
+- id: st06
+  type: fix
+  title: Fix usable host count for an IPv4 subnet
+  task: |
+    `usable_hosts(cidr)` returns the number of usable host IPv4 addresses in `cidr` (excluding network and broadcast addresses for prefix lengths <= 30; for `/31` return `2`, for `/32` return `1`).
+    Fix the bug where it returns `num_addresses` without subtracting 2 for `/30` and larger subnets.
+  starter: |
+    def usable_hosts(cidr):
+        import ipaddress
+        net = ipaddress.IPv4Network(cidr, strict=False)
+        if net.prefixlen == 32:
+            return 1
+        if net.prefixlen == 31:
+            return 2
+        return net.num_addresses
+  solution: |
+    def usable_hosts(cidr):
+        import ipaddress
+        net = ipaddress.IPv4Network(cidr, strict=False)
+        if net.prefixlen == 32:
+            return 1
+        if net.prefixlen == 31:
+            return 2
+        return net.num_addresses - 2
+  tests: |
+    assert usable_hosts("192.168.1.0/24") == 254
+    assert usable_hosts("10.0.0.0/30") == 2
+    assert usable_hosts("10.0.0.0/31") == 2
+    assert usable_hosts("10.0.0.5/32") == 1
+  hint_levels:
+  - For prefixes `<= 30`, the network address and broadcast address are reserved.
+  - Subtract `2` from `net.num_addresses`.
+  - Change `return net.num_addresses` to `return net.num_addresses - 2`.
+  explanation: Standard IPv4 subnets reserve the first (network) and last (broadcast) addresses, leaving `2^(32 - prefixlen) - 2` usable host addresses.
+- id: st07
+  type: read
+  title: Longest prefix match (LPM) in routing tables
+  body: |
+    A router's **routing table** maps CIDR prefixes to next-hop gateways or interfaces (for example, `0.0.0.0/0 -> eth0`, `10.0.0.0/8 -> wg0`, `10.0.5.0/24 -> veth1`).
+    When multiple routes match a destination IP, routers always pick the **longest prefix match**—the matching route with the largest `prefixlen` (most specific subnet).
+- id: st08
+  type: predict
+  title: Picking the most specific route
+  code: |
+    import ipaddress
+
+    routes = [
+        ("0.0.0.0/0", "gw-internet"),
+        ("10.0.0.0/8", "gw-corp"),
+        ("10.0.5.0/24", "gw-lab"),
+    ]
+    dst = ipaddress.IPv4Address("10.0.5.9")
+    matches = [
+        (ipaddress.IPv4Network(cidr).prefixlen, hop)
+        for cidr, hop in routes
+        if dst in ipaddress.IPv4Network(cidr)
+    ]
+    print(max(matches)[1])
+  choices:
+  - text: gw-lab
+    why: All three routes match 10.0.5.9, and /24 (gw-lab) has the longest prefix length (24 > 8 > 0).
+  - text: gw-corp
+    why: /8 matches, but /24 is more specific than /8.
+  - text: gw-internet
+    why: 0.0.0.0/0 has prefix length 0, the least specific fallback route.
+  - text: "24"
+    why: max(matches) is (24, "gw-lab"), and indexing [1] prints "gw-lab".
+  answer: 0
+  hint_levels:
+  - Which routes contain `10.0.5.9`? All three (`0`, `8`, `24`).
+  - "`max(matches)` compares prefix lengths first, picking `(24, \"gw-lab\")`."
+  - "`[1]` extracts `\"gw-lab\"`."
+- id: st09
+  type: parsons
+  title: Check whether two hosts share a subnet
+  task: Arrange all lines to test if `10.1.2.5` and `10.1.2.20` are on the same `/24` subnet and print `True`.
+  lines:
+  - import ipaddress
+  - net = ipaddress.IPv4Interface("10.1.2.5/24").network
+  - peer = ipaddress.IPv4Address("10.1.2.20")
+  - print(peer in net)
+  expected_stdout: "True"
+  accepted_orders:
+  - [0, 2, 1, 3]
+  hint_levels:
+  - Start with `import ipaddress`.
+  - Build `net` and `peer` before checking `peer in net`.
+  - Both share `10.1.2.0/24`, so it prints `True`.
+- id: st10
+  type: code
+  title: Check if two IPv4 hosts share a subnet
+  task: |
+    Write `same_subnet(ip_a, ip_b, prefix_len)` where `ip_a` and `ip_b` are IPv4 address strings (e.g. `"192.168.1.10"`) and `prefix_len` is an integer `0..32`.
+    Return `True` if `ip_a` and `ip_b` belong to the same `/prefix_len` network, else `False`.
+  exercise: exercises/practice.py
+  function: same_subnet
+  test_class: SameSubnet
+  hint_levels:
+  - Put `import ipaddress` inside `same_subnet`.
+  - Create `net_a = ipaddress.IPv4Network(f"{ip_a}/{prefix_len}", strict=False)`.
+  - Return `ipaddress.IPv4Address(ip_b) in net_a`.
+  explanation: Comparing against `IPv4Network(f"{ip_a}/{prefix_len}", strict=False)` checks whether both addresses share the top `prefix_len` bits in O(1) time.
+- id: st11
+  type: read
+  title: Linux network namespaces (netns) and veth pairs
+  body: |
+    On Linux, `ip netns add ns1` creates an isolated **network namespace** with its own interfaces and routing table.
+    Connecting two namespaces with a virtual Ethernet (**veth**) pair and assigning IPs on the same subnet lets you test routing, gateways, and `ip route get` safely on a single VM without extra hardware.
+- id: st12
+  type: predict
+  title: Default route catches non-local traffic
+  code: |
+    import ipaddress
+
+    routes = [
+        ("192.168.1.0/24", "direct"),
+        ("0.0.0.0/0", "192.168.1.1"),
+    ]
+    dst = ipaddress.IPv4Address("8.8.8.8")
+    best = max(
+        (ipaddress.IPv4Network(c).prefixlen, hop)
+        for c, hop in routes
+        if dst in ipaddress.IPv4Network(c)
+    )
+    print(best[0], best[1])
+  choices:
+  - text: 0 192.168.1.1
+    why: 8.8.8.8 is not in 192.168.1.0/24, so only the /0 default route matches with next hop 192.168.1.1.
+  - text: 24 direct
+    why: 8.8.8.8 does not belong to 192.168.1.0/24.
+  - text: 0 direct
+    why: The /0 route has next hop 192.168.1.1, not direct.
+  - text: 32 192.168.1.1
+    why: The prefix length of 0.0.0.0/0 is 0, not 32.
+  answer: 0
+  hint_levels:
+  - Check whether `8.8.8.8` is in `192.168.1.0/24` (False) and in `0.0.0.0/0` (True).
+  - The only matching tuple is `(0, "192.168.1.1")`.
+  - Output is `0 192.168.1.1`.
+- id: st13
+  type: code
+  title: Longest-prefix-match routing lookup
+  task: |
+    Write `route_lookup(routes, dst_ip)` where `routes` is a list of `(cidr, next_hop)` tuples (e.g. `[("0.0.0.0/0", "gw0"), ("10.0.0.0/8", "gw1")]`) and `dst_ip` is an IPv4 string.
+    Return the `next_hop` of the matching route with the largest `prefixlen`, or `None` if no route matches.
+  exercise: exercises/practice.py
+  function: route_lookup
+  test_class: RouteLookup
+  hint_levels:
+  - Put `import ipaddress` inside `route_lookup` and parse `addr = ipaddress.IPv4Address(dst_ip)`.
+  - Track `best_len = -1` and `best_hop = None`.
+  - For each `(cidr, hop)`, parse `net = ipaddress.IPv4Network(cidr, strict=False)`; if `addr in net and net.prefixlen > best_len`, update `best_len` and `best_hop`.
+  explanation: Scanning routes to find the matching network with maximum `prefixlen` models standard IPv4 longest-prefix-match forwarding in O(r) time.
+- id: st14
+  type: read
+  title: Forwarding across a router namespace
+  body: |
+    To route between `ns1` (`10.0.1.2/24`) and `ns2` (`10.0.2.2/24`), a middle router namespace holds both `10.0.1.1/24` and `10.0.2.1/24` with `net.ipv4.ip_forward=1`, and each host sets a default route (`ip route add default via ...`) pointing to the router.
+- id: st15
+  type: predict
+  title: Subnet mask in dotted decimal
+  code: |
+    import ipaddress
+
+    net = ipaddress.IPv4Network("172.16.0.0/20")
+    print(str(net.netmask))
+  choices:
+  - text: 255.255.240.0
+    why: 20 leading 1-bits are 8 + 8 + 4 bits; 4 leading 1-bits in an octet is 11110000 = 240.
+  - text: 255.255.255.0
+    why: 255.255.255.0 is /24 (24 bits), not /20.
+  - text: 255.255.0.0
+    why: 255.255.0.0 is /16 (16 bits), not /20.
+  - text: 255.255.248.0
+    why: 248 is 5 leading 1-bits (/21), whereas /20 has 4 leading 1-bits (240).
+  answer: 0
+  hint_levels:
+  - "Break 20 bits into octets: `8 + 8 + 4 + 0`."
+  - Binary `11110000` equals `128 + 64 + 32 + 16 = 240`.
+  - Netmask is `255.255.240.0`.
+- id: st16
+  type: terminal
+  title: "At home: connect two Linux netns with veth and routing"
+  guide: handson.md
+  check: In a Linux VM or container with NET_ADMIN, create two netns connected by a veth pair, ping across them, and inspect ip route.
+- id: st17
+  type: explain
+  title: Explain longest prefix match and default routes
+  prompt: Write 2-4 English sentences explaining how a router uses longest prefix match when a destination IP matches both `10.0.0.0/8` and `0.0.0.0/0`, and what role `0.0.0.0/0` plays.
+  rubric:
+  - Explain that longest prefix match picks the matching route with the largest prefix length (most specific subnet).
+  - State that `10.0.0.0/8` (prefix length 8) beats `0.0.0.0/0` (prefix length 0).
+  - Explain that `0.0.0.0/0` is the default route that matches every IPv4 address as a fallback when no more specific route matches.
+  model_answer: Longest prefix match selects the matching routing table entry with the largest prefix length, which is the most specific subnet. When an IP matches both `10.0.0.0/8` and `0.0.0.0/0`, the router chooses `10.0.0.0/8` because prefix length 8 is longer than 0. The `0.0.0.0/0` entry acts as the default route, catching all destinations that do not match any more specific prefix.
+- id: st18
+  type: boss
+  title: "Unit challenge: IP addresses, subnets, and routing"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

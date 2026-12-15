@@ -1,0 +1,2 @@
+- find: 'resolved_min = 75'
+  replace: 'resolved_min = 45'

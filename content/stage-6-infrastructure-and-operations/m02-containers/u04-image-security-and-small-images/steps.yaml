@@ -1,0 +1,277 @@
+unit: s6.m02.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why small images are also safer images
+  body: |
+    A bloated container image containing compilers (`gcc`), `curl`, and build caches is not just slow to pull—it increases your **attack surface** and ships dozens of extra OS packages that collect CVEs.
+
+    With a **multi-stage build**, Stage 1 (`AS builder`) installs compilers and builds wheels or binaries, and Stage 2 (`FROM python:3.13-slim`) copies *only* the runtime artifacts.
+    Only the **final stage's layers** ship in the resulting image.
+- id: st02
+  type: predict
+  title: Deleting a secret in a later layer does not erase it
+  code: |
+    layers = [
+        {"/app/.env": "API_KEY=secret"},
+        {"/app/.env": None},
+    ]
+    leaked = any("/app/.env" in layer and layer["/app/.env"] is not None for layer in layers)
+    print("leaked" if leaked else "clean")
+  choices:
+  - text: leaked
+    why: Image layers are immutable; a whiteout in layer 2 hides the file at runtime, but layer 1 still contains the secret.
+  - text: clean
+    why: Removing a file in a later RUN command does not delete it from earlier image layers.
+  - text: None
+    why: The print statement outputs "leaked" or "clean".
+  - text: 'True'
+    why: The ternary converts leaked into a label string.
+  answer: 0
+  hint_levels:
+  - Check whether layer 0 has `"/app/.env"` with a non-None value.
+  - Because `any(...)` checks every layer, layer 0 makes `leaked` True.
+  - The code prints `"leaked"`.
+- id: st03
+  type: try
+  title: Remove the secret from the image layer
+  task: 'Replace {"/app/.env": "API_KEY=secret"} with {} so no image layer ever contains the secret.'
+  starter: |
+    layers = [
+        {"/app/.env": "API_KEY=secret"},
+        {"/app/.env": None},
+    ]
+    leaked = any("/app/.env" in layer and layer["/app/.env"] is not None for layer in layers)
+    print("leaked" if leaked else "clean")
+  check:
+    stdout_line: clean
+- id: st04
+  type: fix
+  title: Scan all image layers for leaked secrets
+  task: |
+    Fix has_secret_in_layers(layer_files, secret_names).
+    `layer_files` is a list of dicts (each mapping file path -> content or None for whiteout).
+    `secret_names` is a set of sensitive filenames (e.g. {".env", "id_rsa"}).
+    Return True if ANY layer contains a file whose basename (after last "/") is in secret_names
+    with non-None content.
+  starter: |
+    def has_secret_in_layers(layer_files, secret_names):
+        if not layer_files:
+            return False
+        top = layer_files[-1]
+        return any(path.rsplit("/", 1)[-1] in secret_names and val is not None for path, val in top.items())
+  solution: |
+    def has_secret_in_layers(layer_files, secret_names):
+        for layer in layer_files:
+            for path, val in layer.items():
+                if val is not None and path.rsplit("/", 1)[-1] in secret_names:
+                    return True
+        return False
+  tests: |
+    layers = [{"/app/.env": "KEY=123"}, {"/app/.env": None}]
+    assert has_secret_in_layers(layers, {".env", "id_rsa"}) is True
+    assert has_secret_in_layers([{"/app/main.py": "print(1)"}], {".env"}) is False
+    assert has_secret_in_layers([], {".env"}) is False
+  hint_levels:
+  - Notice the starter only inspects `layer_files[-1]` (the top layer).
+  - Secrets committed to any earlier immutable layer can still be extracted from the image.
+  - Loop over every layer in `layer_files` and check every `(path, val)` pair.
+  explanation: Never copy `.env` or SSH keys into an image and `rm` them later; anyone with the image tarball can read every lower layer. Pass secrets at runtime or via BuildKit `--mount=type=secret`.
+- id: st05
+  type: read
+  title: Run as a non-root USER and pin your base image
+  body: |
+    By default, processes inside a Docker container run as `root` (UID 0).
+    If an attacker exploits a bug in your web app, running as a **non-root user** (`USER appuser`)
+    limits what they can modify inside the container and adds defense-in-depth against container escapes.
+
+    Also avoid baking secrets into `ENV` or `ARG` (they appear in `docker image inspect` and `docker history`),
+    and pin `FROM` to a specific version tag or `@sha256:...` digest.
+- id: st06
+  type: predict
+  title: Checking for a non-root USER instruction
+  code: |
+    users = ["root", "appuser"]
+    effective_user = users[-1] if users else "root"
+    print("non-root" if effective_user not in ("root", "0") else "root")
+  choices:
+  - text: non-root
+    why: The last USER instruction sets the effective runtime user to "appuser".
+  - text: root
+    why: Even though an earlier USER was "root", the final USER is "appuser".
+  - text: appuser
+    why: The print statement outputs "non-root" or "root".
+  - text: '0'
+    why: The code prints a classification label, not a UID.
+  answer: 0
+  hint_levels:
+  - In a Dockerfile, the last `USER` instruction determines the runtime user.
+  - 'users[-1] is "appuser".'
+  - '"appuser" is not in ("root", "0"), so it prints "non-root".'
+- id: st07
+  type: parsons
+  title: Calculate final multi-stage image size
+  task: Order the lines to sum only the final stage's layer sizes and print the total in MB.
+  lines:
+  - 'stages = [{"name": "builder", "mb": [120, 300]}, {"name": "runtime", "mb": [45, 15]}]'
+  - final_stage = stages[-1]
+  - total_mb = sum(final_stage["mb"])
+  - print(f"{total_mb}MB")
+  expected_stdout: 60MB
+- id: st08
+  type: code
+  title: Audit Dockerfile instructions for security issues
+  task: |
+    Implement audit_image_security(instructions).
+    `instructions` is a list of `(INST, arg)` tuples (uppercase INST).
+    Return a list of security issue codes in this exact order (each at most once):
+    1. "runs_as_root": if there is no USER instruction, or the last USER arg (stripped) is "root" or "0"
+    2. "secret_in_env": if any ENV or ARG instruction's variable name (before "=" or whitespace)
+       contains "SECRET", "PASSWORD", "API_KEY", or "TOKEN" (case-insensitive)
+    3. "unpinned_from": if any FROM image (first token of arg) has neither ":" nor "@sha256:",
+       or ends with ":latest"
+  exercise: exercises/practice.py
+  function: audit_image_security
+  test_class: AuditImageSecurity
+  hint_levels:
+  - Track the latest USER value as you iterate (default `"root"` if none seen).
+  - For ENV/ARG, extract the variable name with `arg.split("=", 1)[0].split()[0].upper()` and check the 4 secret keywords.
+  - For FROM, check `img = arg.split()[0]`; it is unpinned if `("@sha256:" not in img and ":" not in img) or img.endswith(":latest")`.
+- id: st09
+  type: predict
+  title: Only the last stage contributes to final image size
+  code: |
+    stages = [
+        {"name": "builder", "layers": [("base", 150), ("gcc", 250), ("wheels", 30)]},
+        {"name": "runtime", "layers": [("slim", 50), ("wheels", 30), ("app", 5)]},
+    ]
+    print(sum(mb for _, mb in stages[-1]["layers"]))
+  choices:
+  - text: '85'
+    why: Only the final runtime stage (50 + 30 + 5 = 85 MB) ships in the final image; builder layers are discarded.
+  - text: '515'
+    why: The builder stage (430 MB) is not included in the final runtime image.
+  - text: '430'
+    why: 430 MB is the builder stage, not the final stage (`stages[-1]`).
+  - text: '30'
+    why: sum() adds all three layers in the final stage.
+  answer: 0
+  hint_levels:
+  - 'Look at stages[-1]["layers"]: it has sizes 50, 30, and 5.'
+  - Add 50 + 30 + 5.
+  - The sum is 85.
+- id: st10
+  type: code
+  title: Estimate final multi-stage image size
+  task: |
+    Implement estimate_image_size(stages).
+    `stages` is a list of stage dicts, each with "name" and "layers": a list of `(desc, size_mb)` tuples.
+    Return the total size in MB (int or float) of the final image (i.e. only the last stage's layers).
+    Return 0 if `stages` is empty.
+  exercise: exercises/practice.py
+  function: estimate_image_size
+  test_class: EstimateImageSize
+  hint_levels:
+  - Handle the empty `stages` case by returning 0.
+  - Select `stages[-1]["layers"]`.
+  - Return `sum(size for _, size in stages[-1]["layers"])`.
+- id: st11
+  type: predict
+  title: Filtering critical and high CVEs
+  code: |
+    vulns = [
+        {"id": "CVE-2025-0001", "severity": "CRITICAL"},
+        {"id": "CVE-2025-0002", "severity": "LOW"},
+        {"id": "CVE-2025-0003", "severity": "HIGH"},
+    ]
+    block = {"CRITICAL", "HIGH"}
+    flagged = [v["id"] for v in vulns if v["severity"] in block]
+    print(len(flagged))
+  choices:
+  - text: '2'
+    why: CRITICAL and HIGH are in block, while LOW is excluded.
+  - text: '3'
+    why: LOW is not in the block set.
+  - text: '1'
+    why: Both CRITICAL and HIGH match the block set.
+  - text: '0'
+    why: Two vulnerabilities match the severity filter.
+  answer: 0
+  hint_levels:
+  - Check which entries have severity in `{"CRITICAL", "HIGH"}`.
+  - CVE-2025-0001 (CRITICAL) and CVE-2025-0003 (HIGH) match.
+  - 'len(flagged) is 2.'
+- id: st12
+  type: predict
+  title: Filtering only fixable blocking CVEs
+  code: |
+    vulns = [
+        {"id": "CVE-1", "severity": "HIGH", "fixed_version": "1.2.4"},
+        {"id": "CVE-2", "severity": "CRITICAL", "fixed_version": None},
+    ]
+    fixable = [v["id"] for v in vulns if v["fixed_version"]]
+    print(",".join(fixable))
+  choices:
+  - text: CVE-1
+    why: Only CVE-1 has a non-empty fixed_version string.
+  - text: CVE-1,CVE-2
+    why: CVE-2 has fixed_version=None, which is falsy.
+  - text: CVE-2
+    why: None is falsy, so CVE-2 is excluded.
+  - text: 1.2.4
+    why: The list comprehension collects v["id"], not v["fixed_version"].
+  answer: 0
+  hint_levels:
+  - Evaluate `bool(v["fixed_version"])` for each vulnerability.
+  - '"1.2.4" is truthy; None is falsy.'
+  - Only `"CVE-1"` is included.
+- id: st13
+  type: code
+  title: Filter blocking CVEs for a CI gate
+  task: |
+    Implement filter_blocking_cves(vulnerabilities, block_severities, only_fixable=False).
+    Each item in `vulnerabilities` is a dict with "id", "severity", and "fixed_version" (str or None).
+    Keep items whose "severity" (case-insensitive) is in `block_severities` (also case-insensitive).
+    If `only_fixable` is True, also require bool(item.get("fixed_version")) to be True.
+    Return a sorted list of unique matching CVE IDs.
+  exercise: exercises/practice.py
+  function: filter_blocking_cves
+  test_class: FilterBlockingCves
+  hint_levels:
+  - Normalize `blocked = {s.upper() for s in block_severities}`.
+  - Check `v["severity"].upper() in blocked` and (if `only_fixable`) `bool(v.get("fixed_version"))`.
+  - Deduplicate with a set and return `sorted(...)`.
+- id: st14
+  type: explain
+  title: Explain why rm .env in a Dockerfile still leaks secrets
+  prompt: In 2–4 sentences, explain why `COPY .env .` followed by `RUN rm .env` in a Dockerfile is unsafe, and name two better practices for building secure production images.
+  rubric:
+  - Explain that image layers are immutable, so `.env` remains readable in the earlier COPY layer even after a later `rm` creates a whiteout.
+  - Name at least two secure practices (e.g. injecting secrets at runtime via env/secret mounts, using multi-stage builds, running as non-root USER, pinning base image tags/digests, scanning for CVEs).
+  model_answer: Docker image layers are immutable, so `RUN rm .env` only adds a whiteout in a new layer while the secret stays intact in the earlier `COPY` layer. Instead, pass secrets at runtime (or via BuildKit secret mounts) and exclude `.env` in `.dockerignore`. You should also use multi-stage builds with a pinned slim base image and run the container as a non-root `USER`.
+- id: st15
+  type: terminal
+  title: 'Optional terminal: compare image sizes and check USER'
+  guide: handson.md
+  check: Build a multi-stage image, compare docker images size, verify whoami is non-root, and inspect layers.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

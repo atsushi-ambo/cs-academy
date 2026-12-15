@@ -1,0 +1,2 @@
+- find: 'if h(text[i:i + m]) == target:'
+  replace: 'if h(text[i:i + m]) == target and text[i:i + m] == pat:'

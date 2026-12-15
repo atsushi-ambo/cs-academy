@@ -1,0 +1,54 @@
+id: s7.m04.u15
+title: 'Dataset engineering: deduplication, filtering, and leakage'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u05
+objectives:
+- Canonicalize text and eliminate exact duplicates deterministically using SHA-256 digests.
+- Detect near-duplicate documents with word shingles and Jaccard similarity thresholds.
+- Filter noisy or repetitive training rows using character length, alpha ratio, and duplicate-line checks.
+- Audit train and eval splits for exact and n-gram containment leakage before augmentation or benchmarking.
+skills:
+- ai.data-deduplication
+- ai.quality-filtering
+- ai.leakage-detection
+- ai.jaccard-shingling
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python hashlib module
+  url: https://docs.python.org/3/library/hashlib.html
+- kind: official_doc
+  title: Python re module
+  url: https://docs.python.org/3/library/re.html
+- kind: official_doc
+  title: Python str methods
+  url: https://docs.python.org/3/library/stdtypes.html#string-methods
+vocab:
+- en: exact deduplication
+  ja: 完全重複排除（正規化後のハッシュ一致で同一文書を取り除く処理）
+- en: near-duplicate
+  ja: 近似重複（言い回しや記号が少し異なるだけで実質同じ内容の文書）
+- en: shingling
+  ja: シングリング（文書を連続するk語のn-gram集合に分解する手法）
+- en: Jaccard similarity
+  ja: ジャカード類似度（2集合の積集合サイズを和集合サイズで割った一致度）
+- en: quality filtering
+  ja: 品質フィルタリング（文字数や文字種比率・反復率で低品質データを除外する処理）
+- en: data leakage
+  ja: データリーク（評価用データが学習データに混入し見かけの精度が水増しされる問題）
+- en: n-gram overlap
+  ja: n-gram重複（評価文と学習文の間で連続語句が一致している割合）
+- en: canonicalization
+  ja: 正規化（空白や大文字小文字を揃えて比較可能な標準形にする前処理）

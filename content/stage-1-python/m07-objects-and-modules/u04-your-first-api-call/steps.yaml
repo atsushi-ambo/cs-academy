@@ -1,0 +1,338 @@
+# Play sequence for Your first API call (HTTP + JSON, an LLM API).
+unit: s1.m07.u04
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Anatomy of an HTTP + JSON API call"
+    body: |
+      Calling a web API—including an LLM API—means sending an **HTTP request**
+      and reading an **HTTP response**:
+
+      - **Method & URL**: `POST https://api.example.com/v1/chat/completions`
+      - **Headers**: metadata such as `Content-Type: application/json` and
+        `Authorization: Bearer <API_KEY>`
+      - **Body (payload)**: UTF-8 JSON bytes describing the model and messages
+      - **Response**: a **status code** (`200` OK, `401` Unauthorized, `429`
+        Rate Limited, `500` Server Error) plus a JSON response body
+
+      Never hardcode an API key in source code—read it from an **environment
+      variable** (`os.environ["API_KEY"]`).
+
+  - id: st02
+    type: try
+    title: "Encode an LLM request body to JSON"
+    starter: |
+      import json
+
+      payload = {
+          "model": "gpt-mini",
+          "messages": [{"role": "user", "content": "Hello"}],
+      }
+      print(payload["model"])
+    task: "Run the code. Then change the model from 'gpt-mini' to 'gemini-flash' so it prints gemini-flash."
+    check: {stdout_line: "gemini-flash"}
+
+  - id: st03
+    type: predict
+    title: "Building a urllib Request object"
+    code: |
+      import json
+      from urllib.request import Request
+
+      body = json.dumps({"model": "demo"}).encode("utf-8")
+      req = Request(
+          "https://api.example.com/v1/chat",
+          data=body,
+          headers={"Content-Type": "application/json"},
+          method="POST",
+      )
+      print(req.get_method(), req.get_header("Content-type"), len(req.data))
+    choices:
+      - text: "GET application/json 17"
+        why: "method='POST' (and passing data) sets the HTTP method to POST."
+      - text: "POST application/json 17"
+        why: "Correct. method is POST, Content-type is application/json, and len(b'{\"model\": \"demo\"}') is 17."
+      - text: "POST None 17"
+        why: "urllib normalizes header names to Title-case ('Content-type'), so get_header finds it."
+      - text: "POST application/json 16"
+        why: "json.dumps includes a space after ':', making '{\"model\": \"demo\"}' 17 bytes."
+    answer: 1
+    hint_levels:
+      - "Check the method, the Content-type header, and the length of json.dumps({'model': 'demo'})."
+      - "'{\"model\": \"demo\"}' has 17 ASCII characters (bytes)."
+      - "Output: POST application/json 17."
+
+  - id: st04
+    type: read
+    title: "Chat messages and parsing LLM responses"
+    body: |
+      Most LLM chat APIs accept a list of **messages**, each with a `role`
+      (`"system"`, `"user"`, or `"assistant"`) and `content`:
+
+      ```python
+      request_body = {
+          "model": "demo-llm",
+          "temperature": 0.2,
+          "messages": [
+              {"role": "system", "content": "Reply in one short sentence."},
+              {"role": "user", "content": "What is HTTP 429?"},
+          ],
+      }
+      ```
+
+      A typical JSON response looks like:
+
+      ```json
+      {
+        "choices": [{"message": {"role": "assistant", "content": "Too Many Requests."}}],
+        "usage": {"prompt_tokens": 18, "completion_tokens": 4, "total_tokens": 22}
+      }
+      ```
+
+      Because network calls are slow and cost money, you should test your
+      request builder and response parser **offline** with mock JSON strings.
+
+  - id: st05
+    type: predict
+    title: "Extracting the assistant reply from JSON"
+    code: |
+      import json
+
+      raw = '{"choices": [{"message": {"role": "assistant", "content": "All systems nominal."}}], "usage": {"total_tokens": 19}}'
+      data = json.loads(raw)
+      reply = data["choices"][0]["message"]["content"]
+      tokens = data["usage"]["total_tokens"]
+      print(reply, tokens)
+    choices:
+      - text: "All systems nominal. 19"
+        why: "Correct. json.loads parses the JSON into dicts/lists, and indexing extracts the content and token count."
+      - text: "assistant 19"
+        why: "['content'] accesses the text reply, not ['role']."
+      - text: "{'role': 'assistant', 'content': 'All systems nominal.'} 19"
+        why: "['content'] drills into the message dict to get the string."
+      - text: "KeyError"
+        why: "All keys ('choices', 'message', 'content', 'usage', 'total_tokens') exist in raw."
+    answer: 0
+    hint_levels:
+      - "Trace data['choices'][0]['message']['content'] step by step."
+      - "choices[0] is the first choice dict; message['content'] is 'All systems nominal.'."
+      - "usage['total_tokens'] is 19, printing: All systems nominal. 19."
+
+  - id: st06
+    type: predict
+    title: "HTTP status code classification"
+    code: |
+      def classify(code):
+          if 200 <= code < 300:
+              return "ok"
+          if code == 429:
+              return "retry-later"
+          if 400 <= code < 500:
+              return "client-error"
+          return "server-error"
+
+      print(classify(200), classify(401), classify(429), classify(503))
+    choices:
+      - text: "ok client-error client-error server-error"
+        why: "code == 429 is checked before the general 400 <= code < 500 branch."
+      - text: "ok client-error retry-later server-error"
+        why: "Correct. 200 is ok, 401 is client-error, 429 hits retry-later first, and 503 is server-error."
+      - text: "ok server-error retry-later server-error"
+        why: "401 is in [400, 500), so it returns 'client-error'."
+      - text: "ok client-error retry-later client-error"
+        why: "503 is >= 500, so it falls through to 'server-error'."
+    answer: 1
+    hint_levels:
+      - "Trace each status code through the if/elif branches in order."
+      - "429 matches `if code == 429:` before `400 <= code < 500`."
+      - "Output: ok client-error retry-later server-error."
+
+  - id: st07
+    type: read
+    title: "Keep secrets out of code"
+    body: |
+      Never commit an API key to Git. Load it from an environment variable with
+      `os.environ.get("LLM_API_KEY")` and fail fast with a clear message if it
+      is missing:
+
+      ```python
+      import os
+
+      api_key = os.environ.get("LLM_API_KEY", "").strip()
+      if not api_key:
+          raise ValueError("Set LLM_API_KEY in your environment")
+      ```
+
+      Always handle HTTP errors (`401`, `429`, `5xx`) and malformed JSON
+      explicitly so your caller knows *why* an API call failed.
+
+  - id: st08
+    type: predict
+    title: "Missing environment variable check"
+    code: |
+      env = {"APP_ENV": "dev"}
+      key = env.get("LLM_API_KEY", "").strip()
+      print("set" if key else "missing")
+    choices:
+      - text: "set"
+        why: "'LLM_API_KEY' is not in env, so get() returns '' which is falsy."
+      - text: "missing"
+        why: "Correct. env.get returns '', strip() is '', and the conditional expression evaluates to 'missing'."
+      - text: "None"
+        why: "The default argument to .get() is '', not None."
+      - text: "KeyError"
+        why: "dict.get() never raises KeyError for a missing key."
+    answer: 1
+    hint_levels:
+      - "What does env.get('LLM_API_KEY', '') return when the key is absent?"
+      - "It returns '', which is falsy."
+      - "Output: missing."
+
+  - id: st09
+    type: predict
+    title: "Defaulting missing usage metadata"
+    code: |
+      import json
+
+      data = json.loads('{"choices": [{"message": {"content": "hi"}}]}')
+      text = data["choices"][0]["message"]["content"]
+      total = data.get("usage", {}).get("total_tokens", 0)
+      print(text, total)
+    choices:
+      - text: "hi None"
+        why: "The second .get('total_tokens', 0) defaults to 0, not None."
+      - text: "hi 0"
+        why: "Correct. Chaining .get('usage', {}).get('total_tokens', 0) safely returns 0 when usage is omitted."
+      - text: "KeyError"
+        why: "Using .get() with default dicts avoids KeyError when optional fields are missing."
+      - text: "hi {}"
+        why: "The outer .get returns {}, and calling .get('total_tokens', 0) on {} returns 0."
+    answer: 1
+    hint_levels:
+      - "Does data contain a 'usage' key?"
+      - "No, so data.get('usage', {}) returns {}, and {}.get('total_tokens', 0) returns 0."
+      - "Output: hi 0."
+
+  - id: st10
+    type: parsons
+    title: "Serialize and inspect an API payload"
+    task: "Arrange the lines to build a chat payload dict, serialize it to JSON, parse it back, and print the user's message."
+    lines:
+      - "import json"
+      - 'payload = {"model": "demo", "messages": [{"role": "user", "content": "ping"}]}'
+      - "raw = json.dumps(payload)"
+      - "decoded = json.loads(raw)"
+      - 'print(decoded["messages"][0]["content"])'
+    expected_stdout: "ping"
+    hint_levels:
+      - "Import json and create payload first."
+      - "Serialize with json.dumps(payload), then decode with json.loads(raw)."
+      - "Print decoded['messages'][0]['content'] last."
+
+  - id: st11
+    type: fix
+    title: "Fix the Authorization header format"
+    task: "make_headers(api_key) should include 'Authorization': 'Bearer <api_key>' and 'Content-Type': 'application/json'. Fix the missing Bearer prefix."
+    starter: |
+      def make_headers(api_key):
+          return {
+              "Authorization": api_key,
+              "Content-Type": "application/json",
+          }
+    tests: |
+      h = make_headers("sk-test-123")
+      assert h["Authorization"] == "Bearer sk-test-123"
+      assert h["Content-Type"] == "application/json"
+    solution: |
+      def make_headers(api_key):
+          return {
+              "Authorization": f"Bearer {api_key}",
+              "Content-Type": "application/json",
+          }
+    explanation: "Standard Bearer authentication requires the 'Bearer ' prefix before the token in the Authorization header."
+    hint_levels:
+      - "Check the expected format of the Authorization header."
+      - "It must start with 'Bearer ' followed by api_key."
+      - "Change api_key to f'Bearer {api_key}'."
+
+  - id: st12
+    type: fix
+    title: "Fix missing HTTP status check"
+    task: "extract_reply(status_code, body_dict) should raise RuntimeError if status_code != 200, instead of crashing with KeyError on error payloads. Fix it."
+    starter: |
+      def extract_reply(status_code, body_dict):
+          return body_dict["choices"][0]["message"]["content"]
+    tests: |
+      ok = {"choices": [{"message": {"content": "hello"}}]}
+      assert extract_reply(200, ok) == "hello"
+      try:
+          extract_reply(429, {"error": "rate limited"})
+          raise AssertionError("Expected RuntimeError on 429")
+      except RuntimeError:
+          pass
+    solution: |
+      def extract_reply(status_code, body_dict):
+          if status_code != 200:
+              raise RuntimeError(f"API error {status_code}")
+          return body_dict["choices"][0]["message"]["content"]
+    explanation: "Always check status_code before indexing into the success schema, because error responses have a completely different JSON structure."
+    hint_levels:
+      - "What happens when status_code is 429 and body_dict has no 'choices' key?"
+      - "Guard the function with `if status_code != 200:` before indexing body_dict."
+      - "Raise RuntimeError(f'API error {status_code}')."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: build an LLM chat request"
+    exercise: exercises/practice.py
+    function: build_chat_request
+    test_class: BuildChatRequest
+    hint_levels:
+      - "Strip model and user_prompt; raise ValueError if either is empty."
+      - "Build a messages list with a 'system' message (if system_prompt is non-empty) and the 'user' message."
+      - "Return {'model': model, 'temperature': temperature, 'messages': messages}."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: build auth headers"
+    exercise: exercises/practice.py
+    function: build_auth_headers
+    test_class: BuildAuthHeaders
+    hint_levels:
+      - "Strip whitespace from api_key; if empty, raise ValueError."
+      - "Return a dict with 'Authorization' and 'Content-Type'."
+      - "Set 'Authorization' to f'Bearer {key}' and 'Content-Type' to 'application/json'."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: parse an LLM JSON response"
+    exercise: exercises/practice.py
+    function: parse_chat_response
+    test_class: ParseChatResponse
+    hint_levels:
+      - "First check if status_code != 200 and raise RuntimeError(f'API error {status_code}')."
+      - "Parse raw_body with json.loads (catching json.JSONDecodeError and raising ValueError)."
+      - "Extract choices[0]['message']['content'] (raising ValueError on missing/invalid structure) and usage.get('total_tokens', 0), returning {'text': ..., 'total_tokens': ...}."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: offline LLM API client prototype"
+    guide: handson.md
+    check: "The commit exists and llm_client.py runs cleanly against the mock response."
+
+  - id: st17
+    type: explain
+    prompt: "Explain the four parts of an HTTP JSON API call to an LLM, why API keys belong in environment variables, and why you should check the HTTP status code before parsing the response."
+    rubric: [names method/URL/headers/JSON body, explains keeping secrets out of Git via env vars, explains error payloads differ from 200 responses]
+
+  - id: st18
+    type: boss
+    title: "Mini boss: API Client Readiness"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st08, st09, st12, st15]
+
+review_cards:
+  from_steps: [st03, st05, st06, st08, st09]
+  vocab: true

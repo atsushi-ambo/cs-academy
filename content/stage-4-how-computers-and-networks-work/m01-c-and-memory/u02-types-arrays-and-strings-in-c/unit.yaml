@@ -1,0 +1,47 @@
+id: s4.m01.u02
+title: "Types, arrays, and strings in C"
+stage: 4
+module: C and Memory
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s4.m01.u01
+objectives:
+- Calculate byte sizes and element addresses for fixed-size C types and contiguous arrays.
+- Explain unsigned integer wraparound in fixed-width types like uint8_t.
+- Implement C-style null-terminated string operations on byte arrays.
+skills:
+- c.types-arrays-strings
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: cppreference C standard library <stdint.h>
+  url: https://en.cppreference.com/w/c/types/integer
+- kind: official_doc
+  title: cppreference C null-terminated byte strings
+  url: https://en.cppreference.com/w/c/string/byte
+vocab:
+- en: sizeof
+  ja: 型や変数のバイト数を返す演算子
+- en: uint8_t
+  ja: 符号なし8ビット整数型
+- en: integer overflow
+  ja: 整数オーバーフロー
+- en: contiguous memory
+  ja: 連続したメモリ領域
+- en: null terminator
+  ja: ヌル終端文字
+- en: strlen
+  ja: ヌル文字までの長さを数える関数
+- en: buffer overflow
+  ja: バッファオーバーフロー
+- en: byte offset
+  ja: バイトオフセット

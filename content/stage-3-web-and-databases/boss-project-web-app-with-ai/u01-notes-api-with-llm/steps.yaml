@@ -1,0 +1,277 @@
+unit: s3.boss.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Putting all of Stage 3 together
+  body: |
+    In this boss project you build a complete **end-to-end flow** for a notes web app:
+    validate JSON inputs, store notes safely with parameterized SQL (**persistence**),
+    call an injected **LLM client** to summarize each note, and render an HTML page with **XSS prevention**.
+    To keep tests fast and offline, you inject a **mock client** during tests and keep any real **API key** strictly in environment variables.
+- id: st02
+  type: predict
+  title: Build an LLM chat prompt payload
+  code: |
+    title = "HTTP"
+    body = "Status codes group outcomes."
+    messages = [
+        {"role": "system", "content": "Summarize in one sentence."},
+        {"role": "user", "content": f"{title}: {body}"},
+    ]
+    print(len(messages), messages[1]["role"])
+  choices:
+  - text: 2 system
+    why: Index 1 is the second message, whose role is "user".
+  - text: 2 user
+    why: There are 2 messages, and messages[1]["role"] is "user".
+  - text: 1 user
+    why: The list has both a system message and a user message (length 2).
+  - text: '2 HTTP: Status codes group outcomes.'
+    why: messages[1]["role"] reads the role field, not the content field.
+  answer: 1
+  hint_levels:
+  - Count the dicts in messages (2).
+  - Look up index 1 (the second dict) and its "role" key.
+  - Print 2 user.
+- id: st03
+  type: parsons
+  title: Serialize an LLM prompt payload to JSON
+  task: Arrange the lines to build a JSON prompt payload and print the compact JSON string.
+  lines:
+  - import json
+  - 'payload = {"model": "demo-mini", "messages": [{"role": "user", "content": "Hi"}]}'
+  - text = json.dumps(payload, separators=(",", ":"))
+  - print(text)
+  expected_stdout: '{"model":"demo-mini","messages":[{"role":"user","content":"Hi"}]}'
+- id: st04
+  type: code
+  title: Initialize the notes database schema
+  task: |
+    Write init_notes_db(conn). Execute CREATE TABLE IF NOT EXISTS notes with columns:
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, summary TEXT.
+    Call conn.commit().
+  exercise: exercises/practice.py
+  function: init_notes_db
+  test_class: InitNotesDb
+  hint_levels:
+  - Use CREATE TABLE IF NOT EXISTS notes (...) so calling it twice is safe.
+  - Define id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, summary TEXT.
+  - Call conn.commit() after executing the DDL statement.
+- id: st05
+  type: read
+  title: Graceful degradation when the LLM fails
+  body: |
+    External LLM APIs can time out or rate-limit requests.
+    With **graceful degradation**, you validate input first (422), insert the note into the database so the user never loses their writing,
+    and only then call the LLM summarizer.
+    If the LLM raises an exception, return `502` along with the saved note `id` so the client can retry summarization later.
+- id: st06
+  type: predict
+  title: Persist before calling the LLM
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, summary TEXT)")
+    cur = conn.execute("INSERT INTO notes (title, summary) VALUES (?, NULL)", ("Draft",))
+    note_id = cur.lastrowid
+    conn.commit()
+    try:
+        raise TimeoutError("LLM down")
+    except Exception:
+        status = 502
+    row = conn.execute("SELECT id, title, summary FROM notes WHERE id = ?", (note_id,)).fetchone()
+    print(status, row)
+  choices:
+  - text: 502 None
+    why: The note was committed before the LLM call, so the row still exists.
+  - text: 502 (1, 'Draft', None)
+    why: The note stays persisted with summary=None while the API reports 502 for the failed summarizer.
+  - text: 201 (1, 'Draft', None)
+    why: The except block sets status = 502 when TimeoutError is raised.
+  - text: 500 (1, 'Draft', None)
+    why: Upstream LLM failure maps to status 502, not 500.
+  answer: 1
+  hint_levels:
+  - Notice conn.commit() saves (1, 'Draft', None) before the try block.
+  - TimeoutError is caught and sets status = 502.
+  - SELECT returns (1, 'Draft', None).
+- id: st07
+  type: try
+  title: Switch from LLM error to 201 Created
+  task: Change llm_ok from False to True so the endpoint prints 201.
+  starter: |
+    llm_ok = False
+    status = 201 if llm_ok else 502
+    print(status)
+  check:
+    stdout_line: '201'
+- id: st08
+  type: predict
+  title: Parameterized UPDATE saves the LLM summary safely
+  code: |
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE notes (id INT, summary TEXT)")
+    conn.execute("INSERT INTO notes VALUES (1, NULL)")
+    summary = "It's O'Reilly's guide; DROP TABLE notes;"
+    conn.execute("UPDATE notes SET summary = ? WHERE id = ?", (summary, 1))
+    print(conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0])
+  choices:
+  - text: '0'
+    why: Because summary is passed as a bind parameter, DROP TABLE notes is stored as plain text.
+  - text: '1'
+    why: Parameter binding treats quotes and semicolons in LLM output strictly as data.
+  - text: '2'
+    why: UPDATE modifies the single existing row rather than inserting a second row.
+  - text: None
+    why: COUNT(*) returns the integer 1.
+  answer: 1
+  hint_levels:
+  - Even untrusted LLM output is safely bound when using `?` placeholders.
+  - The UPDATE modifies row 1 without executing DROP TABLE.
+  - SELECT COUNT(*) returns 1.
+- id: st09
+  type: code
+  title: Create, persist, and summarize a note
+  task: |
+    Write create_and_summarize_note(conn, payload, llm_client).
+    Validate payload is a dict with non-empty stripped string "title" (<= 100 chars) and non-empty stripped string "body";
+    return (422, {"error": "..."}) on invalid input without calling llm_client.
+    Insert (clean_title, clean_body, NULL) into notes with `?` parameters and commit.
+    Call summary = llm_client(clean_title, clean_body). If it raises Exception, return (502, {"error": "summarizer unavailable", "id": note_id}).
+    Otherwise UPDATE notes SET summary = ? WHERE id = ?, commit, and return
+    (201, {"id": note_id, "title": clean_title, "body": clean_body, "summary": summary}).
+  exercise: exercises/practice.py
+  function: create_and_summarize_note
+  test_class: CreateAndSummarizeNote
+  hint_levels:
+  - Validate payload, title, and body first and return 422 before touching the DB or llm_client.
+  - Insert with parameterized SQL, capture cur.lastrowid, and commit before calling llm_client.
+  - Catch Exception from llm_client to return 502 with note_id; on success update summary, commit, and return 201 with the note dict.
+- id: st10
+  type: read
+  title: Escape both user input and LLM output in HTML
+  body: |
+    LLM output can echo back user text—including `<script>` tags or HTML markup.
+    Treat both user-entered fields (`title`, `body`) AND model-generated fields (`summary`) as untrusted when rendering HTML.
+    Always pass every field through `html.escape(str(value), quote=True)`.
+- id: st11
+  type: predict
+  title: Escape untrusted LLM output in HTML
+  code: |
+    import html
+    summary = "Use <script> & 'quotes'"
+    escaped = html.escape(summary, quote=True)
+    print("<script>" in escaped, "&lt;script&gt;" in escaped)
+  choices:
+  - text: True False
+    why: html.escape converts <script> into &lt;script&gt;, so raw <script> is gone.
+  - text: False True
+    why: The raw <script> tag is replaced with safe &lt;script&gt; entities.
+  - text: False False
+    why: "&lt;script&gt; is present in the escaped string."
+  - text: True True
+    why: Raw < and > are replaced, so "<script>" is no longer in escaped.
+  answer: 1
+  hint_levels:
+  - html.escape replaces < with &lt; and > with &gt;.
+  - Therefore "<script>" is NOT in escaped, while "&lt;script&gt;" IS in escaped.
+  - Print False True.
+- id: st12
+  type: fix
+  title: Fix stored XSS in note card renderer
+  task: |
+    Fix render_note_card(title, summary) so both title and summary are HTML-escaped with quote=True.
+  starter: |
+    def render_note_card(title, summary):
+        return f"<article><h2>{title}</h2><p>{summary}</p></article>"
+  solution: |
+    def render_note_card(title, summary):
+        import html
+        return f"<article><h2>{html.escape(title, quote=True)}</h2><p>{html.escape(summary, quote=True)}</p></article>"
+  tests: |
+    assert render_note_card("Hi", "Ok") == "<article><h2>Hi</h2><p>Ok</p></article>"
+    out = render_note_card("<script>x</script>", "A & B")
+    assert "<script>" not in out
+    assert "&lt;script&gt;x&lt;/script&gt;" in out
+    assert "A &amp; B" in out
+  hint_levels:
+  - Import html inside render_note_card.
+  - Wrap both title and summary in html.escape(..., quote=True).
+  - Return the formatted <article> string.
+  explanation: Escaping every interpolated field prevents stored XSS from both user titles and LLM-generated summaries.
+- id: st13
+  type: predict
+  title: Never leak API keys in error responses
+  code: |
+    api_key = "sk-live-secret-999"
+    def safe_llm_error():
+        return 502, {"error": "summarizer unavailable"}
+
+    status, body = safe_llm_error()
+    print(status, api_key in str(body))
+  choices:
+  - text: 502 True
+    why: safe_llm_error returns only a generic message and never includes api_key.
+  - text: 502 False
+    why: The client sees 502 and a generic message, with zero secret leakage.
+  - text: 401 False
+    why: safe_llm_error returns status 502.
+  - text: 200 False
+    why: Upstream failures return 502, not 200.
+  answer: 1
+  hint_levels:
+  - Check what safe_llm_error() returns.
+  - Check whether "sk-live-secret-999" appears in str(body).
+  - Print 502 False.
+- id: st14
+  type: code
+  title: Render a safe HTML notes page
+  task: |
+    Write render_notes_page(notes). Given a list of note dicts with keys "title", "body", and "summary" (which may be None),
+    return a complete HTML document starting with "<!doctype html>" containing an <article> for each note.
+    Escape title, body, and summary with html.escape(..., quote=True); if summary is None or empty, display "No summary yet".
+  exercise: exercises/practice.py
+  function: render_notes_page
+  test_class: RenderNotesPage
+  hint_levels:
+  - Import html inside render_notes_page.
+  - For each note, escape title, body, and summary (falling back to "No summary yet" when summary is falsy).
+  - Wrap the articles in "<!doctype html><html><body><h1>Notes</h1>...</body></html>".
+- id: st15
+  type: explain
+  title: Explain security and testability of the notes app
+  prompt: In 2-4 English sentences, explain how your notes app prevents SQL injection and XSS, how it handles an LLM outage, and how you test it without calling a live LLM API.
+  rubric:
+  - Mention parameterized SQL queries for SQL injection defense and html.escape for XSS defense.
+  - Explain graceful degradation (saving the note before calling the LLM and returning 502 if it fails).
+  - Explain injecting a mock/fake LLM client for deterministic offline testing.
+  model_answer: The app prevents SQL injection by using parameterized queries for all inserts and updates, and prevents XSS by escaping every title, body, and LLM summary with html.escape before rendering HTML. It persists the note before calling the LLM so an upstream outage returns 502 without losing the user's data. By injecting the LLM client as a parameter, unit tests pass a deterministic mock client to test both success and failure offline.
+- id: st16
+  type: terminal
+  title: Run the notes API + HTML page locally
+  guide: handson.md
+  check: Post a note containing <script> with curl, verify 201 JSON summary and escaped HTML output on GET /.
+- id: st17
+  type: boss
+  title: Stage 3 Boss Checkpoint
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st06
+  - st08
+  - st11
+  - st13
+  - st04
+  - st09
+  - st14
+  pass_rule: Get at least 4 predicts right and pass the Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st08
+  - st11
+  - st13
+  vocab: true

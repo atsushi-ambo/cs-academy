@@ -1,0 +1,51 @@
+id: s7.m03.u20
+title: Design a distributed task scheduler
+stage: 7
+module: System Design Practice
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m03.u01
+- s7.m02.u10
+objectives:
+- Schedule recurring interval jobs without catch-up storms after downtime.
+- Coordinate exclusive worker execution using time-bounded leases and heartbeats.
+- Recover from crashed workers by reclaiming expired leases with idempotent task handlers.
+- Apply capped exponential backoff with jitter and route exhausted jobs to a dead-letter queue (DLQ).
+skills:
+- sysdesign.distributed-scheduler
+- sysdesign.worker-leases
+- sysdesign.retry-backoff
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python heapq module
+  url: https://docs.python.org/3/library/heapq.html
+- kind: official_doc
+  title: Python time module
+  url: https://docs.python.org/3/library/time.html
+vocab:
+- en: cron expression
+  ja: 分・時・日・月・曜日の形式で定期実行スケジュールを表す記法
+- en: worker lease
+  ja: ワーカーがジョブの処理権を一定時間だけ排他的に保持する期限付きロック
+- en: heartbeat
+  ja: 実行中ワーカーがリース延長と生存確認のために定期送信する信号
+- en: exponential backoff
+  ja: リトライ間隔を失敗回数に応じて指数関数的に延ばす再試行戦略
+- en: jitter
+  ja: 同時リトライによる集中負荷（サンダリングハード）を避けるためのランダムな揺らぎ
+- en: dead-letter queue (DLQ)
+  ja: 最大リトライ回数を超えて失敗したタスクを隔離・調査するためのキュー
+- en: idempotent worker
+  ja: リース期限切れ等で同じタスクが再配信されても安全に再実行できるワーカー
+- en: two-level scheduling
+  ja: 長期スケジュールDBから直近実行分だけをキューへ押し出す2段構成

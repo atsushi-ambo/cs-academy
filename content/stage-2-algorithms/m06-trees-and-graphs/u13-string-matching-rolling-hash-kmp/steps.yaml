@@ -1,0 +1,359 @@
+unit: s2.m06.u13
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why naive string search degrades to O(n * m)
+  body: |
+    Checking a pattern of length `m` at every position in a text of length `n` works well on random text,
+    but on repetitive inputs like searching `"aaaab"` inside `"aaaaaaaaaa..."`, the naive loop re-scans the same characters over and over in O(n * m) time.
+
+    Two classic algorithms avoid this repeated work:
+    - **Rabin-Karp** compares a **rolling hash** of each window in O(1) time per shift and checks the actual characters only on a hash match.
+    - The **KMP algorithm** (Knuth-Morris-Pratt) precomputes self-overlaps of the pattern so the text index never moves backward, guaranteeing worst-case **linear time** O(n + m).
+- id: st02
+  type: read
+  title: Update a polynomial rolling hash in O(1)
+  body: |
+    Treat a window of length `m` as a base-`B` number modulo a large prime `M`:
+    `h(s[0..m-1]) = (s[0]*B^(m-1) + s[1]*B^(m-2) + ... + s[m-1]) mod M`.
+
+    To slide one character right (dropping `old` and appending `new`), subtract `old * B^(m-1)`, multiply by `B`, and add `new`, all modulo `M`:
+    `h = ((h - ord(old) * high) * B + ord(new)) % M`.
+    Because different strings can share a hash (a **hash collision**), always verify `text[i:i+m] == pattern` when hashes match.
+- id: st03
+  type: predict
+  title: Slide a base-10 rolling hash across digits
+  code: |
+    B, M = 10, 1000
+    high = pow(B, 2, M)  # B^(m-1) for m = 3
+    h = 123
+    # Slide from "123" to "234": drop 1, add 4
+    h = ((h - 1 * high) * B + 4) % M
+    print(h)
+  choices:
+  - text: '234'
+    why: Subtracting 1*100 leaves 23, multiplying by 10 gives 230, and adding 4 gives 234.
+  - text: '1234'
+    why: The leading digit 1*100 is subtracted before shifting left by base 10.
+  - text: '124'
+    why: The leftmost digit 1 is dropped, not the middle digit 2.
+  - text: '34'
+    why: Only the 100s place (1*100) is removed, keeping 23 -> 230 + 4 = 234.
+  answer: 0
+  hint_levels:
+  - high = 10^2 = 100.
+  - h - 1 * 100 = 23.
+  - (23 * 10 + 4) % 1000 = 234.
+- id: st04
+  type: read
+  title: Capture self-overlap with the KMP prefix function
+  body: |
+    For each index `i` of `pattern`, the **prefix function** `lps[i]` stores the length of the longest **proper prefix** of `pattern[:i+1]` that is also a suffix of `pattern[:i+1]`.
+    "Proper" means shorter than the whole substring `pattern[:i+1]`, so `lps[0]` is always `0`.
+
+    When a mismatch happens at `pattern[j]`, we already know the last `j` characters matched `pattern[:j]`.
+    Instead of resetting `j = 0`, KMP performs a **fallback** `j = lps[j - 1]`, reusing the longest prefix that still matches.
+- id: st05
+  type: predict
+  title: Compute the LPS array for "ababaca"
+  code: |
+    pat = "ababaca"
+    lps = [0] * len(pat)
+    j = 0
+    for i in range(1, len(pat)):
+        while j > 0 and pat[i] != pat[j]:
+            j = lps[j - 1]
+        if pat[i] == pat[j]:
+            j += 1
+            lps[i] = j
+    print(lps)
+  choices:
+  - text: '[0, 0, 1, 2, 3, 0, 1]'
+    why: Prefixes "a", "ab", "aba" match suffixes at indices 2, 3, 4; 'c' resets to 0; final 'a' matches index 0.
+  - text: '[0, 1, 2, 3, 4, 0, 1]'
+    why: At index 1, "ab" has no matching proper prefix/suffix, so lps[1] is 0.
+  - text: '[0, 0, 1, 2, 3, 4, 5]'
+    why: "'c' at index 5 does not match 'b' or 'a', so j falls back to 0."
+  - text: '[0, 0, 1, 2, 3, 0, 0]'
+    why: The last character 'a' matches pat[0] == 'a', so lps[6] is 1.
+  answer: 0
+  hint_levels:
+  - lps[0]=0, lps[1]=0 ("ab"), lps[2]=1 ("aba"), lps[3]=2 ("abab"), lps[4]=3 ("ababa").
+  - At i=5 ('c'), pat[5] != pat[3] ('b'), fallback to lps[2]=1, != pat[1] ('b'), fallback to 0, != pat[0] ('a') -> lps[5]=0.
+  - At i=6 ('a'), pat[6] == pat[0] -> lps[6]=1.
+- id: st06
+  type: try
+  title: Verify hash matches to eliminate false positives
+  task: Add an exact slice comparison `and text[i:i + m] == pat` inside the if-condition so only the true match index [2] is printed.
+  starter: |
+    text = "acbab"
+    pat = "ba"
+    m = len(pat)
+    # Intentionally weak hash (sum of ord % 5) causes collisions
+    def h(s):
+        return sum(ord(c) for c in s) % 5
+
+    target = h(pat)
+    hits = []
+    for i in range(len(text) - m + 1):
+        if h(text[i:i + m]) == target:
+            hits.append(i)
+    print(hits)
+  check:
+    stdout_line: '[2]'
+- id: st07
+  type: parsons
+  title: Fallback inside KMP pattern matching
+  task: Advance j along a mismatch using lps fallback, match the next character, and print j.
+  lines:
+  - 'pat = "ababc"'
+  - 'lps = [0, 0, 1, 2, 0]'
+  - 'j = 4'
+  - 'ch = "a"'
+  - 'while j > 0 and pat[j] != ch:'
+  - '    j = lps[j - 1]'
+  - 'if pat[j] == ch:'
+  - '    j += 1'
+  - 'print(j)'
+  expected_stdout: '3'
+- id: st08
+  type: fix
+  title: Use a while loop for KMP fallback
+  task: 'Return the KMP LPS array for pattern. Ensure multi-step fallbacks work when a single fallback still mismatches.'
+  starter: |
+    def prefix_table(pattern):
+        lps = [0] * len(pattern)
+        j = 0
+        for i in range(1, len(pattern)):
+            if j > 0 and pattern[i] != pattern[j]:
+                j = lps[j - 1]
+            if pattern[i] == pattern[j]:
+                j += 1
+                lps[i] = j
+        return lps
+  solution: |
+    def prefix_table(pattern):
+        lps = [0] * len(pattern)
+        j = 0
+        for i in range(1, len(pattern)):
+            while j > 0 and pattern[i] != pattern[j]:
+                j = lps[j - 1]
+            if pattern[i] == pattern[j]:
+                j += 1
+                lps[i] = j
+        return lps
+  tests: |
+    assert prefix_table("ababa") == [0, 0, 1, 2, 3]
+    assert prefix_table("ababaca") == [0, 0, 1, 2, 3, 0, 1]
+    assert prefix_table("abababca") == [0, 0, 1, 2, 3, 4, 0, 1]
+    assert prefix_table("aabaaac") == [0, 1, 0, 1, 2, 2, 0]
+    assert prefix_table("") == []
+  hint_levels:
+  - Trace pattern = "ababaca" at index 5 ('c') when j = 3.
+  - One fallback moves j from 3 to lps[2] = 1, where pattern[1] == 'b' still != 'c'.
+  - Change the first if to while so j keeps falling back until a match or j == 0.
+  explanation: A single mismatch may require multiple fallbacks along the lps chain; a while loop guarantees j reaches the longest matching prefix.
+- id: st09
+  type: code
+  title: Build the KMP prefix function (LPS array)
+  task: 'Return the list lps of length len(pattern) where lps[i] is the length of the longest proper prefix of pattern[:i+1] that is also a suffix. Return [] for "".'
+  exercise: exercises/practice.py
+  function: build_lps
+  test_class: BuildLps
+  hint_levels:
+  - Initialize lps = [0] * len(pattern) and j = 0.
+  - "For i from 1 to len(pattern) - 1, while j > 0 and pattern[i] != pattern[j]: j = lps[j - 1]."
+  - If pattern[i] == pattern[j], increment j and store lps[i] = j.
+- id: st10
+  type: predict
+  title: Find overlapping matches with KMP
+  code: |
+    text = "aaaa"
+    pat = "aa"
+    lps = [0, 1]
+    hits = []
+    j = 0
+    for i, ch in enumerate(text):
+        while j > 0 and pat[j] != ch:
+            j = lps[j - 1]
+        if pat[j] == ch:
+            j += 1
+            if j == len(pat):
+                hits.append(i - len(pat) + 1)
+                j = lps[j - 1]
+    print(hits)
+  choices:
+  - text: '[0, 2]'
+    why: Resetting j = lps[j - 1] = 1 instead of 0 allows overlapping match at index 1.
+  - text: '[0, 1, 2]'
+    why: After matching at index 0, j falls back to lps[1] = 1, so the next 'a' matches at 1 and 2.
+  - text: '[0, 1, 2, 3]'
+    why: A length-2 pattern cannot start at index 3 of a length-4 string.
+  - text: '[0]'
+    why: The loop continues searching after recording each match.
+  answer: 1
+  hint_levels:
+  - When j == len(pat) (2), we append i - 1 and set j = lps[1] = 1.
+  - At i=1 -> match at 0, j becomes 1. At i=2 -> match at 1, j becomes 1.
+  - At i=3 -> match at 2, giving [0, 1, 2].
+- id: st11
+  type: read
+  title: When to choose Rolling Hash vs. KMP
+  body: |
+    **KMP** guarantees O(n + m) worst-case time with zero randomness and no hash collisions — great for single-pattern exact search and finding string periods (`n - lps[-1]`).
+    **Rabin-Karp** shines when searching for *many* patterns of the same length simultaneously (put all pattern hashes in a set) or comparing substrings in O(1) time using prefix hashes.
+- id: st12
+  type: predict
+  title: Detect the smallest repeating period from LPS
+  code: |
+    pat = "abcabcabc"
+    lps = [0, 0, 0, 1, 2, 3, 4, 5, 6]
+    period = len(pat) - lps[-1]
+    print(period, len(pat) % period == 0)
+  choices:
+  - text: 3 True
+    why: len(pat) is 9 and lps[-1] is 6, so period = 3 divides 9 evenly ("abc" repeated 3 times).
+  - text: 6 False
+    why: period is len(pat) - lps[-1] = 9 - 6 = 3, not lps[-1].
+  - text: 3 False
+    why: 9 % 3 == 0 is True.
+  - text: 9 True
+    why: lps[-1] is 6, so 9 - 6 is 3.
+  answer: 0
+  hint_levels:
+  - len(pat) is 9 and lps[-1] is 6.
+  - period = 9 - 6 = 3.
+  - 9 % 3 == 0 is True, printing 3 True.
+- id: st13
+  type: code
+  title: Search all occurrences using KMP
+  task: 'Return a list of all starting indices (including overlaps) where pattern occurs in text using KMP. Return [] if pattern is empty or longer than text.'
+  exercise: exercises/practice.py
+  function: kmp_search
+  test_class: KmpSearch
+  hint_levels:
+  - Guard against empty pattern or len(pattern) > len(text) by returning [].
+  - Compute lps for pattern first, then scan text once with index i and pattern cursor j.
+  - When j == len(pattern), record i - len(pattern) + 1 and set j = lps[j - 1] to find overlapping matches.
+- id: st14
+  type: predict
+  title: Python's modulo always stays non-negative
+  code: |
+    M = 1_000_000_007
+    B = 256
+    high = pow(B, 2, M)
+    h = ((10 - 97 * high) * B + 98) % M
+    print(0 <= h < M)
+  choices:
+  - text: 'True'
+    why: Python's % operator with a positive modulus always returns a result in [0, M - 1], even if the dividend is negative.
+  - text: 'False'
+    why: Unlike C/Java where % can yield a negative remainder, Python normalizes % M to [0, M - 1].
+  - text: '0'
+    why: print(0 <= h < M) prints a boolean (True or False), not an integer.
+  - text: '-1'
+    why: Comparisons evaluate to True or False.
+  answer: 0
+  hint_levels:
+  - In Python, (-5) % 7 is 2, never -5.
+  - Since M is positive, any integer % M lies in [0, M - 1].
+  - Therefore 0 <= h < M is True.
+- id: st15
+  type: code
+  title: Search all occurrences using Rabin-Karp rolling hash
+  task: 'Return a list of all starting indices (including overlaps) where pattern occurs in text using a polynomial rolling hash (base 256, prime modulus 1_000_000_007) with exact string verification on hash equality. Return [] if pattern is empty or longer than text.'
+  exercise: exercises/practice.py
+  function: rabin_karp_search
+  test_class: RabinKarpSearch
+  hint_levels:
+  - Compute pat_hash and the first window_hash over indices 0..m-1, plus high = pow(256, m - 1, MOD).
+  - For each window start i, if window_hash == pat_hash and text[i:i+m] == pattern, append i.
+  - Slide to i + 1 with window_hash = ((window_hash - ord(text[i]) * high) * 256 + ord(text[i + m])) % MOD.
+- id: st16
+  type: explain
+  title: Explain why KMP runs in O(n + m) time
+  prompt: Write 2-4 English sentences explaining why the nested while loop in KMP still runs in O(n + m) total time instead of O(n * m).
+  rubric:
+  - Note that the outer loop increments j by at most 1 per character of text (or pattern).
+  - Note that every iteration of the inner while loop strictly decreases j (j = lps[j - 1] < j) and j never goes below 0.
+  - Conclude that the total number of fallback steps across the entire scan cannot exceed the total number of increments, giving O(n + m) time.
+  model_answer: In KMP, j increases by at most 1 on each character of the outer loop, so j can be incremented at most n times during search (and m times when building lps). Every step of the inner while loop strictly decreases j without ever letting it drop below 0. Because j cannot decrease more times than it increases, the total work across both loops is O(n + m).
+- id: st17
+  type: terminal
+  title: 'Hands-on: compare KMP and Rabin-Karp outputs'
+  guide: handson.md
+  check: The sample script prints the LPS table and matching indices for "aba" in "ababa".
+- id: st18
+  type: boss
+  title: 'Mini boss: string matching review and repair'
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predicts and pass the bug-fix tests.
+  draws_from: &id001
+  - st03
+  - st05
+  - st10
+  - st12
+  - st14
+  plus:
+  - type: fix
+    title: Preserve overlapping matches after a KMP hit
+    task: 'Fix find_all so it returns all starting indices of pattern in text, including overlapping occurrences.'
+    starter: |
+      def find_all(text, pattern):
+          if not pattern or len(pattern) > len(text):
+              return []
+          lps = [0] * len(pattern)
+          j = 0
+          for i in range(1, len(pattern)):
+              while j > 0 and pattern[i] != pattern[j]:
+                  j = lps[j - 1]
+              if pattern[i] == pattern[j]:
+                  j += 1
+                  lps[i] = j
+          hits = []
+          j = 0
+          for i, ch in enumerate(text):
+              while j > 0 and pattern[j] != ch:
+                  j = lps[j - 1]
+              if pattern[j] == ch:
+                  j += 1
+                  if j == len(pattern):
+                      hits.append(i - len(pattern) + 1)
+                      j = 0
+          return hits
+    solution: |
+      def find_all(text, pattern):
+          if not pattern or len(pattern) > len(text):
+              return []
+          lps = [0] * len(pattern)
+          j = 0
+          for i in range(1, len(pattern)):
+              while j > 0 and pattern[i] != pattern[j]:
+                  j = lps[j - 1]
+              if pattern[i] == pattern[j]:
+                  j += 1
+                  lps[i] = j
+          hits = []
+          j = 0
+          for i, ch in enumerate(text):
+              while j > 0 and pattern[j] != ch:
+                  j = lps[j - 1]
+              if pattern[j] == ch:
+                  j += 1
+                  if j == len(pattern):
+                      hits.append(i - len(pattern) + 1)
+                      j = lps[j - 1]
+          return hits
+    tests: |
+      assert find_all("ababa", "aba") == [0, 2]
+      assert find_all("aaaa", "aa") == [0, 1, 2]
+      assert find_all("hello", "xyz") == []
+    hint_levels:
+    - Look at what happens right after hits.append(...) on "ababa" with pattern "aba".
+    - Resetting j = 0 throws away the trailing "a" that starts the overlapping match at index 2.
+    - Replace j = 0 with j = lps[j - 1].
+    explanation: Falling back to lps[j - 1] after a full match retains the longest matching suffix-prefix so overlapping occurrences are never missed.
+review_cards:
+  from_steps: *id001
+  vocab: true

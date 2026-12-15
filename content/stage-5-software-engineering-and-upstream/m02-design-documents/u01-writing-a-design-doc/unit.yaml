@@ -1,0 +1,48 @@
+id: s5.m02.u01
+title: Writing a design doc
+stage: 5
+module: Design Documents
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s5.m01.u03
+objectives:
+- Structure an engineering design doc with Context, Goals, Non-Goals, Proposed Design, Alternatives, and Risks.
+- Guard project scope with explicit Non-Goals.
+- Compare design alternatives quantitatively using weighted trade-off criteria.
+skills:
+- design.design-doc
+- design.tradeoffs
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: 'Google Engineering Practices: Design Docs'
+  url: https://www.industrialempathy.com/posts/design-docs-at-google/
+- kind: official_doc
+  title: Python unittest
+  url: https://docs.python.org/3/library/unittest.html
+vocab:
+- en: design doc
+  ja: 設計書（デザインドキュメント）
+- en: non-goal
+  ja: 非ゴール（今回やらないこと）
+- en: trade-off
+  ja: トレードオフ（相反する利害）
+- en: alternative
+  ja: 代替案
+- en: rollout
+  ja: 段階的展開（ロールアウト）
+- en: mitigation
+  ja: リスク軽減策
+- en: scope creep
+  ja: スコープクリープ（仕様の無秩序な拡大）
+- en: reviewer
+  ja: レビュアー

@@ -1,0 +1,50 @@
+id: s6.m01.u02
+title: Disk, memory, and CPU troubleshooting
+stage: 6
+module: Linux Operations
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m01.u01
+objectives:
+- Apply the USE method (Utilization, Saturation, Errors) to triage slow Linux hosts.
+- Distinguish disk block space (`df -h`) from inode exhaustion (`df -i`).
+- Read available memory versus page cache and compare load average to CPU core count.
+skills:
+- ops.resource-triage
+- ops.use-method
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Linux free(1) manual
+  url: https://man7.org/linux/man-pages/man1/free.1.html
+- kind: official_doc
+  title: Linux df(1) manual
+  url: https://man7.org/linux/man-pages/man1/df.1.html
+- kind: reference
+  title: The USE Method (Brendan Gregg)
+  url: https://www.brendangregg.com/usemethod.html
+vocab:
+- en: utilization
+  ja: リソースが使用されている割合
+- en: saturation
+  ja: 処理待ちのキューが溜まっている過負荷状態
+- en: load average
+  ja: 実行中または待機中プロセスの平均数
+- en: inode
+  ja: ファイルのメタデータを管理するデータ構造
+- en: page cache
+  ja: ディスク読み書きを高速化するためのメモリキャッシュ
+- en: available memory
+  ja: キャッシュ解放を含めて新規プロセスが使えるメモリ量
+- en: OOM killer
+  ja: メモリ枯渇時にプロセスを強制終了するカーネル機能
+- en: swap
+  ja: メモリ不足時にディスク領域を退避先として使う仕組み

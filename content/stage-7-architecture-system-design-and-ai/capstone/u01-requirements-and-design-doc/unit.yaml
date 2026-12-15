@@ -1,0 +1,54 @@
+id: s7.capstone.u01
+title: Requirements and design doc in English
+stage: 7
+module: Capstone
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m03.u01
+- s7.m04.u04
+objectives:
+- Write clear English requirements, non-goals, and SLO targets before coding.
+- Validate that a design doc covers context, scope, reliability, and trade-offs.
+- Compute monthly error budgets and rough LLM token costs from traffic assumptions.
+- Rank architectural alternatives with an explicit weighted decision matrix.
+skills:
+- architecture.design-doc
+- architecture.slo-error-budget
+- architecture.tradeoff-matrix
+- english.technical-writing
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Google SRE Book - Service Level Objectives
+  url: https://sre.google/sre-book/service-level-objectives/
+- kind: official_doc
+  title: Architecture Decision Records (ADR)
+  url: https://adr.github.io/
+- kind: official_doc
+  title: Python standard library documentation
+  url: https://docs.python.org/3/library/
+vocab:
+- en: design doc
+  ja: 設計ドキュメント（実装前に方針と合意をまとめる文書）
+- en: Architecture Decision Record (ADR)
+  ja: アーキテクチャ決定記録（重要な技術判断と理由の記録）
+- en: non-goal
+  ja: 対象外（今回のスコープに含めない要件）
+- en: Service Level Objective (SLO)
+  ja: サービスレベル目標（可用性やレイテンシの目標値）
+- en: error budget
+  ja: エラーバジェット（SLO内で許容される障害・失敗の余地）
+- en: trade-off
+  ja: トレードオフ（一方を得ると他方を犠牲にする関係）
+- en: scope creep
+  ja: スコープクリープ（計画外の要件が徐々に膨らむ現象）
+- en: latency budget
+  ja: レイテンシ予算（各処理段階に割り当てる応答時間の上限）

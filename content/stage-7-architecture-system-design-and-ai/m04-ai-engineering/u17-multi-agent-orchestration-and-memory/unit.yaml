@@ -1,0 +1,55 @@
+id: s7.m04.u17
+title: 'Multi-agent orchestration, memory, and human-in-the-loop'
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u04
+- s7.m04.u10
+objectives:
+- Enforce handoff step budgets, self-handoff guards, and per-agent visit caps to stop multi-agent loops.
+- Compact episodic conversation logs into bounded token budgets while retaining pinned semantic memory facts.
+- Implement risk-tiered human-in-the-loop (HITL) approval gates for state-changing or irreversible tool calls.
+- Resume multi-agent workflows from saved checkpoints without re-executing completed side effects.
+skills:
+- ai.multi-agent-orchestration
+- ai.agent-memory
+- ai.human-in-the-loop
+- ai.handoff-budgets
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Python dataclasses module
+  url: https://docs.python.org/3/library/dataclasses.html
+- kind: official_doc
+  title: Python enum module
+  url: https://docs.python.org/3/library/enum.html
+- kind: official_doc
+  title: Python built-in list and dict types
+  url: https://docs.python.org/3/library/stdtypes.html#mapping-types-dict
+vocab:
+- en: handoff
+  ja: ハンドオフ（あるエージェントが別エージェントへ文脈と制御権を引き継ぐ処理）
+- en: step budget
+  ja: ステップ予算（無限ループや暴走コストを防ぐための最大実行・委譲回数上限）
+- en: episodic memory
+  ja: エピソード記憶（エージェントが経験した時系列の操作履歴や会話ログ）
+- en: semantic memory
+  ja: 意味記憶（複数エピソードから抽出・圧縮された持続的な事実や好み）
+- en: memory compaction
+  ja: メモリ圧縮（古い履歴を要約・重複排除してコンテキスト上限内に収める処理）
+- en: human-in-the-loop
+  ja: ヒューマンインザループ（高リスク操作の前に人間の承認を挟む安全設計）
+- en: approval gate
+  ja: 承認ゲート（アクションのリスク等級に応じて自動実行か承認待ちかを分岐する関門）
+- en: checkpoint
+  ja: チェックポイント（承認待ちや障害後に状態を再開できるよう保存した実行スナップショット）

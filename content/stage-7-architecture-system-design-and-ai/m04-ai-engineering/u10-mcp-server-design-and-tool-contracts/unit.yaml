@@ -1,0 +1,54 @@
+id: s7.m04.u10
+title: Model Context Protocol (MCP) server design and tool contracts
+stage: 7
+module: AI Engineering
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+- s7.m04.u04
+objectives:
+- Design strict MCP tool schemas with required fields, explicit types, and no unexpected arguments.
+- Route JSON-RPC 2.0 requests for tools/list and tools/call with standard error codes.
+- Distinguish protocol-level JSON-RPC errors from tool-level isError execution results.
+- Format canonical MCP tool responses for reliable agent consumption.
+skills:
+- ai.mcp-server
+- ai.json-rpc
+- ai.tool-contracts
+- ai.schema-validation
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: Model Context Protocol specification
+  url: https://modelcontextprotocol.io/specification
+- kind: official_doc
+  title: JSON-RPC 2.0 Specification
+  url: https://www.jsonrpc.org/specification
+- kind: official_doc
+  title: Python json module
+  url: https://docs.python.org/3/library/json.html
+vocab:
+- en: Model Context Protocol
+  ja: MCP（AIクライアントと外部ツール・データ源を標準接続するプロトコル）
+- en: JSON-RPC 2.0
+  ja: JSON-RPC 2.0（JSON形式で手続き呼び出しと結果・エラーをやり取りする軽量仕様）
+- en: tool contract
+  ja: ツール契約（ツール名・入力スキーマ・出力形式・副作用の明示的な約束）
+- en: input schema
+  ja: 入力スキーマ（ツール引数の必須項目や型・制約を定義した仕様）
+- en: idempotency
+  ja: べき等性（同じ呼び出しを複数回実行してもシステム状態が変わらない性質）
+- en: protocol error
+  ja: プロトコルエラー（未知メソッドや不正引数などJSON-RPC層で返すエラー）
+- en: tool execution error
+  ja: ツール実行エラー（処理失敗をisError=trueとしてLLMに返し再試行を促す結果）
+- en: read-only annotation
+  ja: 読み取り専用注釈（ツールが状態を変更しないことをクライアントに伝えるメタ情報）

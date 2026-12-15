@@ -1,0 +1,2 @@
+- find: rwnd = 20
+  replace: rwnd = 4

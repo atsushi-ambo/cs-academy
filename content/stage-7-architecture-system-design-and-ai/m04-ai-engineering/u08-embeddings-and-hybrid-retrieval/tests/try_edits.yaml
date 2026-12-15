@@ -1,0 +1,2 @@
+- find: k = 60
+  replace: k = 10

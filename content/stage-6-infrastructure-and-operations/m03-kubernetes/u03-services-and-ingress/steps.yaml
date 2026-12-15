@@ -1,0 +1,279 @@
+unit: s6.m03.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why Services exist in front of Pods
+  body: |
+    Every time a Deployment replaces a Pod, the new Pod gets a **different IP address**.
+    Hardcoding Pod IPs in your frontend or API breaks the moment a Pod restarts.
+
+    A Kubernetes **Service** solves this by giving matching Pods:
+    1. A stable virtual IP (`ClusterIP`) and internal DNS name (`<service>.<namespace>.svc.cluster.local`).
+    2. Automatic load balancing across **Endpoints**—only Pods that match the Service selector **and** are `Ready` receive traffic.
+- id: st02
+  type: predict
+  title: Only Ready Pods enter Service endpoints
+  code: |
+    pods = [
+        {"ip": "10.0.0.1", "ready": True},
+        {"ip": "10.0.0.2", "ready": False},
+        {"ip": "10.0.0.3", "ready": True},
+    ]
+    endpoints = [p["ip"] for p in pods if p["ready"]]
+    print(",".join(endpoints))
+  choices:
+  - text: 10.0.0.1,10.0.0.3
+    why: Pod 10.0.0.2 is not Ready, so Kubernetes removes it from Service endpoints until it recovers.
+  - text: 10.0.0.1,10.0.0.2,10.0.0.3
+    why: Unready Pods are excluded from receiving Service traffic.
+  - text: 10.0.0.2
+    why: The filter keeps `p["ready"] == True`, not False.
+  - text: '2'
+    why: The code prints the comma-joined IP strings, not len(endpoints).
+  answer: 0
+  hint_levels:
+  - 'Check which pods have "ready": True.'
+  - 10.0.0.1 and 10.0.0.3 are True; 10.0.0.2 is False.
+  - Joining them with `","` prints `"10.0.0.1,10.0.0.3"`.
+- id: st03
+  type: try
+  title: Bring the second Pod into Service endpoints
+  task: 'Change only "ready": False to "ready": True so all three Pod IPs become endpoints.'
+  starter: |
+    pods = [
+        {"ip": "10.0.0.1", "ready": True},
+        {"ip": "10.0.0.2", "ready": False},
+        {"ip": "10.0.0.3", "ready": True},
+    ]
+    endpoints = [p["ip"] for p in pods if p["ready"]]
+    print(",".join(endpoints))
+  check:
+    stdout_line: 10.0.0.1,10.0.0.2,10.0.0.3
+- id: st04
+  type: fix
+  title: Exclude unready Pods from Service endpoints
+  task: |
+    Fix service_endpoints(pods, selector).
+    Each pod has "ip" (str), "labels" (dict), and "ready" (bool).
+    Return a sorted list of IPs for Pods that match ALL key-value pairs in `selector` AND have `ready=True`.
+  starter: |
+    def service_endpoints(pods, selector):
+        return sorted(
+            p["ip"] for p in pods
+            if all(p["labels"].get(k) == v for k, v in selector.items())
+        )
+  solution: |
+    def service_endpoints(pods, selector):
+        return sorted(
+            p["ip"] for p in pods
+            if p["ready"] and all(p["labels"].get(k) == v for k, v in selector.items())
+        )
+  tests: |
+    pods = [
+        {"ip": "10.0.0.2", "labels": {"app": "api"}, "ready": True},
+        {"ip": "10.0.0.1", "labels": {"app": "api"}, "ready": False},
+        {"ip": "10.0.0.3", "labels": {"app": "db"}, "ready": True},
+    ]
+    assert service_endpoints(pods, {"app": "api"}) == ["10.0.0.2"]
+    assert service_endpoints(pods, {"app": "db"}) == ["10.0.0.3"]
+  hint_levels:
+  - Look at what happens to Pod 10.0.0.1 in the starter code.
+  - It matches `app=api` but has `ready=False`, so it should NOT receive traffic.
+  - Add `p["ready"] and` to the `if` condition.
+  explanation: Kubernetes only routes Service traffic to Ready Pods, preventing users from hitting containers that are still starting up or failing readiness checks.
+- id: st05
+  type: read
+  title: Service ports, Service types, and Ingress
+  body: |
+    A Service maps an incoming `port` (e.g. `80`) to the container's `targetPort` (e.g. `8000`).
+    Common Service types:
+    - **ClusterIP** (default): reachable only inside the cluster.
+    - **NodePort**: opens a high port (30000–32767) on every node.
+    - **LoadBalancer**: provisions an external cloud load balancer.
+
+    For HTTP/HTTPS traffic, an **Ingress** sits in front of multiple ClusterIP Services and routes requests by **hostname** and **URL path prefix** (longest matching prefix wins), while terminating TLS in one place.
+- id: st06
+  type: predict
+  title: Service port vs targetPort
+  code: |
+    service = {"name": "notes-api", "port": 80, "target_port": 8000}
+    pod_ip = "10.244.0.5"
+    print(f"{pod_ip}:{service['target_port']}")
+  choices:
+  - text: 10.244.0.5:8000
+    why: The Service listens on port 80 and forwards traffic to the Pod IP on target_port 8000.
+  - text: 10.244.0.5:80
+    why: 80 is the Service port; the container listens on target_port 8000.
+  - text: notes-api:8000
+    why: The f-string formats pod_ip, not service['name'].
+  - text: notes-api:80
+    why: The endpoint target is the Pod IP and target_port.
+  answer: 0
+  hint_levels:
+  - Read `pod_ip` (`"10.244.0.5"`) and `service["target_port"]` (`8000`).
+  - Substitute both into the f-string.
+  - It prints `"10.244.0.5:8000"`.
+- id: st07
+  type: parsons
+  title: Build a Service FQDN
+  task: Order the lines to build the canonical Kubernetes Service DNS name and print it.
+  lines:
+  - service = "notes-api"
+  - namespace = "prod"
+  - fqdn = f"{service}.{namespace}.svc.cluster.local"
+  - print(fqdn)
+  expected_stdout: notes-api.prod.svc.cluster.local
+- id: st08
+  type: code
+  title: Build Service endpoints with targetPort
+  task: |
+    Implement build_endpoints(pods, selector, target_port).
+    Each pod in `pods` has "ip" (str), "labels" (dict), and "ready" (bool).
+    Find all pods matching every key-value pair in `selector` with `ready=True`.
+    Return a sorted list of `f"{ip}:{target_port}"` strings.
+  exercise: exercises/practice.py
+  function: build_endpoints
+  test_class: BuildEndpoints
+  hint_levels:
+  - Check both `p["ready"]` and `all(p["labels"].get(k) == v for k, v in selector.items())`.
+  - Format each matching Pod as `f"{p['ip']}:{target_port}"`.
+  - Sort and return the resulting list.
+- id: st09
+  type: predict
+  title: Longest-prefix match in Ingress routing
+  code: |
+    rules = [
+        {"host": "app.example", "prefix": "/", "service": "frontend"},
+        {"host": "app.example", "prefix": "/api", "service": "notes-api"},
+    ]
+    path = "/api/notes"
+    matches = [r for r in rules if r["host"] == "app.example" and path.startswith(r["prefix"])]
+    best = max(matches, key=lambda r: len(r["prefix"]))
+    print(best["service"])
+  choices:
+  - text: notes-api
+    why: Both "/" and "/api" match "/api/notes", and "/api" (length 4) is longer than "/" (length 1).
+  - text: frontend
+    why: '"/" matches too, but max(..., key=len) selects the more specific "/api" prefix.'
+  - text: /api
+    why: print() outputs `best["service"]`, not `best["prefix"]`.
+  - text: app.example
+    why: print() outputs the backend service name.
+  answer: 0
+  hint_levels:
+  - Both rules match host `"app.example"` and `"/api/notes".startswith(...)`.
+  - Compare `len("/")` (1) vs `len("/api")` (4).
+  - 'max(...) picks the notes-api rule.'
+- id: st10
+  type: code
+  title: Route an HTTP request through Ingress rules
+  task: |
+    Implement route_ingress(rules, host, path).
+    `rules` is a list of dicts: `{"host": str, "path_prefix": str, "service": str, "port": int}`.
+    A rule matches if `rule["host"] == host` and:
+    - `rule["path_prefix"] == "/"` (matches any path starting with "/"), OR
+    - `path == rule["path_prefix"]` or `path.startswith(rule["path_prefix"].rstrip("/") + "/")`.
+    Among all matching rules, pick the one with the longest `path_prefix` and return `(service, port)`.
+    Return `None` if no rule matches.
+  exercise: exercises/practice.py
+  function: route_ingress
+  test_class: RouteIngress
+  hint_levels:
+  - Checking path boundary (`path == prefix or path.startswith(prefix.rstrip("/") + "/")`) ensures `"/api"` matches `"/api/v1"` without falsely matching `"/apiv2"`.
+  - Filter `rules` to those matching both `host` and `path`.
+  - 'If no rules match, return None; otherwise pick max(matches, key=lambda r: len(r["path_prefix"])) and return (best["service"], best["port"]).'
+- id: st11
+  type: predict
+  title: Path boundary check prevents false prefix matches
+  code: |
+    prefix = "/api"
+    path = "/apiv2/items"
+    matched = (path == prefix) or path.startswith(prefix + "/")
+    print(matched)
+  choices:
+  - text: 'False'
+    why: '"/apiv2/items" neither equals "/api" nor starts with "/api/", so it does not match the /api backend.'
+  - text: 'True'
+    why: A naive startswith("/api") would match, but requiring a "/" boundary prevents "/apiv2" from matching "/api".
+  - text: /api
+    why: The expression evaluates to a boolean.
+  - text: None
+    why: Boolean `or` returns True or False.
+  answer: 0
+  hint_levels:
+  - Check `"/apiv2/items" == "/api"` (False).
+  - Check `"/apiv2/items".startswith("/api/")` (False — the 5th character is `'v'`, not `'/'`).
+  - 'False or False prints False.'
+- id: st12
+  type: predict
+  title: Kubernetes DNS label validation
+  code: |
+    name = "notes-api"
+    valid = name.islower() and not name.startswith("-") and not name.endswith("-")
+    print("valid" if valid else "invalid")
+  choices:
+  - text: valid
+    why: '"notes-api" is lowercase and does not start or end with a hyphen.'
+  - text: invalid
+    why: All three checks pass for "notes-api".
+  - text: notes-api
+    why: The ternary prints "valid" or "invalid".
+  - text: 'True'
+    why: The ternary converts the boolean into a label string.
+  answer: 0
+  hint_levels:
+  - Check `"notes-api".islower()` (True — hyphens are ignored and all letters are lowercase).
+  - Check it neither starts nor ends with `"-"`.
+  - All checks pass, so it prints `"valid"`.
+- id: st13
+  type: code
+  title: Build and validate a Kubernetes Service DNS name
+  task: |
+    Implement service_dns_name(service, namespace="default", cluster_domain="cluster.local").
+    Validate that both `service` and `namespace` are valid RFC 1123 DNS labels:
+    - non-empty, length <= 63
+    - only lowercase ASCII letters ("a"-"z"), digits ("0"-"9"), and "-"
+    - must not start or end with "-"
+    Raise ValueError if either label is invalid.
+    Otherwise return `f"{service}.{namespace}.svc.{cluster_domain}"`.
+  exercise: exercises/practice.py
+  function: service_dns_name
+  test_class: ServiceDnsName
+  hint_levels:
+  - 'Write a small check for a label (1 <= len(label) <= 63, no leading/trailing "-", only lowercase alphanumeric or "-").'
+  - Validate both `service` and `namespace`, raising `ValueError` on failure.
+  - Return `f"{service}.{namespace}.svc.{cluster_domain}"`.
+- id: st14
+  type: explain
+  title: Explain Services vs Ingress to a teammate
+  prompt: In 2–4 sentences, explain why Kubernetes needs a Service in front of a Deployment's Pods, and what extra problem an Ingress solves on top of ClusterIP Services.
+  rubric:
+  - Explain that Pod IPs change whenever Pods restart or scale, so a Service provides a stable virtual IP, cluster DNS name, and load balancing across Ready Pods.
+  - Explain that an Ingress provides L7 HTTP/HTTPS routing (by host and URL path) and TLS termination from outside the cluster to multiple backend Services.
+  model_answer: Pod IPs are ephemeral and change whenever Pods are recreated, so a Service gives clients a stable virtual IP and DNS name while load-balancing only across Ready Pods. An Ingress sits in front of ClusterIP Services to expose them over HTTP/HTTPS, routing external requests by hostname and path prefix (such as `/api` vs `/`) and terminating TLS in one place.
+- id: st15
+  type: terminal
+  title: 'Optional terminal: expose a Deployment with a Service'
+  guide: handson.md
+  check: Expose a Deployment as a ClusterIP Service, inspect its Endpoints, and test it via port-forward.
+- id: st16
+  type: boss
+  title: Checkpoint
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  - st13
+  pass_rule: Get at least four of five predicts right and pass the final Code tests.
+review_cards:
+  from_steps:
+  - st02
+  - st06
+  - st09
+  - st11
+  - st12
+  vocab: true

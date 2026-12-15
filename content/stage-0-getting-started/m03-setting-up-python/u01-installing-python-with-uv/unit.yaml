@@ -1,0 +1,45 @@
+id: s0.m03.u01
+title: Installing Python 3.13 with uv
+stage: 0
+module: Setting Up Python
+version: 1
+status: draft
+estimated_minutes: 55
+prerequisites:
+- s0.m02.u04
+objectives:
+- Explain why projects pin a Python version with uv instead of modifying system Python.
+- Compare semantic version numbers numerically instead of as strings.
+- Parse Python version strings and select the highest matching installed version in Python.
+skills:
+- python.setup
+- python.versions
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: uv - Installing Python
+  url: https://docs.astral.sh/uv/guides/install-python/
+vocab:
+- en: package manager
+  ja: 言語やライブラリをインストール・管理するツール
+- en: version pin
+  ja: プロジェクトで使うバージョンを固定する設定（.python-version）
+- en: lockfile
+  ja: 依存パッケージの正確なバージョンを記録するファイル（uv.lock）
+- en: system Python
+  ja: OSに最初から入っているPython
+- en: major version
+  ja: '大きな変更を表す先頭のバージョン番号（例: 3）'
+- en: minor version
+  ja: '機能追加を表す2番目のバージョン番号（例: 13）'
+- en: patch version
+  ja: 'バグ修正を表す3番目のバージョン番号（例: 2）'
+- en: reproducible
+  ja: 別の環境でも同じ動作を再現できること

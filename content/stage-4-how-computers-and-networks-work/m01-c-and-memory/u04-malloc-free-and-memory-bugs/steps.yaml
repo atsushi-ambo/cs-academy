@@ -1,0 +1,296 @@
+unit: s4.m01.u04
+steps:
+- id: st01
+  type: read
+  title: Stack vs heap lifetime
+  body: |
+    Local variables live on the **stack** and vanish automatically when their function returns.
+    When you need memory whose size is chosen at runtime or must outlive the current function, you allocate it on the **heap** with `malloc(n)`.
+    Heap memory stays reserved until you explicitly call `free(ptr)`.
+- id: st02
+  type: predict
+  title: Tracking live heap allocations
+  code: |
+    live = {}
+    live[1000] = 32
+    live[1032] = 64
+    del live[1000]
+    print(len(live), sum(live.values()))
+  choices:
+  - text: 1 64
+    why: Block 1000 (32 bytes) was freed, leaving 1 live block of 64 bytes.
+  - text: 2 96
+    why: del live[1000] removes the first allocation.
+  - text: 1 32
+    why: Block 1032 (64 bytes) is the one that remains live.
+  - text: 0 0
+    why: Only block 1000 was freed; block 1032 is still allocated.
+  answer: 0
+  hint_levels:
+  - Trace which key is deleted from `live`.
+  - Count remaining keys and sum their values.
+  - Only key 1032 with value 64 remains, so `1 64`.
+- id: st03
+  type: read
+  title: Three classic heap bugs
+  body: |
+    Manual memory management creates three notorious bugs:
+    - "**Memory leak**: allocating memory with `malloc` and losing the pointer without calling `free`."
+    - "**Use-after-free**: dereferencing a **dangling pointer** after `free(ptr)` has already returned the block."
+    - "**Double free**: calling `free(ptr)` twice on the same non-NULL pointer, which corrupts the allocator."
+- id: st04
+  type: predict
+  title: Spotting a use-after-free
+  code: |
+    allocated = {1000}
+    freed = set()
+    allocated.remove(1000)
+    freed.add(1000)
+    access_ptr = 1000
+    status = "use-after-free" if access_ptr in freed else "ok"
+    print(status, len(allocated))
+  choices:
+  - text: use-after-free 0
+    why: Address 1000 was moved to freed, so accessing it triggers use-after-free and 0 blocks remain live.
+  - text: ok 0
+    why: 1000 is in freed, so the ternary selects "use-after-free".
+  - text: use-after-free 1
+    why: allocated.remove(1000) left allocated empty (length 0).
+  - text: ok 1
+    why: Address 1000 was removed from allocated and added to freed.
+  answer: 0
+  hint_levels:
+  - Check whether 1000 is in `freed` when `status` is computed.
+  - Check `len(allocated)` after `allocated.remove(1000)`.
+  - "`status` is `\"use-after-free\"` and `len(allocated)` is `0`."
+- id: st05
+  type: try
+  title: Prevent a memory leak before exit
+  task: Add a line to free block `2000` so the leak count prints `leaked=0`.
+  starter: |
+    live = {1000: 16, 2000: 32}
+    del live[1000]
+    print(f"leaked={len(live)}")
+  check:
+    stdout_line: "leaked=0"
+- id: st06
+  type: fix
+  title: Detect double-free safely
+  task: |
+    `apply_free(live, freed, ptr)` models `free(ptr)`:
+    - If `ptr is None` (`free(NULL)` in C is a safe no-op), return `"noop"`.
+    - If `ptr in live`, remove it from `live`, add it to `freed`, and return `"ok"`.
+    - If `ptr in freed`, return `"double-free"`.
+    - Otherwise return `"invalid"`.
+    Fix the bug where `ptr in freed` is never checked properly and `None` returns `"invalid"`.
+  starter: |
+    def apply_free(live, freed, ptr):
+        if ptr in live:
+            live.remove(ptr)
+            freed.add(ptr)
+            return "ok"
+        return "invalid"
+  solution: |
+    def apply_free(live, freed, ptr):
+        if ptr is None:
+            return "noop"
+        if ptr in live:
+            live.remove(ptr)
+            freed.add(ptr)
+            return "ok"
+        if ptr in freed:
+            return "double-free"
+        return "invalid"
+  tests: |
+    live, freed = {100, 200}, set()
+    assert apply_free(live, freed, None) == "noop"
+    assert apply_free(live, freed, 100) == "ok"
+    assert apply_free(live, freed, 100) == "double-free"
+    assert apply_free(live, freed, 999) == "invalid"
+    assert live == {200} and freed == {100}
+  hint_levels:
+  - Handle `ptr is None` first and return `"noop"`.
+  - After checking `ptr in live`, check `ptr in freed` and return `"double-free"`.
+  - Any other pointer falls through to return `"invalid"`.
+  explanation: In C, `free(NULL)` is defined as a safe no-op, whereas freeing an already-freed pointer is a double-free error.
+- id: st07
+  type: read
+  title: Setting pointers to NULL after free
+  body: |
+    A simple defensive habit in C is setting `ptr = NULL;` immediately after `free(ptr);`.
+    Because `free(NULL)` is guaranteed to do nothing, an accidental second `free(ptr)` becomes harmless instead of corrupting the heap.
+- id: st08
+  type: predict
+  title: Nulling a pointer prevents double-free
+  code: |
+    live = {500}
+    ptr = 500
+    live.remove(ptr)
+    ptr = None
+    second_free = "noop" if ptr is None else "double-free"
+    print(ptr, second_free)
+  choices:
+  - text: None noop
+    why: Setting ptr to None after freeing makes a second free a safe noop.
+  - text: 500 double-free
+    why: ptr was reassigned to None before the check.
+  - text: None double-free
+    why: When ptr is None, the condition evaluates to "noop".
+  - text: 500 noop
+    why: ptr is None, not 500.
+  answer: 0
+  hint_levels:
+  - What value does `ptr` hold after `ptr = None`?
+  - Which branch of the conditional runs when `ptr is None`?
+  - Output is `None noop`.
+- id: st09
+  type: parsons
+  title: Audit a heap event log
+  task: Arrange all lines to track allocations and frees and print the number of leaked blocks.
+  lines:
+  - live = set()
+  - live.add(100)
+  - live.add(200)
+  - live.remove(100)
+  - print(len(live))
+  expected_stdout: "1"
+  accepted_orders:
+  - [0, 2, 1, 3, 4]
+  - [0, 1, 3, 2, 4]
+  hint_levels:
+  - Initialize `live = set()` first.
+  - Add 100 before removing 100, and also add 200.
+  - Print `len(live)` last (only 200 remains).
+- id: st10
+  type: code
+  title: Audit an allocation trace for memory bugs
+  task: |
+    Write `audit_heap(events)` where `events` is a list of `(op, ptr)` tuples:
+    - "`(\"malloc\", ptr)`: marks `ptr` as live (and removes it from freed if reused)."
+    - "`(\"read\", ptr)` or `(\"write\", ptr)`: if `ptr` is not live, record `\"use-after-free\"` if `ptr` was previously freed, else `\"invalid-access\"`."
+    - "`(\"free\", ptr)`: if `ptr` is `None`, ignore; if `ptr` is live, move it to freed; if `ptr` is in freed, record `\"double-free\"`; else record `\"invalid-free\"`."
+    Return a dict `{"errors": errors_list, "leaked": sorted(live)}`.
+  exercise: exercises/practice.py
+  function: audit_heap
+  test_class: AuditHeap
+  hint_levels:
+  - "Keep two sets: `live` and `freed`, plus a list `errors`."
+  - For `malloc`, add `ptr` to `live` and `freed.discard(ptr)`.
+  - 'At the end, return `{"errors": errors, "leaked": sorted(live)}`.'
+  explanation: Tracking `live` and `freed` sets models how tools like AddressSanitizer detect use-after-free, double-free, and leaks in O(n) time.
+- id: st11
+  type: read
+  title: First-fit heap allocation
+  body: |
+    Real allocators carve blocks out of a free list.
+    A **first-fit** allocator scans free `(start, size)` blocks in order, picks the first block with `size >= requested`, returns its `start` address, and shrinks or removes that free block.
+    If no block is large enough, `malloc` returns `NULL` (`None`).
+- id: st12
+  type: predict
+  title: First-fit block selection
+  code: |
+    free_blocks = [(0, 16), (32, 64), (128, 32)]
+    need = 24
+    chosen = None
+    for idx, (start, size) in enumerate(free_blocks):
+        if size >= need:
+            chosen = start
+            free_blocks[idx] = (start + need, size - need)
+            break
+    print(chosen, free_blocks[1])
+  choices:
+  - text: 32 (56, 40)
+    why: The first block (size 16) is too small; block (32, 64) fits 24 bytes, leaving (56, 40).
+  - text: 0 (24, 0)
+    why: Block (0, 16) has size 16 < 24, so it cannot satisfy need=24.
+  - text: 128 (32, 64)
+    why: First-fit stops at the first block that fits, which is (32, 64).
+  - text: 32 (32, 40)
+    why: "The remaining free space starts after the allocated 24 bytes: 32 + 24 = 56."
+  answer: 0
+  hint_levels:
+  - Check which block in `free_blocks` first satisfies `size >= 24`.
+  - Compute `start + 24` and `size - 24` for `(32, 64)`.
+  - "`chosen` is 32 and the updated entry is `(56, 40)`."
+- id: st13
+  type: code
+  title: First-fit heap allocator
+  task: |
+    Write `first_fit_alloc(free_blocks, size)` where `free_blocks` is a list of `(start, length)` tuples and `size` is a positive integer.
+    Find the first block with `length >= size`.
+    If found, return `(start, new_free_blocks)` where `new_free_blocks` is a new list with that block replaced by `(start + size, length - size)` if `length > size`, or removed if `length == size`.
+    If no block fits, return `(None, list(free_blocks))`. Do not mutate `free_blocks`.
+  exercise: exercises/practice.py
+  function: first_fit_alloc
+  test_class: FirstFitAlloc
+  hint_levels:
+  - Make a copy `result = list(free_blocks)` so the input is not mutated.
+  - Scan `for idx, (start, length) in enumerate(result):` for `length >= size`.
+  - If `length == size`, delete `result[idx]`; else replace it with `(start + size, length - size)`, and return `(start, result)`.
+  explanation: Scanning the free list takes O(k) time for k free blocks and cleanly handles exact fits (removing the block) and partial fits (splitting it).
+- id: st14
+  type: read
+  title: Finding bugs with AddressSanitizer
+  body: |
+    Memory bugs often appear to "work" until they fail mysteriously in production.
+    Compiling with `cc -fsanitize=address -g` enables **AddressSanitizer (ASan)**, which immediately aborts with a stack trace on buffer overflows, use-after-free, double-free, and leaks.
+- id: st15
+  type: predict
+  title: Handling malloc failure (NULL)
+  code: |
+    def alloc_bytes(available, req):
+        if req > available:
+            return None
+        return 4096
+
+    ptr = alloc_bytes(1024, 2048)
+    print("oom" if ptr is None else f"ptr={ptr}")
+  choices:
+  - text: oom
+    why: Requesting 2048 bytes when only 1024 are available returns None, printing oom.
+  - text: ptr=4096
+    why: 2048 > 1024 triggers the failure branch returning None.
+  - text: None
+    why: The ternary prints "oom" when ptr is None.
+  - text: ptr=None
+    why: The else branch only runs when ptr is not None.
+  answer: 0
+  hint_levels:
+  - Compare `req` (2048) and `available` (1024).
+  - "`alloc_bytes` returns `None`."
+  - The ternary selects `"oom"`.
+- id: st16
+  type: terminal
+  title: "At home: catch a heap bug with AddressSanitizer"
+  guide: handson.md
+  check: Compile a small C program with -fsanitize=address, observe ASan catch a use-after-free, then fix it so it exits 0.
+- id: st17
+  type: explain
+  title: Explain memory leak vs use-after-free
+  prompt: Write 2-4 English sentences explaining the difference between a memory leak and a use-after-free bug, and why AddressSanitizer helps during development.
+  rubric:
+  - Define memory leak as allocating heap memory and failing to free it.
+  - Define use-after-free as reading or writing through a pointer after its memory was freed.
+  - Explain that AddressSanitizer instruments memory accesses to catch these bugs immediately with a stack trace.
+  model_answer: A memory leak happens when a program allocates heap memory with malloc and never frees it, wasting RAM over time. A use-after-free happens when code reads or writes through a dangling pointer after free has already released that block, which can corrupt data or crash. Compiling with AddressSanitizer (-fsanitize=address) tracks allocations and immediately reports these bugs with a stack trace.
+- id: st18
+  type: boss
+  title: "Unit challenge: malloc, free, and memory bugs"
+  time_limit_minutes: 15
+  pass_rule: Answer at least 4 of 5 predict questions and pass the coding exercises.
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  - st10
+  - st13
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st12
+  - st15
+  vocab: true

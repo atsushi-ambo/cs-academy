@@ -1,0 +1,365 @@
+unit: s7.m01.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Fail fast with circuit breakers
+  body: |
+    When a downstream service hangs or returns errors, waiting for long timeouts ties up caller threads and spreads the outage upstream.
+    A **circuit breaker** watches recent outcomes: it starts **closed**, trips **open** to **fail fast** once consecutive failures reach a threshold, and moves to **half-open** after a cooldown to test whether a probe request succeeds.
+- id: st02
+  type: read
+  title: Contain blast radius with bulkheads
+  body: |
+    If every downstream integration shares one thread or connection pool, one slow service can consume every slot and starve healthy features.
+    A **bulkhead** assigns separate capacity limits per dependency so saturation in `payments` never blocks `catalog` calls.
+- id: st03
+  type: predict
+  title: Trace a circuit breaker trip and recovery
+  code: |
+    state = "closed"
+    fails = 0
+    opened_at = 0
+    for ts, ok in [(1, False), (2, False), (3, True), (9, True)]:
+        if state == "open" and ts - opened_at >= 5:
+            state = "half_open"
+        if state == "open":
+            continue
+        if ok:
+            fails = 0
+            state = "closed"
+        else:
+            fails += 1
+            if fails >= 2:
+                state = "open"
+                opened_at = ts
+    print(state, fails)
+  answer: 2
+  choices:
+  - text: open 2
+    why: At timestamp 9, the 5-second cooldown has passed, so the breaker probes in half_open and closes.
+  - text: half_open 0
+    why: Because the probe at timestamp 9 returns True, the breaker moves from half_open back to closed.
+  - text: closed 0
+    why: Two failures trip it open at ts=2, ts=3 is skipped, and ts=9 probes after cooldown and closes.
+  - text: closed 1
+    why: A successful probe resets consecutive failures to 0.
+  hint_levels:
+  - Follow state at each timestamp (1, 2, 3, and 9).
+  - At ts=2, fails reaches 2 so state becomes open with opened_at=2; ts=3 is skipped.
+  - At ts=9, 9 - 2 >= 5 moves state to half_open, and ok=True resets fails=0 and state="closed".
+- id: st04
+  type: try
+  title: Trip the circuit breaker at a lower threshold
+  task: Change failure_threshold from 5 to 2 so two failures trip the breaker and print open.
+  starter: |
+    failure_threshold = 5
+    fails = 0
+    state = "closed"
+    for ok in [False, False]:
+        fails = 0 if ok else fails + 1
+        if fails >= failure_threshold:
+            state = "open"
+    print(state)
+  check:
+    stdout_line: open
+- id: st05
+  type: code
+  title: Implement a timestamped circuit breaker simulator
+  task: |
+    Write evaluate_circuit_breaker(events, failure_threshold, cooldown_seconds).
+    events is a list of (timestamp, ok) tuples in non-decreasing timestamp order.
+    Validate failure_threshold >= 1 and cooldown_seconds >= 0 (raise ValueError otherwise).
+    Start in "closed" with 0 consecutive failures.
+    - Before each event, if state == "open" and timestamp - opened_at >= cooldown_seconds, move to "half_open".
+    - If state == "open", increment rejected and skip the call.
+    - Otherwise increment allowed: if ok is True, reset consecutive failures to 0 and set state = "closed".
+      If ok is False while "half_open", re-open immediately (state = "open", opened_at = timestamp).
+      If ok is False while "closed", increment consecutive failures and trip to "open" (opened_at = timestamp) when reaching failure_threshold.
+    Return (final_state, allowed_count, rejected_count).
+  exercise: exercises/practice.py
+  function: evaluate_circuit_breaker
+  test_class: EvaluateCircuitBreaker
+  hint_levels:
+  - Check cooldown expiration before deciding whether to reject an open circuit.
+  - A failure in half_open trips back to open immediately without waiting for failure_threshold again.
+  - Return (state, allowed, rejected).
+- id: st06
+  type: predict
+  title: Half-open probe failure re-opens immediately
+  code: |
+    state = "half_open"
+    opened_at = 0
+    for ts, ok in [(10, False), (13, True)]:
+        if state == "open" and ts - opened_at >= 5:
+            state = "half_open"
+        if state == "open":
+            print(ts, "skip")
+            continue
+        if not ok and state == "half_open":
+            state = "open"
+            opened_at = ts
+            print(ts, state)
+  answer: 0
+  choices:
+  - text: |-
+      10 open
+      13 skip
+    why: The failed probe at ts=10 re-opens the circuit with opened_at=10, so ts=13 is within cooldown and skipped.
+  - text: |-
+      10 open
+      13 open
+    why: While open and within cooldown (13 - 10 < 5), the call at ts=13 prints skip.
+  - text: |-
+      10 half_open
+      13 skip
+    why: A failed half-open probe transitions immediately to open.
+  - text: 10 open
+    why: The loop also processes ts=13 and prints 13 skip.
+  hint_levels:
+  - At ts=10, ok is False while state is half_open, so state becomes open and opened_at becomes 10.
+  - At ts=13, 13 - 10 is 3, which is less than 5, so state stays open.
+  - Open state prints "13 skip" and continues.
+- id: st07
+  type: fix
+  title: Enforce strict bulkhead slot limits
+  task: |
+    Fix can_acquire_bulkhead(active_counts, limits, dependency).
+    active_counts and limits map dependency names to integer counts/capacities.
+    Return True and increment active_counts[dependency] only if active_counts[dependency] is strictly less than limits[dependency].
+    Otherwise leave active_counts unchanged and return False.
+  starter: |
+    def can_acquire_bulkhead(active_counts, limits, dependency):
+        if active_counts[dependency] > limits[dependency]:
+            return False
+        active_counts[dependency] += 1
+        return True
+  solution: |
+    def can_acquire_bulkhead(active_counts, limits, dependency):
+        if active_counts[dependency] >= limits[dependency]:
+            return False
+        active_counts[dependency] += 1
+        return True
+  tests: |
+    active = {"payments": 2, "search": 0}
+    limits = {"payments": 2, "search": 1}
+    assert can_acquire_bulkhead(active, limits, "payments") is False
+    assert active["payments"] == 2
+    assert can_acquire_bulkhead(active, limits, "search") is True
+    assert active["search"] == 1
+    assert can_acquire_bulkhead(active, limits, "search") is False
+  hint_levels:
+  - Notice what happens when active_counts[dependency] equals limits[dependency].
+  - Using > lets one extra caller enter a pool that is already at capacity.
+  - Change > to >= so full bulkhead pools reject immediately.
+  explanation: |-
+    A pool whose active count equals its limit has zero remaining slots and must reject new acquisitions.
+    Checking >= and updating the dictionary both run in O(1) time and O(1) space.
+- id: st08
+  type: read
+  title: Jittered retries and retry budgets
+  body: |
+    Synchronized clients using plain exponential backoff retry at the exact same instants, creating a **thundering herd** that knocks a recovering server back down.
+    **Full jitter** chooses a delay uniformly inside `[0, min(max_delay, base_delay * (2 ** attempt))]`. A **retry budget** further caps total retries across all traffic (for instance, at most 20% of requests) so retries never amplify an outage.
+- id: st09
+  type: predict
+  title: Bulkhead isolates healthy services from a saturated pool
+  code: |
+    limits = {"payments": 2, "catalog": 2}
+    active = {"payments": 2, "catalog": 0}
+    results = []
+    for svc in ["payments", "catalog", "catalog"]:
+        if active[svc] < limits[svc]:
+            active[svc] += 1
+            results.append((svc, "ok"))
+        else:
+            results.append((svc, "rejected"))
+    print(results)
+  answer: 1
+  choices:
+  - text: "[('payments', 'rejected'), ('catalog', 'rejected'), ('catalog', 'rejected')]"
+    why: Bulkheads give catalog its own pool of 2 slots, unaffected by payments saturation.
+  - text: "[('payments', 'rejected'), ('catalog', 'ok'), ('catalog', 'ok')]"
+    why: payments is full at 2/2 so it rejects, while catalog has 2 free slots and accepts both calls.
+  - text: "[('payments', 'ok'), ('catalog', 'ok'), ('catalog', 'ok')]"
+    why: active['payments'] is already 2, equal to its limit of 2, so payments is rejected.
+  - text: "[('payments', 'rejected'), ('catalog', 'ok'), ('catalog', 'rejected')]"
+    why: catalog starts at 0 and has limit 2, so both catalog calls fit.
+  hint_levels:
+  - Check active[svc] < limits[svc] independently for each service name.
+  - payments starts at 2 < 2 (False), so it records rejected.
+  - catalog starts at 0 < 2, then 1 < 2, so both catalog calls record ok.
+- id: st10
+  type: parsons
+  title: Compute deterministic full-jitter delays
+  task: Order the lines to compute capped full-jitter delays across three retry attempts and print the rounded list.
+  lines:
+  - base, cap = 1, 6
+  - units = [0.5, 0.5, 0.5]
+  - delays = []
+  - 'for attempt in range(3):'
+  - '    upper = min(cap, base * (2 ** attempt))'
+  - '    delays.append(round(units[attempt] * upper, 2))'
+  - print(delays)
+  expected_stdout: '[0.5, 1.0, 2.0]'
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  hint_levels:
+  - Initialize base/cap, units, and delays before the loop.
+  - Compute upper with min(cap, base * (2 ** attempt)) before scaling by units[attempt].
+  - Print delays after the loop completes.
+- id: st11
+  type: code
+  title: Isolate dependency pools with a bulkhead dispatcher
+  task: |
+    Write bulkhead_dispatch(requests, pool_limits).
+    pool_limits maps service names to non-negative integer concurrency limits.
+    requests is a list of (action, service) tuples where action is "acquire" or "release".
+    Validate that service is in pool_limits (raise KeyError otherwise) and action is valid (raise ValueError otherwise).
+    - On "acquire": if active[service] < pool_limits[service], increment active[service] and accepted; else increment rejected.
+    - On "release": decrement active[service] if active[service] > 0.
+    Return {"accepted": accepted, "rejected": rejected, "active": active}. Keep pool_limits unchanged.
+  exercise: exercises/practice.py
+  function: bulkhead_dispatch
+  test_class: BulkheadDispatch
+  hint_levels:
+  - Initialize a fresh active dict with 0 for every key in pool_limits so pool_limits is not mutated.
+  - Check service membership in pool_limits before handling acquire or release.
+  - Clamp release at 0 so active counts never turn negative.
+- id: st12
+  type: predict
+  title: Calculate capped full-jitter delay bounds
+  code: |
+    upper = min(5, 1 * (2 ** 3))
+    jittered = 0.25 * upper
+    print(upper, jittered)
+  answer: 3
+  choices:
+  - text: 8 2.0
+    why: min(5, 8) caps the upper bound at 5 before multiplying by 0.25.
+  - text: 5 5.0
+    why: Multiplying the cap 5 by jitter unit 0.25 yields 1.25.
+  - text: 6 1.5
+    why: 2 ** 3 is 8, which min(5, 8) caps to 5.
+  - text: 5 1.25
+    why: 1 * (2 ** 3) is 8, capped to 5, and 0.25 * 5 is 1.25.
+  hint_levels:
+  - Evaluate 2 ** 3 first (8).
+  - Apply min(5, 8) to get upper = 5.
+  - Multiply 0.25 * 5 to get 1.25.
+- id: st13
+  type: fix
+  title: Cap exponential backoff before applying jitter
+  task: |
+    Fix full_jitter_delay(attempt, base_delay, max_delay, rand_unit).
+    Return rand_unit * min(max_delay, base_delay * (2 ** attempt)).
+  starter: |
+    def full_jitter_delay(attempt, base_delay, max_delay, rand_unit):
+        return rand_unit * base_delay * (2 ** attempt)
+  solution: |
+    def full_jitter_delay(attempt, base_delay, max_delay, rand_unit):
+        return rand_unit * min(max_delay, base_delay * (2 ** attempt))
+  tests: |
+    assert full_jitter_delay(0, 1, 5, 0.5) == 0.5
+    assert full_jitter_delay(3, 1, 5, 0.5) == 2.5
+    assert full_jitter_delay(10, 1, 5, 1.0) == 5.0
+  hint_levels:
+  - Check what the starter returns when attempt is large (like 3 or 10).
+  - Without min(max_delay, ...), delays grow past max_delay.
+  - Wrap base_delay * (2 ** attempt) in min(max_delay, ...).
+  explanation: |-
+    Capping the exponential ceiling with max_delay before multiplying by rand_unit ensures every jittered sleep stays bounded in [0, max_delay].
+    The calculation uses O(1) time and O(1) space.
+- id: st14
+  type: predict
+  title: Enforce a system-wide retry budget
+  code: |
+    budget = 2
+    retries_used = 0
+    outcomes = []
+    for can_retry in [True, True, True]:
+        if can_retry and retries_used < budget:
+            retries_used += 1
+            outcomes.append("retry")
+        else:
+            outcomes.append("dropped")
+    print(outcomes)
+  answer: 0
+  choices:
+  - text: "['retry', 'retry', 'dropped']"
+    why: The first two retries consume the budget of 2, so the third retry is dropped.
+  - text: "['retry', 'retry', 'retry']"
+    why: retries_used < budget turns False on the third iteration once retries_used reaches 2.
+  - text: "['retry', 'dropped', 'dropped']"
+    why: Budget is 2, allowing two retries before dropping the third.
+  - text: "['dropped', 'dropped', 'dropped']"
+    why: retries_used starts at 0, which is less than budget 2.
+  hint_levels:
+  - Track retries_used starting at 0 with budget = 2.
+  - Iterations 1 and 2 satisfy retries_used < 2 and append "retry".
+  - On iteration 3, retries_used is 2, so it falls into else and appends "dropped".
+- id: st15
+  type: code
+  title: Build a validated full-jitter retry schedule
+  task: |
+    Write jittered_retry_schedule(base_delay, max_delay, max_attempts, rand_units).
+    Validate base_delay > 0 and max_delay >= base_delay, max_attempts >= 1, len(rand_units) >= max_attempts,
+    and every used rand_units[i] is in [0.0, 1.0] (raise ValueError on invalid inputs).
+    For attempt in range(max_attempts), compute cap = min(max_delay, base_delay * (2 ** attempt))
+    and append round(rand_units[attempt] * cap, 3).
+    Return the list of delays.
+  exercise: exercises/practice.py
+  function: jittered_retry_schedule
+  test_class: JitteredRetrySchedule
+  hint_levels:
+  - Validate delay bounds, max_attempts, and rand_units length before looping.
+  - Also check 0.0 <= unit <= 1.0 for each rand_units[attempt].
+  - Use round(unit * min(max_delay, base_delay * (2 ** attempt)), 3).
+- id: st16
+  type: terminal
+  title: Simulate circuit breakers and jitter in a terminal
+  guide: handson.md
+  check: Optional and ungraded. Compare your terminal output with the guide.
+- id: st17
+  type: explain
+  title: Explain how circuit breakers, bulkheads, and jitter work together
+  prompt: In two to four English sentences, explain how circuit breakers, bulkheads, and jittered retries with a retry budget each prevent cascading failures.
+  rubric:
+  - Explain that a circuit breaker fails fast once failures pass a threshold and probes recovery via half-open state.
+  - Explain that bulkheads isolate pools per dependency so one slow downstream cannot starve others.
+  - Explain that full jitter and a retry budget spread out retry waves and cap total retry amplification.
+  model_answer: A circuit breaker stops calling a failing dependency once consecutive failures cross a threshold, failing fast until a cooldown probe succeeds in half-open state. Bulkheads partition worker or connection pools per dependency so saturation in one downstream service cannot starve unrelated features, while full-jitter retries and retry budgets spread out recovery traffic and prevent thundering herds.
+- id: st18
+  type: boss
+  title: Engineer resilient service clients
+  time_limit_minutes: 15
+  draws_from:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  - st05
+  - st11
+  pass_rule: Answer at least four of five predict questions correctly and pass the circuit breaker and bulkhead implementations.
+review_cards:
+  from_steps:
+  - st03
+  - st06
+  - st09
+  - st12
+  - st14
+  vocab: true

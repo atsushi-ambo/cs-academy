@@ -1,0 +1,2 @@
+- find: 'entities = {"users", "orders"}'
+  replace: 'entities = {"users", "orders", "coupons"}'

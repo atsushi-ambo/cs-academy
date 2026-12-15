@@ -1,0 +1,315 @@
+# Play sequence for Monotonic stack.
+unit: s2.m08.u04
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Next greater element in O(n)"
+    body: |
+      Finding the next greater element to the right of every item with nested
+      loops takes `O(n^2)`. A **monotonic decreasing stack** keeps indices whose
+      answer we have not found yet, ordered from largest value (bottom) to
+      smallest value (top).
+
+      When a new element `nums[i]` is larger than `nums[stack[-1]]`, it is the
+      **first** greater element for that waiting index! Pop it, record its
+      answer, and repeat until the stack is empty or its top is `>= nums[i]`.
+
+  - id: st02
+    type: try
+    title: "Find next greater elements"
+    starter: |
+      nums = [2, 1, 5, 3, 4]
+      ans = [-1] * len(nums)
+      stack = []
+      for i, x in enumerate(nums):
+          while stack and nums[stack[-1]] < x:
+              ans[stack.pop()] = x
+          stack.append(i)
+      print(ans)
+    task: "Run the code. Then change the last element 4 to 6 so 5 also gets a next greater element and the output is [5, 5, 6, 6, -1]."
+    check: {stdout_line: "[5, 5, 6, 6, -1]"}
+
+  - id: st03
+    type: predict
+    title: "What stays on the monotonic stack?"
+    code: |
+      nums = [4, 2, 5, 3, 1]
+      stack = []
+      for i, x in enumerate(nums):
+          while stack and nums[stack[-1]] < x:
+              stack.pop()
+          stack.append(i)
+      print([nums[i] for i in stack])
+    choices:
+      - text: "[5, 3, 1]"
+        why: "Correct. 5 pops both 2 and 4; then 3 and 1 are smaller, so [5, 3, 1] remain in decreasing order."
+      - text: "[4, 5, 3, 1]"
+        why: "5 is greater than 4, so 4 is popped when 5 arrives."
+      - text: "[1, 3, 5]"
+        why: "The stack stores values in monotonic decreasing order from bottom to top."
+      - text: "[5]"
+        why: "3 and 1 are smaller than 5 and 3 respectively, so they are pushed without popping."
+    answer: 0
+    hint_levels:
+      - "Push 4 -> [4]; push 2 -> [4, 2]."
+      - "5 pops 2 and 4 -> [5]."
+      - "3 and 1 are each smaller than the top, leaving [5, 3, 1]."
+
+  - id: st04
+    type: read
+    title: "Why store indices instead of values?"
+    body: |
+      Always push **indices** onto a monotonic stack, not raw values:
+
+      - You can still read the value via `nums[idx]`.
+      - You immediately know the **distance** (`i - idx`) for problems like
+        **Daily Temperatures** or rectangle widths in a **histogram**.
+      - You know exactly where to write `ans[idx]`.
+
+  - id: st05
+    type: predict
+    title: "Days until a warmer temperature"
+    code: |
+      temps = [70, 68, 72, 69, 75]
+      wait = [0] * len(temps)
+      stack = []
+      for i, t in enumerate(temps):
+          while stack and temps[stack[-1]] < t:
+              prev = stack.pop()
+              wait[prev] = i - prev
+          stack.append(i)
+      print(wait)
+    choices:
+      - text: "[2, 1, 2, 1, 0]"
+        why: "Correct. Day 0 (70) waits 2 days for 72; day 1 (68) waits 1 day; day 2 (72) waits 2 days for 75; day 3 (69) waits 1 day; day 4 waits 0."
+      - text: "[2, 1, 1, 1, 0]"
+        why: "Day 2 (72) is warmer than day 3 (69), so day 2 waits 2 days until day 4 (75)."
+      - text: "[72, 72, 75, 75, 0]"
+        why: "wait stores index differences i - prev (days to wait), not the temperatures themselves."
+      - text: "[1, 1, 2, 1, 0]"
+        why: "Day 0 (70) is warmer than day 1 (68), so it waits 2 days for day 2 (72)."
+    answer: 0
+    hint_levels:
+      - "Check each day's first strictly warmer day to its right."
+      - "70->72 (+2), 68->72 (+1), 72->75 (+2), 69->75 (+1), 75->none (0)."
+      - "It prints: [2, 1, 2, 1, 0]."
+
+  - id: st06
+    type: parsons
+    title: "Compute next smaller element"
+    task: "Arrange the lines to compute the next smaller element to the right of each item in [5, 3, 4, 2] and print the result."
+    lines:
+      - "nums = [5, 3, 4, 2]"
+      - "ans, stack = [-1] * len(nums), []"
+      - "for i, x in enumerate(nums):"
+      - "    while stack and nums[stack[-1]] > x:"
+      - "        ans[stack.pop()] = x"
+      - "    stack.append(i)"
+      - "print(ans)"
+    expected_stdout: "[3, 2, 2, -1]"
+    hint_levels:
+      - "Initialize nums, ans, and stack before the loop."
+      - "Pop while the top value is greater than x, record x in ans, then push i."
+      - "Print ans after the loop."
+
+  - id: st07
+    type: read
+    title: "Amortized O(n) analysis"
+    body: |
+      Although there is a `while` loop inside the `for` loop, each index `0..n-1`
+      is pushed onto the stack **exactly once** and popped **at most once**.
+      Therefore, the total number of stack pushes and pops across the entire
+      algorithm is at most `2n`—strictly `O(n)` time and `O(n)` space.
+
+  - id: st08
+    type: predict
+    title: "Counting total pops across the whole array"
+    code: |
+      nums = [10, 8, 6, 4, 12]
+      stack = []
+      pops = 0
+      for i, x in enumerate(nums):
+          while stack and nums[stack[-1]] < x:
+              stack.pop()
+              pops += 1
+          stack.append(i)
+      print(pops, len(stack))
+    choices:
+      - text: "4 1"
+        why: "Correct. 10, 8, 6, 4 all sit on the stack until 12 pops all 4 of them, leaving only index 4 (value 12)."
+      - text: "3 2"
+        why: "12 is greater than 10 as well, so all 4 earlier elements are popped."
+      - text: "5 0"
+        why: "12 itself is pushed after the while loop, so 1 item remains on the stack."
+      - text: "4 5"
+        why: "Each pop removes an item from the stack, leaving only 1 item."
+    answer: 0
+    hint_levels:
+      - "10, 8, 6, 4 are decreasing, so none of them pop anything."
+      - "When 12 arrives, it is larger than 4, 6, 8, and 10 -> 4 pops."
+      - "Then 12 is pushed, so len(stack) is 1. Prints: 4 1."
+
+  - id: st09
+    type: predict
+    title: "Sentinel 0 in largest rectangle in a histogram"
+    code: |
+      heights = [2, 1, 5, 6, 2, 3]
+      stack = []
+      best = 0
+      for i, h in enumerate(heights + [0]):
+          while stack and heights[stack[-1]] > h:
+              height = heights[stack.pop()]
+              left = stack[-1] + 1 if stack else 0
+              best = max(best, height * (i - left))
+          stack.append(i)
+      print(best)
+    choices:
+      - text: "10"
+        why: "Correct. Bars of height 5 and 6 at indices 2..3 form a rectangle of height 5 and width 2, giving area 10."
+      - text: "12"
+        why: "The bar of height 6 has width 1 (area 6), while height 5 spans indices 2..3 (area 10)."
+      - text: "8"
+        why: "Height 2 spans indices 2..5 (area 8), which is beaten by height 5 across indices 2..3 (area 10)."
+      - text: "6"
+        why: "Area 10 from indices 2..3 (height 5 * width 2) is larger than 6."
+    answer: 0
+    hint_levels:
+      - "Check rectangles formed by each bar height extending left and right until a shorter bar."
+      - "Height 6 -> width 1 (area 6). Height 5 -> width 2 (area 10). Height 2 -> width 4 (area 8)."
+      - "The maximum area is 10."
+
+  - id: st10
+    type: fix
+    title: "Fix strict vs non-strict comparison"
+    task: "next_warmer(temps) should return days until a STRICTLY warmer day (0 if none). Fix the comparison operator so equal temperatures do not trigger a pop."
+    starter: |
+      def next_warmer(temps):
+          ans = [0] * len(temps)
+          stack = []
+          for i, t in enumerate(temps):
+              while stack and temps[stack[-1]] <= t:
+                  prev = stack.pop()
+                  ans[prev] = i - prev
+              stack.append(i)
+          return ans
+    tests: |
+      assert next_warmer([70, 70, 75]) == [2, 1, 0]
+      assert next_warmer([80, 80, 80]) == [0, 0, 0]
+      assert next_warmer([73, 74, 75, 71, 69, 72, 76, 73]) == [1, 1, 4, 2, 1, 1, 0, 0]
+    solution: |
+      def next_warmer(temps):
+          ans = [0] * len(temps)
+          stack = []
+          for i, t in enumerate(temps):
+              while stack and temps[stack[-1]] < t:
+                  prev = stack.pop()
+                  ans[prev] = i - prev
+              stack.append(i)
+          return ans
+    explanation: "Using <= treats an equal temperature as warmer. Changing <= to < pops only when t is strictly greater than temps[stack[-1]]."
+    hint_levels:
+      - "Test [70, 70, 75]: is the second 70 strictly warmer than the first 70?"
+      - "<= pops on equal values, wrongly giving 1 instead of 2."
+      - "Change <= to < in the while condition."
+
+  - id: st11
+    type: read
+    title: "Choosing increasing vs decreasing"
+    body: |
+      A quick rule of thumb for choosing the stack order:
+
+      - **Next greater** (or **previous greater**): keep a **decreasing** stack
+        (pop when `new > top`).
+      - **Next smaller** (or **previous smaller**, histogram bars): keep an
+        **increasing** stack (pop when `new < top`).
+
+      Adding a trailing **sentinel** `0` in histogram problems flushes all
+      remaining bars cleanly without duplicating the pop logic after the loop.
+
+  - id: st12
+    type: predict
+    title: "Online stock span with a monotonic stack"
+    code: |
+      prices = [100, 80, 60, 70, 60, 75, 85]
+      stack = []  # (price, span)
+      spans = []
+      for p in prices:
+          span = 1
+          while stack and stack[-1][0] <= p:
+              span += stack.pop()[1]
+          stack.append((p, span))
+          spans.append(span)
+      print(spans)
+    choices:
+      - text: "[1, 1, 1, 2, 1, 4, 6]"
+        why: "Correct. 70 absorbs 60 (span 2); 75 absorbs 60, 70, 60 (span 4); 85 absorbs 75 and 80 (span 6)."
+      - text: "[1, 1, 1, 2, 1, 3, 6]"
+        why: "75 is >= 60, 70, and 60 (4 consecutive days including itself)."
+      - text: "[1, 1, 1, 2, 1, 4, 7]"
+        why: "100 > 85, so 85 stops at 100 and has span 6, not 7."
+      - text: "[1, 2, 3, 2, 3, 4, 6]"
+        why: "80 < 100 and 60 < 80, so their spans are each 1."
+    answer: 0
+    hint_levels:
+      - "Span is the count of consecutive days up to today with price <= today's price."
+      - "At 75: [60, 70, 60, 75] -> 4. At 85: [80, 60, 70, 60, 75, 85] -> 6."
+      - "It prints: [1, 1, 1, 2, 1, 4, 6]."
+
+  - id: st13
+    type: code
+    title: "Exercise 1: next greater elements"
+    exercise: exercises/practice.py
+    function: next_greater_elements
+    test_class: NextGreaterElements
+    hint_levels:
+      - "Initialize ans = [-1] * len(nums) and an empty stack of indices."
+      - "For each i, x in enumerate(nums), pop while stack and nums[stack[-1]] < x, setting ans[idx] = x."
+      - "Push i onto stack and return ans."
+
+  - id: st14
+    type: code
+    title: "Exercise 2: daily temperatures"
+    exercise: exercises/practice.py
+    function: daily_temperatures
+    test_class: DailyTemperatures
+    hint_levels:
+      - "Initialize wait = [0] * len(temps) and an empty stack of day indices."
+      - "While stack and temps[stack[-1]] < t, pop prev and set wait[prev] = i - prev."
+      - "Push i onto stack and return wait."
+
+  - id: st15
+    type: code
+    title: "Exercise 3: largest rectangle in a histogram"
+    exercise: exercises/practice.py
+    function: largest_rectangle_area
+    test_class: LargestRectangleArea
+    hint_levels:
+      - "Append a sentinel 0 when iterating: for i, h in enumerate(heights + [0]):."
+      - "While stack and heights[stack[-1]] > h, pop idx, compute left = stack[-1] + 1 if stack else 0, and update best = max(best, heights[idx] * (i - left))."
+      - "Push i onto stack and return best."
+
+  - id: st16
+    type: terminal
+    title: "Hands-on: latency spike analyzer"
+    guide: handson.md
+    check: "spikes.py runs and prints the next higher spike for each sample."
+
+  - id: st17
+    type: explain
+    prompt: "Explain why a monotonic stack runs in O(n) time despite having a while loop inside a for loop, and why we push indices rather than values."
+    rubric:
+      - proves each index is pushed once and popped at most once (<= 2n operations)
+      - explains how indices allow computing distances/widths and writing answers at the right position
+      - distinguishes monotonic decreasing vs increasing use cases
+
+  - id: st18
+    type: boss
+    title: "Mini boss: Monotonic Stack"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and all coding challenges pass"
+    draws_from: [st03, st05, st08, st09, st12, st10, st14, st15]
+
+review_cards:
+  from_steps: [st03, st05, st08, st09, st12]
+  vocab: true

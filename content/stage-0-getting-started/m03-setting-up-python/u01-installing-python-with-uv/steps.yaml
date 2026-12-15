@@ -1,0 +1,230 @@
+unit: s0.m03.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why use uv instead of system Python
+  body: |
+    Your computer often comes with a **system Python** used by the operating system.
+    Installing project tools into system Python can break OS scripts or cause version conflicts.
+
+    `uv` is a fast Python **package manager** and version manager.
+    With `uv python install 3.13`, `uv` downloads a clean Python 3.13 without touching system Python.
+- id: st02
+  type: predict
+  title: Reading a Python version string
+  code: |
+    version = "3.13.2"
+    major, minor, patch = version.split(".")
+    print(major, minor)
+  choices:
+  - text: 3 13
+    why: Splitting on "." gives ["3", "13", "2"], so major is 3 and minor is 13.
+  - text: 3 2
+    why: minor is the middle number (13), not the patch number (2).
+  - text: 13 2
+    why: major is the first number (3).
+  - text: 3.13 2
+    why: split(".") splits at every dot, producing three separate strings.
+  answer: 0
+  hint_levels:
+  - Split "3.13.2" on ".".
+  - major gets "3", minor gets "13", patch gets "2".
+  - print(major, minor) outputs 3 13.
+- id: st03
+  type: try
+  title: Pin Python 3.13
+  task: Change pinned to "3.13" so the script prints Python 3.13 ready.
+  starter: |
+    pinned = "3.11"
+    print("Python " + pinned + " ready")
+  check:
+    stdout_line: Python 3.13 ready
+- id: st04
+  type: read
+  title: Major, minor, and patch versions
+  body: |
+    Python versions have three numbers: **major version** (3), **minor version** (13), and **patch version** (2).
+    Be careful when comparing versions in code: comparing strings like `"3.9" > "3.13"` compares characters left to right, so `"9"` beats `"1"`!
+    Always convert each part to an integer first: `(3, 9) < (3, 13)`.
+- id: st05
+  type: predict
+  title: String vs integer version comparison
+  code: |
+    print("3.9" > "3.13", (3, 9) > (3, 13))
+  choices:
+  - text: True True
+    why: As integers, 9 is less than 13, so (3, 9) > (3, 13) is False.
+  - text: False False
+    why: As strings, "9" is greater than "1", so "3.9" > "3.13" is True.
+  - text: True False
+    why: String comparison compares "9" vs "1" (True), while tuple comparison compares 9 vs 13 (False).
+  - text: False True
+    why: String comparison is True and integer tuple comparison is False.
+  answer: 2
+  hint_levels:
+  - Compare "3.9" and "3.13" character by character at index 2 ('9' vs '1').
+  - Compare tuples (3, 9) and (3, 13) numerically (9 vs 13).
+  - The first expression is True and the second is False.
+- id: st06
+  type: parsons
+  title: Convert a version string to integers
+  task: Arrange the lines to convert "3.13.2" into a tuple of ints and print it.
+  lines:
+  - version = "3.13.2"
+  - parts = tuple(int(p) for p in version.split("."))
+  - print(parts)
+  expected_stdout: |
+    (3, 13, 2)
+- id: st07
+  type: fix
+  title: Fix version comparison to use integers
+  task: 'Return True if version_a is newer than version_b. Both are "major.minor.patch" strings. Example: is_newer("3.13.2", "3.9.8") returns True.'
+  starter: |
+    def is_newer(version_a, version_b):
+        return version_a > version_b
+  solution: |
+    def is_newer(version_a, version_b):
+        a = tuple(int(p) for p in version_a.split("."))
+        b = tuple(int(p) for p in version_b.split("."))
+        return a > b
+  tests: |
+    assert is_newer("3.13.2", "3.9.8") is True
+    assert is_newer("3.13.10", "3.13.2") is True
+    assert is_newer("3.12.0", "3.12.0") is False
+  hint_levels:
+  - Plain string comparison fails on "3.13.2" vs "3.9.8".
+  - Split each version on "." and convert each part with int().
+  - Compare the two tuples of integers with `a > b`.
+  explanation: Converting each dot-separated part to `int` ensures `13 > 9` and `10 > 2` compare numerically.
+- id: st08
+  type: read
+  title: Pinning versions with .python-version and uv.lock
+  body: |
+    When you run `uv python pin 3.13`, `uv` writes `3.13` to a **version pin** file named `.python-version`.
+    When you add packages, `uv` records exact versions in a **lockfile** (`uv.lock`) so the project is **reproducible** on any teammate's laptop.
+    Running `uv run --locked python ...` guarantees the exact locked versions are used.
+- id: st09
+  type: predict
+  title: Stripping a .python-version file
+  code: |
+    raw = "  3.13 \n"
+    pinned = raw.strip()
+    print(len(pinned), pinned)
+  choices:
+  - text: 4 3.13
+    why: strip() removes leading spaces and the trailing newline, leaving 4 characters "3.13".
+  - text: 7 3.13
+    why: strip() removes the whitespace before len() is called.
+  - text: 5 3.13
+    why: '3.13 has 4 characters: 3, ., 1, 3.'
+  - text: 4 3.13.0
+    why: strip() does not add ".0".
+  answer: 0
+  hint_levels:
+  - What does raw.strip() return?
+  - It returns "3.13", which has 4 characters.
+  - Output is 4 3.13.
+- id: st10
+  type: code
+  title: Check minimum Python version
+  exercise: exercises/practice.py
+  function: meets_min_version
+  test_class: MeetsMinVersion
+  hint_levels:
+  - Split both strings on "." and convert each piece to int.
+  - Pad the shorter list with 0 so "3.13" and "3.13.0" have the same length.
+  - Compare tuple(inst_parts) >= tuple(min_parts).
+- id: st11
+  type: predict
+  title: Prefix matching without false matches
+  code: |
+    prefix = "3.1"
+    for v in ["3.1.4", "3.13.0"]:
+        print(v == prefix or v.startswith(prefix + "."))
+  choices:
+  - text: "True\nTrue"
+    why: '3.13.0 does not start with 3.1., so the second line is False.'
+  - text: "True\nFalse"
+    why: '3.1.4 starts with 3.1., while 3.13.0 does not.'
+  - text: "False\nFalse"
+    why: '3.1.4 starts with 3.1.'
+  - text: "False\nTrue"
+    why: '3.1.4 matches and 3.13.0 does not.'
+  answer: 1
+  hint_levels:
+  - Check whether "3.1.4" starts with "3.1.".
+  - Check whether "3.13.0" starts with "3.1." (notice the dot).
+  - First prints True, second prints False.
+- id: st12
+  type: read
+  title: Selecting the best installed Python
+  body: |
+    When `.python-version` says `3.13`, `uv` looks for installed Python versions matching `3.13` (such as `3.13.2` or `3.13.10`) and picks the newest patch release.
+    Checking `v == prefix or v.startswith(prefix + ".")` prevents `3.1` from matching `3.13.0`.
+- id: st13
+  type: predict
+  title: Finding the newest patch with max
+  code: |
+    versions = ["3.13.2", "3.13.10", "3.13.1"]
+    best = max(versions, key=lambda v: tuple(int(p) for p in v.split(".")))
+    print(best)
+  choices:
+  - text: 3.13.2
+    why: With the integer tuple key, (3, 13, 10) is larger than (3, 13, 2).
+  - text: 3.13.10
+    why: Numeric comparison ranks 10 above 2 and 1.
+  - text: 3.13.1
+    why: 1 is the smallest patch number.
+  - text: (3, 13, 10)
+    why: max() returns the original string from versions, not the key tuple.
+  answer: 1
+  hint_levels:
+  - The key function converts each string to (3, 13, 2), (3, 13, 10), and (3, 13, 1).
+  - max() picks the element with the largest key tuple, which is "3.13.10".
+  - max() returns the original string "3.13.10".
+- id: st14
+  type: code
+  title: Select the newest matching Python version
+  exercise: exercises/practice.py
+  function: select_python
+  test_class: SelectPython
+  hint_levels:
+  - Filter versions where v == requested_prefix or v.startswith(requested_prefix + ".").
+  - Return None if no versions match.
+  - 'Use max(matches, key=lambda v: tuple(int(p) for p in v.split("."))).'
+- id: st15
+  type: explain
+  title: Explain it to a teammate
+  prompt: Write 2–4 sentences in English. Why should we use `uv` and `.python-version` instead of installing packages into the system Python?
+  rubric:
+  - Explain that modifying system Python can break OS tools or cause version conflicts.
+  - Mention that uv installs and manages an isolated Python version per project.
+  - Mention that .python-version (and uv.lock) keeps every teammate on the same version.
+  model_answer: Modifying the system Python can break operating system scripts and cause conflicts between projects. `uv` installs a separate Python 3.13 cleanly without touching system Python. Pinning the version in `.python-version` keeps every teammate and CI runner on the exact same setup.
+- id: st16
+  type: terminal
+  title: 'Hands-on: Pin and run Python 3.13 with uv'
+  guide: handson.md
+  check: Check that .python-version contains 3.13 and uv run python --version shows Python 3.13.x.
+- id: st17
+  type: boss
+  title: 'Unit challenge: Installing Python 3.13 with uv'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  - st07
+  - st14
+  pass_rule: Get four of five predicts right. Pass the fix in st07 and the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st11
+  - st13
+  vocab: true

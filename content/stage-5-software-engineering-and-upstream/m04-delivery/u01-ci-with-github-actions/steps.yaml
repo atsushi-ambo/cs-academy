@@ -1,0 +1,253 @@
+unit: s5.m04.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Automate verification on every push and pull request
+  body: |
+    **Continuous Integration (CI)** runs linters, tests, and builds automatically on every push or pull request so broken code never silently lands on `main`.
+    In GitHub Actions, a YAML **workflow** in `.github/workflows/` defines:
+    - **triggers** (`on: [push, pull_request]`),
+    - **jobs** running on fresh **runners** (`runs-on: ubuntu-latest`), and
+    - **steps** executed sequentially inside each job.
+    Jobs run in parallel by default unless one declares `needs: [other_job]`.
+- id: st02
+  type: predict
+  title: Find jobs ready to start immediately
+  code: |
+    jobs = {
+        "lint": [],
+        "unit_test": [],
+        "build": ["lint", "unit_test"],
+        "deploy": ["build"],
+    }
+    ready = sorted(name for name, needs in jobs.items() if not needs)
+    print(ready)
+  choices:
+  - text: "['lint', 'unit_test']"
+    why: lint and unit_test have empty `needs` lists, so both can start in parallel right away.
+  - text: "['build', 'deploy']"
+    why: build and deploy both wait on upstream jobs.
+  - text: "['lint']"
+    why: unit_test also has no dependencies.
+  - text: "['deploy']"
+    why: deploy depends on build and runs last.
+  answer: 0
+  hint_levels:
+  - Check which keys in `jobs` map to an empty list `[]`.
+  - Both `"lint"` and `"unit_test"` have no dependencies.
+  - Sort the resulting names alphabetically.
+- id: st03
+  type: read
+  title: Test multiple environments with a matrix build
+  body: |
+    A **matrix build** runs the same test job across every combination of parameters, such as two operating systems and three Python versions (`2 * 3 = 6` jobs).
+    This catches platform-specific path bugs or version incompatibilities early.
+    Combine matrix checks with **branch protection** so GitHub blocks merging a pull request until all required **status checks** pass.
+- id: st04
+  type: predict
+  title: Count combinations in a CI matrix
+  code: |
+    os_list = ["ubuntu-latest", "macos-latest"]
+    py_versions = ["3.11", "3.12", "3.13"]
+    combos = [(os_name, py) for os_name in os_list for py in py_versions]
+    print(len(combos), combos[0])
+  choices:
+  - text: "6 ('ubuntu-latest', '3.11')"
+    why: 2 OS choices times 3 Python versions = 6 combinations, starting with ubuntu-latest and 3.11.
+  - text: "5 ('ubuntu-latest', '3.11')"
+    why: A matrix takes the Cartesian product (2 * 3 = 6), not the sum (2 + 3 = 5).
+  - text: "6 ('macos-latest', '3.13')"
+    why: combos[0] is the first pair, not the last.
+  - text: "3 ('ubuntu-latest', '3.11')"
+    why: Both OS options are paired with all three Python versions.
+  answer: 0
+  hint_levels:
+  - Multiply `len(os_list) * len(py_versions)`.
+  - Find the first tuple produced by the nested comprehension.
+  - Print length and first tuple separated by a space.
+- id: st05
+  type: try
+  title: Fix a failing required status check
+  starter: |
+    required = {"lint", "test", "build"}
+    results = {"lint": "pass", "test": "fail", "build": "pass"}
+    can_merge = all(results.get(k) == "pass" for k in required)
+    print("can_merge:", can_merge)
+  task: 'Change `"test": "fail"` to `"test": "pass"` so `can_merge: True` is printed.'
+  check:
+    stdout_line: 'can_merge: True'
+- id: st06
+  type: parsons
+  title: Determine which jobs are unblocked after lint finishes
+  task: Print the sorted list of jobs whose dependencies are all in `completed` and that have not run yet.
+  lines:
+  - 'jobs = {"lint": [], "test": ["lint"], "deploy": ["test"]}'
+  - 'completed = {"lint"}'
+  - runnable = sorted(j for j, deps in jobs.items() if j not in completed and set(deps) <= completed)
+  - print(runnable)
+  expected_stdout: "['test']"
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+- id: st07
+  type: read
+  title: Order CI jobs into parallel stages
+  body: |
+    A CI workflow's `needs` relationships form a directed acyclic graph (DAG).
+    At each wave (or stage), every job whose dependencies are already complete can run in parallel.
+    If a workflow accidentally introduces a circular `needs` reference (e.g., `a` needs `b` and `b` needs `a`), no job in the cycle can ever become runnable.
+- id: st08
+  type: predict
+  title: Check if a PR matches a workflow trigger
+  code: |
+    triggers = {"push": ["main"], "pull_request": ["main", "release"]}
+    event, branch = "pull_request", "release"
+    runs = branch in triggers.get(event, [])
+    print(runs)
+  choices:
+  - text: 'True'
+    why: '"release" is in triggers["pull_request"].'
+  - text: 'False'
+    why: triggers["pull_request"] includes both "main" and "release".
+  - text: "['main', 'release']"
+    why: The `in` operator returns a Boolean, not the list.
+  - text: 'None'
+    why: triggers.get(event, []) finds the list and returns True for membership.
+  answer: 0
+  hint_levels:
+  - Look up `triggers.get("pull_request", [])`.
+  - Check whether `"release"` is in that list.
+  - Print the Boolean result.
+- id: st09
+  type: fix
+  title: Fix branch protection merge gate
+  task: 'Fix `can_merge_pr(required_checks, check_results)`. Return True only if every check in `required_checks` exists in `check_results` with value `"pass"`. (Extra non-required checks may fail without blocking.)'
+  starter: |
+    def can_merge_pr(required_checks, check_results):
+        return any(check_results.get(c) == "pass" for c in required_checks)
+  solution: |
+    def can_merge_pr(required_checks, check_results):
+        return all(check_results.get(c) == "pass" for c in required_checks)
+  tests: |
+    assert can_merge_pr(["lint", "test"], {"lint": "pass", "test": "pass", "docs": "fail"}) is True
+    assert can_merge_pr(["lint", "test"], {"lint": "pass", "test": "fail"}) is False
+    assert can_merge_pr(["lint", "test"], {"lint": "pass"}) is False
+    assert can_merge_pr([], {}) is True
+  hint_levels:
+  - The starter uses `any(...)`, which passes if even one check succeeds.
+  - Every required check must pass.
+  - Replace `any` with `all`.
+  explanation: Using `all(...)` ensures every required status check is present and passing, while ignoring optional checks.
+- id: st10
+  type: code
+  title: Expand a GitHub Actions matrix with exclusions
+  task: 'Write `expand_matrix(axes, exclude=None)`. `axes` is a dict mapping axis names to lists of values (e.g., `{"os": ["ubuntu", "macos"], "python": ["3.12", "3.13"]}`). `exclude` is an optional list of partial dicts (e.g., `[{"os": "macos", "python": "3.12"}]`). Return a list of full combination dicts (preserving axis key order and value order via `itertools.product`), excluding any combo that matches all key-value pairs of any dict in `exclude`.'
+  exercise: exercises/practice.py
+  function: expand_matrix
+  test_class: ExpandMatrixTests
+  hint_levels:
+  - Import `itertools` inside the function.
+  - Use `keys = list(axes.keys())` and `itertools.product(*(axes[k] for k in keys))` to build each dict.
+  - Exclude a combo `c` if for any rule `ex` in `exclude or []`, `all(c.get(k) == v for k, v in ex.items())`.
+- id: st11
+  type: predict
+  title: Skip dependent jobs when an upstream job fails
+  code: |
+    status = {"lint": "pass", "test": "fail"}
+    deploy_needs = ["lint", "test"]
+    run_deploy = all(status.get(j) == "pass" for j in deploy_needs)
+    print("deploy:", "run" if run_deploy else "skipped")
+  choices:
+  - text: 'deploy: skipped'
+    why: Because test failed, deploy's needs are not all passing, so deploy is skipped.
+  - text: 'deploy: run'
+    why: Both lint and test must pass before deploy can run.
+  - text: 'deploy: fail'
+    why: The ternary prints either "run" or "skipped".
+  - text: 'deploy: pass'
+    why: run_deploy is False because status["test"] == "fail".
+  answer: 0
+  hint_levels:
+  - Check `status.get("lint") == "pass"` and `status.get("test") == "pass"`.
+  - Since `"test"` is `"fail"`, `run_deploy` is `False`.
+  - Follow the `else` branch of the conditional expression.
+- id: st12
+  type: code
+  title: Group CI jobs into parallel execution waves
+  task: 'Write `workflow_waves(jobs)`. `jobs` is a dict mapping job names to lists of upstream job names (`needs`). Return a list of waves (each wave is a sorted list of job names that can run in parallel once all previous waves complete). If a cycle or missing dependency prevents scheduling all jobs, raise `ValueError("invalid workflow")`.'
+  exercise: exercises/practice.py
+  function: workflow_waves
+  test_class: WorkflowWavesTests
+  hint_levels:
+  - Keep a `remaining` set of unscheduled job names and a `done` set.
+  - In each round, find `wave = sorted(j for j in remaining if set(jobs[j]) <= done)`.
+  - If `wave` is empty while `remaining` is non-empty, raise `ValueError("invalid workflow")`. Otherwise append `wave`, add to `done`, and remove from `remaining`.
+- id: st13
+  type: predict
+  title: Calculate total CI runner minutes vs wall-clock time
+  code: |
+    waves = [[("lint", 1), ("test", 4)], [("build", 3)]]
+    wall_time = sum(max(d for _, d in w) for w in waves)
+    runner_time = sum(d for w in waves for _, d in w)
+    print(wall_time, runner_time)
+  choices:
+  - text: 7 8
+    why: Wave 1 takes max(1, 4) = 4 min wall time, wave 2 takes 3 min (total 7), while runner minutes sum to 1 + 4 + 3 = 8.
+  - text: 8 7
+    why: wall_time is printed first (7) and runner_time second (8).
+  - text: 8 8
+    why: lint and test run in parallel in wave 1, saving 1 minute of wall time.
+  - text: 4 8
+    why: Wave 2 adds 3 minutes to the 4 minutes of wave 1.
+  answer: 0
+  hint_levels:
+  - Wave 1 wall time is `max(1, 4) = 4`; Wave 2 wall time is `max(3) = 3`.
+  - Sum of wall times = `4 + 3 = 7`.
+  - Sum of all runner minutes = `1 + 4 + 3 = 8`.
+- id: st14
+  type: code
+  title: Evaluate pull request merge eligibility
+  task: 'Write `pr_gate_report(required, results)`. `required` is a list of required check names and `results` is a dict mapping check names to `"pass"`, `"fail"`, or `"pending"`. Return a dict with `"can_merge"` (bool: True iff all required checks are `"pass"`), `"failing"` (sorted list of required checks with `"fail"`), and `"pending"` (sorted list of required checks that are `"pending"` or missing from `results`).'
+  exercise: exercises/practice.py
+  function: pr_gate_report
+  test_class: PrGateReportTests
+  hint_levels:
+  - For each check `c` in `required`, inspect `status = results.get(c, "pending")`.
+  - Collect `"fail"` into `failing` and `"pending"` (or missing) into `pending`.
+  - '`can_merge` is True only when both `failing` and `pending` are empty (and every required check is `"pass"`).'
+- id: st15
+  type: explain
+  title: Explain why CI runs on every PR with branch protection
+  prompt: 'Write 2–4 English sentences. A teammate suggests running tests only once a week before releasing instead of on every pull request in GitHub Actions. Explain why running CI on every PR with branch protection is safer and faster to debug.'
+  rubric:
+  - Explains that per-PR CI catches regressions immediately in a small diff rather than mixing a week of changes together.
+  - Mentions branch protection / required status checks keeping the main branch always green and deployable.
+  model_answer: Running CI on every pull request isolates failures to a single small change, making bugs much faster to diagnose than debugging a week of combined commits. With branch protection requiring green status checks before merge, the main branch stays healthy and ready to ship at any time.
+- id: st16
+  type: terminal
+  title: Run the CI workflow planner locally
+  guide: handson.md
+  check: Run the unit tests and inspect a sample workflow wave schedule.
+- id: st17
+  type: boss
+  title: Mini boss
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  - st14
+  pass_rule: Get four of five predicts right and pass the Code exercise.
+review_cards:
+  from_steps:
+  - st02
+  - st04
+  - st08
+  - st11
+  - st13
+  vocab: true
