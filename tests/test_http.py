@@ -235,6 +235,9 @@ class MultiUnitHTTPTest(AcademyCase):
         status, _, _ = self.api.request("/api/play", method="POST",
                                         body={"unit": WHILE, "action": "start"})
         self.assertEqual(status, 409)
+        self.assertIn("while", self.api.get(f"/api/reference?unit={WHILE}")["lesson"].lower())
+        self.assertTrue(self.api.post("/api/play", {"unit": WHILE, "action": "unlock"})["unlocked"])
+        self.assertEqual(self.api.request(f"/api/play?unit={WHILE}")[0], 200)
         status, _, _ = self.api.request("/api/play", method="POST",
                                         body={"unit": FOR, "step": f"{WHILE}/st01", "action": "continue"})
         self.assertEqual(status, 404)

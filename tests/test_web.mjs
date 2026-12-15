@@ -302,3 +302,46 @@ test("Vocab trainer renders flashcards and toggles meaning", async () => {
   toggle.events.click();
   assert.ok(main.all("p").some((p) => p.textContent === "末尾に追加する"));
 });
+
+test("Path unlock button opens a prerequisite-blocked unit directly", async () => {
+  const posts = [];
+  const pathData = {
+    stages: [{
+      number: 7, title: "System Design", completed_units: 0, playable_units: 1,
+      modules: [{
+        id: "s7.m03", title: "System Design Practice",
+        units: [{
+          id: "s7.m03.u07", title: "Rate Limiter", total: 10, completed: 0,
+          status: "draft", blockers: [{id: "s7.m03.u01", title: "Framework"}], stars: 0,
+        }],
+      }],
+    }],
+  };
+  const {main, load} = await boot((method, path, body) => {
+    if (path === "/api/today") return summary;
+    if (path === "/api/path") return pathData;
+    if (method === "POST") {
+      posts.push(JSON.parse(body));
+      return {unlocked: true, unit: "s7.m03.u07"};
+    }
+    return {unit: "Rate Limiter", index: 1, total: 1, completed_steps: [], step: {type: "read", title: "Overview", body: "hi"}};
+  });
+  await load("path");
+  const unlock = main.all("button").find((b) => b.textContent === "今すぐ開く");
+  assert.ok(unlock);
+  await unlock.events.click();
+  assert.deepEqual(posts[0], {unit: "s7.m03.u07", action: "unlock"});
+});
+
+test("Try it step distinguishes partial run from step completion", async () => {
+  const step = {id: uid + "/st02", type: "try", title: "Try", starter: "print(3)"};
+  const {main, load} = await boot((method) => {
+    if (method === "POST") return {status: "passed", stdout: "3\n", stderr: "", truncated: false, complete: false};
+    return {unit: "Lists", index: 1, total: 1, completed_steps: [], step};
+  });
+  await load("play", uid);
+  const runBtn = main.all("button").find((b) => b.textContent === "▶ Run");
+  await runBtn.events.click();
+  assert.ok(main.all("strong").some((s) => s.textContent.includes("クリアするには左の課題どおりに編集")));
+  assert.ok(!main.all("strong").some((s) => s.textContent.includes("✓ 合格")));
+});
