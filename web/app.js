@@ -377,8 +377,8 @@ function choices(parent, values, select) {
 function feedback(buttons, chosen, result) {
   buttons.forEach((item, index) => {
     item.disabled = true;
-    if (index === result.answer) item.classList.add("correct");
-    if (index === chosen && !result.correct) item.classList.add("incorrect");
+    if (index === result.answer) item.classList?.add("correct");
+    if (index === chosen && !result.correct) item.classList?.add("incorrect");
     const label = index === result.answer ? "正解 — " : index === chosen ? "選択した回答 — " : "";
     item.append(node("span", label + result.why[index], "why"));
   });
@@ -606,6 +606,11 @@ function codingWorkspace(view, step, resources, send, message, resume) {
     lessonPane.append(markdown(resources.lesson));
     paneDefs.push(["lesson", "レッスン解説", lessonPane]);
   }
+  if (resources?.handson) {
+    const handsonPane = node("div");
+    handsonPane.append(markdown(resources.handson));
+    paneDefs.push(["handson", "ハンズオン", handsonPane]);
+  }
   if (Array.isArray(resources?.vocab) && resources.vocab.length) {
     const vocabPane = node("div", undefined, "vocab-list");
     for (const term of resources.vocab) {
@@ -705,6 +710,11 @@ function codingWorkspace(view, step, resources, send, message, resume) {
     resultBox,
   );
   split.append(left, right);
+  view._getAiContext = () => ({
+    step: step.id,
+    code: source.value,
+    output: resultBox.textContent ?? "",
+  });
   view.append(split);
 }
 
@@ -786,10 +796,32 @@ async function play(view, uid, selected, open) {
     select.addEventListener("change", () => load("play", uid, select.value));
     topbar.append(select);
   }
-  topbar.append(link("教材", `reference/${uid}`, "topbar-link"));
+  const aiSlot = node("div");
+  aiSlot.hidden = true;
+  let aiOpen = false;
+  let aiPanel = null;
+  const aiBtn = node("a", "🤖 AI", "topbar-link");
+  aiBtn.href = `#play/${uid}`;
+  aiBtn.setAttribute("role", "button");
+  aiBtn.setAttribute("aria-expanded", "false");
+  aiBtn.addEventListener("click", (event) => {
+    event?.preventDefault?.();
+    aiOpen = !aiOpen;
+    aiBtn.setAttribute("aria-expanded", aiOpen ? "true" : "false");
+    aiSlot.hidden = !aiOpen;
+    if (aiOpen && !aiPanel) {
+      aiPanel = buildPlayAiDrawer(uid, unit, () => view._getAiContext?.() ?? {
+        step: step?.id ?? "",
+        code: step?.code ?? "",
+        output: "",
+      });
+      aiSlot.append(aiPanel);
+    }
+  });
+  topbar.append(link("教材", `reference/${uid}`, "topbar-link"), aiBtn);
   const drawer = renderStepDrawer(steps, uid, step?.id);
   if (drawer) topbar.append(drawer);
-  view.append(topbar);
+  view.append(topbar, aiSlot);
 
   if (!step) {
     const done = card(unit, "Unit 修了");
@@ -811,7 +843,7 @@ async function play(view, uid, selected, open) {
   if (step.task) panel.append(node("p", step.task));
   if (step.code) panel.append(codeBlock(step.code));
   if (step.type === "explain") {
-    explain(panel, step, send, message, resume);
+    explain(panel, step, uid, send, message, resume);
   } else if (step.type === "terminal") {
     terminal(panel, step, send, message, resume);
   } else if (step.type === "boss") {
@@ -844,7 +876,7 @@ async function play(view, uid, selected, open) {
   }
 }
 
-function explain(panel, step, send, message, resume) {
+function explain(panel, step, uid, send, message, resume) {
   const draft = `academy-draft-${step.id}`;
   panel.append(node("p", step.prompt));
   const checklist = node("ul", undefined, "rubric");
@@ -866,6 +898,8 @@ function explain(panel, step, send, message, resume) {
   panel.append(label, checklist);
   if (step.complete) return;
   response.addEventListener("input", () => sessionStorage.setItem(draft, response.value));
+  const aiFeedbackBox = node("div");
+  const actionsRow = node("div", undefined, "track-actions");
   const finish = button("自己評価を完了", () => act(finish, message, async () => {
     if (!response.value.trim() || checks.some((check) => !check.checked)) {
       message.textContent = "説明を書き、評価項目を確認してください。";
@@ -876,7 +910,25 @@ function explain(panel, step, send, message, resume) {
     await resume();
     await hud();
   }));
-  panel.append(finish);
+  const reviewBtn = button("🤖 AI に回答を添削してもらう", () => act(reviewBtn, message, async () => {
+    if (!response.value.trim()) {
+      message.textContent = "先に説明を入力してください。";
+      return;
+    }
+    message.textContent = "AI が添削中…";
+    const result = await api("ai/review", {
+      unit: uid,
+      prompt: step.prompt,
+      rubric: step.rubric,
+      response: response.value,
+    });
+    const box = node("div", undefined, "ai-msg");
+    box.append(node("p", `添削 (${result.provider_name})`, "meta"), markdown(result.feedback));
+    aiFeedbackBox.replaceChildren(box);
+    message.textContent = "";
+  }), "button secondary");
+  actionsRow.append(finish, reviewBtn);
+  panel.append(actionsRow, aiFeedbackBox);
 }
 
 function terminal(panel, step, send, message, resume) {
@@ -1155,10 +1207,355 @@ async function backups(view) {
   await refresh();
 }
 
+const SUPPLEMENT_KINDS = [
+  ["deep_dive", "🇯🇵 日本語深掘り"],
+  ["diagram", "📊 図解・トレース"],
+  ["interview", "🎯 面接・実務"],
+  ["english", "🔤 英語表現"],
+];
+const DIFFICULTY_LABELS = {basic: "基礎", standard: "標準", advanced: "応用"};
+
+function renderSupplementCard(item, {onDelete, unitTitle} = {}) {
+  const box = node("article", undefined, "supplement-card");
+  const head = node("div", undefined, "card-head-row");
+  const left = node("div");
+  left.append(node("h3", item.title));
+  const metaParts = [item.provider, item.created_at?.slice(0, 10)].filter(Boolean);
+  if (unitTitle) metaParts.unshift(unitTitle);
+  if (metaParts.length) left.append(node("span", metaParts.join(" · "), "meta"));
+  head.append(left);
+  if (onDelete) {
+    const del = button("削除", async () => {
+      del.disabled = true;
+      try {
+        await api("ai/supplement/delete", {id: item.id});
+        onDelete(item.id);
+      } finally {
+        del.disabled = false;
+      }
+    }, "button button-sm secondary");
+    head.append(del);
+  }
+  box.append(head, markdown(item.body));
+  return box;
+}
+
+function renderDrillCard(drill, {onDelete, unitTitle} = {}) {
+  const def = drill.definition ?? {};
+  const box = node("article", undefined, "drill-card");
+  const head = node("div", undefined, "card-head-row");
+  const titleWrap = node("div");
+  const statusBadge = node("span", drill.completed ? "✓ 完了" : DIFFICULTY_LABELS[drill.difficulty] ?? "標準",
+    drill.completed ? "provider-badge ready" : "provider-badge");
+  titleWrap.append(node("h3", drill.title || def.title || "AI ドリル"), statusBadge);
+  if (unitTitle) titleWrap.append(node("span", ` · ${unitTitle}`, "meta"));
+  head.append(titleWrap);
+  if (onDelete) {
+    const del = button("削除", async () => {
+      del.disabled = true;
+      try {
+        await api("ai/drill/delete", {id: drill.id});
+        onDelete(drill.id);
+      } finally {
+        del.disabled = false;
+      }
+    }, "button button-sm secondary");
+    head.append(del);
+  }
+  box.append(head);
+  const msg = status();
+  const markDone = () => {
+    drill.completed = true;
+    statusBadge.textContent = "✓ 完了";
+    statusBadge.className = "provider-badge ready";
+  };
+
+  if (drill.kind === "quiz") {
+    if (def.prompt) box.append(markdown(def.prompt));
+    if (def.code) box.append(codeBlock(def.code));
+    const choiceTexts = (def.choices ?? []).map((c) => c.text);
+    const feedbackData = {answer: def.answer, why: (def.choices ?? []).map((c) => c.why)};
+    const btns = choices(box, choiceTexts, (chosen) => act(btns[chosen], msg, async () => {
+      const ok = chosen === def.answer;
+      feedback(btns, chosen, {...feedbackData, correct: ok});
+      msg.textContent = ok ? "正解です！" : "解説を確認してください。";
+      await api("ai/drill/complete", {id: drill.id});
+      markDone();
+    }));
+    box.append(msg);
+    return box;
+  }
+
+  if (drill.kind === "code") {
+    if (def.task) box.append(markdown(def.task));
+    const [edLabel, area] = textarea("Python 3 (AI ドリル)", def.starter ?? "", 8, true);
+    const [inLabel, stdinArea] = textarea("標準入力（▶ Run 用）", "", 2);
+    const resultBox = node("div");
+    const runBtn = button("▶ Run", () => act(runBtn, msg, async () => {
+      msg.textContent = "Docker で実行中…";
+      const res = await api("ai/drill/run", {
+        id: drill.id, action: "run", source: area.value, stdin: stdinArea.value,
+      });
+      resultBox.replaceChildren(output(res.execution, {stepType: "code", complete: false}));
+      msg.textContent = "";
+    }), "button button-sm secondary");
+    const testBtn = button("✓ Run tests", () => act(testBtn, msg, async () => {
+      msg.textContent = "Docker でテスト実行中…";
+      const res = await api("ai/drill/run", {id: drill.id, action: "tests", source: area.value});
+      resultBox.replaceChildren(output(res.execution, {stepType: "code", complete: res.complete}));
+      msg.textContent = res.complete ? "すべてのテストに合格しました！" : "テストが失敗しました。";
+      if (res.complete) markDone();
+    }), "button button-sm");
+    const actions = node("div", undefined, "ide-head-actions");
+    actions.append(runBtn, testBtn);
+
+    let hintIdx = 0;
+    const hintList = node("ol", undefined, "hints");
+    if (Array.isArray(def.hints) && def.hints.length) {
+      const hintBtn = button("ヒントを見る", () => {
+        if (hintIdx < def.hints.length) {
+          hintList.append(node("li", def.hints[hintIdx]));
+          hintIdx += 1;
+        }
+        if (hintIdx >= def.hints.length) hintBtn.hidden = true;
+      }, "button button-sm secondary");
+      actions.append(hintBtn);
+    }
+    const solSlot = node("div");
+    if (def.solution || def.explanation) {
+      const solBtn = button("模範解答を表示", () => {
+        solSlot.replaceChildren(
+          ...(def.solution ? [codeBlock(def.solution)] : []),
+          ...(def.explanation ? [markdown(def.explanation)] : []),
+        );
+        solBtn.hidden = true;
+      }, "button button-sm secondary");
+      actions.append(solBtn);
+    }
+    box.append(edLabel, inLabel, actions, msg, hintList, resultBox, solSlot);
+    return box;
+  }
+
+  // explain drill
+  if (def.prompt) box.append(markdown(def.prompt));
+  const rubricList = node("ul", undefined, "rubric");
+  const checks = (def.rubric ?? []).map((criterion) => {
+    const item = node("li");
+    const lbl = node("label", undefined, "radio");
+    const chk = node("input");
+    chk.type = "checkbox";
+    chk.checked = Boolean(drill.completed);
+    lbl.append(chk, document.createTextNode(criterion));
+    item.append(lbl);
+    rubricList.append(item);
+    return chk;
+  });
+  const [ansLabel, ansArea] = textarea("あなたの回答・設計メモ", "", 4);
+  const aiSlot = node("div");
+  const actions = node("div", undefined, "track-actions");
+  const doneBtn = button("自己評価で完了", () => act(doneBtn, msg, async () => {
+    if (!ansArea.value.trim() || checks.some((c) => !c.checked)) {
+      msg.textContent = "回答を入力し、評価観点を確認してください。";
+      return;
+    }
+    await api("ai/drill/complete", {id: drill.id});
+    markDone();
+    msg.textContent = "完了として記録しました！";
+  }), "button button-sm");
+  const reviewBtn = button("🤖 AI に添削してもらう", () => act(reviewBtn, msg, async () => {
+    if (!ansArea.value.trim()) {
+      msg.textContent = "先に回答を入力してください。";
+      return;
+    }
+    msg.textContent = "AI が添削中…";
+    const res = await api("ai/review", {
+      unit: drill.unit_id,
+      prompt: def.prompt ?? drill.title,
+      rubric: def.rubric ?? [],
+      response: ansArea.value,
+    });
+    const fb = node("div", undefined, "ai-msg");
+    fb.append(node("p", `添削 (${res.provider_name})`, "meta"), markdown(res.feedback));
+    aiSlot.replaceChildren(fb);
+    msg.textContent = "";
+  }), "button button-sm secondary");
+  const modelSlot = node("div");
+  if (def.model_answer) {
+    const modelBtn = button("模範解答例を見る", () => {
+      modelSlot.replaceChildren(markdown(def.model_answer));
+      modelBtn.hidden = true;
+    }, "button button-sm secondary");
+    actions.append(doneBtn, reviewBtn, modelBtn);
+  } else {
+    actions.append(doneBtn, reviewBtn);
+  }
+  box.append(rubricList, ansLabel, actions, msg, aiSlot, modelSlot);
+  return box;
+}
+
+function buildPlayAiDrawer(uid, unitTitle, getContext) {
+  const wrap = node("section", undefined, "ai-drawer");
+  const head = node("div", undefined, "ai-drawer-head");
+  const providerPill = node("span", "接続状態を確認中…", "meta");
+  head.append(node("h2", `🤖 AI 学習アシスタント · ${unitTitle}`), providerPill);
+  const msg = status();
+  const miniTabs = node("div", undefined, "pane-tabs");
+  const slot = node("div");
+  wrap.append(head, msg, miniTabs, slot);
+
+  let mode = "ask";
+  let loaded = null;
+  const tabDefs = [["ask", "💬 質問する"], ["sup", "✨ 補足を作成"], ["drill", "🧩 問題を作成"]];
+  const tabBtns = tabDefs.map(([key, label]) => {
+    const btn = button(label, () => { mode = key; drawBody(); }, "pane-tab");
+    miniTabs.append(btn);
+    return [key, btn];
+  });
+
+  function renderMessages(listBox, messages) {
+    if (!messages.length) {
+      listBox.replaceChildren(node("p", "この単元の質問履歴はまだありません。下のチップや自由質問から聞けます。", "meta"));
+      return;
+    }
+    listBox.replaceChildren(...messages.map((m) => {
+      const bubble = node("div", undefined, `ai-msg ${m.role === "user" ? "user" : ""}`);
+      const meta = node("div", undefined, "ai-msg-meta");
+      meta.append(node("span", m.role === "user" ? "あなた" : `AI (${m.provider || "tutor"})`),
+        node("span", m.created_at?.slice(11, 16) ?? ""));
+      bubble.append(meta, markdown(m.body));
+      return bubble;
+    }));
+  }
+
+  function drawBody() {
+    for (const [key, btn] of tabBtns) btn.setAttribute("aria-selected", key === mode ? "true" : "false");
+    if (!loaded) {
+      slot.replaceChildren(node("p", "読み込み中…", "meta"));
+      return;
+    }
+    if (mode === "ask") {
+      const chatBox = node("div", undefined, "ai-chat");
+      renderMessages(chatBox, loaded.unit.messages);
+      const chips = node("div", undefined, "ai-chips");
+      const quickPrompts = [
+        ["たとえ話で解説", "この単元の要点を初心者向けに身近なたとえ話でかみ砕いて教えてください。"],
+        ["今のコード/エラー解説", "今開いているステップや私のコード・エラー出力を見て、考え方と次のヒントを教えてください。"],
+        ["面接・実務ポイント", "この単元で技術面接や実務において特に問われる落とし穴・トレードオフを教えてください。"],
+        ["英語で説明するコツ", "この内容を英語で簡潔に説明するフレーズ例を3つ教えてください。"],
+      ];
+      const [, qArea] = textarea("質問（現在のステップ・コード・実行結果も自動で共有されます）", "", 2);
+      for (const [chipLabel, promptText] of quickPrompts) {
+        chips.append(button(chipLabel, () => {
+          qArea.value = promptText;
+          askBtn.click();
+        }, "ai-chip"));
+      }
+      const row = node("div", undefined, "track-actions");
+      const askBtn = button("送信", () => act(askBtn, msg, async () => {
+        if (!qArea.value.trim()) {
+          msg.textContent = "質問を入力してください。";
+          return;
+        }
+        const ctx = getContext();
+        msg.textContent = "AI が回答を作成中…";
+        const res = await api("ai/ask", {
+          unit: uid,
+          question: qArea.value,
+          step: ctx.step,
+          code: ctx.code,
+          output: ctx.output,
+        });
+        loaded.unit.messages = res.messages;
+        qArea.value = "";
+        msg.textContent = "";
+        renderMessages(chatBox, loaded.unit.messages);
+      }), "button button-sm");
+      const clearBtn = button("履歴をクリア", () => act(clearBtn, msg, async () => {
+        await api("ai/clear", {unit: uid});
+        loaded.unit.messages = [];
+        renderMessages(chatBox, []);
+      }), "button button-sm secondary");
+      row.append(askBtn, clearBtn);
+      slot.replaceChildren(chips, chatBox, qArea, row);
+    } else if (mode === "sup") {
+      const bar = node("div", undefined, "ai-gen-bar");
+      const focusInput = node("input", undefined, "ai-input");
+      focusInput.type = "text";
+      focusInput.placeholder = "特定のテーマ（任意：例 ポインタ図解 / 再帰スタック）";
+      const outBox = node("div");
+      bar.append(focusInput);
+      for (const [kindKey, label] of SUPPLEMENT_KINDS) {
+        const genBtn = button(label, () => act(genBtn, msg, async () => {
+          msg.textContent = "補足ノートを生成中…";
+          const created = await api("ai/supplement", {
+            unit: uid, kind: kindKey, focus: focusInput.value.trim(),
+          });
+          loaded.unit.supplements.unshift(created);
+          msg.textContent = "Study Guide の「✨ 補足ノート」に保存しました！";
+          outBox.replaceChildren(renderSupplementCard(created));
+        }), "button button-sm secondary");
+        bar.append(genBtn);
+      }
+      slot.replaceChildren(bar, outBox, link("Study Guide で全体を見る", `reference/${uid}`, "button button-sm secondary"));
+    } else {
+      const bar = node("div", undefined, "ai-gen-bar");
+      const kindSel = node("select");
+      for (const [k, l] of [["quiz", "4択クイズ"], ["code", "Python コード問題"], ["explain", "設計・説明ドリル"]]) {
+        const opt = node("option", l);
+        opt.value = k;
+        kindSel.append(opt);
+      }
+      const diffSel = node("select");
+      for (const [k, l] of [["basic", "基礎"], ["standard", "標準"], ["advanced", "応用"]]) {
+        const opt = node("option", l);
+        opt.value = k;
+        diffSel.append(opt);
+      }
+      diffSel.value = "standard";
+      const focusInput = node("input", undefined, "ai-input");
+      focusInput.type = "text";
+      focusInput.placeholder = "出題テーマ（任意：例 境界値 / 計算量）";
+      const outBox = node("div");
+      const genBtn = button("✨ 問題を作成", () => act(genBtn, msg, async () => {
+        msg.textContent = "AI が問題を作成中（完了後そのまま解けます）…";
+        const created = await api("ai/generate", {
+          unit: uid, kind: kindSel.value, difficulty: diffSel.value, focus: focusInput.value.trim(),
+        });
+        loaded.unit.drills.unshift(created);
+        msg.textContent = "追加問題を作成・保存しました！";
+        outBox.replaceChildren(renderDrillCard(created));
+      }), "button button-sm");
+      bar.append(kindSel, diffSel, focusInput, genBtn);
+      slot.replaceChildren(bar, outBox, link("保存済みの追加問題をすべて見る", `reference/${uid}`, "button button-sm secondary"));
+    }
+  }
+
+  Promise.all([api("ai/status"), api(`ai/unit?unit=${encodeURIComponent(uid)}`)]).then(([st, unitData]) => {
+    loaded = {status: st, unit: unitData};
+    providerPill.replaceChildren(
+      st.resolved_name
+        ? document.createTextNode(`接続先: ${st.resolved_name} `)
+        : document.createTextNode("AI 未接続 · "),
+      link(st.resolved_name ? "設定変更" : "AI 設定へ", "ai", "topbar-link"),
+    );
+    drawBody();
+  }).catch((error) => {
+    msg.textContent = error.message;
+  });
+
+  drawBody();
+  return wrap;
+}
+
 async function reference(view, uid) {
   const data = await api(`reference?unit=${encodeURIComponent(uid)}`);
   const panel = card(data.title, "Study Guide");
-  panel.append(link("このユニットの問題を解く (Play)", `play/${uid}`));
+  const topActions = node("div", undefined, "track-actions");
+  topActions.append(link("このユニットの問題を解く (Play)", `play/${uid}`), link("AI 設定 (#ai)", "ai", "button secondary"));
+  panel.append(topActions);
+
+  let supplements = [...(data.supplements ?? [])];
+  let drills = [...(data.drills ?? [])];
 
   const tabs = node("div", undefined, "pane-tabs");
   tabs.setAttribute("role", "tablist");
@@ -1167,12 +1564,12 @@ async function reference(view, uid) {
   if (data.lesson) {
     const p = node("div");
     p.append(markdown(data.lesson));
-    panes.push(["lesson", "📖 レッスン解説", p]);
+    panes.push(["lesson", () => "📖 レッスン解説", p]);
   }
   if (data.handson) {
     const p = node("div");
     p.append(markdown(data.handson));
-    panes.push(["handson", "🛠 ハンズオン手順", p]);
+    panes.push(["handson", () => "🛠 ハンズオン手順", p]);
   }
   if (data.vocab?.length) {
     const p = node("div", undefined, "vocab-list");
@@ -1181,20 +1578,112 @@ async function reference(view, uid) {
       item.append(node("strong", term.en), node("span", term.ja));
       p.append(item);
     }
-    panes.push(["vocab", `🔤 英単語 (${data.vocab.length})`, p]);
+    panes.push(["vocab", () => `🔤 英単語 (${data.vocab.length})`, p]);
   }
+
+  // Supplements pane (offline saved + optional AI generator)
+  const supPane = node("div");
+  const supMsg = status();
+  const supBar = node("div", undefined, "ai-gen-bar");
+  const supFocus = node("input", undefined, "ai-input");
+  supFocus.type = "text";
+  supFocus.placeholder = "AI に補足してほしい観点（任意）";
+  supBar.append(supFocus);
+  const supList = node("div", undefined, "supplement-list");
+  function drawSupList() {
+    if (!supplements.length) {
+      supList.replaceChildren(node("p", "補足ノートはまだありません。必要なときだけ上のボタンから AI に生成・保存できます。", "meta"));
+    } else {
+      supList.replaceChildren(...supplements.map((item) => renderSupplementCard(item, {
+        onDelete: (id) => {
+          supplements = supplements.filter((s) => s.id !== id);
+          updateTabLabels();
+          drawSupList();
+        },
+      })));
+    }
+  }
+  for (const [kindKey, label] of SUPPLEMENT_KINDS) {
+    const btn = button(label, () => act(btn, supMsg, async () => {
+      supMsg.textContent = "AI が補足ノートを作成中…";
+      const created = await api("ai/supplement", {unit: uid, kind: kindKey, focus: supFocus.value.trim()});
+      supplements.unshift(created);
+      supFocus.value = "";
+      supMsg.textContent = "保存しました（次回からオフラインでいつでも読めます）。";
+      updateTabLabels();
+      drawSupList();
+    }), "button button-sm secondary");
+    supBar.append(btn);
+  }
+  supPane.append(supBar, supMsg, supList);
+  panes.push(["supplements", () => `✨ 補足ノート (${supplements.length})`, supPane]);
+
+  // Drills pane (offline saved + optional AI generator)
+  const drillPane = node("div");
+  const drillMsg = status();
+  const drillBar = node("div", undefined, "ai-gen-bar");
+  const drillKind = node("select");
+  for (const [k, l] of [["quiz", "4択クイズ"], ["code", "Python コード問題"], ["explain", "設計・説明ドリル"]]) {
+    const opt = node("option", l);
+    opt.value = k;
+    drillKind.append(opt);
+  }
+  const drillDiff = node("select");
+  for (const [k, l] of [["basic", "基礎"], ["standard", "標準"], ["advanced", "応用"]]) {
+    const opt = node("option", l);
+    opt.value = k;
+    drillDiff.append(opt);
+  }
+  drillDiff.value = "standard";
+  const drillFocus = node("input", undefined, "ai-input");
+  drillFocus.type = "text";
+  drillFocus.placeholder = "追加したい問題テーマ（任意）";
+  const drillList = node("div", undefined, "drill-list");
+  function drawDrillList() {
+    if (!drills.length) {
+      drillList.replaceChildren(node("p", "保存済みの AI 追加問題はまだありません。上の「✨ 問題を作成」で練習問題を追加できます。", "meta"));
+    } else {
+      drillList.replaceChildren(...drills.map((d) => renderDrillCard(d, {
+        onDelete: (id) => {
+          drills = drills.filter((x) => x.id !== id);
+          updateTabLabels();
+          drawDrillList();
+        },
+      })));
+    }
+  }
+  const genDrillBtn = button("✨ 問題を作成", () => act(genDrillBtn, drillMsg, async () => {
+    drillMsg.textContent = "AI が練習問題を作成中…";
+    const created = await api("ai/generate", {
+      unit: uid, kind: drillKind.value, difficulty: drillDiff.value, focus: drillFocus.value.trim(),
+    });
+    drills.unshift(created);
+    drillFocus.value = "";
+    drillMsg.textContent = "問題を作成・保存しました！";
+    updateTabLabels();
+    drawDrillList();
+  }), "button button-sm");
+  drillBar.append(drillKind, drillDiff, drillFocus, genDrillBtn);
+  drillPane.append(drillBar, drillMsg, drillList);
+  panes.push(["drills", () => `🧩 追加問題 (${drills.length})`, drillPane]);
+
   let active = panes[0]?.[0] ?? "";
-  const btns = panes.map(([key, label]) => {
-    const tab = button(label, () => { active = key; draw(); }, "pane-tab");
+  const btns = panes.map(([key, getLabel]) => {
+    const tab = button(getLabel(), () => { active = key; draw(); }, "pane-tab");
     tab.setAttribute("role", "tab");
     tabs.append(tab);
-    return [key, tab];
+    return [key, getLabel, tab];
   });
+  function updateTabLabels() {
+    for (const [, getLabel, tab] of btns) tab.textContent = getLabel();
+  }
   function draw() {
-    for (const [key, tab] of btns) tab.setAttribute("aria-selected", key === active ? "true" : "false");
+    for (const [key, , tab] of btns) tab.setAttribute("aria-selected", key === active ? "true" : "false");
     const found = panes.find(([key]) => key === active);
     if (found) slot.replaceChildren(found[2]);
   }
+  drawSupList();
+  drawDrillList();
   if (panes.length) {
     draw();
     panel.append(tabs, slot);
@@ -1328,7 +1817,173 @@ async function vocab(view) {
   draw();
 }
 
-const pages = {today, path, play, vocab, review, placement, backups, reference};
+async function ai(view) {
+  const [st, library] = await Promise.all([api("ai/status"), api("ai/library")]);
+  const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
+  panel.append(node(
+    "p",
+    "CS Academy は単体（オフライン）で全 266 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
+    "meta",
+  ));
+
+  const msg = status();
+  const providerGrid = node("div", undefined, "provider-grid");
+  function renderProviders(state) {
+    providerGrid.replaceChildren(...state.providers.map((p) => {
+      const cardEl = node("div", undefined, `provider-card${p.available ? " ready" : ""}`);
+      const head = node("div", undefined, "provider-head");
+      const active = state.resolved_provider === p.id;
+      head.append(
+        node("strong", p.name),
+        node("span", active ? "使用中" : p.available ? "利用可能" : "未設定",
+          `provider-badge${p.available ? " ready" : ""}`),
+      );
+      cardEl.append(head, node("p", p.detail, "meta"));
+      return cardEl;
+    }));
+  }
+  renderProviders(st);
+
+  const form = node("div", undefined, "ai-form");
+  const providerSel = node("select");
+  const autoOpt = node("option", "自動選択（利用可能なものを優先）");
+  autoOpt.value = "auto";
+  providerSel.append(autoOpt);
+  for (const p of st.providers) {
+    const opt = node("option", `${p.name}${p.available ? " ✓" : ""}`);
+    opt.value = p.id;
+    providerSel.append(opt);
+  }
+  providerSel.value = st.settings.provider;
+
+  const modelInput = node("input", undefined, "ai-input");
+  modelInput.type = "text";
+  modelInput.placeholder = "例: gemini-2.5-flash / gpt-4o-mini（空なら既定）";
+  modelInput.value = st.settings.model ?? "";
+
+  const baseUrlInput = node("input", undefined, "ai-input");
+  baseUrlInput.type = "url";
+  baseUrlInput.placeholder = "例: http://127.0.0.1:11434 または https://api.openai.com/v1";
+  baseUrlInput.value = st.settings.base_url ?? "";
+
+  const customCmdInput = node("input", undefined, "ai-input");
+  customCmdInput.type = "text";
+  customCmdInput.placeholder = "例: gemini -p {prompt}（任意 CLI）";
+  customCmdInput.value = st.settings.custom_cmd ?? "";
+
+  const apiKeyInput = node("input", undefined, "ai-input");
+  apiKeyInput.type = "password";
+  apiKeyInput.placeholder = st.settings.api_key_set ? "保存済み（変更時のみ入力）" : "REST API を使う場合のみ入力";
+
+  const langSel = node("select");
+  for (const [k, l] of [["ja", "日本語中心（英語用語併記）"], ["en", "English"]]) {
+    const opt = node("option", l);
+    opt.value = k;
+    langSel.append(opt);
+  }
+  langSel.value = st.settings.language ?? "ja";
+
+  function fieldWrap(textLabel, control) {
+    const lbl = node("label");
+    lbl.append(document.createTextNode(textLabel), control);
+    return lbl;
+  }
+  form.append(
+    fieldWrap("使用する AI プロバイダー", providerSel),
+    fieldWrap("モデル名（任意）", modelInput),
+    fieldWrap("API Base URL（OpenAI互換 / Ollama用）", baseUrlInput),
+    fieldWrap("カスタム CLI コマンド（custom_cli用）", customCmdInput),
+    fieldWrap("API キー（ローカルDBに暗号なし保存・任意）", apiKeyInput),
+    fieldWrap("回答の言語", langSel),
+  );
+
+  const clearKeyChk = node("input");
+  clearKeyChk.type = "checkbox";
+  const clearKeyLbl = node("label", undefined, "radio");
+  clearKeyLbl.append(clearKeyChk, document.createTextNode(" 保存済み API キーを削除する"));
+  clearKeyLbl.hidden = !st.settings.api_key_set;
+
+  const actions = node("div", undefined, "track-actions");
+  const saveBtn = button("設定を保存", () => act(saveBtn, msg, async () => {
+    const payload = {
+      provider: providerSel.value,
+      model: modelInput.value.trim(),
+      base_url: baseUrlInput.value.trim(),
+      custom_cmd: customCmdInput.value.trim(),
+      language: langSel.value,
+    };
+    if (clearKeyChk.checked) payload.clear_api_key = true;
+    else if (apiKeyInput.value.trim()) payload.api_key = apiKeyInput.value.trim();
+    const updated = await api("ai/settings", payload);
+    apiKeyInput.value = "";
+    apiKeyInput.placeholder = updated.settings.api_key_set ? "保存済み（変更時のみ入力）" : "REST API を使う場合のみ入力";
+    clearKeyChk.checked = false;
+    clearKeyLbl.hidden = !updated.settings.api_key_set;
+    renderProviders(updated);
+    msg.textContent = updated.resolved_name
+      ? `設定を保存しました · 現在の接続先: ${updated.resolved_name}`
+      : "設定を保存しました。";
+  }));
+  const testBtn = button("接続テスト", () => act(testBtn, msg, async () => {
+    msg.textContent = "選択中のプロバイダーへテスト送信中…";
+    const res = await api("ai/test", {provider: providerSel.value});
+    msg.textContent = `✓ 接続成功 (${res.provider_name} · ${res.latency_ms}ms): ${res.reply}`;
+  }), "button secondary");
+  actions.append(saveBtn, testBtn);
+  panel.append(providerGrid, form, clearKeyLbl, actions, msg);
+
+  // Library card for saved offline supplements and drills
+  const libPanel = card("保存済み AI 補足ノート & 追加問題ライブラリ", "Offline Library");
+  let sups = [...(library.supplements ?? [])];
+  let drills = [...(library.drills ?? [])];
+  const libBody = node("div");
+  function drawLibrary() {
+    const blocks = [];
+    if (!sups.length && !drills.length) {
+      blocks.push(node("p", "まだ保存された AI ノート・問題はありません。各単元の Study Guide や Play 画面の「🤖 AI」ボタンから追加できます。", "meta"));
+    }
+    if (drills.length) {
+      blocks.push(node("h2", `追加問題 (${drills.length})`));
+      for (const d of drills) {
+        const wrapper = node("div");
+        wrapper.append(
+          link(`${d.unit_title} を開く`, `reference/${d.unit_id}`, "button button-sm secondary"),
+          renderDrillCard(d, {
+            unitTitle: d.unit_title,
+            onDelete: (id) => {
+              drills = drills.filter((x) => x.id !== id);
+              drawLibrary();
+            },
+          }),
+        );
+        blocks.push(wrapper);
+      }
+    }
+    if (sups.length) {
+      blocks.push(node("h2", `補足ノート (${sups.length})`));
+      for (const s of sups) {
+        const wrapper = node("div");
+        wrapper.append(
+          link(`${s.unit_title} を開く`, `reference/${s.unit_id}`, "button button-sm secondary"),
+          renderSupplementCard(s, {
+            unitTitle: s.unit_title,
+            onDelete: (id) => {
+              sups = sups.filter((x) => x.id !== id);
+              drawLibrary();
+            },
+          }),
+        );
+        blocks.push(wrapper);
+      }
+    }
+    libBody.replaceChildren(...blocks);
+  }
+  drawLibrary();
+  libPanel.append(libBody);
+  view.append(panel, libPanel);
+}
+
+const pages = {today, path, play, vocab, review, ai, placement, backups, reference};
 async function load(page, uid, selectedStep, open = false) {
   const selected = Object.hasOwn(pages, page) ? page : "today";
   activePredictButtons = null;

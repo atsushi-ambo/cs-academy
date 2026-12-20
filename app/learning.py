@@ -1,7 +1,29 @@
+import json
 from datetime import date, timedelta
 
+from .ai import (
+    DIFFICULTIES,
+    DRILL_KINDS,
+    PROVIDER_META,
+    SUPPLEMENT_KINDS,
+    AIBridge,
+    AIError,
+    build_ask_prompt,
+    build_drill_prompt,
+    build_review_prompt,
+    build_supplement_prompt,
+    extract_json_object,
+    load_raw_settings,
+    now_iso,
+    provider_statuses,
+    resolve_provider,
+    sanitize_settings,
+    save_settings,
+    unit_context_block,
+    validate_drill,
+)
 from .content import SOURCE_LIMIT, STDIN_LIMIT, is_parsons_order
-from .execution import run_problem
+from .execution import run_inline, run_problem
 from .fsrs import Grade, Memory, answer_grade, due_date, update
 
 DAILY_REVIEW_LIMIT = 10
@@ -21,6 +43,17 @@ def expect(condition, message, status=400):
 
 def fields(body, *keys):
     expect(set(body) == set(keys), "Invalid request fields")
+
+
+def allow_fields(body, required, optional=()):
+    keys = set(body)
+    req = set(required)
+    expect(req <= keys <= (req | set(optional)), "Invalid request fields")
+
+
+def positive_int(value, label="id"):
+    expect(type(value) is int and value > 0, f"Invalid {label}")
+    return value
 
 
 def text(value, limit):
@@ -88,11 +121,14 @@ def calendar_days(db, today, span=35):
 
 
 class Learning:
-    def __init__(self, store, *, clock=date.today, runner=run_problem):
+    def __init__(self, store, *, clock=date.today, runner=run_problem,
+                 inline_runner=run_inline, ai_invoker=None):
         self.store = store
         self.catalog = store.catalog
         self.clock = clock
         self.runner = runner
+        self.inline_runner = inline_runner
+        self.ai = AIBridge(invoker=ai_invoker)
 
     def playable(self, uid):
         expect(isinstance(uid, str) and uid in self.catalog.play, "Unit not found", 404)
@@ -203,7 +239,12 @@ class Learning:
 
     def reference(self, db, uid):
         unit = self.playable(uid)
-        return {"title": unit["title"], **self.catalog.resources[uid]}
+        return {
+            "title": unit["title"],
+            **self.catalog.resources[uid],
+            "supplements": self.unit_supplements(db, uid),
+            "drills": self.unit_drills(db, uid),
+        }
 
     def vocab(self, db):
         entries = []
@@ -301,7 +342,11 @@ class Learning:
         result = {
             "step": None, "unit": unit["title"], "completed_steps": completed,
             "steps": steps_overview, "total": len(sequence),
-            "resources": {"lesson": res.get("lesson", ""), "vocab": res.get("vocab", [])},
+            "resources": {
+                "lesson": res.get("lesson", ""),
+                "handson": res.get("handson", ""),
+                "vocab": res.get("vocab", []),
+            },
         }
         if key is None:
             return result
@@ -772,3 +817,312 @@ class Learning:
                            if card["unit"] == uid and card["kind"] == "predict"]
             self.queue_cards(db, predictions, today)
         return {"skipped": True}
+
+    def unit_messages(self, db, uid):
+        rows = db.execute(
+            "SELECT id, role, provider, body, created_at FROM ai_messages WHERE unit_id=? ORDER BY id",
+            (uid,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def unit_supplements(self, db, uid):
+        rows = db.execute(
+            "SELECT id, unit_id, kind, title, body, provider, created_at "
+            "FROM ai_supplements WHERE unit_id=? ORDER BY id DESC",
+            (uid,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def unit_drills(self, db, uid):
+        rows = db.execute(
+            "SELECT id, unit_id, kind, title, difficulty, definition, completed, provider, created_at "
+            "FROM ai_drills WHERE unit_id=? ORDER BY id DESC",
+            (uid,),
+        ).fetchall()
+        return [self._serialize_drill(row) for row in rows]
+
+    @staticmethod
+    def _serialize_drill(row):
+        return {
+            "id": row["id"],
+            "unit_id": row["unit_id"],
+            "kind": row["kind"],
+            "title": row["title"],
+            "difficulty": row["difficulty"],
+            "definition": json.loads(row["definition"]),
+            "completed": bool(row["completed"]),
+            "provider": row["provider"],
+            "created_at": row["created_at"],
+        }
+
+    def _unit_ai_context(self, uid, *, step_id=None, code="", output=""):
+        unit = self.playable(uid)
+        res = self.catalog.resources.get(uid, {})
+        step = self.catalog.steps.get(step_id) if isinstance(step_id, str) else None
+        if step is not None and not step_id.startswith(uid + "/"):
+            step = None
+        return unit_context_block(
+            unit["title"],
+            res.get("lesson", ""),
+            res.get("vocab", []),
+            step=step,
+            code=code,
+            output=output,
+        )
+
+    def _ai_status_for(self, raw_settings):
+        providers = provider_statuses(raw_settings)
+        resolved = next((p["id"] for p in providers if p["available"]), None)
+        chosen = raw_settings.get("provider", "auto")
+        if chosen != "auto":
+            resolved = chosen if any(p["id"] == chosen and p["available"] for p in providers) else None
+        return {
+            "settings": sanitize_settings(raw_settings),
+            "providers": providers,
+            "resolved_provider": resolved,
+            "resolved_name": PROVIDER_META[resolved]["name"] if resolved else None,
+        }
+
+    def ai_status(self):
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+        return self._ai_status_for(raw)
+
+    def ai_save_settings(self, body):
+        allow_fields(
+            body, (),
+            ("provider", "model", "base_url", "custom_cmd", "api_key", "clear_api_key", "language"),
+        )
+        with self.store.transaction() as db:
+            save_settings(db, body)
+            raw = load_raw_settings(db)
+        return self._ai_status_for(raw)
+
+    def ai_test(self, body):
+        allow_fields(body, (), ("provider",))
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+        return self.ai.test_connection(raw, requested_provider=body.get("provider"))
+
+    def ai_unit(self, uid):
+        unit = self.playable(uid)
+        with self.store.transaction() as db:
+            return {
+                "unit": uid,
+                "title": unit["title"],
+                "messages": self.unit_messages(db, uid),
+                "supplements": self.unit_supplements(db, uid),
+                "drills": self.unit_drills(db, uid),
+            }
+
+    def ai_library(self):
+        with self.store.transaction() as db:
+            sups = [dict(row) for row in db.execute(
+                "SELECT id, unit_id, kind, title, body, provider, created_at "
+                "FROM ai_supplements ORDER BY id DESC"
+            ).fetchall()]
+            drills = [self._serialize_drill(row) for row in db.execute(
+                "SELECT id, unit_id, kind, title, difficulty, definition, completed, provider, created_at "
+                "FROM ai_drills ORDER BY id DESC"
+            ).fetchall()]
+        for item in sups:
+            unit = self.catalog.units.get(item["unit_id"], {})
+            item["unit_title"] = unit.get("title", item["unit_id"])
+        for item in drills:
+            unit = self.catalog.units.get(item["unit_id"], {})
+            item["unit_title"] = unit.get("title", item["unit_id"])
+        return {"supplements": sups, "drills": drills}
+
+    def ai_ask(self, body):
+        allow_fields(body, ("unit", "question"), ("step", "code", "output", "provider"))
+        uid = body["unit"]
+        self.playable(uid)
+        question = text(body["question"], STDIN_LIMIT).strip()
+        expect(bool(question), "質問を入力してください。")
+        code = text(body.get("code", ""), SOURCE_LIMIT) if "code" in body else ""
+        output = text(body.get("output", ""), SOURCE_LIMIT) if "output" in body else ""
+        context = self._unit_ai_context(uid, step_id=body.get("step"), code=code, output=output)
+
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+            history = self.unit_messages(db, uid)[-6:]
+
+        provider_id = resolve_provider(raw, requested=body.get("provider"))
+        prompt = build_ask_prompt(context, question, history, language=raw.get("language", "ja"))
+        answer = self.ai.invoke(provider_id, prompt, raw)
+        stamp = now_iso()
+
+        with self.store.transaction() as db:
+            db.execute(
+                "INSERT INTO ai_messages (unit_id, role, provider, body, created_at) VALUES (?, ?, ?, ?, ?)",
+                (uid, "user", provider_id, question, stamp),
+            )
+            db.execute(
+                "INSERT INTO ai_messages (unit_id, role, provider, body, created_at) VALUES (?, ?, ?, ?, ?)",
+                (uid, "assistant", provider_id, answer, stamp),
+            )
+            messages = self.unit_messages(db, uid)
+        return {
+            "provider": provider_id,
+            "provider_name": PROVIDER_META[provider_id]["name"],
+            "answer": answer,
+            "messages": messages,
+        }
+
+    def ai_clear(self, body):
+        fields(body, "unit")
+        uid = body["unit"]
+        self.playable(uid)
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM ai_messages WHERE unit_id=?", (uid,))
+        return {"cleared": True}
+
+    def ai_supplement(self, body):
+        allow_fields(body, ("unit", "kind"), ("focus", "provider"))
+        uid, kind = body["unit"], body["kind"]
+        self.playable(uid)
+        expect(isinstance(kind, str) and kind in SUPPLEMENT_KINDS, "Unsupported supplement kind")
+        focus = text(body.get("focus", ""), 600).strip() if "focus" in body else ""
+        context = self._unit_ai_context(uid)
+
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+
+        provider_id = resolve_provider(raw, requested=body.get("provider"))
+        prompt = build_supplement_prompt(context, kind, focus=focus, language=raw.get("language", "ja"))
+        body_md = self.ai.invoke(provider_id, prompt, raw)
+        label, _ = SUPPLEMENT_KINDS[kind]
+        title = f"{label}" + (f" · {focus[:40]}" if focus else "")
+        stamp = now_iso()
+
+        with self.store.transaction() as db:
+            cur = db.execute(
+                "INSERT INTO ai_supplements (unit_id, kind, title, body, provider, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (uid, kind, title, body_md, provider_id, stamp),
+            )
+            row = db.execute(
+                "SELECT id, unit_id, kind, title, body, provider, created_at FROM ai_supplements WHERE id=?",
+                (cur.lastrowid,),
+            ).fetchone()
+        return dict(row)
+
+    def ai_delete_supplement(self, body):
+        fields(body, "id")
+        sid = positive_int(body["id"], "supplement id")
+        with self.store.transaction() as db:
+            cur = db.execute("DELETE FROM ai_supplements WHERE id=?", (sid,))
+            expect(cur.rowcount > 0, "Supplement not found", 404)
+        return {"deleted": True}
+
+    def ai_generate_drill(self, body):
+        allow_fields(body, ("unit", "kind"), ("difficulty", "focus", "provider"))
+        uid, kind = body["unit"], body["kind"]
+        self.playable(uid)
+        expect(isinstance(kind, str) and kind in DRILL_KINDS, "Unsupported drill kind")
+        difficulty = body.get("difficulty", "standard")
+        expect(isinstance(difficulty, str) and difficulty in DIFFICULTIES, "Unsupported difficulty")
+        focus = text(body.get("focus", ""), 600).strip() if "focus" in body else ""
+        context = self._unit_ai_context(uid)
+
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+
+        provider_id = resolve_provider(raw, requested=body.get("provider"))
+        prompt = build_drill_prompt(
+            context, kind, difficulty=difficulty, focus=focus, language=raw.get("language", "ja"),
+        )
+        raw_out = self.ai.invoke(provider_id, prompt, raw)
+        try:
+            validated = validate_drill(kind, extract_json_object(raw_out))
+        except AIError as first_err:
+            repair_prompt = (
+                f"前回の出力は次の検証エラーになりました: {first_err}\n"
+                "同じ内容で、指定された JSON スキーマに厳密に一致する **有効な JSON オブジェクト1つのみ** を出力してください。\n\n"
+                f"前回の出力:\n{raw_out[:2000]}\n\n元の指示:\n{prompt}"
+            )
+            validated = validate_drill(kind, extract_json_object(self.ai.invoke(provider_id, repair_prompt, raw)))
+
+        stamp = now_iso()
+        with self.store.transaction() as db:
+            cur = db.execute(
+                "INSERT INTO ai_drills (unit_id, kind, title, difficulty, definition, completed, provider, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+                (uid, kind, validated["title"], difficulty, json.dumps(validated, ensure_ascii=False),
+                 provider_id, stamp),
+            )
+            row = db.execute(
+                "SELECT id, unit_id, kind, title, difficulty, definition, completed, provider, created_at "
+                "FROM ai_drills WHERE id=?",
+                (cur.lastrowid,),
+            ).fetchone()
+        return self._serialize_drill(row)
+
+    def ai_complete_drill(self, body):
+        fields(body, "id")
+        did = positive_int(body["id"], "drill id")
+        with self.store.transaction() as db:
+            cur = db.execute("UPDATE ai_drills SET completed=1 WHERE id=?", (did,))
+            expect(cur.rowcount > 0, "Drill not found", 404)
+        return {"completed": True}
+
+    def ai_delete_drill(self, body):
+        fields(body, "id")
+        did = positive_int(body["id"], "drill id")
+        with self.store.transaction() as db:
+            cur = db.execute("DELETE FROM ai_drills WHERE id=?", (did,))
+            expect(cur.rowcount > 0, "Drill not found", 404)
+        return {"deleted": True}
+
+    def ai_run_drill(self, body):
+        allow_fields(body, ("id", "action", "source"), ("stdin",))
+        did = positive_int(body["id"], "drill id")
+        action = body["action"]
+        expect(action in ("run", "tests"), "Invalid drill action")
+        source = text(body["source"], SOURCE_LIMIT)
+        stdin = text(body.get("stdin", ""), STDIN_LIMIT) if action == "run" else None
+
+        with self.store.transaction() as db:
+            row = db.execute("SELECT kind, definition FROM ai_drills WHERE id=?", (did,)).fetchone()
+            expect(row is not None, "Drill not found", 404)
+            drill = self._serialize_drill({"id": did, "unit_id": "", "kind": row["kind"],
+                                           "title": "", "difficulty": "", "definition": row["definition"],
+                                           "completed": 0, "provider": "", "created_at": ""})
+        expect(drill["kind"] == "code", "This drill cannot execute Python")
+        defn = drill["definition"]
+
+        if action == "tests":
+            result = self.inline_runner(source, test_body=defn["tests"])
+        else:
+            result = self.inline_runner(source, stdin=stdin)
+        passed = action == "tests" and result.get("status") == "passed"
+        if passed:
+            with self.store.transaction() as db:
+                db.execute("UPDATE ai_drills SET completed=1 WHERE id=?", (did,))
+        return {"execution": result, "complete": passed}
+
+    def ai_review(self, body):
+        allow_fields(body, ("unit", "prompt", "rubric", "response"), ("provider",))
+        uid = body["unit"]
+        self.playable(uid)
+        prompt_text = text(body["prompt"], STDIN_LIMIT).strip()
+        response_text = text(body["response"], STDIN_LIMIT).strip()
+        expect(bool(prompt_text) and bool(response_text), "説明文を入力してください。")
+        rubric = body["rubric"]
+        expect(isinstance(rubric, list) and bool(rubric) and all(isinstance(r, str) and r.strip() for r in rubric),
+               "Invalid rubric")
+        context = self._unit_ai_context(uid)
+
+        with self.store.transaction() as db:
+            raw = load_raw_settings(db)
+
+        provider_id = resolve_provider(raw, requested=body.get("provider"))
+        full_prompt = build_review_prompt(
+            f"{context}\n\nQuestion: {prompt_text}", rubric, response_text, language=raw.get("language", "ja"),
+        )
+        feedback = self.ai.invoke(provider_id, full_prompt, raw)
+        return {
+            "provider": provider_id,
+            "provider_name": PROVIDER_META[provider_id]["name"],
+            "feedback": feedback,
+        }

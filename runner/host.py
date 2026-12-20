@@ -187,6 +187,22 @@ def execute(problem_id, source, stdin=None):
     return run_payload(payload_for(problems[problem_id], source, stdin))
 
 
+def execute_inline(source, test_body=None, stdin=None):
+    if not isinstance(source, str) or len(source.encode("utf-8")) > SOURCE_LIMIT:
+        raise ValueError("Invalid source")
+    if test_body is not None:
+        if not isinstance(test_body, str) or not test_body.strip() or len(test_body.encode("utf-8")) > SOURCE_LIMIT:
+            raise ValueError("Invalid test suite")
+        return run_payload({
+            "source": source, "stdin": "",
+            "test_body": test_body, "test_class": "", "module": "",
+        })
+    raw_stdin = "" if stdin is None else stdin
+    if not isinstance(raw_stdin, str) or len(raw_stdin.encode("utf-8")) > STDIN_LIMIT:
+        raise ValueError("Invalid stdin")
+    return run_payload({"source": source, "stdin": raw_stdin})
+
+
 def payload_for(problem, source, stdin=None):
     tests = stdin is None
     if tests and not problem.test_body:
@@ -218,9 +234,17 @@ def run_payload(payload):
 
 def main():
     request = json.loads(sys.stdin.buffer.read(6 * (SOURCE_LIMIT + STDIN_LIMIT) + 1024))
-    if not isinstance(request, dict) or set(request) not in (
-        {"problem_id", "source"}, {"problem_id", "source", "stdin"}
-    ):
+    if not isinstance(request, dict):
+        raise ValueError("Invalid runner request")
+    if request.get("inline") is True:
+        allowed = ({"inline", "source"}, {"inline", "source", "test_body"}, {"inline", "source", "stdin"})
+        if set(request) not in allowed:
+            raise ValueError("Invalid inline runner request")
+        result = execute_inline(request["source"], test_body=request.get("test_body"),
+                                stdin=request.get("stdin"))
+        print(json.dumps(result, ensure_ascii=True))
+        return
+    if set(request) not in ({"problem_id", "source"}, {"problem_id", "source", "stdin"}):
         raise ValueError("Invalid runner request")
     if "stdin" in request and not isinstance(request["stdin"], str):
         raise ValueError("Invalid stdin")

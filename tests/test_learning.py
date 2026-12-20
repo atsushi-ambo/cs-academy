@@ -319,7 +319,7 @@ class LearningTest(AcademyCase):
         fresh.initialize()
         with fresh.transaction() as db:
             self.assertEqual(list(map(tuple, db.execute("SELECT * FROM schema_version"))),
-                             [(1,), (2,), (3,), (4,)])
+                             [(i,) for i in range(1, len(MIGRATIONS) + 1)])
 
     def test_incomplete_backup_schema_leaves_live_db_unchanged(self):
         self.play("st01", "continue")
