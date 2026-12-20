@@ -203,7 +203,6 @@ class Learning:
 
     def reference(self, db, uid):
         unit = self.playable(uid)
-        self.require_open(db, uid, self.completed(db))
         return {"title": unit["title"], **self.catalog.resources[uid]}
 
     def vocab(self, db):
@@ -437,6 +436,11 @@ class Learning:
         uid, action = body.get("unit"), body.get("action")
         self.playable(uid)
         done = self.completed(db)
+        if action == "unlock":
+            fields(body, "unit", "action")
+            target = self.current(uid, done) or self.catalog.play[uid][0]
+            self.attempt(db, uid, target, today.isoformat(), "start", "opened")
+            return {"unlocked": True, "unit": uid}
         self.require_open(db, uid, done)
         current = self.current(uid, done)
         if action == "start":

@@ -7,6 +7,18 @@ const kinds = {read: "Read", predict: "Predict", try: "Try it", parsons: "Parson
 const questNames = {step: "ステップを進める", code: "コード課題に合格", review: "今日の復習"};
 let busy = false;
 let vocabCache = null;
+let suppressNextHash = "";
+let activePredictButtons = null;
+
+function navigate(target) {
+  const nextHash = `#${target}`;
+  const [page, uid] = target.split("/");
+  if (typeof location !== "undefined" && "hash" in location && location.hash !== nextHash) {
+    suppressNextHash = nextHash;
+    location.hash = nextHash;
+  }
+  return load(page, uid, undefined, true);
+}
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -64,7 +76,11 @@ async function api(path, body) {
   }
   const response = await fetch(`/api/${path}`, options);
   const result = await response.json();
-  if (!response.ok && response.status !== 503) throw new Error(result.error ?? "リクエストに失敗しました。");
+  if (!response.ok && response.status !== 503) {
+    const error = new Error(result.error ?? "リクエストに失敗しました。");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -170,6 +186,33 @@ async function today(view) {
     cal.append(head, grid);
     view.append(cal);
   }
+
+  const explore = node("section", undefined, "card compact");
+  explore.append(node("h2", "おすすめトラックからすぐ学ぶ"),
+    node("p", "気になるテーマがあれば、前提ユニットの完了を待たずにすぐ開いて学習できます。", "meta"));
+  const tracks = [
+    ["s1.m03.u01", "🐍 Python 演習", "Lists: 基礎からテスト合格まで"],
+    ["s2.m08.u01", "⚡ アルゴリズム解法", "Two Pointers（面接頻出パターン）"],
+    ["s7.m03.u07", "🏛 システムデザイン面接", "分散 Rate Limiter を設計する"],
+    ["s7.m02.u05", "📚 DDIA 分散データ基盤", "LSM-Tree / SSTable vs B-Tree"],
+    ["s7.m04.u08", "🤖 AI Engineering", "Embedding & ハイブリッド検索 RAG"],
+    ["s6.m03.u02", "🐳 Kubernetes 実践", "Deployments と Pods"],
+  ];
+  const grid = node("div", undefined, "track-grid");
+  for (const [uid, title, desc] of tracks) {
+    const item = node("button", undefined, "track-btn");
+    item.type = "button";
+    item.append(node("strong", title), node("span", desc));
+    item.addEventListener("click", () => navigate(`play/${uid}`));
+    grid.append(item);
+  }
+  const links = node("div", undefined, "track-actions");
+  links.append(
+    link("🔤 英単語トレーニング", "vocab", "button secondary"),
+    link("📚 全 266 ユニットを見る", "path", "button secondary"),
+  );
+  explore.append(grid, links);
+  view.append(explore);
 }
 
 async function path(view) {
@@ -185,6 +228,7 @@ async function path(view) {
   filterGroup.setAttribute("role", "group");
   filterGroup.setAttribute("aria-label", "表示フィルタ");
   let activeFilter = "all";
+  let activeStage = "all";
   const filterDefs = [["all", "すべて"], ["unfinished", "未修了"], ["playable", "学習可能"]];
   const filterButtons = filterDefs.map(([key, text]) => {
     const btn = button(text, () => {
@@ -202,9 +246,38 @@ async function path(view) {
     toggleAll.textContent = allOpen ? "すべて折りたたむ" : "すべて展開";
     renderStages();
   }, "filter-btn");
-  controls.append(search, filterGroup, toggleAll);
+  const randomBtn = button("🎲 ランダム1問", () => {
+    const query = (search.value ?? "").trim().toLowerCase();
+    const candidates = stages
+      .filter((st) => activeStage === "all" || String(st.number) === activeStage)
+      .flatMap((st) => st.modules.flatMap((m) =>
+        m.units.filter((u) => u.total && u.status !== "completed" && matchesUnit(u, m.title, query)),
+      ));
+    const pool = candidates.length ? candidates
+      : stages.flatMap((st) => st.modules.flatMap((m) => m.units.filter((u) => u.total)));
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    navigate(`play/${pick.id}`);
+  }, "filter-btn");
+  controls.append(search, filterGroup, toggleAll, randomBtn);
+
+  const stageTabs = node("div", undefined, "stage-tabs");
+  stageTabs.setAttribute("role", "tablist");
+  stageTabs.setAttribute("aria-label", "Stage で切り替え");
+  const stageDefs = [["all", "全 Stage"], ...stages.map((st) => [String(st.number), `Stage ${st.number}`])];
+  const stageButtons = stageDefs.map(([key, text]) => {
+    const btn = button(text, () => {
+      activeStage = key;
+      for (const [k, el] of stageButtons) el.setAttribute("aria-pressed", k === activeStage ? "true" : "false");
+      renderStages();
+    }, "filter-btn");
+    btn.setAttribute("aria-pressed", key === activeStage ? "true" : "false");
+    stageTabs.append(btn);
+    return [key, btn];
+  });
+
   const stageList = node("div");
-  panel.append(controls, stageList);
+  panel.append(controls, stageTabs, stageList);
 
   function matchesUnit(unit, moduleTitle, query) {
     if (activeFilter === "unfinished" && unit.status === "completed") return false;
@@ -221,6 +294,7 @@ async function path(view) {
     )?.number ?? stages[0]?.number;
     const sections = [];
     for (const stage of stages) {
+      if (activeStage !== "all" && String(stage.number) !== activeStage) continue;
       const matchedModules = stage.modules
         .map((module) => ({
           ...module,
@@ -230,14 +304,15 @@ async function path(view) {
       if (!matchedModules.length) continue;
       const section = node("details");
       section.open = allOpen !== null ? allOpen
-        : Boolean(query) || activeFilter !== "all" || stage.number === firstActiveStage;
+        : activeStage !== "all" || Boolean(query) || activeFilter !== "all" || stage.number === firstActiveStage;
       const stageMeta = stage.playable_units
         ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了)` : "";
       section.append(node("summary", `Stage ${stage.number} · ${stage.title}${stageMeta}`));
       for (const module of matchedModules) {
         const list = node("ul", undefined, "path-units");
         for (const unit of module.units) {
-          const item = node("li");
+          const item = node("li", undefined, "unit-card");
+          const mainCol = node("div", undefined, "unit-main");
           const title = node("strong", unit.title);
           if (unit.total && typeof unit.stars === "number") {
             const stars = node("span", "★".repeat(unit.stars) + "☆".repeat(3 - unit.stars), "stars");
@@ -246,13 +321,30 @@ async function path(view) {
           }
           const metaText = `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`
             + (unit.total && unit.next_star ? ` · ${unit.next_star}` : "");
-          item.append(title, node("span", metaText, "meta"));
+          mainCol.append(title, node("span", metaText, "meta"));
           if (unit.blockers.length) {
-            item.append(node("p", `先に修了またはスキップ: ${unit.blockers.map((other) => other.title).join("、")}`));
-          } else if (unit.total) {
-            item.append(link(unit.status === "completed" ? "振り返る" : "開く", `play/${unit.id}`));
+            mainCol.append(node("p", `推奨の前提: ${unit.blockers.map((other) => other.title).join("、")}`));
           }
-          if (unit.placement) item.append(link("実力診断", `placement/${unit.id}`, "button secondary"));
+          item.append(mainCol);
+          const actCol = node("div", undefined, "unit-actions");
+          if (unit.blockers.length && unit.total) {
+            const unlockBtn = button("今すぐ開く", async () => {
+              unlockBtn.disabled = true;
+              try {
+                await api("play", {unit: unit.id, action: "unlock"});
+                await navigate(`play/${unit.id}`);
+              } finally {
+                unlockBtn.disabled = false;
+              }
+            }, "button button-sm");
+            const studyBtn = button("教材を読む", () => navigate(`reference/${unit.id}`), "button button-sm secondary");
+            actCol.append(unlockBtn, studyBtn);
+          } else if (unit.total) {
+            actCol.append(link(unit.status === "completed" ? "振り返る" : "開く", `play/${unit.id}`, "button button-sm"));
+            actCol.append(button("教材を読む", () => navigate(`reference/${unit.id}`), "button button-sm secondary"));
+          }
+          if (unit.placement) actCol.append(link("実力診断", `placement/${unit.id}`, "button button-sm secondary"));
+          if (actCol.children.length) item.append(actCol);
           list.append(item);
         }
         section.append(node("h2", module.title), list);
@@ -396,16 +488,25 @@ function textarea(label, value, rows, code = false) {
   return [box, area];
 }
 
-function output(result) {
+function output(result, context = {}) {
+  const {stepType, complete} = context;
+  const isTryPending = stepType === "try" && result.status === "passed" && !complete;
+  const isRunOnly = (stepType === "code" || stepType === "fix") && result.status === "passed" && !complete;
   const container = node("div", undefined, "output");
   const labels = {
-    passed: "✓ 合格 / 実行成功",
+    passed: complete ? "✓ クリア！次のステップへ進めます" : "✓ 合格 / 実行成功",
     failed: "✗ 失敗（テストまたはエラーを確認）",
     timeout: "⏱ 10秒でタイムアウト",
     unavailable: "⚠ ランナーを起動できません（Docker Engine と make runner-image を確認）",
   };
-  const banner = node("div", undefined, `result-banner ${result.status}`);
-  banner.append(node("strong", labels[result.status] ?? result.status));
+  const bannerClass = isTryPending || isRunOnly ? "info" : result.status;
+  const bannerText = isTryPending
+    ? "▶ 実行成功（クリアするには左の課題どおりに編集して再実行）"
+    : isRunOnly
+      ? "▶ 実行完了（クリアするには「✓ Run tests」で採点してください）"
+      : (labels[result.status] ?? result.status);
+  const banner = node("div", undefined, `result-banner ${bannerClass}`);
+  banner.append(node("strong", bannerText));
   container.append(banner);
   for (const [name, value] of [["stdout", result.stdout], ["stderr", result.stderr]]) {
     if (value) container.append(node("p", name, "meta"), codeBlock(value));
@@ -556,7 +657,7 @@ function codingWorkspace(view, step, resources, send, message, resume) {
       const payload = {source: source.value};
       if (name === "run") payload.stdin = stdin.value;
       const result = await send(name, payload);
-      resultBox.replaceChildren(output(result));
+      resultBox.replaceChildren(output(result, {stepType: step.type, complete: result.complete}));
       message.textContent = name === "tests"
         ? (result.complete ? "すべてのテストに合格しました！" : `Run tests の失敗回数 ${result.failures}`)
         : step.type === "try" && result.status === "passed" && !result.complete
@@ -580,10 +681,12 @@ function codingWorkspace(view, step, resources, send, message, resume) {
     syncLines();
   }, "filter-btn");
   const runBtn = runButton("▶ Run", "run");
+  runBtn.setAttribute("title", "自分の入力でコードを実行（採点はしません）");
   headActions.append(resetBtn, runBtn);
   let testBtn = null;
   if (step.tests) {
     testBtn = runButton("✓ Run tests", "tests");
+    testBtn.setAttribute("title", "自動テストで採点してクリア");
     headActions.append(testBtn);
   }
   editorHead.append(headActions);
@@ -646,7 +749,14 @@ async function play(view, uid, selected, open) {
     return;
   }
   const url = `play?unit=${encodeURIComponent(uid)}`;
-  if (open) await api("play", {unit: uid, action: "start"});
+  if (open) {
+    try {
+      await api("play", {unit: uid, action: "start"});
+    } catch (error) {
+      if (error.status === 409) await api("play", {unit: uid, action: "unlock"});
+      else throw error;
+    }
+  }
   const {step, unit, index, total, completed_steps: completed, steps, resources} = await api(
     selected ? `${url}&step=${encodeURIComponent(selected)}` : url);
   const resume = () => load("play", uid);
@@ -723,10 +833,12 @@ async function play(view, uid, selected, open) {
       const result = await send("answer", {choice});
       feedback(buttons, choice, result);
       if (hint) hint.hidden = true;
+      activePredictButtons = null;
       message.textContent = result.correct ? "正解です。" : "解説を確認してください。";
       nextButton(panel, resume);
       await hud();
     }).then(() => { if (buttons[choice].querySelector(".why")) control.disabled = true; }));
+    activePredictButtons = buttons;
   } else if (step.type === "parsons") {
     parsons(panel, step, send, message, resume);
   }
@@ -1219,6 +1331,7 @@ async function vocab(view) {
 const pages = {today, path, play, vocab, review, placement, backups, reference};
 async function load(page, uid, selectedStep, open = false) {
   const selected = Object.hasOwn(pages, page) ? page : "today";
+  activePredictButtons = null;
   for (const item of document.querySelectorAll("nav a")) {
     if (item.hash === `#${selected}`) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -1249,9 +1362,24 @@ async function load(page, uid, selectedStep, open = false) {
 }
 
 function route() {
+  if (suppressNextHash && suppressNextHash === location.hash) {
+    suppressNextHash = "";
+    return;
+  }
   const [page, uid] = location.hash.slice(1).split("/");
   return load(page, uid, undefined, true);
 }
+
+window.addEventListener("keydown", (event) => {
+  if (!activePredictButtons || event.metaKey || event.ctrlKey || event.altKey) return;
+  const tag = event.target?.tagName;
+  if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+  const idx = Number(event.key) - 1;
+  if (idx >= 0 && idx < activePredictButtons.length) {
+    const btn = activePredictButtons[idx];
+    if (btn && !btn.disabled) btn.click();
+  }
+});
 
 function initFontSize() {
   const buttons = [...document.querySelectorAll("[data-font-size]")];
