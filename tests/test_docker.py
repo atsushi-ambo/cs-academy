@@ -3,7 +3,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from unittest import SkipTest
 
-from app.execution import run_problem
+from app.execution import run_inline, run_problem
 from runner.host import IMAGE, OUTPUT_LIMIT, docker_endpoint, run_container
 
 from .content_runs import (
@@ -201,3 +201,11 @@ else:
                     trial = api.post("/api/placement", {**body, "source": PLACEMENT_SOLUTIONS[uid]})
                     self.assertTrue(trial["passed"], trial)
             play_path(self, api)
+
+    def test_inline_ai_drill_execution_in_docker(self):
+        passed = run_inline("def add(a, b):\n    return a + b\n", test_body="assert add(2, 3) == 5\nassert add(-1, 1) == 0\n")
+        self.assertEqual(passed["status"], "passed", passed)
+        failed = run_inline("def add(a, b):\n    return a - b\n", test_body="assert add(2, 3) == 5\n")
+        self.assertEqual(failed["status"], "failed", failed)
+        net = run_inline("import socket\nsocket.create_connection(('192.0.2.1', 80), timeout=1)\n", stdin="")
+        self.assertEqual(net["status"], "failed", net)

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 from urllib.parse import parse_qs
 
+from .ai import AIError
 from .content import ROOT
 from .learning import RequestError, expect, fields
 
@@ -41,6 +42,24 @@ POST_ROUTES = {
     "/api/review": "review",
     "/api/placement": "place",
     "/api/placement/skip": "skip",
+}
+AI_GET_ROUTES = {
+    "/api/ai/status": "ai_status",
+    "/api/ai/library": "ai_library",
+    "/api/ai/unit": "ai_unit",
+}
+AI_POST_ROUTES = {
+    "/api/ai/settings": "ai_save_settings",
+    "/api/ai/test": "ai_test",
+    "/api/ai/ask": "ai_ask",
+    "/api/ai/clear": "ai_clear",
+    "/api/ai/supplement": "ai_supplement",
+    "/api/ai/supplement/delete": "ai_delete_supplement",
+    "/api/ai/generate": "ai_generate_drill",
+    "/api/ai/drill/complete": "ai_complete_drill",
+    "/api/ai/drill/delete": "ai_delete_drill",
+    "/api/ai/drill/run": "ai_run_drill",
+    "/api/ai/review": "ai_review",
 }
 
 
@@ -135,9 +154,18 @@ def handler_for(learning, port, extra_hosts=None):
             if self.path == "/api/backups":
                 with learning.store.locked():
                     return {"backups": learning.store.backups_list()}
+            ai_method = AI_GET_ROUTES.get(path)
+            if ai_method is not None:
+                if path == "/api/ai/unit":
+                    params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+                    fields(params, "unit")
+                    expect(len(params["unit"]) == 1, "Duplicate query field")
+                    return learning.ai_unit(params["unit"][0])
+                expect(not separator, "Unexpected query")
+                return getattr(learning, ai_method)()
             route = GET_ROUTES.get(path)
             if route is None:
-                status = 405 if self.path in POST_ROUTES or self.path in {
+                status = 405 if path in POST_ROUTES or path in AI_POST_ROUTES or path in {
                     "/api/backup", "/api/restore",
                 } else 404
                 raise RequestError("Route unavailable for GET", status)
@@ -169,8 +197,13 @@ def handler_for(learning, port, extra_hosts=None):
                 expect(isinstance(body["backup"], str) and body["confirm"] is True,
                        "Select a backup and confirm the restore")
                 return {"saved_previous": learning.store.restore(body["backup"])}
+            ai_method = AI_POST_ROUTES.get(self.path)
+            if ai_method is not None:
+                return getattr(learning, ai_method)(body)
             route = POST_ROUTES.get(self.path)
-            expect(route is not None, "Unknown POST route", 404)
+            if route is None:
+                status = 405 if self.path in GET_ROUTES or self.path in AI_GET_ROUTES or self.path == "/api/backups" else 404
+                raise RequestError("Unknown POST route", status)
             with learning.store.transaction() as db:
                 return getattr(learning, route)(db, body, learning.clock())
 
@@ -185,7 +218,7 @@ def handler_for(learning, port, extra_hosts=None):
                 status = 503 if (result.get("status") == "unavailable"
                                  or result.get("execution", {}).get("status") == "unavailable") else 200
                 self.json_response(status, result)
-            except RequestError as error:
+            except (RequestError, AIError) as error:
                 self.json_response(error.status, {"error": str(error)})
             except ValueError as error:
                 self.json_response(400, {"error": str(error)})
@@ -214,7 +247,7 @@ class Server(ThreadingHTTPServer):
 
     def get_request(self):
         client, address = super().get_request()
-        client.settimeout(25)
+        client.settimeout(120)
         return client, address
 
     def process_request(self, request, client_address):

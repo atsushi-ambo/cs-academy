@@ -345,3 +345,117 @@ test("Try it step distinguishes partial run from step completion", async () => {
   assert.ok(main.all("strong").some((s) => s.textContent.includes("クリアするには左の課題どおりに編集")));
   assert.ok(!main.all("strong").some((s) => s.textContent.includes("✓ 合格")));
 });
+
+test("Play loads without calling AI endpoints until drawer is opened, then asks Q&A", async () => {
+  const requests = [];
+  const {main, load} = await boot((method, path, body) => {
+    requests.push(`${method} ${path}`);
+    if (path.startsWith("/api/play?") && method === "GET") {
+      return {
+        unit: "Lists", index: 1, total: 1, completed_steps: [],
+        step: {id: uid + "/st01", type: "read", title: "Lists overview", body: "Intro"},
+      };
+    }
+    if (path === "/api/ai/status") {
+      return {resolved_provider: "agy", resolved_name: "Antigravity CLI (agy)", providers: [], settings: {}};
+    }
+    if (path.startsWith("/api/ai/unit")) {
+      return {unit: uid, title: "Lists", messages: [], supplements: [], drills: []};
+    }
+    if (path === "/api/ai/ask" && method === "POST") {
+      const payload = JSON.parse(body);
+      assert.equal(payload.unit, uid);
+      return {
+        provider: "agy",
+        answer: "リストは可変長配列です。",
+        messages: [
+          {id: 1, role: "user", provider: "agy", body: payload.question, created_at: "2026-12-20T10:00:00Z"},
+          {id: 2, role: "assistant", provider: "agy", body: "リストは可変長配列です。", created_at: "2026-12-20T10:00:01Z"},
+        ],
+      };
+    }
+    return {};
+  });
+  await load("play", uid);
+  assert.equal(requests.some((r) => r.includes("/api/ai/")), false);
+
+  const aiBtn = main.all("a").find((a) => a.textContent === "🤖 AI");
+  assert.ok(aiBtn);
+  aiBtn.events.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(requests.includes("GET /api/ai/status"));
+  assert.ok(requests.includes(`GET /api/ai/unit?unit=${uid}`));
+
+  const qInput = main.all("textarea")[0];
+  qInput.value = "リストとは？";
+  const sendBtn = main.all("button").find((b) => b.textContent === "送信");
+  await sendBtn.events.click();
+  assert.ok(main.all("#text").some((t) => t.textContent.includes("リストは可変長配列です。")));
+});
+
+test("Reference renders handson, supplements, and interactive AI drills", async () => {
+  const posts = [];
+  const {main, load} = await boot((method, path, body) => {
+    if (path.startsWith("/api/reference")) {
+      return {
+        title: "Big-O",
+        lesson: "# Big-O\nOverview",
+        handson: "# Hands-on\nRun REPL",
+        vocab: [{en: "complexity", ja: "計算量"}],
+        supplements: [{id: 1, title: "日本語深掘り", body: "詳しい解説", provider: "agy", created_at: "2026-12-20T10:00:00Z"}],
+        drills: [{
+          id: 2, unit_id: "s2.m02.u01", kind: "quiz", title: "O(n) check", difficulty: "basic",
+          completed: false,
+          definition: {
+            prompt: "1 loop over n?",
+            choices: [
+              {text: "O(1)", why: "Constant"},
+              {text: "O(n)", why: "Linear scan"},
+              {text: "O(n^2)", why: "Nested"},
+              {text: "O(log n)", why: "Halving"},
+            ],
+            answer: 1,
+          },
+        }],
+      };
+    }
+    if (method === "POST") {
+      posts.push([path, JSON.parse(body)]);
+      return {completed: true};
+    }
+    return {};
+  });
+  await load("reference", "s2.m02.u01");
+  const handsonTab = main.all("button").find((b) => b.textContent.includes("ハンズオン手順"));
+  const supTab = main.all("button").find((b) => b.textContent.includes("補足ノート (1)"));
+  const drillTab = main.all("button").find((b) => b.textContent.includes("追加問題 (1)"));
+  assert.ok(handsonTab && supTab && drillTab);
+  drillTab.events.click();
+  const choiceBtn = main.all("button").find((b) => b.textContent === "O(n)");
+  assert.ok(choiceBtn);
+  await choiceBtn.events.click();
+  assert.deepEqual(posts[0], ["/api/ai/drill/complete", {id: 2}]);
+});
+
+test("AI Studio renders providers and tests connection", async () => {
+  const {main, load} = await boot((method, path) => {
+    if (path === "/api/ai/status") {
+      return {
+        settings: {provider: "auto", model: "", base_url: "", custom_cmd: "", language: "ja", api_key_set: false},
+        providers: [{id: "agy", name: "Antigravity CLI (agy)", kind: "cli", available: true, detail: "検出済み"}],
+        resolved_provider: "agy",
+        resolved_name: "Antigravity CLI (agy)",
+      };
+    }
+    if (path === "/api/ai/library") return {supplements: [], drills: []};
+    if (path === "/api/ai/test" && method === "POST") {
+      return {ok: true, provider: "agy", provider_name: "Antigravity CLI (agy)", latency_ms: 42, reply: "OK"};
+    }
+    return {};
+  });
+  await load("ai");
+  assert.ok(main.all("strong").some((s) => s.textContent === "Antigravity CLI (agy)"));
+  const testBtn = main.all("button").find((b) => b.textContent === "接続テスト");
+  await testBtn.events.click();
+  assert.ok(main.all("p").some((p) => p.textContent.includes("接続成功")));
+});

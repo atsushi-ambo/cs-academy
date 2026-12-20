@@ -1,29 +1,50 @@
 # Development processes: waterfall and agile
 
-## Why
-A help desk wants fewer repeat calls. The team needs a way to make decisions while it builds a change.
+## Why & mental model
 
-## Diagram
+When a help desk wants fewer repeat calls, the team needs a structured way to decide what to build and verify releases. **Waterfall** advances through sequential stages separated by **phase gates** (formal sign-offs). **Agile** delivers small usable **slices** in short **iterations** so real user feedback reshapes the **backlog** early.
+
+## Diagram and comparison
+
 ```text
-phase model:  define -> design -> build -> test -> release -> support
-cycle model:  pick -> build and test -> show -> learn -> pick again
+Waterfall:  define -> design -> build -> test -> release -> support   (phase gates)
+Agile:      pick slice -> build & test -> show -> learn -> pick again
 ```
-The first line shows ordered phases. The second line returns what the team learned to the next plan.
 
-## Example
+| Dimension | Waterfall | Agile |
+| --- | --- | --- |
+| Best fit | Fixed specs; high safety/compliance | Evolving needs; high uncertainty |
+| Feedback timing | Late (after full build) | Early (every iteration demo) |
+| Cost of change | High after phase sign-off | Lower via backlog re-ordering |
+| Release control | Formal phase gate | Automated checks + release gate |
+
+## Worked step-by-step trace
+
+Suppose your iteration **budget** is `4` points and the backlog starts with `t1` (cost `3`) and `t2` (cost `2`):
+
 ```python
 points_left = 4
 first_task_cost = 3
-print(points_left - first_task_cost)
+points_left -= first_task_cost
+print(points_left)  # 1
 ```
-The model prints `1`. A task costing two points would need more room in this plan.
 
-## Common mistakes
-A short cycle without user feedback may repeat the same wrong idea.
-A finished build does not prove that the release passed its checks.
+1. **Plan within budget**: picking `t1` leaves `1` point, so `t2` (cost `2`) does not fit this iteration.
+2. **Demo early**: show the call-group slice to help-desk staff before building `t2`.
+3. **Update next plan**: if agents report note links break on handoff, prioritize fixing links in the next backlog instead of blindly starting `t2`.
 
-## Real-world use
-Demo the call groups early. At release, check that the groups still link to the right notes.
+## Common mistakes & edge cases
 
-## Summary
-Use a phase gate to control a handoff. Use short cycles to learn and update the plan.
+- **Short cycles without feedback**: iterating without showing real users just repeats the wrong assumption faster.
+- **Confusing "built" with "released"**: even Agile slices must pass release checks (e.g., verifying call groups still link to the right notes).
+- **Overstuffing capacity**: exceeding the point budget squeezes testing and accumulates bugs.
+
+## Practical & interview takeaway
+
+Strong teams blend both: Agile vertical slices for fast learning, plus lightweight phase gates for security, migrations, and release checks. In interviews, tie process choice to requirement uncertainty and cost of late changes.
+
+## ポイント要約（日本語）
+
+- **ウォーターフォール**はフェーズゲートで段階ごとに確認し、仕様が固定された開発に向く。
+- **アジャイル**は小さなスライスを短い反復で試し、フィードバックで次のバックログを修正する。
+- 見積もり上限（`budget`）を守ること、アジャイルでも**リリース前検証**を省かないことが重要。

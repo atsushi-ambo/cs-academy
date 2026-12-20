@@ -292,14 +292,18 @@ def load_unit(catalog, directory, metadata):
         catalog.cards[card_key] = {"unit": uid, "step": card_key, "kind": "predict"}
     if review.get("vocab"):
         load_vocab(catalog, uid, metadata.get("vocab"))
+    handson = next(
+        (asset(directory, step["guide"], "", ".md")
+         for key, step in catalog.steps.items()
+         if key.startswith(uid + "/") and step["type"] == "terminal"),
+        None,
+    )
+    if handson is None and (directory / "handson.md").is_file():
+        handson = asset(directory, "handson.md", "", ".md")
     catalog.resources[uid] = {
         "lesson": asset(directory, "lesson.md", "", ".md"),
         "vocab": metadata.get("vocab", []),
-        **{
-            "handson": asset(directory, step["guide"], "", ".md")
-            for key, step in catalog.steps.items()
-            if key.startswith(uid + "/") and step["type"] == "terminal"
-        },
+        **({"handson": handson} if handson is not None else {}),
     }
 
     if "placement" in play_file:
