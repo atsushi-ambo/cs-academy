@@ -344,3 +344,37 @@ class MultiUnitHTTPTest(AcademyCase):
         self.api.post("/api/review", {"card": card["id"], "choice": wrong, "retry": False})
         self.assertEqual([unit["id"] for unit in self.api.get("/api/today")["recommended"]], [RECURSION])
         self.assertEqual(self.api.get("/api/today")["quests"]["review"]["progress"], 1)
+
+    def test_bookmarks_notes_mock_quiz_and_stage_progress(self):
+        # Toggle bookmark on & verify in path, today, reference
+        bm_on = self.api.post("/api/bookmark", {"unit": LISTS})
+        self.assertEqual(bm_on, {"unit": LISTS, "bookmarked": True})
+        today = self.api.get("/api/today")
+        self.assertEqual([b["id"] for b in today["bookmarks"]], [LISTS])
+        self.assertEqual(len(today["stage_progress"]), 8)
+        ref = self.api.get(f"/api/reference?unit={LISTS}")
+        self.assertTrue(ref["bookmarked"])
+        self.assertEqual(ref["note"], "")
+
+        # Save personal note & verify backup/restore preserves both
+        saved = self.api.post("/api/note", {"unit": LISTS, "body": "## My Note\n- O(1) append"})
+        self.assertIn("O(1) append", saved["body"])
+        self.assertIn("O(1) append", self.api.get(f"/api/reference?unit={LISTS}")["note"])
+        snap = self.api.post("/api/backup", {})["backup"]
+        self.assertEqual(self.api.post("/api/bookmark", {"unit": LISTS})["bookmarked"], False)
+        self.assertEqual(self.api.post("/api/note", {"unit": LISTS, "body": "   "})["body"], "")
+        self.api.post("/api/restore", {"backup": snap, "confirm": True})
+        restored_ref = self.api.get(f"/api/reference?unit={LISTS}")
+        self.assertTrue(restored_ref["bookmarked"])
+        self.assertIn("O(1) append", restored_ref["note"])
+
+        # Mock quiz endpoint returns random predict questions & rejects invalid params
+        mock_all = self.api.get("/api/mock?stage=all&count=5")
+        self.assertEqual(len(mock_all["questions"]), 5)
+        mock_s1 = self.api.get("/api/mock?stage=1&count=3")
+        self.assertEqual(len(mock_s1["questions"]), 3)
+        self.assertTrue(all(q["stage"] == 1 for q in mock_s1["questions"]))
+        self.assertEqual(self.api.request("/api/mock?stage=99&count=5")[0], 400)
+        self.assertEqual(self.api.request("/api/mock?stage=all&count=50")[0], 400)
+        self.assertEqual(self.api.request("/api/bookmark")[0], 405)
+        self.assertEqual(self.api.request("/api/note")[0], 405)

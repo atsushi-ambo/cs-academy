@@ -27,6 +27,7 @@
         <a href="#backups">保存</a>
       </nav>
       <div class="header-right">
+        <button type="button" class="font-btn" id="quick-search-btn" aria-label="クイック検索 (⌘K)" title="クイック検索 (⌘K / Ctrl+K)">🔍</button>
         <span class="font-controls" role="group" aria-label="文字サイズ">
           <button type="button" class="font-btn" data-font-size="14" aria-label="文字を小さく">A-</button>
           <button type="button" class="font-btn" data-font-size="16" aria-label="標準の文字サイズ">A</button>
@@ -40,5 +41,6 @@
     <p role="status">読み込み中…</p>
     <noscript>この画面を使うには JavaScript を有効にしてください。</noscript>
   </main>
+  <div id="quick-search-modal" class="search-overlay" hidden></div>
 </body>
 </html>
