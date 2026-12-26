@@ -459,3 +459,88 @@ test("AI Studio renders providers and tests connection", async () => {
   await testBtn.events.click();
   assert.ok(main.all("p").some((p) => p.textContent.includes("接続成功")));
 });
+
+test("Today renders stage progress dashboard and bookmarks, and Path filters favorites", async () => {
+  const posts = [];
+  const todayData = {
+    ...summary,
+    bookmarks: [{id: uid, title: "Lists", stage: 1, status: "published"}],
+    stage_progress: [{number: 1, title: "Python", completed: 2, playable: 10}],
+  };
+  const pathData = {
+    stages: [{
+      number: 1, title: "Python", completed_units: 0, playable_units: 2,
+      modules: [{
+        id: "s1.m03", title: "Collections",
+        units: [
+          {id: uid, title: "Lists", total: 5, completed: 0, status: "published", blockers: [], bookmarked: false},
+          {id: "s1.m03.u02", title: "Tuples", total: 5, completed: 0, status: "draft", blockers: [], bookmarked: true},
+        ],
+      }],
+    }],
+  };
+  const {main, load} = await boot((method, path, body) => {
+    if (path === "/api/today") return todayData;
+    if (path === "/api/path") return pathData;
+    if (path === "/api/bookmark" && method === "POST") {
+      posts.push(JSON.parse(body));
+      return {unit: uid, bookmarked: true};
+    }
+    return {};
+  });
+  await load("today");
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("ブックマークした単元")));
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("Stage 0〜7 進捗ダッシュボード")));
+
+  await load("path");
+  const favFilter = main.all("button").find((b) => b.textContent === "★ お気に入り");
+  assert.ok(favFilter);
+  favFilter.events.click();
+  assert.deepEqual(main.all("li").map((li) => li.all("strong")[0].textContent), ["Tuples"]);
+  const allFilter = main.all("button").find((b) => b.textContent === "すべて");
+  allFilter.events.click();
+  const starBtn = main.all("button").find((b) => b.textContent === "☆");
+  await starBtn.events.click();
+  assert.deepEqual(posts[0], {unit: uid});
+});
+
+test("Reference saves personal note and Review runs timed mock drill", async () => {
+  const posts = [];
+  const {main, load} = await boot((method, path, body) => {
+    if (path.startsWith("/api/reference")) {
+      return {title: "Lists", lesson: "# Lists", handson: "# Lab", vocab: [], bookmarked: false, note: "", supplements: [], drills: []};
+    }
+    if (path === "/api/note" && method === "POST") {
+      posts.push(JSON.parse(body));
+      return {unit: uid, body: JSON.parse(body).body};
+    }
+    if (path === "/api/reviews") return {due: [], retries: []};
+    if (path.startsWith("/api/mock")) {
+      return {
+        stage: "all",
+        questions: [{
+          id: uid + "/st04", unit_id: uid, unit_title: "Lists", stage: 1,
+          title: "What prints?", code: "print(len([1, 2]))",
+          choices: ["1", "2", "3", "Error"], why: ["No", "Yes", "No", "No"], answer: 1,
+        }],
+      };
+    }
+    return {};
+  });
+  await load("reference", uid);
+  const noteTab = main.all("button").find((b) => b.textContent.includes("自分のメモ"));
+  noteTab.events.click();
+  main.all("textarea")[0].value = "append is amortized O(1)";
+  const saveNote = main.all("button").find((b) => b.textContent === "メモを保存");
+  await saveNote.events.click();
+  assert.deepEqual(posts[0], {unit: uid, body: "append is amortized O(1)"});
+
+  await load("review");
+  const startMock = main.all("button").find((b) => b.textContent === "5問スタート");
+  await startMock.events.click();
+  const ans = main.all("button").find((b) => b.textContent === "2");
+  ans.events.click();
+  const finish = main.all("button").find((b) => b.textContent === "結果を見る");
+  finish.events.click();
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("スコア: 1 / 1（正答率 100%）")));
+});

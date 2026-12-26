@@ -1,4 +1,5 @@
 import json
+import random
 from datetime import date, timedelta
 
 from .ai import (
@@ -217,9 +218,17 @@ class Learning:
             "placement": uid in self.catalog.placements,
         }
 
+    def bookmarked_units(self, db):
+        return {row[0] for row in db.execute("SELECT unit_id FROM unit_bookmarks")}
+
+    def unit_note(self, db, uid):
+        row = db.execute("SELECT body FROM unit_notes WHERE unit_id=?", (uid,)).fetchone()
+        return row["body"] if row else ""
+
     def path(self, db):
         done, skips, activity = self.completed(db), self.skips(db), self.activity(db)
         reviewed = self.reviewed_units(db)
+        bookmarks = self.bookmarked_units(db)
         stages = {number: {"number": number, "title": title, "modules": [],
                            "completed_units": 0, "playable_units": 0}
                   for number, title in self.catalog.stages.items()}
@@ -229,6 +238,7 @@ class Learning:
             stages[module["stage"]]["modules"].append(modules[mid])
         for uid, unit in self.catalog.units.items():
             summary = self.unit_summary(uid, done, skips, activity, reviewed)
+            summary["bookmarked"] = uid in bookmarks
             modules[unit["module_id"]]["units"].append(summary)
             if summary["total"]:
                 stage = stages[self.catalog.modules[unit["module_id"]]["stage"]]
@@ -242,9 +252,69 @@ class Learning:
         return {
             "title": unit["title"],
             **self.catalog.resources[uid],
+            "bookmarked": uid in self.bookmarked_units(db),
+            "note": self.unit_note(db, uid),
             "supplements": self.unit_supplements(db, uid),
             "drills": self.unit_drills(db, uid),
         }
+
+    def toggle_bookmark(self, db, body, today):
+        fields(body, "unit")
+        uid = body["unit"]
+        self.playable(uid)
+        exists = db.execute("SELECT 1 FROM unit_bookmarks WHERE unit_id=?", (uid,)).fetchone()
+        if exists:
+            db.execute("DELETE FROM unit_bookmarks WHERE unit_id=?", (uid,))
+            return {"unit": uid, "bookmarked": False}
+        db.execute("INSERT INTO unit_bookmarks (unit_id, created_at) VALUES (?, ?)", (uid, now_iso()))
+        return {"unit": uid, "bookmarked": True}
+
+    def save_unit_note(self, db, body, today):
+        fields(body, "unit", "body")
+        uid = body["unit"]
+        self.playable(uid)
+        content = text(body["body"], SOURCE_LIMIT)
+        if not content.strip():
+            db.execute("DELETE FROM unit_notes WHERE unit_id=?", (uid,))
+            return {"unit": uid, "body": ""}
+        db.execute(
+            "INSERT INTO unit_notes (unit_id, body, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(unit_id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at",
+            (uid, content, now_iso()),
+        )
+        return {"unit": uid, "body": content}
+
+    def mock_quiz(self, db, stage="all", count="5"):
+        stage_filter = None
+        if stage != "all":
+            expect(isinstance(stage, str) and stage.isdigit() and int(stage) in self.catalog.stages,
+                   "Invalid stage filter")
+            stage_filter = int(stage)
+        expect(isinstance(count, str) and count.isdigit() and 1 <= int(count) <= 15,
+               "Invalid question count")
+        limit = int(count)
+        pool = []
+        for uid, step_ids in self.catalog.play.items():
+            unit = self.catalog.units[uid]
+            stage_num = self.catalog.modules[unit["module_id"]]["stage"]
+            if stage_filter is not None and stage_num != stage_filter:
+                continue
+            for sid in step_ids:
+                step = self.catalog.steps[sid]
+                if step["type"] == "predict":
+                    pool.append({
+                        "id": sid,
+                        "unit_id": uid,
+                        "unit_title": unit["title"],
+                        "stage": stage_num,
+                        "title": step.get("title", "What will Python print?"),
+                        "code": step.get("code"),
+                        "choices": [item["text"] for item in step["choices"]],
+                        "why": [item["why"] for item in step["choices"]],
+                        "answer": step["answer"],
+                    })
+        picked = random.sample(pool, min(limit, len(pool))) if pool else []
+        return {"stage": stage, "total_available": len(pool), "questions": picked}
 
     def vocab(self, db):
         entries = []
@@ -300,11 +370,32 @@ class Learning:
         steps = quest.get("step", 0)
         code = quest.get("code", 0)
         completed_units = sum(1 for unit in units.values() if unit["status"] == "completed")
+        stage_progress = {
+            num: {"number": num, "title": title, "completed": 0, "playable": 0}
+            for num, title in self.catalog.stages.items()
+        }
+        for uid, unit in units.items():
+            snum = self.catalog.modules[self.catalog.units[uid]["module_id"]]["stage"]
+            stage_progress[snum]["playable"] += 1
+            if unit["status"] == "completed":
+                stage_progress[snum]["completed"] += 1
+        bookmarks = [
+            {
+                "id": row[0],
+                "title": self.catalog.units[row[0]]["title"],
+                "stage": self.catalog.modules[self.catalog.units[row[0]]["module_id"]]["stage"],
+                "status": units[row[0]]["status"],
+            }
+            for row in db.execute("SELECT unit_id FROM unit_bookmarks ORDER BY created_at DESC, unit_id")
+            if row[0] in units
+        ]
         return {
             "unit": selected, "recommended": [unit for unit in open_units.values() if unit["recommend"]],
             "xp": db.execute("SELECT COALESCE(SUM(points), 0) FROM xp_events").fetchone()[0],
             "rank": self.rank_for(units),
             "completed_units": completed_units, "playable_units": len(units),
+            "stage_progress": list(stage_progress.values()),
+            "bookmarks": bookmarks,
             "streak": streak(db, today), "due": due, "date": day,
             "calendar": calendar_days(db, today),
             "quests": {

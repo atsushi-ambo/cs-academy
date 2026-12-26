@@ -36,12 +36,15 @@ GET_ROUTES = {
     "/api/placement": "placement",
     "/api/reference": "reference",
     "/api/vocab": "vocab",
+    "/api/mock": "mock_quiz",
 }
 POST_ROUTES = {
     "/api/play": "play",
     "/api/review": "review",
     "/api/placement": "place",
     "/api/placement/skip": "skip",
+    "/api/bookmark": "toggle_bookmark",
+    "/api/note": "save_unit_note",
 }
 AI_GET_ROUTES = {
     "/api/ai/status": "ai_status",
@@ -183,6 +186,12 @@ def handler_for(learning, port, extra_hosts=None):
                     if route == "step_view":
                         return method(db, params["unit"][0], params.get("step", [None])[0])
                     return method(db, params["unit"][0])
+                if route == "mock_quiz":
+                    params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+                                      max_num_fields=2) if query else {}
+                    expect(set(params) <= {"stage", "count"}, "Invalid query fields")
+                    expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
+                    return method(db, params.get("stage", ["all"])[0], params.get("count", ["5"])[0])
                 expect(not separator, "Unexpected query")
                 if route in {"today", "reviews"}:
                     return method(db, learning.clock())
