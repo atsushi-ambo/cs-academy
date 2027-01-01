@@ -80,6 +80,19 @@ PLACEMENT_SOLUTIONS = {
         "        return 0\n"
         "    return 2 * n + scan_pages(n - 1)\n"
     ),
+    "s3.m01.u06": (
+        "def missing_union_tags(variants, handled):\n"
+        "    seen = set(handled)\n"
+        "    return sorted({tag for tag in variants if tag not in seen})\n"
+    ),
+    "s7.m04.u18": (
+        "def has_srm_alert(control_n, treat_n, expected_treat_share=0.5):\n"
+        "    total = control_n + treat_n\n"
+        "    exp_treat = total * expected_treat_share\n"
+        "    exp_ctrl = total * (1.0 - expected_treat_share)\n"
+        "    chi2 = ((control_n - exp_ctrl) ** 2) / exp_ctrl + ((treat_n - exp_treat) ** 2) / exp_treat\n"
+        "    return chi2 > 6.635\n"
+    ),
 }
 
 

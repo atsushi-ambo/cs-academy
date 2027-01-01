@@ -1,0 +1,46 @@
+id: s1.m07.u05
+title: "Type hints, copying, and CLI tools with argparse"
+stage: 1
+module: "Objects and Modules"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+  - s1.m07.u02
+objectives:
+  - Distinguish aliasing, shallow copy (copy.copy), and deep copy (copy.deepcopy).
+  - Avoid the mutable default argument trap using None as a sentinel default.
+  - Annotate functions with modern type hints (list[str], dict[str, int], int | None, Callable).
+  - Build and unit-test command-line interfaces using argparse.ArgumentParser.parse_args(argv).
+skills:
+  - python.copy.shallow_vs_deep
+  - python.functions.mutable_defaults
+  - python.typing.modern_hints
+  - python.cli.argparse
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "copy — Shallow and deep copy operations"
+    url: https://docs.python.org/3/library/copy.html
+  - kind: official_doc
+    title: "typing — Support for type hints"
+    url: https://docs.python.org/3/library/typing.html
+  - kind: official_doc
+    title: "argparse — Parser for command-line options, arguments and sub-commands"
+    url: https://docs.python.org/3/library/argparse.html
+vocab:
+  - {en: shallow copy, ja: 外側のコンテナだけを複製し内側オブジェクトは共有するコピー}
+  - {en: deep copy, ja: 入れ子のオブジェクトまで再帰的にすべて複製するコピー}
+  - {en: aliasing, ja: 2つの変数が同じオブジェクトを参照している状態}
+  - {en: mutable default argument, ja: 関数定義時に1度だけ作られ呼び出し間で共有されるミュータブルなデフォルト引数}
+  - {en: sentinel value, ja: 「未指定」を表すための特別な値（通常 None を使う）}
+  - {en: type hint, ja: 引数や戻り値の期待される型を示す注釈（実行時は強制されない）}
+  - {en: union type, ja: 複数の型のいずれかを許容する型表記（例 int | None）}
+  - {en: Callable, ja: 関数など呼び出し可能なオブジェクトを表す型ヒント}
+  - {en: argument parser, ja: コマンドライン引数を解析して名前空間にまとめるオブジェクト}
+  - {en: flag option, ja: 値を取らず有無で真偽を切り替えるオプション（store_true等）}

@@ -1,0 +1,2 @@
+- find: "copy.copy(orig)"
+  replace: "copy.deepcopy(orig)"

@@ -1,0 +1,2 @@
+- find: "val = next(it)"
+  replace: "next(it)\nval = next(it)"

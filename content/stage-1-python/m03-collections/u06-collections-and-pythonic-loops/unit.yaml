@@ -1,0 +1,43 @@
+id: s1.m03.u06
+title: "Standard library collections and Pythonic loops"
+stage: 1
+module: "Collections"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s1.m03.u05
+objectives:
+  - Iterate cleanly with index and parallel sequences using enumerate and zip.
+  - Summarize conditions with any and all, and sort with key functions.
+  - Count items with collections.Counter and group values with collections.defaultdict.
+  - Maintain bounded rolling windows and fast two-ended queues with collections.deque.
+skills:
+  - python.iteration.pythonic
+  - python.collections.counter
+  - python.collections.defaultdict
+  - python.collections.deque
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python Built-in Functions (enumerate, zip, any, all, sorted)"
+    url: https://docs.python.org/3/library/functions.html
+  - kind: official_doc
+    title: "collections — Container datatypes"
+    url: https://docs.python.org/3/library/collections.html
+vocab:
+  - {en: enumerate, ja: インデックスと要素を同時に取り出す組み込み関数}
+  - {en: zip, ja: 複数のイテラブルを並べてタプルにまとめる組み込み関数}
+  - {en: key function, ja: ソート比較の基準値を返す関数（key=引数）}
+  - {en: frequency counter, ja: 要素の出現回数を数える辞書型コンテナ（Counter）}
+  - {en: default factory, ja: 存在しないキーの初期値を作る呼び出し可能オブジェクト}
+  - {en: double-ended queue, ja: 先頭と末尾の両方で高速に追加・削除できるキュー（deque）}
+  - {en: bounded buffer, ja: 最大長が決まっていて古い要素から押し出されるバッファ（maxlen）}
+  - {en: short-circuit, ja: 結果が確定した時点で残りの評価を打ち切る仕組み}
+  - {en: tie-breaker, ja: 同じ順位の要素同士の並び順を決める第2基準}
+  - {en: parallel iteration, ja: 複数のコレクションを同じ位置ごとに同時走査すること}

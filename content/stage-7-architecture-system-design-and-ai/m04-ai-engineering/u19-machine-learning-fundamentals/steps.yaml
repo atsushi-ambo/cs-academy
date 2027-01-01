@@ -1,0 +1,332 @@
+# Play sequence for Machine learning fundamentals: splits, loss, and evaluation.
+unit: s7.m04.u19
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Splits and data leakage"
+    body: |
+      Reliable offline evaluation keeps three roles strictly separate:
+
+      - **Train**: fit model weights (`w`, `b`) or reference points.
+      - **Validation**: pick thresholds, `k`, or regularization strength.
+      - **Test**: untouched final check run once before release.
+
+      For timestamped logs, sort chronologically and assert zero overlap of
+      entity IDs between `train` and `(val | test)`. Any shared ID is **data
+      leakage**, which makes offline metrics look artificially strong.
+
+  - id: st02
+    type: try
+    title: "Tune a binary threshold"
+    starter: |
+      scores = [0.2, 0.45, 0.72, 0.9]
+      threshold = 0.8
+      preds = [1 if s >= threshold else 0 for s in scores]
+      print(preds)
+    task: "Run the code. Then change threshold = 0.8 to threshold = 0.5 so scores >= 0.5 are labeled 1."
+    check: {stdout_line: "[0, 0, 1, 1]"}
+
+  - id: st03
+    type: read
+    title: "Detecting entity leakage across splits"
+    body: |
+      Using Python sets makes split auditing instant and exact:
+
+      ```python
+      train_ids = {r["id"] for r in train}
+      eval_ids = {r["id"] for r in val} | {r["id"] for r in test}
+      leaked = sorted(train_ids & eval_ids)
+      ```
+
+      Sorting the intersection gives deterministic test output and makes
+      debugging easier when a user or session spans multiple days.
+
+  - id: st04
+    type: predict
+    title: "Spot leaked user IDs"
+    code: |
+      train = [{"id": "u1"}, {"id": "u2"}, {"id": "u3"}]
+      val = [{"id": "u2"}]
+      test = [{"id": "u4"}, {"id": "u1"}]
+      leaked = sorted({r["id"] for r in train} & ({r["id"] for r in val} | {r["id"] for r in test}))
+      print(leaked)
+    choices:
+      - text: "['u1']"
+        why: "u2 is also shared between train and val."
+      - text: "['u1', 'u2']"
+        why: "Correct. Both u1 (in test) and u2 (in val) appear in train, sorted alphabetically."
+      - text: "['u2', 'u1']"
+        why: "sorted(...) orders IDs alphabetically as ['u1', 'u2']."
+      - text: "['u1', 'u2', 'u3', 'u4']"
+        why: "Set intersection (&) returns only overlapping IDs, not the union."
+    answer: 1
+    hint_levels:
+      - "Which IDs appear in val | test?"
+      - "eval_ids contains {'u1', 'u2', 'u4'}."
+      - "Intersect with train_ids {'u1', 'u2', 'u3'} and sort alphabetically."
+
+  - id: st05
+    type: read
+    title: "Mean squared error and gradient descent"
+    body: |
+      For a linear model `y_hat = w * x + b`, **MSE** averages squared errors:
+
+      ```python
+      errors = [(w * x + b) - y for x, y in zip(xs, ys)]
+      mse = sum(e * e for e in errors) / len(xs)
+      ```
+
+      Its partial derivatives are:
+
+      ```python
+      dw = (2 / n) * sum(e * x for e, x in zip(errors, xs))
+      db = (2 / n) * sum(errors)
+      ```
+
+      Stepping opposite the gradient (`w -= lr * dw`, `b -= lr * db`) lowers
+      loss when the **learning rate** `lr` is small enough not to overshoot.
+
+  - id: st06
+    type: predict
+    title: "Trace one gradient descent step"
+    code: |
+      xs, ys = [1.0, 2.0], [3.0, 5.0]
+      w, b, lr = 1.0, 0.0, 0.1
+      n = len(xs)
+      errs = [(w * x + b) - y for x, y in zip(xs, ys)]
+      mse = sum(e * e for e in errs) / n
+      dw = (2 / n) * sum(e * x for e, x in zip(errs, xs))
+      db = (2 / n) * sum(errs)
+      print(round(mse, 2), round(w - lr * dw, 2), round(b - lr * db, 2))
+    choices:
+      - text: "6.5 1.8 0.5"
+        why: "Correct. errs=[-2, -3], mse=(4+9)/2=6.5, dw=-8.0, db=-5.0, so w=1.8 and b=0.5."
+      - text: "6.5 0.2 -0.5"
+        why: "Gradient descent subtracts lr * gradient, so negative gradients increase w and b."
+      - text: "13.0 1.8 0.5"
+        why: "MSE divides the sum of squared errors (13.0) by n=2 to get 6.5."
+      - text: "6.5 2.6 1.0"
+        why: "lr=0.1 scales dw=-8.0 to -0.8 and db=-5.0 to -0.5."
+    answer: 0
+    hint_levels:
+      - "Compute errs = [(1*1 - 3), (1*2 - 5)] = [-2.0, -3.0]."
+      - "dw = (2/2) * (-2*1 + -3*2) = -8.0 and db = -5.0."
+      - "Subtract 0.1 * dw and 0.1 * db from w=1.0 and b=0.0."
+
+  - id: st07
+    type: parsons
+    title: "Compute MSE on predictions"
+    task: "Arrange the lines to compute mean squared error between y_true and y_pred and print it."
+    lines:
+      - "y_true, y_pred = [2.0, 4.0], [1.0, 6.0]"
+      - "sq_errors = [(p - y) ** 2 for y, p in zip(y_true, y_pred)]"
+      - "mse = sum(sq_errors) / len(y_true)"
+      - "print(mse)"
+    expected_stdout: "2.5"
+    hint_levels:
+      - "Start by defining y_true and y_pred."
+      - "Build sq_errors before averaging them."
+      - "Compute mse and print it last."
+
+  - id: st08
+    type: read
+    title: "Nearest neighbors (k-NN) voting"
+    body: |
+      **k-NN** stores labeled training points and classifies a new query by
+      finding the `k` closest points and taking the majority label.
+
+      Because square root is strictly increasing, sorting by squared Euclidean
+      distance `(x1 - x2) ** 2 + (y1 - y2) ** 2` gives the exact same neighbor
+      ranking without calling `math.sqrt`.
+
+      Choosing an odd `k` (like `3` or `5`) avoids ties in binary voting.
+
+  - id: st09
+    type: predict
+    title: "3-NN majority vote"
+    code: |
+      from collections import Counter
+      train = [((0, 0), "cat"), ((1, 0), "cat"), ((5, 5), "dog"), ((6, 5), "dog")]
+      q = (1, 1)
+      nearest = sorted(train, key=lambda item: (item[0][0] - q[0]) ** 2 + (item[0][1] - q[1]) ** 2)[:3]
+      vote = Counter(label for _, label in nearest).most_common(1)[0][0]
+      print(vote)
+    choices:
+      - text: "dog"
+        why: "Only (5, 5) makes the top 3; the two closest points are (1, 0) and (0, 0), both labeled 'cat'."
+      - text: "cat"
+        why: "Correct. Squared distances are 1 (cat), 2 (cat), 32 (dog), 41 (dog), so 'cat' wins 2 to 1."
+      - text: "('cat', 2)"
+        why: "Indexing [0][0] extracts the winning label string, not the (label, count) tuple."
+      - text: "tie"
+        why: "With k=3 and two classes, the vote is 2 to 1, not a tie."
+    answer: 1
+    hint_levels:
+      - "Compute squared distances from q=(1, 1) to all four points."
+      - "Nearest 3 are (1,0)->1, (0,0)->2, (5,5)->32."
+      - "Count labels among those 3 points: two 'cat', one 'dog'."
+
+  - id: st10
+    type: fix
+    title: "Fix the leakage detector"
+    task: "find_leakage(train_ids, eval_ids) should return a sorted list of IDs present in BOTH inputs."
+    starter: |
+      def find_leakage(train_ids, eval_ids):
+          return sorted(set(train_ids) ^ set(eval_ids))
+    tests: |
+      assert find_leakage(["u1", "u2"], ["u2", "u3"]) == ["u2"]
+      assert find_leakage(["u1"], ["u2"]) == []
+      assert find_leakage(["b", "a", "a"], ["a", "b"]) == ["a", "b"]
+    solution: |
+      def find_leakage(train_ids, eval_ids):
+          return sorted(set(train_ids) & set(eval_ids))
+    explanation: "Symmetric difference (^) returns IDs in only one set. Use intersection (&) to find IDs shared across both splits."
+    hint_levels:
+      - "What does the ^ operator do on Python sets?"
+      - "^ finds elements in exactly one set, which misses overlaps."
+      - "Replace ^ with & to compute the set intersection."
+
+  - id: st11
+    type: read
+    title: "Confusion matrix and bias-variance diagnosis"
+    body: |
+      On imbalanced datasets, **accuracy** can hide serious failures: predicting
+      always-negative achieves 95% accuracy if only 5% of rows are positive.
+
+      Track **precision** (`tp / (tp + fp)`), **recall** (`tp / (tp + fn)`),
+      and **F1** (`2 * P * R / (P + R)`).
+
+      When comparing **train loss** vs **val loss**:
+      - Both high -> **high bias** (underfitting).
+      - Train very low, val much higher -> **high variance** (overfitting).
+      - Both low with small gap -> well-generalized fit.
+
+  - id: st12
+    type: predict
+    title: "Imbalanced binary evaluation"
+    code: |
+      tp, fp, fn, tn = 2, 1, 2, 95
+      acc = (tp + tn) / (tp + fp + fn + tn)
+      prec = tp / (tp + fp)
+      rec = tp / (tp + fn)
+      f1 = 2 * prec * rec / (prec + rec)
+      print(round(acc, 2), round(prec, 2), round(rec, 2), round(f1, 2))
+    choices:
+      - text: "0.97 0.5 0.67 0.57"
+        why: "Precision uses fp (2/3=0.67) and recall uses fn (2/4=0.5)."
+      - text: "0.97 0.67 0.5 0.57"
+        why: "Correct. High accuracy (0.97) hides modest precision (0.67), recall (0.5), and F1 (0.57)."
+      - text: "0.97 0.67 0.5 0.58"
+        why: "2 * (2/3) * 0.5 / (2/3 + 0.5) = 4/7 ≈ 0.5714, which rounds to 0.57."
+      - text: "0.95 0.67 0.5 0.57"
+        why: "Accuracy is (tp + tn) / 100 = 97 / 100 = 0.97."
+    answer: 1
+    hint_levels:
+      - "Accuracy is (2 + 95) / 100."
+      - "Precision = 2 / (2 + 1), Recall = 2 / (2 + 2)."
+      - "F1 = 2 * (2/3) * (1/2) / (2/3 + 1/2) = 4 / 7."
+
+  - id: st13
+    type: predict
+    title: "Diagnose bias vs variance"
+    code: |
+      def diagnose(train_loss, val_loss):
+          if val_loss - train_loss >= 0.15:
+              return "overfitting"
+          if train_loss >= 0.30 and val_loss >= 0.30:
+              return "underfitting"
+          return "balanced"
+
+      print(diagnose(0.02, 0.38), diagnose(0.42, 0.45), diagnose(0.08, 0.10))
+    choices:
+      - text: "overfitting underfitting balanced"
+        why: "Correct. Large gap (0.36) is overfitting; both high (0.42/0.45) is underfitting; both low is balanced."
+      - text: "underfitting overfitting balanced"
+        why: "0.38 - 0.02 = 0.36 >= 0.15 triggers 'overfitting' first."
+      - text: "overfitting balanced balanced"
+        why: "0.42 and 0.45 are both >= 0.30, so the second call returns 'underfitting'."
+      - text: "balanced underfitting balanced"
+        why: "A train loss of 0.02 with val loss of 0.38 is a classic overfitting gap."
+    answer: 0
+    hint_levels:
+      - "Check the gap val_loss - train_loss for each call first."
+      - "Call 1 gap is 0.36 (>= 0.15); Call 2 gap is 0.03 but both losses are >= 0.30."
+      - "Call 3 has low train and val loss with gap 0.02."
+
+  - id: st14
+    type: fix
+    title: "Fix F1 score calculation"
+    task: "f1_score(precision, recall) should return the harmonic mean 2*P*R/(P+R), or 0.0 when P+R is 0."
+    starter: |
+      def f1_score(precision, recall):
+          return (precision * recall) / (precision + recall)
+    tests: |
+      assert round(f1_score(0.5, 0.5), 4) == 0.5
+      assert round(f1_score(2 / 3, 0.5), 4) == round(4 / 7, 4)
+      assert f1_score(0.0, 0.0) == 0.0
+    solution: |
+      def f1_score(precision, recall):
+          if precision + recall == 0:
+              return 0.0
+          return 2 * precision * recall / (precision + recall)
+    explanation: "Harmonic mean requires the factor of 2 in the numerator and a zero-denominator guard returning 0.0."
+    hint_levels:
+      - "What does the starter return for f1_score(0.5, 0.5)?"
+      - "Multiply the numerator by 2 and handle precision + recall == 0."
+      - "If precision + recall == 0 return 0.0, else return 2 * precision * recall / (precision + recall)."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: chronological split and leakage check"
+    exercise: exercises/practice.py
+    function: split_and_check_leakage
+    test_class: SplitAndCheckLeakage
+    hint_levels:
+      - "Validate ratios first and raise ValueError('invalid split ratios') when out of bounds."
+      - "Sort into a new list by (r['timestamp'], r['id']) before computing train_end and val_end."
+      - "Compute leaked_ids with sorted(train_ids & eval_ids)."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: MSE and one gradient descent step"
+    exercise: exercises/practice.py
+    function: gd_step_mse
+    test_class: GdStepMse
+    hint_levels:
+      - "Reject mismatched lengths, empty lists, or lr <= 0 with ValueError('invalid gradient descent input')."
+      - "Compute errors = [(w * x + b) - y for x, y in zip(xs, ys)] once and reuse it for loss, dw, and db."
+      - "Update new_w = w - lr * dw, new_b = b - lr * db, then recompute MSE at (new_w, new_b)."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: binary classification metrics"
+    exercise: exercises/practice.py
+    function: classification_metrics
+    test_class: ClassificationMetrics
+    hint_levels:
+      - "Check lengths and ensure every label has type(label) is int and label in (0, 1)."
+      - "Count tp, fp, fn, tn using zip(y_true, y_pred)."
+      - "Guard division by zero for precision, recall, and f1, returning 0.0 when a denominator is 0."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: splits, GD steps, and threshold sweep"
+    guide: handson.md
+    check: "You observed leakage detection, GD convergence vs divergence, and precision/recall shifting with threshold."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why accuracy can mislead on imbalanced datasets and how comparing train loss with validation loss distinguishes overfitting from underfitting."
+    rubric: [explains accuracy weakness under class imbalance, connects precision and recall trade-off, distinguishes high bias vs high variance using train/val loss gap]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Model Evaluator"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st14, st17]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true

@@ -1,0 +1,48 @@
+id: s7.m04.u18
+title: "Data analysis, summary statistics, and A/B testing"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+  - s2.m01.u04
+objectives:
+  - Clean numeric logs by filtering missing values, booleans, and non-finite floats.
+  - Compare mean, median, trimmed mean, and standard deviation under skew and outliers.
+  - Compute Pearson correlation between paired metrics using only the Python standard library.
+  - Evaluate an A/B experiment with conversion rates, pooled two-proportion z-score, two-sided p-value, and SRM checks.
+skills:
+  - data.cleaning
+  - data.summary-statistics
+  - data.correlation
+  - data.ab-testing
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python statistics module"
+    url: https://docs.python.org/3/library/statistics.html
+  - kind: official_doc
+    title: "Python math module (erfc, sqrt, isfinite)"
+    url: https://docs.python.org/3/library/math.html
+  - kind: official_doc
+    title: "NIST Engineering Statistics Handbook: Two-Proportion Comparisons"
+    url: https://www.itl.nist.gov/div898/handbook/
+vocab:
+  - {en: outlier, ja: 外れ値（他のデータ点から大きく離れた極端な値）}
+  - {en: trimmed mean, ja: トリム平均（上下の一定割合を除いた後に計算する平均値）}
+  - {en: standard deviation, ja: 標準偏差（平均からのばらつきを元の単位で表した指標）}
+  - {en: Pearson correlation, ja: ピアソン相関係数（2変数間の線形な関係の強さを-1〜1で表す指標）}
+  - {en: conversion rate, ja: コンバージョン率（試行回数のうち目標行動に達した割合）}
+  - {en: z-score, ja: zスコア（観測差が標準誤差の何倍かを示す検定統計量）}
+  - {en: p-value, ja: p値（帰無仮説が真のとき、観測値以上に極端な差が偶然生じる確率）}
+  - {en: peeking, ja: ピーキング（予定サンプル数に達する前に途中結果で判定し偽陽性を増やす誤り）}
+  - {en: sample ratio mismatch, ja: サンプル比ミスマッチ（SRM：想定した割当比率から実際の標本数が偏る異常）}
+  - {en: Simpson's paradox, ja: シンプソンのパラドックス（集計全体と層別グループで傾向が逆転する現象）}

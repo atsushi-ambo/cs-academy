@@ -1,0 +1,2 @@
+- find: 'action = "run_deploy"'
+  replace: 'action = "read_file"'

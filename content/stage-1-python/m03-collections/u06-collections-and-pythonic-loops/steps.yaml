@@ -1,0 +1,342 @@
+# Play sequence for Standard library collections and Pythonic loops.
+unit: s1.m03.u06
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Pairing positions and sequences with enumerate and zip"
+    body: |
+      Avoid manual index variables like `i = 0` or `range(len(items))`.
+
+      - `enumerate(items, start=1)` yields `(index, item)` pairs.
+      - `zip(a, b)` pairs elements from multiple iterables side by side:
+
+      ```python
+      hosts = ["web01", "api01", "db01"]
+      codes = [200, 503]
+      list(zip(hosts, codes))   # [("web01", 200), ("api01", 503)]
+      ```
+
+      By default, `zip` stops as soon as the **shortest** input runs out.
+
+  - id: st02
+    type: try
+    title: "Start enumerate at 1"
+    starter: |
+      tasks = ["backup", "verify"]
+      for num, task in enumerate(tasks, start=0):
+          print(f"{num}: {task}")
+    task: "Run the code. Then change start=0 to start=1 so the first line prints 1: backup."
+    check: {stdout_line: "1: backup"}
+
+  - id: st03
+    type: predict
+    title: "zip with unequal lengths"
+    code: |
+      hosts = ["web01", "api01", "db01"]
+      ports = [80, 443]
+      print(list(zip(hosts, ports)))
+    choices:
+      - text: "[('web01', 80), ('api01', 443)]"
+        why: "Correct. zip stops when the shortest iterable (ports) ends, dropping 'db01'."
+      - text: "[('web01', 80), ('api01', 443), ('db01', None)]"
+        why: "Plain zip does not pad with None; use itertools.zip_longest for padding."
+      - text: "ValueError"
+        why: "Plain zip only raises ValueError if you pass strict=True (Python 3.10+)."
+      - text: "[('web01', 80), ('api01', 443), ('db01', 80)]"
+        why: "zip never wraps around to reuse earlier values."
+    answer: 0
+    hint_levels:
+      - "How many items are in ports?"
+      - "zip stops as soon as the shortest sequence is exhausted."
+      - "Only the first two pairs are produced."
+
+  - id: st04
+    type: read
+    title: "Checks with any/all and sorting with key"
+    body: |
+      Use `any` and `all` to test conditions across an iterable:
+
+      - `any(xs)` returns `True` if **at least one** item is truthy (`False` if empty).
+      - `all(xs)` returns `True` if **every** item is truthy (`True` if empty).
+
+      Both **short-circuit** as soon as the outcome is decided.
+
+      To customize sort order, pass a `key` function to `sorted()`:
+
+      ```python
+      pairs = [("api", 40), ("web", 120), ("auth", 40)]
+      sorted(pairs, key=lambda p: (-p[1], p[0]))
+      # [("web", 120), ("api", 40), ("auth", 40)]
+      ```
+
+  - id: st05
+    type: predict
+    title: "Empty iterable with any and all"
+    code: |
+      flags = []
+      print(any(flags), all(flags))
+    choices:
+      - text: "False False"
+        why: "all([]) is vacuously True because no element is falsy."
+      - text: "True True"
+        why: "any([]) is False because there is no truthy element."
+      - text: "False True"
+        why: "Correct. There is no truthy item (any is False) and no falsy item (all is True)."
+      - text: "True False"
+        why: "That reverses the definitions of any and all on an empty list."
+    answer: 2
+    hint_levels:
+      - "any asks: does at least one True item exist?"
+      - "all asks: are zero False items present?"
+      - "For [], no True exists (False) and no False exists (True)."
+
+  - id: st06
+    type: predict
+    title: "Multi-field sorting with a tuple key"
+    code: |
+      scores = [("kai", 80), ("ana", 95), ("ben", 80)]
+      ranked = sorted(scores, key=lambda p: (-p[1], p[0]))
+      print([name for name, _ in ranked])
+    choices:
+      - text: "['ana', 'kai', 'ben']"
+        why: "On the tie at 80, 'ben' comes before 'kai' alphabetically."
+      - text: "['ana', 'ben', 'kai']"
+        why: "Correct. -p[1] sorts scores descending (95 then 80), and p[0] breaks ties alphabetically."
+      - text: "['ben', 'kai', 'ana']"
+        why: "Negating p[1] puts the highest score (95) first."
+      - text: "['kai', 'ben', 'ana']"
+        why: "sorted puts ana (95) first, then ben (80), then kai (80)."
+    answer: 1
+    hint_levels:
+      - "What tuple key does each pair produce?"
+      - "(-80, 'kai'), (-95, 'ana'), (-80, 'ben') are compared element by element."
+      - "-95 < -80, and 'ben' < 'kai', giving ['ana', 'ben', 'kai']."
+
+  - id: st07
+    type: parsons
+    title: "Pair and sort services by latency"
+    task: "Arrange the lines to pair services with latencies, sort slowest first, and print the result."
+    lines:
+      - 'names = ["auth", "api", "db"]'
+      - 'ms = [15, 120, 45]'
+      - 'ranked = sorted(zip(names, ms), key=lambda p: p[1], reverse=True)'
+      - "print(ranked)"
+    expected_stdout: "[('api', 120), ('db', 45), ('auth', 15)]"
+    hint_levels:
+      - "Define both lists before calling zip."
+      - "Create ranked by sorting zip(names, ms) with reverse=True."
+      - "Print ranked on the final line."
+
+  - id: st08
+    type: read
+    title: "Counting with Counter and grouping with defaultdict"
+    body: |
+      The `collections` module eliminates boilerplate dictionary code:
+
+      ```python
+      from collections import Counter, defaultdict
+
+      counts = Counter(["ok", "err", "ok"])
+      counts.most_common(1)   # [("ok", 2)]
+
+      groups = defaultdict(list)
+      groups["web"].append("web01")
+      ```
+
+      Watch out: **reading** a missing key on a `defaultdict(int)` inserts that
+      key with default `0`. Use `key in d` if you only want to check presence.
+
+  - id: st09
+    type: predict
+    title: "Top two items from Counter"
+    code: |
+      from collections import Counter
+      events = ["warn", "ok", "ok", "err", "ok", "warn"]
+      print(Counter(events).most_common(2))
+    choices:
+      - text: "[('ok', 3), ('warn', 2)]"
+        why: "Correct. 'ok' occurs 3 times and 'warn' occurs 2 times."
+      - text: "['ok', 'warn']"
+        why: "most_common returns (element, count) tuples, not bare elements."
+      - text: "[('err', 1), ('warn', 2)]"
+        why: "most_common sorts from highest count to lowest."
+      - text: "[('ok', 3), ('warn', 2), ('err', 1)]"
+        why: "Passing 2 limits the result to the top 2 pairs."
+    answer: 0
+    hint_levels:
+      - "Count how many times each string appears in events."
+      - "ok: 3, warn: 2, err: 1."
+      - "most_common(2) returns the two highest (item, count) tuples."
+
+  - id: st10
+    type: fix
+    title: "Fix grouping with defaultdict"
+    task: "group_by_role(members) takes (name, role) pairs and should return a dict mapping each role to the list of names in order."
+    starter: |
+      from collections import defaultdict
+
+      def group_by_role(members):
+          groups = defaultdict(list)
+          for name, role in members:
+              groups[role] = [name]
+          return dict(groups)
+    tests: |
+      assert group_by_role([("a", "web"), ("b", "db"), ("c", "web")]) == {"web": ["a", "c"], "db": ["b"]}
+      assert group_by_role([]) == {}
+    solution: |
+      from collections import defaultdict
+
+      def group_by_role(members):
+          groups = defaultdict(list)
+          for name, role in members:
+              groups[role].append(name)
+          return dict(groups)
+    explanation: "Assigning groups[role] = [name] overwrites earlier members. Use .append(name) to accumulate into the default list."
+    hint_levels:
+      - "Why is 'a' missing from the 'web' list in the starter?"
+      - "groups[role] = [name] replaces the existing list."
+      - "Change that line to groups[role].append(name)."
+
+  - id: st11
+    type: read
+    title: "Fast two-ended queues with deque"
+    body: |
+      Removing from the front of a Python `list` with `pop(0)` shifts every
+      remaining element (`O(n)`). `collections.deque` supports `append`,
+      `appendleft`, `pop`, and `popleft` all in `O(1)`.
+
+      Passing `maxlen` creates a **bounded buffer** that automatically drops
+      the oldest item when full:
+
+      ```python
+      from collections import deque
+      recent = deque(maxlen=3)
+      for n in [1, 2, 3, 4]:
+          recent.append(n)
+      # deque([2, 3, 4], maxlen=3)
+      ```
+
+  - id: st12
+    type: predict
+    title: "Bounded deque eviction"
+    code: |
+      from collections import deque
+      q = deque(["a", "b"], maxlen=3)
+      q.append("c")
+      q.append("d")
+      print(list(q))
+    choices:
+      - text: "['a', 'b', 'c', 'd']"
+        why: "maxlen=3 keeps at most 3 items."
+      - text: "['b', 'c', 'd']"
+        why: "Correct. Appending 'd' on the right evicts 'a' from the left."
+      - text: "['a', 'b', 'd']"
+        why: "deque evicts from the opposite end, not the one before 'd'."
+      - text: "['a', 'b', 'c']"
+        why: "Appending to a full bounded deque does not discard the new item."
+    answer: 1
+    hint_levels:
+      - "After appending 'c', q holds ['a', 'b', 'c'] at max length 3."
+      - "Appending 'd' on the right pushes one item off the left."
+      - "'a' is evicted, leaving ['b', 'c', 'd']."
+
+  - id: st13
+    type: predict
+    title: "defaultdict side effect on read"
+    code: |
+      from collections import defaultdict
+      hits = defaultdict(int)
+      hits["home"] += 1
+      _ = hits["missing"]
+      print(sorted(hits.items()))
+    choices:
+      - text: "[('home', 1)]"
+        why: "Accessing hits['missing'] automatically creates the key with value 0."
+      - text: "[('home', 1), ('missing', 0)]"
+        why: "Correct. Reading a missing key on defaultdict(int) inserts 0, so both keys appear."
+      - text: "KeyError"
+        why: "defaultdict calls int() instead of raising KeyError."
+      - text: "[('home', 1), ('missing', None)]"
+        why: "int() returns 0, not None."
+    answer: 1
+    hint_levels:
+      - "What happens when you read a missing key in a defaultdict(int)?"
+      - "It calls int() -> 0 and stores that key in the dict."
+      - "Both ('home', 1) and ('missing', 0) are present."
+
+  - id: st14
+    type: fix
+    title: "Fix health check quantifier"
+    task: "all_healthy(codes) should return True only if every HTTP code is strictly below 400."
+    starter: |
+      def all_healthy(codes):
+          return any(code < 400 for code in codes)
+    tests: |
+      assert all_healthy([200, 204, 301]) is True
+      assert all_healthy([200, 503]) is False
+      assert all_healthy([500]) is False
+      assert all_healthy([]) is True
+    solution: |
+      def all_healthy(codes):
+          return all(code < 400 for code in codes)
+    explanation: "any returns True as soon as a single code passes. To require every code to be healthy, use all."
+    hint_levels:
+      - "What does the starter return for [200, 503]?"
+      - "We need EVERY code to satisfy code < 400, not just one."
+      - "Replace any(...) with all(...)."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: top N tags with tie-breaking"
+    exercise: exercises/practice.py
+    function: top_n_tags
+    test_class: TopNTags
+    hint_levels:
+      - "Count occurrences using collections.Counter(tags)."
+      - "Sort counts.items() with key=lambda pair: (-pair[1], pair[0])."
+      - "Slice the first n entries and return only the tag names (empty list if n <= 0)."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: group ports by host"
+    exercise: exercises/practice.py
+    function: group_ports_by_host
+    test_class: GroupPortsByHost
+    hint_levels:
+      - "Create groups = defaultdict(list)."
+      - "For each (host, port) in entries, call groups[host].append(port)."
+      - "Return dict(groups) so the result is a plain dictionary."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: bounded rolling window"
+    exercise: exercises/practice.py
+    function: rolling_last
+    test_class: RollingLast
+    hint_levels:
+      - "If size <= 0, return [] right away."
+      - "Build window = deque(items, maxlen=size)."
+      - "Return list(window)."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: log summary CLI"
+    guide: handson.md
+    check: "summary.py prints the expected output and is committed in Git."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why deque.popleft() is preferred over list.pop(0) for queues, and describe what zip(a, b) does when a and b have different lengths."
+    rubric: [explains O(1) vs O(n) shift cost, explains zip stops at shortest, gives a concrete example]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Collection Wrangler"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st09, st12, st13, st14, st16]
+
+review_cards:
+  from_steps: [st03, st05, st06, st09, st12, st13]
+  vocab: true

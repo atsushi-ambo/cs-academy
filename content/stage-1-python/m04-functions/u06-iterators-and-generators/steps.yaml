@@ -1,0 +1,361 @@
+# Play sequence for Iterators, generators, and lazy pipelines.
+unit: s1.m04.u06
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "The iterator protocol: iter, next, StopIteration"
+    body: |
+      Python's `for` loop is built on a simple two-function protocol:
+
+      1. `it = iter(xs)` asks an **iterable** for a stateful **iterator**.
+      2. `next(it)` pulls one item at a time until Python raises `StopIteration`.
+
+      You can pass a default value as the second argument to `next(it, default)`
+      to avoid catching `StopIteration`:
+
+      ```python
+      it = iter(["alpha", "beta"])
+      next(it)          # "alpha"
+      next(it)          # "beta"
+      next(it, "done")  # "done"
+      ```
+
+  - id: st02
+    type: try
+    title: "Advance an iterator to the second item"
+    starter: |
+      it = iter(["alpha", "beta", "gamma"])
+      val = next(it)
+      print(val)
+    task: "Run the code. Then add a second next(it) call before print so it prints beta."
+    check: {stdout_line: "beta"}
+
+  - id: st03
+    type: predict
+    title: "Pulling past the end with a default"
+    code: |
+      it = iter([10, 20])
+      print(next(it), next(it), next(it, "end"))
+    choices:
+      - text: "10 20 None"
+        why: "The second argument to next() is 'end', so it returns 'end' instead of None."
+      - text: "10 20 end"
+        why: "Correct. The first two calls yield 10 and 20; the third hits exhaustion and returns the default 'end'."
+      - text: "StopIteration"
+        why: "Passing a default value prevents StopIteration from being raised."
+      - text: "10 20 10"
+        why: "Iterators never loop back to the start once exhausted."
+    answer: 1
+    hint_levels:
+      - "The iterator only has two elements: 10 and 20."
+      - "What does next(it, 'end') return when there are no more elements?"
+      - "It returns 'end', so the printed line is: 10 20 end."
+
+  - id: st04
+    type: read
+    title: "Generator functions with yield"
+    body: |
+      Any function containing `yield` becomes a **generator function**. Calling
+      it returns a generator object **without running the body yet**:
+
+      ```python
+      def steps():
+          print("start")
+          yield 1
+          print("middle")
+          yield 2
+      ```
+
+      Each call to `next(g)` runs until the next `yield`, hands back a value,
+      and pauses all local variables right where it stopped.
+
+  - id: st05
+    type: predict
+    title: "Pause and resume trace"
+    code: |
+      def ticker():
+          print("A")
+          yield 1
+          print("B")
+          yield 2
+
+      g = ticker()
+      print("X")
+      print(next(g))
+      print("Y")
+      print(next(g))
+    choices:
+      - text: "A\n1\nB\n2\nX\nY"
+        why: "Calling ticker() does not run its body until next(g) is called."
+      - text: "X\nA\n1\nY\nB\n2"
+        why: "Correct. g = ticker() prints nothing, so X prints first, then A and 1, then Y, then B and 2."
+      - text: "X\nY\nA\n1\nB\n2"
+        why: "The first next(g) executes before print('Y')."
+      - text: "A\nB\nX\n1\nY\n2"
+        why: "Execution pauses right at yield 1 and does not print B until the second next(g)."
+    answer: 1
+    hint_levels:
+      - "Does g = ticker() print 'A' immediately?"
+      - "No—the body only starts on the first next(g), which happens after print('X')."
+      - "Order: X, then A & 1, then Y, then B & 2."
+
+  - id: st06
+    type: predict
+    title: "Single-pass exhaustion"
+    code: |
+      g = (n * 2 for n in [1, 2, 3])
+      first = list(g)
+      second = list(g)
+      print(first, second)
+    choices:
+      - text: "[2, 4, 6] [2, 4, 6]"
+        why: "Generators are single-pass iterators; once consumed, they do not reset."
+      - text: "[2, 4, 6] []"
+        why: "Correct. The first list(g) exhausts the generator, so the second list(g) gets []."
+      - text: "[2, 4, 6] None"
+        why: "list() on an exhausted iterator returns an empty list, not None."
+      - text: "StopIteration"
+        why: "list() catches StopIteration internally and returns what was collected."
+    answer: 1
+    hint_levels:
+      - "Is a generator expression reusable like a list?"
+      - "No—it is consumed in a single pass."
+      - "first gets [2, 4, 6] and second gets []."
+
+  - id: st07
+    type: parsons
+    title: "Take first 2 ERROR lines lazily"
+    task: "Arrange the lines to filter ERROR lines with a generator expression, take 2 with islice, and print them."
+    lines:
+      - "from itertools import islice"
+      - 'logs = ["INFO ok", "ERROR disk", "INFO sync", "ERROR net", "ERROR cpu"]'
+      - 'errors = (line for line in logs if line.startswith("ERROR"))'
+      - "print(list(islice(errors, 2)))"
+    expected_stdout: "['ERROR disk', 'ERROR net']"
+    hint_levels:
+      - "Import islice first, then define logs."
+      - "Build the lazy errors generator expression next."
+      - "Call print(list(islice(errors, 2))) last."
+
+  - id: st08
+    type: read
+    title: "Generator expressions and O(1) memory pipelines"
+    body: |
+      Switching square brackets `[...]` to parentheses `(...)` turns an eager
+      list comprehension into a lazy **generator expression**.
+
+      Chaining generator expressions lets you stream multi-gigabyte log files
+      using **`O(1)` extra memory**, because only one line is in flight at a
+      time:
+
+      ```python
+      stripped = (line.strip() for line in raw_lines)
+      errors = (line for line in stripped if "ERROR" in line)
+      first = next(errors, None)
+      ```
+
+      As soon as `next(errors)` finds the first match, the rest of the file is
+      never even read.
+
+  - id: st09
+    type: predict
+    title: "Lazy evaluation with next()"
+    code: |
+      seen = []
+      def watch(xs):
+          for x in xs:
+              seen.append(x)
+              yield x * 10
+
+      first_big = next(v for v in watch([1, 2, 3, 4]) if v >= 20)
+      print(first_big, seen)
+    choices:
+      - text: "20 [1, 2, 3, 4]"
+        why: "Because next() stops on the first match, 3 and 4 are never requested."
+      - text: "20 [1, 2]"
+        why: "Correct. watch yields 1 (10 < 20), then 2 (20 >= 20), and next() stops immediately."
+      - text: "2 [1, 2]"
+        why: "watch yields x * 10, so the returned value is 20, not 2."
+      - text: "30 [1, 2, 3]"
+        why: "The condition is v >= 20, so 20 matches immediately."
+    answer: 1
+    hint_levels:
+      - "When does next(...) stop pulling from watch(...)?"
+      - "For x=1, v=10 (skip). For x=2, v=20 (>= 20, match!)."
+      - "first_big is 20 and seen only contains [1, 2]."
+
+  - id: st10
+    type: fix
+    title: "Fix return vs yield in a generator"
+    task: "countdown(n) should yield n, n - 1, ..., 1 lazily."
+    starter: |
+      def countdown(n):
+          while n > 0:
+              return n
+              n -= 1
+    tests: |
+      assert list(countdown(3)) == [3, 2, 1]
+      assert list(countdown(0)) == []
+    solution: |
+      def countdown(n):
+          while n > 0:
+              yield n
+              n -= 1
+    explanation: "Using return exits the function immediately on the first iteration with an int instead of a generator. Use yield to emit each number lazily."
+    hint_levels:
+      - "Why does list(countdown(3)) raise TypeError: 'int' object is not iterable?"
+      - "A generator function must use yield, not return, to produce values."
+      - "Replace return n with yield n."
+
+  - id: st11
+    type: read
+    title: "Slicing streams with itertools.islice"
+    body: |
+      Generators cannot be sliced with `g[start:stop]` because they do not know
+      their length or allow random indexing.
+
+      Use `itertools.islice(iterable, start, stop)` instead:
+
+      - `islice(it, 3)` — first 3 items (indices 0, 1, 2).
+      - `islice(it, 2, 5)` — items at indices 2, 3, 4.
+
+      `islice` is itself lazy and advances the underlying iterator only as far
+      as needed.
+
+  - id: st12
+    type: predict
+    title: "islice advances the underlying generator"
+    code: |
+      from itertools import islice
+      g = (n for n in range(6))
+      mid = list(islice(g, 1, 4))
+      rest = list(g)
+      print(mid, rest)
+    choices:
+      - text: "[1, 2, 3] [0, 4, 5]"
+        why: "islice consumes index 0 while skipping to start=1, so 0 is gone."
+      - text: "[1, 2, 3] [4, 5]"
+        why: "Correct. islice skips 0, yields 1, 2, 3, and leaves 4 and 5 in g."
+      - text: "[1, 2, 3, 4] [5]"
+        why: "stop=4 is exclusive, just like regular slices."
+      - text: "[1, 2, 3] [0, 1, 2, 3, 4, 5]"
+        why: "islice consumes items directly from g rather than copying it."
+    answer: 1
+    hint_levels:
+      - "islice(g, 1, 4) skips index 0 and takes indices 1, 2, and 3."
+      - "Those items are consumed from g permanently."
+      - "What remains in g? Only [4, 5]."
+
+  - id: st13
+    type: predict
+    title: "Count work in a chained generator pipeline"
+    code: |
+      calls = 0
+
+      def gen():
+          global calls
+          for i in [1, 2, 3, 4]:
+              calls += 1
+              yield i
+
+      res = list(zip(["a", "b"], gen()))
+      print(res, calls)
+    choices:
+      - text: "[('a', 1), ('b', 2)] 4"
+        why: "zip pulls lazily and stops once ['a', 'b'] is exhausted, so gen runs only twice."
+      - text: "[('a', 1), ('b', 2)] 2"
+        why: "Correct. zip requests two values from gen(), so calls only increments to 2."
+      - text: "[('a', 1), ('b', 2)] 3"
+        why: "Because zip stops at the shorter left iterator first, it never requests the 3rd value from gen()."
+      - text: "[('a', 1), ('b', 2), (None, 3), (None, 4)] 4"
+        why: "Plain zip stops at the shortest iterable."
+    answer: 1
+    hint_levels:
+      - "How many items are in ['a', 'b']?"
+      - "zip fetches one item from the left first; when it stops, it never pulls from gen() again."
+      - "gen() runs exactly 2 times, so calls is 2."
+
+  - id: st14
+    type: fix
+    title: "Fix off-by-one in islice"
+    task: "first_n_errors(lines, n) should return a list of the first n lines containing 'ERROR'."
+    starter: |
+      from itertools import islice
+
+      def first_n_errors(lines, n):
+          errors = (line.strip() for line in lines if "ERROR" in line)
+          return list(islice(errors, n - 1))
+    tests: |
+      logs = ["INFO a", "ERROR 1", "ERROR 2", "ERROR 3"]
+      assert first_n_errors(logs, 2) == ["ERROR 1", "ERROR 2"]
+      assert first_n_errors(logs, 1) == ["ERROR 1"]
+      assert first_n_errors(logs, 0) == []
+    solution: |
+      from itertools import islice
+
+      def first_n_errors(lines, n):
+          if n <= 0:
+              return []
+          errors = (line.strip() for line in lines if "ERROR" in line)
+          return list(islice(errors, n))
+    explanation: "islice(errors, n) uses an exclusive stop, so n - 1 returns one too few items (and raises ValueError for n=0)."
+    hint_levels:
+      - "Does islice(errors, 2) return 2 items or 3?"
+      - "islice stops before the index given, so islice(errors, n) returns n items."
+      - "Return [] when n <= 0 and change n - 1 to n."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: lazy even filter generator"
+    exercise: exercises/practice.py
+    function: even_values
+    test_class: EvenValues
+    hint_levels:
+      - "Loop over `for n in nums:` inside the function."
+      - "Check `if n % 2 == 0:`."
+      - "Use `yield n` instead of building a list."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: stream matching log lines"
+    exercise: exercises/practice.py
+    function: stream_errors
+    test_class: StreamErrors
+    hint_levels:
+      - "Loop line by line: `for line in lines:`."
+      - "If `keyword in line`, emit `line.strip()`."
+      - "Use `yield line.strip()` so the function returns a generator."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: take a lazy window with islice"
+    exercise: exercises/practice.py
+    function: take_window
+    test_class: TakeWindow
+    hint_levels:
+      - "Import `islice` from `itertools`."
+      - "Handle `count <= 0` by returning `[]`."
+      - "Return `list(islice(iterable, start, start + count))`."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: streaming log filter"
+    guide: handson.md
+    check: "stream_logs.py prints the first two errors and is committed in Git."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why a generator pipeline uses O(1) extra memory compared to chained list comprehensions, and what happens if you iterate over the same generator twice."
+    rubric: [explains one-item-at-a-time lazy evaluation, explains single-pass exhaustion, gives a concrete example]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Pipeline Engineer"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st09, st12, st13, st14, st16]
+
+review_cards:
+  from_steps: [st03, st05, st06, st09, st12, st13]
+  vocab: true

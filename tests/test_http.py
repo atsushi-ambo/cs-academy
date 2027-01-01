@@ -378,3 +378,23 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertEqual(self.api.request("/api/mock?stage=all&count=50")[0], 400)
         self.assertEqual(self.api.request("/api/bookmark")[0], 405)
         self.assertEqual(self.api.request("/api/note")[0], 405)
+
+    def test_today_level_week_in_progress_and_slide_search(self):
+        self.api.post("/api/play", {"unit": LISTS, "action": "unlock"})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st01", "action": "continue"})
+        summary = self.api.get("/api/today")
+        self.assertGreaterEqual(summary["level"], 1)
+        self.assertEqual(summary["level_target"], 50)
+        self.assertEqual(summary["level_xp"], summary["xp"] % 50)
+        self.assertEqual(len(summary["week_days"]), 7)
+        self.assertEqual(sum(1 for d in summary["week_days"] if d["is_today"]), 1)
+        self.assertTrue(any(item["id"] == LISTS and item["completed"] == 1 for item in summary["in_progress"]))
+        self.assertGreaterEqual(summary["total_completed_steps"], 1)
+
+        slides_all = self.api.get("/api/slides?q=Big-O&stage=all")
+        self.assertGreater(slides_all["total"], 0)
+        self.assertTrue(slides_all["slides"][0]["heading"])
+        slides_s2 = self.api.get("/api/slides?q=Big-O&stage=2")
+        self.assertTrue(all(s["stage"] == 2 for s in slides_s2["slides"]))
+        self.assertEqual(self.api.request("/api/slides?q=x&stage=99")[0], 400)
+        self.assertEqual(self.api.request("/api/slides", method="POST", body={})[0], 405)

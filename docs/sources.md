@@ -22,6 +22,7 @@
 | MIT OpenCourseWare | 講義ノート・課題 | CC BY-NC-SA 4.0 | B | Stage 2・4・7 の深掘り |
 | OSTEP | OS の教科書（章ごとに無料公開） | 無料で読めるが、改変・再配布のライセンスは明示されていない | C | Stage 4 の参照 |
 | Recursion | CS の日本語コース（初級は無料） | 商用サービス | C | 構成の参考と受講の対応表。本人がログインした画面で初級の形式を確認した（2026-11-27、[reference-platforms.md](reference-platforms.md)） |
+| Progate | 日本語のプログラミング入門・実務コース（新コース・スライド・演習 IDE） | 商用サービス | C | ダッシュボード・スライド確認モーダル・スライド検索・差分表示・最新コース構成の参考のみ。本文・問題・図はコピーしない（2027-01-01、[reference-platforms.md](reference-platforms.md)） |
 | LeetCode / HackerRank | 問題、Explore カード、模擬面接 | 商用サービス | C | 問題番号とURLで「次の練習」にする |
 | 手元の本（Shiori・Kindle） | 技術書 | 著作権あり | C | 読む範囲（章・ページ）を示す。本人が選んだページを根拠に、オリジナルの問題を作る |
 

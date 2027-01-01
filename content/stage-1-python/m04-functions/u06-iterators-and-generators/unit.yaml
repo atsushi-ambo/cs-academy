@@ -1,0 +1,43 @@
+id: s1.m04.u06
+title: "Iterators, generators, and lazy pipelines"
+stage: 1
+module: "Functions"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s1.m04.u05
+objectives:
+  - Explain the iterator protocol (iter, next, and StopIteration).
+  - Write generator functions using yield and generator expressions for lazy evaluation.
+  - Process large log streams in O(1) extra memory by chaining generators.
+  - Take bounded slices of lazy iterators with itertools.islice.
+skills:
+  - python.iterators.protocol
+  - python.generators.yield
+  - python.generators.pipelines
+  - python.itertools.islice
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "The Python Tutorial, 9.8 Iterators and 9.9 Generators"
+    url: https://docs.python.org/3/tutorial/classes.html#iterators
+  - kind: official_doc
+    title: "itertools — Functions creating iterators for efficient looping"
+    url: https://docs.python.org/3/library/itertools.html#itertools.islice
+vocab:
+  - {en: iterable, ja: for文で繰り返せるオブジェクト（リストや文字列など）}
+  - {en: iterator, ja: next()で次の要素を1つずつ取り出せる状態付きオブジェクト}
+  - {en: StopIteration, ja: イテレータの要素が終わったときに送出される例外}
+  - {en: generator function, ja: yield文を含み、呼び出すとジェネレータを返す関数}
+  - {en: yield, ja: 値を1つ返して実行状態を一時停止するキーワード}
+  - {en: lazy evaluation, ja: 値が必要になるまで計算を遅らせる遅延評価}
+  - {en: generator expression, ja: 丸括弧(...)で遅延イテレータを作る式}
+  - {en: single-pass, ja: 1回走査すると空になり再利用できない性質}
+  - {en: streaming pipeline, ja: データを全件メモリに置かず1件ずつ処理する流れ}
+  - {en: islice, ja: イテレータを消費せずに先頭や範囲だけ切り出す関数}

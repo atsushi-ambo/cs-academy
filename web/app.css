@@ -822,6 +822,161 @@ th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; fon
 .search-row-info strong { display: block; font-size: 0.9rem; color: var(--text); }
 .search-row-info span { display: block; font-size: 0.78rem; color: var(--muted); }
 
+/* Progate-inspired Slide Deck, Weekly Goal Strip, In-Progress Cards & Solution Diff */
+.level-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+}
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 1.25rem / 1.2 var(--font-mono);
+  color: var(--gold);
+}
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0 6px;
+}
+.week-day {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-alt);
+  color: var(--muted);
+  font: 600 0.78rem / 1.2 var(--font-sans);
+}
+.week-day strong { font: 700 0.95rem / 1.1 var(--font-mono); }
+.week-day.done {
+  background: var(--dark-accent);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.week-day.today {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+.daily-goal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.progress-list { display: grid; gap: 10px; margin-top: 8px; }
+.progress-row {
+  display: grid;
+  gap: 6px;
+  padding: 11px 14px;
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.progress-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.progress-row progress { height: 7px; margin: 0; }
+
+.slide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(8, 13, 14, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.slide-modal {
+  width: 100%;
+  max-width: 820px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  padding: 18px 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.slide-deck { display: grid; gap: 12px; }
+.slide-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.slide-card {
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 22px;
+  min-height: 220px;
+  overflow-wrap: anywhere;
+}
+.slide-card h2 { margin-top: 0; color: var(--accent); font-size: 1.24rem; }
+.slide-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.slide-dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.slide-dot {
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-alt);
+  cursor: pointer;
+}
+.slide-dot.active { background: var(--accent); border-color: var(--accent); width: 22px; }
+.slide-excerpt {
+  display: block;
+  font: 400 0.78rem / 1.4 var(--font-sans);
+  color: var(--muted);
+  margin-top: 3px;
+  white-space: pre-line;
+}
+
+.diff-view {
+  background: #0d1516;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 0;
+  overflow-x: auto;
+  font: 400 0.84rem / 1.55 var(--font-mono);
+}
+.diff-line { padding: 1px 12px; white-space: pre; }
+.diff-same { color: var(--muted); }
+.diff-add { background: rgba(44, 122, 95, 0.35); color: #bff2d8; }
+.diff-del { background: rgba(168, 56, 56, 0.32); color: #ffc0b8; }
+
+.celebrate-card {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, rgba(20, 59, 49, 0.55), var(--panel));
+}
+
 @media (max-width: 650px) {
   .header-inner { display: flex; justify-content: space-between; padding: 10px 14px; gap: 8px; }
   nav {

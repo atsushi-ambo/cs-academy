@@ -37,6 +37,7 @@ GET_ROUTES = {
     "/api/reference": "reference",
     "/api/vocab": "vocab",
     "/api/mock": "mock_quiz",
+    "/api/slides": "slides_search",
 }
 POST_ROUTES = {
     "/api/play": "play",
@@ -192,6 +193,12 @@ def handler_for(learning, port, extra_hosts=None):
                     expect(set(params) <= {"stage", "count"}, "Invalid query fields")
                     expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
                     return method(db, params.get("stage", ["all"])[0], params.get("count", ["5"])[0])
+                if route == "slides_search":
+                    params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+                                      max_num_fields=2) if query else {}
+                    expect(set(params) <= {"q", "stage"}, "Invalid query fields")
+                    expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
+                    return method(db, params.get("q", [""])[0], params.get("stage", ["all"])[0])
                 expect(not separator, "Unexpected query")
                 if route in {"today", "reviews"}:
                     return method(db, learning.clock())

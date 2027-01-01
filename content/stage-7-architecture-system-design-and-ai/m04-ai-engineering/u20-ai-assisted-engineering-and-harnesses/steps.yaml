@@ -1,0 +1,338 @@
+# Play sequence for AI-assisted engineering and coding agent harnesses.
+unit: s7.m04.u20
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Why coding agents need a harness"
+    body: |
+      An **agent harness** wraps a coding model in deterministic engineering
+      guardrails:
+
+      - Concise **repository instructions** (`AGENTS.md`) with exact test commands
+        and source-of-truth files.
+      - Bounded **context hygiene** so critical rules are never buried under logs.
+      - **Least-privilege** tool allowlists, workspace jails, and approval gates.
+      - **Repro-first TDD** verification loops and automated diff audits.
+
+  - id: st02
+    type: try
+    title: "Test a least-privilege tool policy"
+    starter: |
+      policy = {"read_file": "allow", "edit_file": "allow", "run_deploy": "deny"}
+      action = "run_deploy"
+      print(policy.get(action, "ask"))
+    task: "Run the code. Then change action = \"run_deploy\" to action = \"read_file\" so it prints allow."
+    check: {stdout_line: "allow"}
+
+  - id: st03
+    type: read
+    title: "Concise AGENTS.md and token budgets"
+    body: |
+      Short instruction files outperform sprawling manuals because every extra
+      paragraph competes for the model's attention and token budget.
+
+      Put only durable facts in `AGENTS.md`: build/test commands, directory
+      ownership, and hard safety rules. Encode recurring mistakes as unit tests
+      or lint checks so they cannot silently regress.
+
+  - id: st04
+    type: predict
+    title: "Pack rules inside a token budget"
+    code: |
+      rules = [("invariants", 30), ("test_cmd", 20), ("style_essay", 90), ("safety_gate", 25)]
+      budget, used, kept = 80, 0, []
+      for name, tokens in rules:
+          if used + tokens <= budget:
+              kept.append(name)
+              used += tokens
+      print(kept, used)
+    choices:
+      - text: "['invariants', 'test_cmd'] 50"
+        why: "The loop skips style_essay (90) and continues checking safety_gate (25), which still fits (50 + 25 = 75)."
+      - text: "['invariants', 'test_cmd', 'safety_gate'] 75"
+        why: "Correct. 30 + 20 = 50, style_essay (90) is skipped, and safety_gate (25) fits for 75/80 tokens."
+      - text: "['invariants', 'test_cmd', 'style_essay'] 140"
+        why: "140 exceeds the 80-token budget, so style_essay is excluded."
+      - text: "['invariants', 'safety_gate', 'test_cmd'] 75"
+        why: "The loop preserves the input order of rules."
+    answer: 1
+    hint_levels:
+      - "Trace used after each item in rules."
+      - "After invariants (30) and test_cmd (20), used is 50."
+      - "style_essay (90) does not fit, so it is skipped; safety_gate (25) brings used to 75."
+
+  - id: st05
+    type: read
+    title: "Repro-first TDD verification loops"
+    body: |
+      A clean syntax check or passing diff does not guarantee a bug is fixed.
+      Require an ordered sequence of verification events:
+
+      1. `repro_failed` — reproduce the failure first.
+      2. `patch_applied` — edit only what is needed.
+      3. `tests_passed` — verify automated tests turn green.
+      4. `runtime_checked` — confirm real CLI, API, or UI behavior.
+
+  - id: st06
+    type: predict
+    title: "Catch out-of-order verification"
+    code: |
+      def is_verified(events):
+          req = ["repro_failed", "patch_applied", "tests_passed", "runtime_checked"]
+          if not all(e in events for e in req):
+              return False
+          idx = [events.index(e) for e in req]
+          return idx == sorted(idx) and len(set(idx)) == len(idx)
+
+      a = ["repro_failed", "patch_applied", "tests_passed", "runtime_checked"]
+      b = ["patch_applied", "repro_failed", "tests_passed", "runtime_checked"]
+      print(is_verified(a), is_verified(b))
+    choices:
+      - text: "True True"
+        why: "b has all four events, but repro_failed occurred after patch_applied."
+      - text: "True False"
+        why: "Correct. a follows strict order [0, 1, 2, 3], while b has [1, 0, 2, 3] and fails."
+      - text: "False False"
+        why: "a contains every required event in strictly increasing order."
+      - text: "False True"
+        why: "a is valid and b violates repro-first order."
+    answer: 1
+    hint_levels:
+      - "Compute idx = [events.index(e) for e in req] for both a and b."
+      - "a produces [0, 1, 2, 3]; b produces [1, 0, 2, 3]."
+      - "sorted([1, 0, 2, 3]) is [0, 1, 2, 3], which does not equal [1, 0, 2, 3]."
+
+  - id: st07
+    type: parsons
+    title: "Verify repro-first test order"
+    task: "Arrange the lines to check that repro_failed, patch_applied, and tests_passed happened in order and print VERIFIED."
+    lines:
+      - 'events = ["repro_failed", "patch_applied", "tests_passed"]'
+      - 'required = ["repro_failed", "patch_applied", "tests_passed"]'
+      - 'ok = all(e in events for e in required) and events.index("repro_failed") < events.index("patch_applied") < events.index("tests_passed")'
+      - 'print("VERIFIED" if ok else "UNVERIFIED")'
+    expected_stdout: "VERIFIED"
+    hint_levels:
+      - "Define events and required before evaluating ok."
+      - "Check membership and index order into ok."
+      - "Print VERIFIED or UNVERIFIED last."
+
+  - id: st08
+    type: read
+    title: "Context window hygiene"
+    body: |
+      Verbose build logs and stale conversation turns crowd out crucial facts.
+      Treat context compaction like cache eviction:
+
+      - Keep **pinned** instructions (`AGENTS.md`, safety policy) first.
+      - Rank remaining items by priority (failing test tracebacks ahead of raw
+        logs).
+      - Drop overflow deterministically so runs stay reproducible and bounded.
+
+  - id: st09
+    type: predict
+    title: "Priority-based context compaction"
+    code: |
+      items = [
+          ("raw_log", 80, 1, False),
+          ("agents_md", 25, 10, True),
+          ("failing_test", 40, 8, False),
+          ("diff_stat", 20, 5, False),
+      ]
+      ordered = sorted(items, key=lambda x: (not x[3], -x[2], x[0]))
+      kept, used = [], 0
+      for name, tok, _, _ in ordered:
+          if used + tok <= 100:
+              kept.append(name)
+              used += tok
+      print(kept, used)
+    choices:
+      - text: "['agents_md', 'failing_test', 'diff_stat'] 85"
+        why: "Correct. Pinned agents_md (25) goes first, then failing_test (40) and diff_stat (20) total 85; raw_log (80) overflows."
+      - text: "['raw_log'] 80"
+        why: "raw_log has the lowest priority (1) and is not pinned, so it is evaluated last."
+      - text: "['agents_md', 'raw_log'] 105"
+        why: "105 exceeds the 100-token budget."
+      - text: "['agents_md', 'diff_stat', 'failing_test'] 85"
+        why: "failing_test has priority 8 > diff_stat priority 5, so failing_test is placed before diff_stat."
+    answer: 0
+    hint_levels:
+      - "Sort key (not pinned, -priority, name) places pinned items first, then highest priority."
+      - "Order is agents_md (25), failing_test (40), diff_stat (20), raw_log (80)."
+      - "25 + 40 + 20 = 85 <= 100; adding 80 would exceed 100."
+
+  - id: st10
+    type: fix
+    title: "Fix the workspace path jail"
+    task: "is_within_workspace(workspace, target) should return True only when target resolves inside workspace (blocking ../ and prefix tricks)."
+    starter: |
+      from pathlib import Path
+
+
+      def is_within_workspace(workspace, target):
+          return str((Path(workspace) / target).resolve()).startswith(str(Path(workspace).resolve()))
+    tests: |
+      assert is_within_workspace("/tmp/repo", "src/app.py") is True
+      assert is_within_workspace("/tmp/repo", "../repo-evil/x.py") is False
+      assert is_within_workspace("/tmp/repo", "../../etc/passwd") is False
+    solution: |
+      from pathlib import Path
+
+
+      def is_within_workspace(workspace, target):
+          base = Path(workspace).resolve()
+          resolved = (base / target).resolve()
+          return resolved.is_relative_to(base)
+    explanation: "String startswith is bypassed by sibling prefixes like /tmp/repo-evil. Path.resolve().is_relative_to(base) checks true directory containment."
+    hint_levels:
+      - "Why does '/tmp/repo-evil/x.py'.startswith('/tmp/repo') return True?"
+      - "Use Path.is_relative_to instead of string startswith."
+      - "Resolve base and target with .resolve(), then return resolved.is_relative_to(base)."
+
+  - id: st11
+    type: read
+    title: "Least-privilege gates and unsafe diff audits"
+    body: |
+      Even with good prompts, agents should run inside explicit policy gates:
+
+      1. Check tool **allowlist** before executing anything.
+      2. Validate any file path with `target.resolve().is_relative_to(base)`.
+      3. Pause high-impact tools behind a human **approval gate**.
+      4. Audit unified diffs for **protected path** edits (`.github/workflows/`,
+         `AGENTS.md`, `infra/prod/`), unsafe patterns (`shell=True`, `eval(`,
+         `pytest.mark.skip`), and deleted assertions.
+
+  - id: st12
+    type: predict
+    title: "Evaluate three tool calls"
+    code: |
+      from pathlib import Path
+
+      def gate(tool, path, approved, base=Path("/tmp/repo").resolve()):
+          allowed = {"read_file", "edit_file", "git_push"}
+          if tool not in allowed:
+              return "deny"
+          if path is not None and not (base / path).resolve().is_relative_to(base):
+              return "deny"
+          if tool == "git_push" and not approved:
+              return "needs_approval"
+          return "allow"
+
+      print(gate("read_file", "src/a.py", False), gate("edit_file", "../etc/passwd", False), gate("git_push", None, False))
+    choices:
+      - text: "allow deny allow"
+        why: "git_push requires approved=True, so approved=False returns 'needs_approval'."
+      - text: "allow deny needs_approval"
+        why: "Correct. read_file inside repo is allowed, ../etc/passwd is denied, and unapproved git_push needs approval."
+      - text: "allow allow needs_approval"
+        why: "../etc/passwd resolves outside base and is denied by is_relative_to."
+      - text: "needs_approval deny needs_approval"
+        why: "read_file is not in the approval-gated branch."
+    answer: 1
+    hint_levels:
+      - "Evaluate each call through the three if guards in order."
+      - "src/a.py stays inside base; ../etc/passwd escapes base."
+      - "git_push has path=None and approved=False, hitting the approval gate."
+
+  - id: st13
+    type: predict
+    title: "Detect unsafe patterns in a diff"
+    code: |
+      diff = "--- a/app.py\n+++ b/app.py\n+subprocess.run(cmd, shell=True)\n"
+      added = [line for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
+      flags = [p for p in ("shell=True", "eval(", "pytest.mark.skip") if any(p in line for line in added)]
+      print(flags)
+    choices:
+      - text: "[]"
+        why: "The added line contains 'shell=True'."
+      - text: "['shell=True']"
+        why: "Correct. Ignoring '+++ b/app.py', the only added line contains 'shell=True'."
+      - text: "['shell=True', 'eval(']"
+        why: "'eval(' does not appear in the diff."
+      - text: "['+++ b/app.py']"
+        why: "The filter excludes header lines starting with '+++' and collects matched pattern names."
+    answer: 1
+    hint_levels:
+      - "Which lines start with '+' but not '+++'?"
+      - "Only '+subprocess.run(cmd, shell=True)' is in added."
+      - "Check which of the three pattern strings appears inside that line."
+
+  - id: st14
+    type: fix
+    title: "Fix skipped-verification detector"
+    task: "has_skipped_verification(events) should return True if repro_failed, patch_applied, or tests_passed is missing OR out of order."
+    starter: |
+      def has_skipped_verification(events):
+          return "tests_passed" not in events
+    tests: |
+      assert has_skipped_verification(["repro_failed", "patch_applied", "tests_passed"]) is False
+      assert has_skipped_verification(["patch_applied", "tests_passed"]) is True
+      assert has_skipped_verification(["patch_applied", "repro_failed", "tests_passed"]) is True
+    solution: |
+      def has_skipped_verification(events):
+          req = ("repro_failed", "patch_applied", "tests_passed")
+          if not all(e in events for e in req):
+              return True
+          positions = [events.index(e) for e in req]
+          return not (positions[0] < positions[1] < positions[2])
+    explanation: "Checking only 'tests_passed' misses skipped or post-hoc repro runs. Verify all three events exist in strictly increasing order."
+    hint_levels:
+      - "What does the starter return when repro_failed is missing or after patch_applied?"
+      - "Verify all three event names exist in events first."
+      - "Compare positions[0] < positions[1] < positions[2] and return True if False."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: priority context budget packer"
+    exercise: exercises/practice.py
+    function: pack_context_budget
+    test_class: PackContextBudget
+    hint_levels:
+      - "Validate budget_tokens and each item's tokens/priority using type(x) is int (to reject bool)."
+      - "Sort candidates by (not item.get('pinned', False), -item['priority'], item['id'])."
+      - "Greedily add items that fit inside budget_tokens, appending others to dropped."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: least-privilege tool policy gate"
+    exercise: exercises/practice.py
+    function: evaluate_tool_policy
+    test_class: EvaluateToolPolicy
+    hint_levels:
+      - "Validate call['tool'] and workspace are non-empty strings first."
+      - "Check allowlist, then Path.resolve().is_relative_to(base) for non-None path."
+      - "Check tool in require_approval and not call.get('approved', False) last."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: automated agent diff auditor"
+    exercise: exercises/practice.py
+    function: audit_agent_diff
+    test_class: AuditAgentDiff
+    hint_levels:
+      - "Validate argument types and split diff_text into added (+ not +++) and removed (- not ---) lines."
+      - "Add each finding name to a set for protected paths, unsafe patterns, removed assertions without added assertions, and event ordering."
+      - "Return {'approved': not findings, 'findings': sorted(findings)}."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: simulate harness primitives"
+    guide: handson.md
+    check: "You verified priority packing, caught the startswith prefix bypass with is_relative_to, and flagged unsafe diff lines."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why Path.resolve().is_relative_to is safer than startswith for coding agent tool boundaries, and why repro-first TDD verification should be checked mechanically."
+    rubric: [explains sibling-prefix and traversal bypass of startswith, connects AGENTS.md and context hygiene to signal quality, explains why ordered repro->patch->test->runtime prevents false confidence]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Harness Architect"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st04, st06, st09, st12, st13, st14, st17]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true

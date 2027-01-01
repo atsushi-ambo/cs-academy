@@ -9,8 +9,10 @@ let busy = false;
 let vocabCache = null;
 let pathSearchCache = null;
 let pendingPathStage = null;
+let pendingReferenceSlide = null;
 let suppressNextHash = "";
 let activePredictButtons = null;
+let activeSlideKeyHandler = null;
 
 function canSpeak() {
   return typeof window !== "undefined" && typeof window.speechSynthesis !== "undefined"
@@ -112,7 +114,7 @@ async function api(path, body) {
 
 async function hud() {
   const data = await api("today");
-  xp.textContent = `${data.xp} XP`;
+  xp.textContent = typeof data.level === "number" ? `Lv.${data.level} · ${data.xp} XP` : `${data.xp} XP`;
   return data;
 }
 
@@ -213,6 +215,65 @@ async function today(view) {
     view.append(cal);
   }
 
+  if (Array.isArray(data.week_days) && data.week_days.length) {
+    const levelCard = node("section", undefined, "card compact");
+    const lvHead = node("div", undefined, "level-card-head");
+    const goalSteps = Number(localStorage.getItem("academy-daily-goal")) || 5;
+    lvHead.append(
+      node("span", `Lv. ${data.level ?? 1}`, "level-badge"),
+      node("span", `次レベルまであと ${(data.level_target ?? 50) - (data.level_xp ?? 0)} XP · 累計 ${data.total_completed_steps ?? 0} ステップ`, "meta"),
+    );
+    const lvBar = meter(data.level_xp ?? 0, data.level_target ?? 50, "レベル経験値");
+    const strip = node("div", undefined, "week-strip");
+    for (const d of data.week_days) {
+      const cls = ["week-day"];
+      if (d.done) cls.push("done");
+      if (d.is_today) cls.push("today");
+      const cell = node("div", undefined, cls.join(" "));
+      cell.setAttribute("title", `${d.date}: ${d.xp} XP`);
+      cell.append(node("span", d.label), node("strong", d.done ? "✓" : d.is_today ? "•" : "–"));
+      strip.append(cell);
+    }
+    const goalRow = node("div", undefined, "daily-goal-row");
+    const todayDone = data.quests?.step?.progress ?? 0;
+    const goalLabel = node("span", `今日のステップ目標: ${todayDone} / ${goalSteps}`, "meta");
+    const goalSelect = node("select");
+    goalSelect.setAttribute("aria-label", "1日の目標ステップ数");
+    for (const n of [3, 5, 10]) {
+      const opt = node("option", `1日 ${n} ステップ`);
+      opt.value = String(n);
+      goalSelect.append(opt);
+    }
+    goalSelect.value = [3, 5, 10].includes(goalSteps) ? String(goalSteps) : "5";
+    goalSelect.addEventListener("change", () => {
+      localStorage.setItem("academy-daily-goal", goalSelect.value);
+      goalLabel.textContent = `今日のステップ目標: ${todayDone} / ${goalSelect.value}`;
+    });
+    goalRow.append(goalLabel, goalSelect);
+    levelCard.append(lvHead, lvBar, strip, goalRow);
+    view.append(levelCard);
+  }
+
+  if (Array.isArray(data.in_progress) && data.in_progress.length) {
+    const ipCard = node("section", undefined, "card compact");
+    ipCard.append(node("h2", `学習中のユニット (${data.in_progress.length})`));
+    const ipList = node("div", undefined, "progress-list");
+    for (const item of data.in_progress) {
+      const row = node("div", undefined, "progress-row");
+      const rHead = node("div", undefined, "progress-row-head");
+      const info = node("div");
+      info.append(
+        node("strong", item.title),
+        node("span", ` · Stage ${item.stage} · ${item.completed} / ${item.total} (${item.percent}%)`, "meta"),
+      );
+      rHead.append(info, link("続きから", `play/${item.id}`, "button button-sm"));
+      row.append(rHead, meter(item.completed, item.total, `${item.title} の進捗`));
+      ipList.append(row);
+    }
+    ipCard.append(ipList);
+    view.append(ipCard);
+  }
+
   if (Array.isArray(data.bookmarks) && data.bookmarks.length) {
     const bm = node("section", undefined, "card compact");
     bm.append(node("h2", `★ ブックマークした単元 (${data.bookmarks.length})`));
@@ -279,7 +340,7 @@ async function today(view) {
   const links = node("div", undefined, "track-actions");
   links.append(
     link("🔤 英単語トレーニング", "vocab", "button secondary"),
-    link("📚 全 266 ユニットを見る", "path", "button secondary"),
+    link("📚 全 273 ユニットを見る", "path", "button secondary"),
   );
   explore.append(grid, links);
   view.append(explore);
@@ -687,7 +748,8 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   const hintPanel = node("div");
   const showHint = hints(hintPanel, step, message, send);
   problemPane.append(hintPanel);
-  const showSolution = solutionButton(problemPane, step, send, message);
+  let getEditorSource = () => "";
+  const showSolution = solutionButton(problemPane, step, send, message, () => getEditorSource());
 
   const paneDefs = [["problem", "問題", problemPane]];
   if (resources?.lesson) {
@@ -738,6 +800,7 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   const [editorBox, source, editorHead, syncLines] = numberedEditor(
     "Python 3", sessionStorage.getItem(draft) ?? step.starter, 12,
   );
+  getEditorSource = () => source.value;
   source.addEventListener("input", () => sessionStorage.setItem(draft, source.value));
 
   const [, stdin] = textarea("標準入力（Run 用）", "", 2);
@@ -810,11 +873,147 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   view.append(split);
 }
 
-function solutionButton(panel, step, send, message) {
+function computeLineDiff(yours, model) {
+  const a = (yours ?? "").replace(/\r\n/g, "\n").split("\n");
+  const b = (model ?? "").replace(/\r\n/g, "\n").split("\n");
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    for (let j = n - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      out.push({type: "same", text: a[i]});
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({type: "del", text: a[i]});
+      i += 1;
+    } else {
+      out.push({type: "add", text: b[j]});
+      j += 1;
+    }
+  }
+  while (i < m) out.push({type: "del", text: a[i++]});
+  while (j < n) out.push({type: "add", text: b[j++]});
+  return out;
+}
+
+function renderDiffBlock(yours, model) {
+  const wrap = node("div", undefined, "diff-view");
+  const rows = computeLineDiff(yours, model);
+  for (const row of rows) {
+    const prefix = row.type === "add" ? "+ " : row.type === "del" ? "- " : "  ";
+    wrap.append(node("div", prefix + row.text, `diff-line diff-${row.type}`));
+  }
+  return wrap;
+}
+
+function splitLessonSlides(source) {
+  const slides = [];
+  let heading = "";
+  let buf = [];
+  let inFence = false;
+  for (const line of (source ?? "").split(/\r?\n/)) {
+    if (line.trimStart().startsWith("```")) inFence = !inFence;
+    if (!inFence && line.startsWith("## ")) {
+      const body = buf.join("\n").trim();
+      if (heading || body) slides.push({heading: heading || "Overview", body});
+      heading = line.slice(3).trim();
+      buf = [];
+      continue;
+    }
+    if (!inFence && line.startsWith("# ") && !heading && !buf.length) {
+      heading = line.slice(2).trim();
+      continue;
+    }
+    buf.push(line);
+  }
+  const body = buf.join("\n").trim();
+  if (heading || body) slides.push({heading: heading || "Overview", body});
+  return slides;
+}
+
+function renderSlideDeck(slides, {initialIndex = 0, onClose, title = ""} = {}) {
+  const deck = node("div", undefined, "slide-deck");
+  let index = Math.max(0, Math.min(slides.length - 1, initialIndex));
+  const head = node("div", undefined, "slide-head");
+  const counter = node("span", "", "meta");
+  head.append(node("strong", title ? `📖 ${title}` : "📖 スライド解説"), counter);
+  if (onClose) head.append(button("演習へ戻る (Esc)", onClose, "button button-sm secondary"));
+
+  const prog = meter(1, Math.max(1, slides.length), "スライド進捗");
+  const cardSlot = node("div", undefined, "slide-card");
+  const nav = node("div", undefined, "slide-nav");
+  const dots = node("div", undefined, "slide-dots");
+  const prevBtn = button("← 前へ", () => {
+    if (index > 0) { index -= 1; draw(); }
+  }, "button button-sm secondary");
+  const nextBtn = button("次へ →", () => {
+    if (index < slides.length - 1) { index += 1; draw(); }
+    else if (onClose) onClose();
+  }, "button button-sm");
+  const dotBtns = slides.map((s, i) => {
+    const dot = button("", () => { index = i; draw(); }, "slide-dot");
+    dot.setAttribute("aria-label", `スライド ${i + 1}: ${s.heading}`);
+    dot.setAttribute("title", `${i + 1}. ${s.heading}`);
+    dots.append(dot);
+    return dot;
+  });
+  nav.append(prevBtn, dots, nextBtn);
+  deck.append(head, prog, cardSlot, nav);
+
+  function draw() {
+    const slide = slides[index] ?? {heading: "", body: ""};
+    counter.textContent = `スライド ${index + 1} / ${slides.length}`;
+    prog.value = index + 1;
+    cardSlot.replaceChildren(node("h2", slide.heading), markdown(slide.body));
+    prevBtn.disabled = index === 0;
+    nextBtn.textContent = index === slides.length - 1 ? (onClose ? "演習に進む (Esc)" : "最後のスライド") : "次へ →";
+    nextBtn.disabled = !onClose && index === slides.length - 1;
+    dotBtns.forEach((dot, i) => {
+      dot.className = i === index ? "slide-dot active" : "slide-dot";
+    });
+  }
+  draw();
+  return {
+    el: deck,
+    prev: () => { if (index > 0) { index -= 1; draw(); } },
+    next: () => { if (index < slides.length - 1) { index += 1; draw(); } },
+  };
+}
+
+function solutionButton(panel, step, send, message, getSource) {
   const solution = node("div");
   const showSolution = button("模範解答を開く", () => act(showSolution, message, async () => {
     const result = await send("solution");
-    solution.replaceChildren(codeBlock(result.solution), markdown(result.explanation));
+    const yours = typeof getSource === "function" ? getSource() : (step.starter ?? "");
+    const tabs = node("div", undefined, "pane-tabs");
+    const body = node("div");
+    let active = "model";
+    const modelTab = button("模範解答", () => { active = "model"; drawSol(); }, "pane-tab");
+    const diffTab = button("自分のコードとの差分 (Diff)", () => { active = "diff"; drawSol(); }, "pane-tab");
+    function drawSol() {
+      modelTab.setAttribute("aria-selected", active === "model" ? "true" : "false");
+      diffTab.setAttribute("aria-selected", active === "diff" ? "true" : "false");
+      if (active === "diff") {
+        body.replaceChildren(
+          node("p", "緑 (+): 模範解答で追加された行 / 赤 (-): 現在のコードとの違い", "meta"),
+          renderDiffBlock(yours, result.solution),
+        );
+      } else {
+        body.replaceChildren(codeBlock(result.solution), markdown(result.explanation ?? ""));
+      }
+    }
+    tabs.append(modelTab, diffTab);
+    drawSol();
+    solution.replaceChildren(tabs, body);
     showSolution.hidden = true;
   }), "button secondary");
   showSolution.hidden = !step.can_open_solution;
@@ -910,15 +1109,64 @@ async function play(view, uid, selected, open) {
       aiSlot.append(aiPanel);
     }
   });
+  const slideSlot = node("div", undefined, "slide-overlay");
+  slideSlot.hidden = true;
+  let slideOpen = false;
+  function closeSlides() {
+    slideOpen = false;
+    slideSlot.hidden = true;
+    slideSlot.replaceChildren();
+    activeSlideKeyHandler = null;
+  }
+  function openSlides() {
+    const slides = splitLessonSlides(resources?.lesson ?? "");
+    if (!slides.length) return;
+    slideOpen = true;
+    const modal = node("div", undefined, "slide-modal");
+    const deck = renderSlideDeck(slides, {title: unit, onClose: closeSlides});
+    modal.append(deck.el);
+    slideSlot.replaceChildren(modal);
+    slideSlot.hidden = false;
+    activeSlideKeyHandler = (event) => {
+      if (event.key === "Escape") closeSlides();
+      else if (event.key === "ArrowLeft") deck.prev();
+      else if (event.key === "ArrowRight") deck.next();
+    };
+  }
+  slideSlot.addEventListener("click", (event) => {
+    if (event.target === slideSlot) closeSlides();
+  });
+  if (resources?.lesson) {
+    const slideBtn = node("a", "📖 スライド", "topbar-link");
+    slideBtn.href = `#play/${uid}`;
+    slideBtn.setAttribute("role", "button");
+    slideBtn.setAttribute("title", "スライドで確認 (Alt+S / Option+S)");
+    slideBtn.addEventListener("click", (event) => {
+      event?.preventDefault?.();
+      if (slideOpen) closeSlides();
+      else openSlides();
+    });
+    topbar.append(slideBtn);
+  }
+  view._toggleSlides = () => { if (slideOpen) closeSlides(); else openSlides(); };
+
   topbar.append(link("教材", `reference/${uid}`, "topbar-link"), aiBtn);
   const drawer = renderStepDrawer(steps, uid, step?.id);
   if (drawer) topbar.append(drawer);
-  view.append(topbar, aiSlot);
+  view.append(topbar, aiSlot, slideSlot);
 
   if (!step) {
-    const done = card(unit, "Unit 修了");
-    done.append(node("p", "四択の復習は、出題日に Review Arena に表示されます。"),
-      link("Review Arena", "review"), link("教材を読む", `reference/${uid}`, "button secondary"));
+    const done = card(`🎉 ${unit}`, "Unit 修了！");
+    done.className = "card celebrate-card";
+    done.append(
+      node("p", "すべてのステップをクリアしました！四択の復習カードは出題日に Review Arena に自動で並びます。"),
+      node("div", undefined, "track-actions"),
+    );
+    done.children[done.children.length - 1].append(
+      link("Review Arena で復習", "review"),
+      link("教材を読み返す", `reference/${uid}`, "button secondary"),
+      link("Path で次の単元へ", "path", "button secondary"),
+    );
     view.append(done);
     return;
   }
@@ -1780,7 +2028,31 @@ async function reference(view, uid) {
   const panes = [];
   if (data.lesson) {
     const p = node("div");
-    p.append(markdown(data.lesson));
+    const slides = splitLessonSlides(data.lesson);
+    const initialSlideIdx = pendingReferenceSlide;
+    pendingReferenceSlide = null;
+    let slideMode = initialSlideIdx !== null;
+    const modeRow = node("div", undefined, "track-actions");
+    const bodyBox = node("div");
+    const toggleBtn = button(slideMode ? "📄 全文表示に戻す" : "📽 スライド表示", () => {
+      slideMode = !slideMode;
+      drawLesson();
+    }, "button button-sm secondary");
+    function drawLesson() {
+      toggleBtn.textContent = slideMode ? "📄 全文表示に戻す" : `📽 スライド表示 (${slides.length}枚)`;
+      if (slideMode && slides.length) {
+        const deck = renderSlideDeck(slides, {
+          initialIndex: initialSlideIdx ?? 0,
+          title: data.title,
+        });
+        bodyBox.replaceChildren(deck.el);
+      } else {
+        bodyBox.replaceChildren(markdown(data.lesson));
+      }
+    }
+    modeRow.append(toggleBtn);
+    drawLesson();
+    p.append(modeRow, bodyBox);
     panes.push(["lesson", () => "📖 レッスン解説", p]);
   }
   if (data.handson) {
@@ -2069,7 +2341,7 @@ async function ai(view) {
   const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
   panel.append(node(
     "p",
-    "CS Academy は単体（オフライン）で全 266 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
+    "CS Academy は単体（オフライン）で全 273 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
     "meta",
   ));
 
@@ -2234,6 +2506,7 @@ const pages = {today, path, play, vocab, review, ai, placement, backups, referen
 async function load(page, uid, selectedStep, open = false) {
   const selected = Object.hasOwn(pages, page) ? page : "today";
   activePredictButtons = null;
+  activeSlideKeyHandler = null;
   for (const item of document.querySelectorAll("nav a")) {
     if (item.hash === `#${selected}`) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -2273,6 +2546,18 @@ function route() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.altKey && event.key?.toLowerCase() === "s") {
+    const host = main.children?.[0];
+    if (host?._toggleSlides) {
+      event.preventDefault();
+      host._toggleSlides();
+      return;
+    }
+  }
+  if (activeSlideKeyHandler && !event.metaKey && !event.ctrlKey) {
+    activeSlideKeyHandler(event);
+    return;
+  }
   if (!activePredictButtons || event.metaKey || event.ctrlKey || event.altKey) return;
   const tag = event.target?.tagName;
   if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
@@ -2305,15 +2590,19 @@ function initQuickSearch() {
   const overlay = document.querySelector("#quick-search-modal");
   if (!trigger || !overlay) return;
   let open = false;
+  let mode = "units";
   let inputEl = null;
   let listEl = null;
+  let tabUnits = null;
+  let tabSlides = null;
+  let debounceTimer = null;
 
   function close() {
     open = false;
     overlay.hidden = true;
   }
 
-  function renderResults(query) {
+  function renderUnitResults(query) {
     if (!listEl || !pathSearchCache) return;
     const q = (query ?? "").trim().toLowerCase();
     const matches = pathSearchCache.filter((u) => !q || u.hay.includes(q)).slice(0, 12);
@@ -2335,26 +2624,78 @@ function initQuickSearch() {
     }));
   }
 
+  async function renderSlideResults(query) {
+    if (!listEl) return;
+    const q = (query ?? "").trim();
+    listEl.replaceChildren(node("p", "スライドを検索中…", "meta"));
+    try {
+      const res = await api(`slides?q=${encodeURIComponent(q)}&stage=all`);
+      if (!res.slides?.length) {
+        listEl.replaceChildren(node("p", "一致するスライドがありません。", "meta"));
+        return;
+      }
+      listEl.replaceChildren(...res.slides.slice(0, 15).map((s) => {
+        const row = node("div", undefined, "search-row");
+        const info = node("div", undefined, "search-row-info");
+        info.append(
+          node("strong", `${s.heading} (${s.slide_index + 1}/${s.total_slides})`),
+          node("span", `Stage ${s.stage} · ${s.unit_title}`),
+          node("span", s.body.replace(/\s+/g, " ").slice(0, 120), "slide-excerpt"),
+        );
+        const acts = node("div", undefined, "unit-actions");
+        acts.append(
+          button("スライドで開く", () => {
+            pendingReferenceSlide = s.slide_index;
+            close();
+            navigate(`reference/${s.unit_id}`);
+          }, "button button-sm"),
+          button("Play", () => { close(); navigate(`play/${s.unit_id}`); }, "button button-sm secondary"),
+        );
+        row.append(info, acts);
+        return row;
+      }));
+    } catch (error) {
+      listEl.replaceChildren(node("p", error.message, "meta"));
+    }
+  }
+
+  function refresh() {
+    tabUnits?.setAttribute("aria-selected", mode === "units" ? "true" : "false");
+    tabSlides?.setAttribute("aria-selected", mode === "slides" ? "true" : "false");
+    if (mode === "units") renderUnitResults(inputEl?.value ?? "");
+    else renderSlideResults(inputEl?.value ?? "");
+  }
+
   async function show() {
     open = true;
     overlay.hidden = false;
     if (!inputEl) {
       const dialog = node("div", undefined, "search-dialog");
       const head = node("div", undefined, "card-head-row");
-      head.append(node("strong", "🔍 クイック検索（全 266 単元）"), button("閉じる (Esc)", close, "button button-sm secondary"));
+      head.append(node("strong", "🔍 クイック検索（単元・スライド横断）"), button("閉じる (Esc)", close, "button button-sm secondary"));
+      const tabs = node("div", undefined, "pane-tabs");
+      tabUnits = button("📚 単元検索", () => { mode = "units"; refresh(); }, "pane-tab");
+      tabSlides = button("📽 スライド検索", () => { mode = "slides"; refresh(); }, "pane-tab");
+      tabs.append(tabUnits, tabSlides);
       inputEl = node("input", undefined, "path-search");
       inputEl.type = "search";
-      inputEl.placeholder = "キーワード入力（例: Rate Limiter, Dijkstra, Big-O, K8s…）";
+      inputEl.placeholder = "キーワード入力（例: Rate Limiter, Big-O, yield, TypeScript…）";
       listEl = node("div", undefined, "search-results");
-      inputEl.addEventListener("input", () => renderResults(inputEl.value));
+      inputEl.addEventListener("input", () => {
+        if (mode === "units") renderUnitResults(inputEl.value);
+        else {
+          clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => renderSlideResults(inputEl.value), 180);
+        }
+      });
       inputEl.addEventListener("keydown", (event) => {
         if (event.key === "Escape") close();
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && mode === "units") {
           const first = listEl.querySelector?.("button");
           if (first) first.click();
         }
       });
-      dialog.append(head, inputEl, listEl);
+      dialog.append(head, tabs, inputEl, listEl);
       overlay.replaceChildren(dialog);
       overlay.addEventListener("click", (event) => {
         if (event.target === overlay) close();
@@ -2375,10 +2716,11 @@ function initQuickSearch() {
         })),
       ));
     }
-    renderResults("");
+    refresh();
   }
 
   trigger.addEventListener("click", show);
+  window.addEventListener("hashchange", close);
   window.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key?.toLowerCase() === "k") {
       event.preventDefault();
