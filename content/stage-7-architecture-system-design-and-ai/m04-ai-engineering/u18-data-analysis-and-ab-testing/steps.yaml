@@ -1,0 +1,356 @@
+# Play sequence for Data analysis, summary statistics, and A/B testing.
+unit: s7.m04.u18
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Clean telemetry before summarizing"
+    body: |
+      Raw product logs often mix valid measurements with `None`, `float("nan")`,
+      `float("inf")`, or accidental booleans (`True` is a subclass of `int` in Python!).
+
+      Always filter invalid points explicitly and record how many were dropped:
+
+      ```python
+      import math
+      clean = [
+          float(x) for x in raw
+          if isinstance(x, (int, float))
+          and not isinstance(x, bool)
+          and math.isfinite(x)
+      ]
+      ```
+
+      Never replace missing latencies with `0`—that silently invents fast responses.
+
+  - id: st02
+    type: try
+    title: "Compare mean and median with an outlier"
+    starter: |
+      import statistics
+      values = [10, 12, 12, 14, 12]
+      print(f"mean={statistics.fmean(values):.1f} median={statistics.median(values):.1f}")
+    task: "Run the code. Then replace the last 12 with 502 so it prints mean=110.0 median=12.0."
+    check: {stdout_line: "mean=110.0 median=12.0"}
+
+  - id: st03
+    type: read
+    title: "Mean, median, trimmed mean, and standard deviation"
+    body: |
+      A single **outlier** pulls the mean and **standard deviation** sharply upward,
+      while the median stays stable. A **trimmed mean** sits between them: sort
+      the values, drop the lowest and highest `trim_fraction`, and average the rest.
+
+      - Use **median** or **trimmed mean** for skewed metrics like latency.
+      - Report **standard deviation** to show spread around the mean.
+      - Always inspect `count` and `dropped` alongside averages.
+
+  - id: st04
+    type: predict
+    title: "Computing a 20% trimmed mean"
+    code: |
+      import statistics
+      values = sorted([10, 12, 12, 14, 502])
+      k = int(len(values) * 0.2)
+      trimmed = values[k:len(values) - k]
+      print(round(statistics.fmean(trimmed), 2), trimmed)
+    choices:
+      - text: "110.0 [10, 12, 12, 14, 502]"
+        why: "int(5 * 0.2) is 1, so one value is trimmed from each end."
+      - text: "12.67 [12, 12, 14]"
+        why: "Correct. Dropping 10 and 502 leaves [12, 12, 14], whose mean is 38 / 3 ≈ 12.67."
+      - text: "12.0 [12, 12]"
+        why: "Only 1 element (not 2) is dropped from each end because int(5 * 0.2) == 1."
+      - text: "136.0 [12, 14, 502]"
+        why: "Trimming drops from both the lowest and highest ends."
+    answer: 1
+    hint_levels:
+      - "What is int(5 * 0.2)?"
+      - "Slice values[1:4] from [10, 12, 12, 14, 502]."
+      - "Mean of [12, 12, 14] is 38 / 3, rounded to 12.67."
+
+  - id: st05
+    type: read
+    title: "Pearson correlation"
+    body: |
+      **Pearson correlation** (`r`) measures the strength and direction of a
+      **linear** relationship between two paired sequences `x` and `y`:
+
+      - `r = +1.0`: exact upward straight line.
+      - `r = 0.0`: no linear trend (though a curved U-shape can still exist!).
+      - `r = -1.0`: exact downward straight line.
+
+      Correlation never proves causation—check for confounders before acting.
+
+  - id: st06
+    type: predict
+    title: "Pearson correlation of inverse variables"
+    code: |
+      import math
+      xs = [1, 2, 3, 4]
+      ys = [8, 6, 4, 2]
+      mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+      num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+      den = math.sqrt(sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys))
+      print(round(num / den, 2))
+    choices:
+      - text: "1.0"
+        why: "As x increases, y decreases, so the covariance numerator is negative."
+      - text: "-0.5"
+        why: "Every point lies perfectly on the line y = 10 - 2x."
+      - text: "-1.0"
+        why: "Correct. A perfect negative linear relationship has correlation -1.0."
+      - text: "0.0"
+        why: "x and y vary together linearly with slope -2."
+    answer: 2
+    hint_levels:
+      - "As xs goes up by 1, what happens to ys?"
+      - "ys drops by a constant 2 each step—exact negative linear line."
+      - "A perfect downward straight line gives r = -1.0."
+
+  - id: st07
+    type: parsons
+    title: "Clean logs before taking the median"
+    task: "Arrange the lines to import math and statistics, drop None and NaN values, and print the median."
+    lines:
+      - 'import math, statistics'
+      - 'raw = [10, None, float("nan"), 30, 20]'
+      - 'clean = [x for x in raw if isinstance(x, (int, float)) and math.isfinite(x)]'
+      - 'print(statistics.median(clean))'
+    expected_stdout: "20"
+    hint_levels:
+      - "Imports must come first."
+      - "Define raw before filtering it into clean."
+      - "Print statistics.median(clean) last."
+
+  - id: st08
+    type: read
+    title: "Conversion rates, z-score, and p-value"
+    body: |
+      In an A/B test comparing **conversion rate** `p_c = c_c / n_c` against
+      `p_t = c_t / n_t`, the pooled two-proportion **z-score** measures how many
+      standard errors apart the two rates are:
+
+      ```python
+      p_pool = (c_c + c_t) / (n_c + n_t)
+      se = math.sqrt(p_pool * (1 - p_pool) * (1 / n_c + 1 / n_t))
+      z = (p_t - p_c) / se
+      p_value = math.erfc(abs(z) / math.sqrt(2))
+      ```
+
+      A **p-value** is the chance of seeing a difference at least this large *if
+      there were truly no effect*. It is **not** the chance the treatment wins.
+
+  - id: st09
+    type: predict
+    title: "Two-sided p-value at z = 1.96"
+    code: |
+      import math
+      z = 1.96
+      p_value = math.erfc(abs(z) / math.sqrt(2))
+      print(round(p_value, 2))
+    choices:
+      - text: "0.02"
+        why: "0.025 is the one-sided tail; math.erfc gives the two-sided p-value."
+      - text: "0.05"
+        why: "Correct. |z| = 1.96 is the classic two-sided 5% threshold."
+      - text: "0.1"
+        why: "1.645 corresponds to roughly 0.10 two-sided."
+      - text: "0.95"
+        why: "0.95 is the central probability mass, not the extreme tail p-value."
+    answer: 1
+    hint_levels:
+      - "Recall the classic 95% confidence interval multiplier."
+      - "math.erfc(|z| / sqrt(2)) returns the probability outside [-z, +z]."
+      - "At z = 1.96, the two-sided p-value rounds to 0.05."
+
+  - id: st10
+    type: fix
+    title: "Fix numeric cleaning filter"
+    task: "clean_numbers(values) should return valid finite floats, excluding None, booleans, strings, NaN, and Inf."
+    starter: |
+      import math
+
+      def clean_numbers(values):
+          return [float(x) for x in values if isinstance(x, (int, float)) and math.isfinite(x)]
+    tests: |
+      assert clean_numbers([1, True, None, float("nan"), float("inf"), 2.5, "3"]) == [1.0, 2.5]
+      assert clean_numbers([False, None]) == []
+    solution: |
+      import math
+
+      def clean_numbers(values):
+          return [
+              float(x) for x in values
+              if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+          ]
+    explanation: "Because bool subclasses int, isinstance(True, (int, float)) is True. Exclude booleans with `not isinstance(x, bool)`."
+    hint_levels:
+      - "What does clean_numbers([True, False]) return right now?"
+      - "In Python, bool is a subclass of int."
+      - "Add `and not isinstance(x, bool)` to the filter condition."
+
+  - id: st11
+    type: read
+    title: "Three classic A/B test pitfalls"
+    body: |
+      Even with clean math, experiments fail for operational reasons:
+
+      1. **Peeking**: checking `p < 0.05` daily and stopping early explodes false positives.
+      2. **Sample ratio mismatch (SRM)**: if a 50/50 split delivers far unequal counts
+         (`chi2 > 6.635`, p < 0.01), randomization or tracking is broken—do not ship.
+      3. **Simpson's paradox**: an overall lift can flip sign inside every segment
+         (e.g., mobile and desktop) when variant traffic shares differ by segment.
+
+  - id: st12
+    type: predict
+    title: "Simpson's paradox in overall vs segment rates"
+    code: |
+      c_mob, c_desk = (8, 10), (45, 90)
+      t_mob, t_desk = (70, 90), (4, 10)
+      p_c_all = (c_mob[0] + c_desk[0]) / (c_mob[1] + c_desk[1])
+      p_t_all = (t_mob[0] + t_desk[0]) / (t_mob[1] + t_desk[1])
+      print(f"all:{p_c_all:.2f}->{p_t_all:.2f} mob:{c_mob[0]/c_mob[1]:.2f}->{t_mob[0]/t_mob[1]:.2f} desk:{c_desk[0]/c_desk[1]:.2f}->{t_desk[0]/t_desk[1]:.2f}")
+    choices:
+      - text: "all:0.53->0.74 mob:0.80->0.78 desk:0.50->0.40"
+        why: "Correct. Treatment beats control overall (0.74 vs 0.53) yet loses inside both mobile (0.78 vs 0.80) and desktop (0.40 vs 0.50)."
+      - text: "all:0.74->0.53 mob:0.80->0.78 desk:0.50->0.40"
+        why: "Control has 53/100 = 0.53 overall, not 0.74."
+      - text: "all:0.53->0.74 mob:0.78->0.80 desk:0.40->0.50"
+        why: "Control is printed before treatment in every pair."
+      - text: "all:0.65->0.59 mob:0.80->0.78 desk:0.50->0.40"
+        why: "Overall rates are weighted by sample size (100 users per arm), not averaged equally across segments."
+    answer: 0
+    hint_levels:
+      - "Compute control and treatment totals over 100 users each."
+      - "Control: (8 + 45)/100 = 0.53; Treatment: (70 + 4)/100 = 0.74."
+      - "Mobile: 0.80 -> 0.78; Desktop: 0.50 -> 0.40 (treatment loses in both segments!)."
+
+  - id: st13
+    type: predict
+    title: "Detecting a Sample Ratio Mismatch (SRM)"
+    code: |
+      c_n, t_n = 5200, 4800
+      exp = (c_n + t_n) * 0.5
+      chi2 = ((c_n - exp) ** 2 + (t_n - exp) ** 2) / exp
+      print(round(chi2, 2), chi2 > 6.635)
+    choices:
+      - text: "4.0 False"
+        why: "(200^2 + 200^2) / 5000 = 80000 / 5000 = 16.0, not 4.0."
+      - text: "16.0 True"
+        why: "Correct. A 52/48 split on 10,000 users gives chi2 = 16.0 (> 6.635), triggering an SRM alert."
+      - text: "16.0 False"
+        why: "16.0 is strictly greater than 6.635."
+      - text: "8.0 True"
+        why: "Both arms contribute (200^2)/5000 = 8.0, summing to 16.0."
+    answer: 1
+    hint_levels:
+      - "exp is 5000. How far is each arm from 5000?"
+      - "((200 ** 2) + (-200 ** 2)) / 5000 = 80000 / 5000."
+      - "chi2 is 16.0, which exceeds 6.635 (True)."
+
+  - id: st14
+    type: fix
+    title: "Fix pooled two-proportion standard error"
+    task: "pooled_z_score(c_conv, c_n, t_conv, t_n) should compute the two-proportion z-score using se = sqrt(p_pool * (1 - p_pool) * (1/c_n + 1/t_n))."
+    starter: |
+      import math
+
+      def pooled_z_score(c_conv, c_n, t_conv, t_n):
+          p_c = c_conv / c_n
+          p_t = t_conv / t_n
+          p_pool = (c_conv + t_conv) / (c_n + t_n)
+          se = math.sqrt(p_pool * (1 - p_pool) / (c_n + t_n))
+          return round((p_t - p_c) / se, 4)
+    tests: |
+      assert pooled_z_score(100, 1000, 130, 1000) == 2.1027
+      assert pooled_z_score(50, 500, 50, 500) == 0.0
+    solution: |
+      import math
+
+      def pooled_z_score(c_conv, c_n, t_conv, t_n):
+          p_c = c_conv / c_n
+          p_t = t_conv / t_n
+          p_pool = (c_conv + t_conv) / (c_n + t_n)
+          se = math.sqrt(p_pool * (1 - p_pool) * (1 / c_n + 1 / t_n))
+          return round((p_t - p_c) / se, 4)
+    explanation: "The variance of a difference of two independent proportions sums their variances, giving (1/c_n + 1/t_n) rather than 1/(c_n + t_n)."
+    hint_levels:
+      - "Why is the starter z-score roughly double the expected 2.1027?"
+      - "It divides by (c_n + t_n) instead of multiplying by (1 / c_n + 1 / t_n)."
+      - "Use se = math.sqrt(p_pool * (1 - p_pool) * (1 / c_n + 1 / t_n))."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: robust metric summary"
+    exercise: exercises/practice.py
+    function: summarize_metric
+    test_class: SummarizeMetric
+    hint_levels:
+      - "Filter out None, bool, and non-finite floats; validate trim_fraction is in [0, 0.5) and clean is non-empty."
+      - "Sort clean values, set k = int(n * trim_fraction), and slice s[k:n - k] for trimmed_mean."
+      - "Use statistics.fmean, statistics.median, and statistics.stdev (0.0 when n < 2), rounded to 4 decimals."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: Pearson correlation"
+    exercise: exercises/practice.py
+    function: pearson_correlation
+    test_class: PearsonCorrelation
+    hint_levels:
+      - "Verify len(xs) == len(ys) and keep only pairs where both values are finite non-bool numbers."
+      - "Require at least 2 valid pairs and non-zero denominator (raise ValueError otherwise)."
+      - "Return round(numerator / denominator, 4)."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: A/B test summary with SRM guard"
+    exercise: exercises/practice.py
+    function: ab_test_summary
+    test_class: AbTestSummary
+    hint_levels:
+      - "Validate counts, conversion bounds, expected_treat_share in (0, 1), and alpha in (0, 1)."
+      - "Handle se == 0.0 (z=0.0, p_value=1.0); otherwise use math.erfc(abs(z) / math.sqrt(2.0))."
+      - "Compute SRM chi2 vs expected_treat_share, set srm_alert = srm_chi2 > 6.635, and significant = (p_value < alpha) and not srm_alert."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: A/B experiment audit script"
+    guide: handson.md
+    check: "audit.py prints the expected summary and A/B test lines and the commit exists."
+
+  - id: st19
+    type: explain
+    prompt: "Explain why median or trimmed mean beats mean on skewed latency data, what a p-value does and does not mean, and how SRM or Simpson's paradox invalidates a naive A/B readout."
+    rubric:
+      - explains outlier sensitivity of mean vs median/trimmed mean
+      - defines p-value accurately and dispels the common misconception
+      - explains how SRM or Simpson's paradox breaks naive conclusions
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Experiment Auditor"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and the A/B summary validator passes"
+    draws_from: [st04, st06, st09, st12, st13, st14, st17]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st12]
+  minimum_correct: 3
+  title: "Placement: conversion lift and SRM"
+  starter: |
+    def has_srm_alert(control_n, treat_n, expected_treat_share=0.5):
+        """Return True if the chi-square SRM statistic exceeds 6.635 (p < 0.01).
+
+        >>> has_srm_alert(5200, 4800)
+        True
+        """
+        raise NotImplementedError
+  tests: |
+    assert has_srm_alert(5200, 4800) is True
+    assert has_srm_alert(5010, 4990) is False
+    assert has_srm_alert(800, 200, expected_treat_share=0.2) is False

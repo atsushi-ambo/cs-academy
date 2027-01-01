@@ -29,6 +29,33 @@ from .fsrs import Grade, Memory, answer_grade, due_date, update
 
 DAILY_REVIEW_LIMIT = 10
 CARDS_PER_DAY = 2
+LEVEL_STEP_XP = 50
+WEEK_LABELS = ("月", "火", "水", "木", "金", "土", "日")
+
+
+def split_lesson_slides(lesson):
+    slides = []
+    heading = ""
+    buf = []
+    in_fence = False
+    for line in (lesson or "").splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        if not in_fence and line.startswith("## "):
+            body = "\n".join(buf).strip()
+            if heading or body:
+                slides.append({"heading": heading or "Overview", "body": body})
+            heading = line[3:].strip()
+            buf = []
+            continue
+        if not in_fence and line.startswith("# ") and not heading and not buf:
+            heading = line[2:].strip()
+            continue
+        buf.append(line)
+    body = "\n".join(buf).strip()
+    if heading or body:
+        slides.append({"heading": heading or "Overview", "body": body})
+    return slides
 
 
 class RequestError(ValueError):
@@ -316,6 +343,38 @@ class Learning:
         picked = random.sample(pool, min(limit, len(pool))) if pool else []
         return {"stage": stage, "total_available": len(pool), "questions": picked}
 
+    def slides_search(self, db, q="", stage="all"):
+        stage_filter = None
+        if stage != "all":
+            expect(isinstance(stage, str) and stage.isdigit() and int(stage) in self.catalog.stages,
+                   "Invalid stage filter")
+            stage_filter = int(stage)
+        query = text(q, 200).strip()
+        needle = query.lower()
+        matches = []
+        for uid in self.catalog.play:
+            unit = self.catalog.units[uid]
+            stage_num = self.catalog.modules[unit["module_id"]]["stage"]
+            if stage_filter is not None and stage_num != stage_filter:
+                continue
+            res = self.catalog.resources.get(uid, {})
+            slides = split_lesson_slides(res.get("lesson", ""))
+            vocab_hay = " ".join(f"{v['en']} {v['ja']}" for v in res.get("vocab", [])).lower()
+            unit_hay = f"{uid} {unit['title']}".lower()
+            for idx, slide in enumerate(slides):
+                hay = f"{unit_hay} {slide['heading']} {slide['body']} {vocab_hay}".lower()
+                if not needle or needle in hay:
+                    matches.append({
+                        "unit_id": uid,
+                        "unit_title": unit["title"],
+                        "stage": stage_num,
+                        "slide_index": idx,
+                        "total_slides": len(slides),
+                        "heading": slide["heading"],
+                        "body": slide["body"][:260],
+                    })
+        return {"query": query, "stage": stage, "total": len(matches), "slides": matches[:40]}
+
     def vocab(self, db):
         entries = []
         stages = [{"number": num, "title": title} for num, title in self.catalog.stages.items()]
@@ -389,9 +448,48 @@ class Learning:
             for row in db.execute("SELECT unit_id FROM unit_bookmarks ORDER BY created_at DESC, unit_id")
             if row[0] in units
         ]
+        xp_total = db.execute("SELECT COALESCE(SUM(points), 0) FROM xp_events").fetchone()[0]
+        monday = today - timedelta(days=today.weekday())
+        week_totals = {
+            row[0]: row[1] for row in db.execute(
+                "SELECT day, COALESCE(SUM(points), 0) FROM xp_events WHERE day >= ? AND day <= ? GROUP BY day",
+                (monday.isoformat(), (monday + timedelta(days=6)).isoformat()),
+            )
+        }
+        week_days = []
+        for offset, label in enumerate(WEEK_LABELS):
+            day_obj = monday + timedelta(days=offset)
+            day_iso = day_obj.isoformat()
+            pts = week_totals.get(day_iso, 0)
+            week_days.append({
+                "label": label,
+                "date": day_iso,
+                "xp": pts,
+                "done": pts > 0,
+                "is_today": day_obj == today,
+            })
+        in_progress_order = list(dict.fromkeys([*activity, *units]))
+        in_progress = [
+            {
+                "id": uid,
+                "title": units[uid]["title"],
+                "stage": self.catalog.modules[self.catalog.units[uid]["module_id"]]["stage"],
+                "completed": units[uid]["completed"],
+                "total": units[uid]["total"],
+                "percent": round(100 * units[uid]["completed"] / units[uid]["total"]),
+            }
+            for uid in in_progress_order
+            if uid in units and 0 < units[uid]["completed"] < units[uid]["total"]
+        ][:6]
         return {
             "unit": selected, "recommended": [unit for unit in open_units.values() if unit["recommend"]],
-            "xp": db.execute("SELECT COALESCE(SUM(points), 0) FROM xp_events").fetchone()[0],
+            "xp": xp_total,
+            "level": 1 + xp_total // LEVEL_STEP_XP,
+            "level_xp": xp_total % LEVEL_STEP_XP,
+            "level_target": LEVEL_STEP_XP,
+            "total_completed_steps": len(done),
+            "week_days": week_days,
+            "in_progress": in_progress,
             "rank": self.rank_for(units),
             "completed_units": completed_units, "playable_units": len(units),
             "stage_progress": list(stage_progress.values()),

@@ -1,0 +1,48 @@
+id: s3.m01.u06
+title: "TypeScript types, unions, and generics"
+stage: 3
+module: "How the Web Works"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+  - s3.m01.u05
+objectives:
+  - Contrast static typing and type inference with runtime JavaScript checks.
+  - Validate objects using structural typing rules and avoid Python bool-as-int pitfalls.
+  - Model discriminated unions with exhaustive narrowing on a literal tag field.
+  - Apply generic wrapper patterns and utility schema transforms (Partial, Required, Pick, Omit, Readonly).
+skills:
+  - web.typescript.types
+  - web.typescript.structural-typing
+  - web.typescript.discriminated-unions
+  - web.typescript.generics
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "TypeScript Handbook: Narrowing"
+    url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
+  - kind: official_doc
+    title: "TypeScript Handbook: Generics"
+    url: https://www.typescriptlang.org/docs/handbook/2/generics.html
+  - kind: official_doc
+    title: "TypeScript Utility Types Reference"
+    url: https://www.typescriptlang.org/docs/handbook/utility-types.html
+vocab:
+  - {en: static typing, ja: 静的型付け（実行前に型の不整合を検査する方式）}
+  - {en: type inference, ja: 型推論（初期値や文脈からコンパイラが型を自動決定する仕組み）}
+  - {en: structural typing, ja: 構造的部分型（名前ではなく持つプロパティの形で互換性を判定する方式）}
+  - {en: interface, ja: インターフェース（オブジェクトが持つべきプロパティと型を定義する契約）}
+  - {en: discriminated union, ja: 判別共用体（共通のリテラル型タグで分岐できる共用体型）}
+  - {en: narrowing, ja: 型の絞り込み（条件分岐を使って値の型をより具体的な型へ限定すること）}
+  - {en: exhaustive check, ja: 網羅性チェック（共用体の全ケースを漏れなく処理したか検証すること）}
+  - {en: generic, ja: ジェネリクス（呼び出し時に型パラメータを受け取って再利用できる型安全な定義）}
+  - {en: utility type, ja: ユーティリティ型（Partial・Pick・Readonlyのように既存型から新しい型を作る組み込み型）}
+  - {en: type erasure, ja: 型消去（コンパイル後のJavaScript実行時には型情報が取り除かれること）}

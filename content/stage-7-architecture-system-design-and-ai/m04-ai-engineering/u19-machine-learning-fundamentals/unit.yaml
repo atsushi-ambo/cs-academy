@@ -1,0 +1,48 @@
+id: s7.m04.u19
+title: "Machine learning fundamentals: splits, loss, and evaluation"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+  - s7.m04.u18
+objectives:
+  - Partition time-ordered datasets into disjoint train, validation, and test splits and detect entity ID leakage.
+  - Compute mean squared error (MSE) and perform one deterministic gradient descent update step on a linear model.
+  - Classify points with a distance-based k-NN vote or threshold rule and evaluate imbalance with precision, recall, and F1.
+  - Diagnose underfitting (high bias) versus overfitting (high variance) from train and validation loss gaps.
+skills:
+  - ai.ml-fundamentals
+  - ai.data-splits
+  - ai.optimization-basics
+  - ai.classification-metrics
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python built-in types and math module"
+    url: https://docs.python.org/3/library/math.html
+  - kind: official_doc
+    title: "Python sorting HOW TO"
+    url: https://docs.python.org/3/howto/sorting.html
+  - kind: official_doc
+    title: "Python statistics module"
+    url: https://docs.python.org/3/library/statistics.html
+vocab:
+  - {en: data leakage, ja: データリーク（検証・テスト情報が学習に混入し評価が過大になる現象）}
+  - {en: validation split, ja: 検証セット（ハイパーパラメータ調整やモデル選択に使う分割データ）}
+  - {en: mean squared error, ja: 平均二乗誤差（予測と正解の差の二乗を平均した回帰損失）}
+  - {en: gradient descent, ja: 勾配降下法（損失の勾配と逆向きにパラメータを少しずつ更新する最適化法）}
+  - {en: learning rate, ja: 学習率（1回の勾配更新でパラメータを動かす歩幅）}
+  - {en: confusion matrix, ja: 混同行列（TP・FP・FN・TNをまとめた分類評価表）}
+  - {en: precision, ja: 適合率（陽性と予測した中で実際に陽性だった割合）}
+  - {en: recall, ja: 再現率（実際の陽性のうち正しく陽性と予測できた割合）}
+  - {en: overfitting, ja: 過学習（訓練データの細部まで暗記し未知データで性能が落ちる状態）}
+  - {en: bias-variance tradeoff, ja: バイアスとバリアンスのトレードオフ（表現不足と過敏さの均衡）}

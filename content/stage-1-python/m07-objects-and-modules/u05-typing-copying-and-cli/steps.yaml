@@ -1,0 +1,364 @@
+# Play sequence for Type hints, copying, and CLI tools with argparse.
+unit: s1.m07.u05
+python_min: "3.10"
+steps:
+  - id: st01
+    type: read
+    title: "Shallow copy vs deep copy"
+    body: |
+      Copying a container with `copy.copy(obj)` only duplicates the **outer**
+      list or dict. Any nested mutable objects inside are still **shared**.
+
+      ```python
+      import copy
+      orig = {"ports": [80]}
+      shallow = copy.copy(orig)
+      deep = copy.deepcopy(orig)
+      ```
+
+      Use `copy.deepcopy(obj)` when you need nested lists or dicts to be
+      completely independent of the original.
+
+  - id: st02
+    type: try
+    title: "Isolate nested data with deepcopy"
+    starter: |
+      import copy
+      orig = [[1, 2], [3]]
+      clone = copy.copy(orig)
+      clone[0].append(99)
+      print(orig[0])
+    task: "Run the code and notice orig[0] becomes [1, 2, 99]. Change copy.copy to copy.deepcopy so it prints [1, 2]."
+    check: {stdout_line: "[1, 2]"}
+
+  - id: st03
+    type: predict
+    title: "Shallow copy shares nested lists"
+    code: |
+      import copy
+      orig = [[1, 2], [3]]
+      dup = copy.copy(orig)
+      dup[0].append(4)
+      print(orig)
+    choices:
+      - text: "[[1, 2], [3]]"
+        why: "copy.copy only duplicates the outer list, so dup[0] and orig[0] are the same inner list."
+      - text: "[[1, 2, 4], [3]]"
+        why: "Correct. Appending 4 to dup[0] mutates the shared inner list seen through orig[0]."
+      - text: "[[1, 2], [3, 4]]"
+        why: "Index 0 is the first inner list [1, 2], not [3]."
+      - text: "[[1, 2], [3], 4]"
+        why: "append was called on dup[0], not dup."
+    answer: 1
+    hint_levels:
+      - "Does copy.copy duplicate nested lists inside orig?"
+      - "No—dup[0] and orig[0] point to the exact same list object."
+      - "Appending 4 to dup[0] changes orig[0] to [1, 2, 4]."
+
+  - id: st04
+    type: read
+    title: "The mutable default argument trap"
+    body: |
+      Python evaluates default argument values **once** when `def` executes,
+      not on each function call.
+
+      ```python
+      def bad(x, items=[]):
+          items.append(x)
+          return items
+      ```
+
+      Every call that omits `items` shares that **same** list! Always use
+      `None` as a sentinel default and create a fresh list inside the body:
+
+      ```python
+      def good(x, items=None):
+          if items is None:
+              items = []
+          items.append(x)
+          return items
+      ```
+
+  - id: st05
+    type: predict
+    title: "Shared mutable default list"
+    code: |
+      def record(x, log=[]):
+          log.append(x)
+          return log
+
+      a = record("first")
+      b = record("second")
+      print(len(a), b)
+    choices:
+      - text: "1 ['second']"
+        why: "The default list [] is created once and shared across both calls."
+      - text: "2 ['first', 'second']"
+        why: "Correct. Both a and b point to the same default list, which now holds two items."
+      - text: "1 ['first', 'second']"
+        why: "Because a is the exact same list object as b, len(a) is 2."
+      - text: "2 ['second']"
+        why: "b is that same shared list, so it contains ['first', 'second']."
+    answer: 1
+    hint_levels:
+      - "How many list objects are created for the default parameter log=[]?"
+      - "Just one—shared by both record('first') and record('second')."
+      - "Both a and b hold ['first', 'second'], so len(a) is 2."
+
+  - id: st06
+    type: predict
+    title: "Deep copy isolates nested dicts"
+    code: |
+      import copy
+      base = {"db": {"port": 5432}}
+      dev = copy.deepcopy(base)
+      dev["db"]["port"] = 5433
+      print(base["db"]["port"], dev["db"]["port"])
+    choices:
+      - text: "5433 5433"
+        why: "deepcopy recursively copied the inner dict, so changing dev does not affect base."
+      - text: "5432 5433"
+        why: "Correct. base keeps 5432 while the independent deep copy dev has 5433."
+      - text: "5432 5432"
+        why: "dev['db']['port'] was explicitly updated to 5433."
+      - text: "5433 5432"
+        why: "base is printed first and dev is printed second."
+    answer: 1
+    hint_levels:
+      - "Does copy.deepcopy share the nested 'db' dict?"
+      - "No—it builds a completely independent copy of every nested dict."
+      - "base stays 5432 and dev becomes 5433."
+
+  - id: st07
+    type: parsons
+    title: "Parse host and port with argparse"
+    task: "Arrange the lines to create an ArgumentParser with --host and --port (int), parse args from a list, and print host:port."
+    lines:
+      - "import argparse"
+      - "parser = argparse.ArgumentParser()"
+      - 'parser.add_argument("--host", required=True); parser.add_argument("--port", type=int, default=443)'
+      - 'args = parser.parse_args(["--host", "api01", "--port", "8080"])'
+      - 'print(f"{args.host}:{args.port}")'
+    expected_stdout: "api01:8080"
+    hint_levels:
+      - "Import argparse and instantiate ArgumentParser first."
+      - "Register --host and --port before calling parse_args."
+      - "Print f'{args.host}:{args.port}' on the last line."
+
+  - id: st08
+    type: read
+    title: "Modern type hints (Python 3.10+)"
+    body: |
+      Modern Python lets you annotate collections and optional values directly
+      without importing `List`, `Dict`, or `Optional`:
+
+      ```python
+      from collections.abc import Callable
+
+      def transform(
+          names: list[str],
+          fn: Callable[[str], str],
+          limit: int | None = None,
+      ) -> dict[str, int]:
+          selected = names if limit is None else names[:limit]
+          return {fn(name): len(name) for name in selected}
+      ```
+
+      Type hints are stored in `__annotations__` and checked by tools like
+      `mypy`, **not** enforced at runtime.
+
+  - id: st09
+    type: predict
+    title: "Type hints are not enforced at runtime"
+    code: |
+      def add(a: int, b: int) -> int:
+          return a + b
+
+      print(add("hi ", "py"))
+    choices:
+      - text: "TypeError"
+        why: "Python does not enforce type annotations at runtime."
+      - text: "hi py"
+        why: "Correct. Annotations are metadata only, so + concatenates the two strings normally."
+      - text: "None"
+        why: "add returns the result of a + b."
+      - text: "SyntaxError"
+        why: "The annotation syntax is completely valid Python."
+    answer: 1
+    hint_levels:
+      - "Does Python reject string arguments when a function is annotated with int?"
+      - "No—type hints are ignored during execution."
+      - "'hi ' + 'py' evaluates to 'hi py'."
+
+  - id: st10
+    type: fix
+    title: "Fix mutable default argument"
+    task: "append_tag(tag, tags=None) should never share a default list across separate calls."
+    starter: |
+      def append_tag(tag: str, tags: list[str] = []) -> list[str]:
+          tags.append(tag)
+          return tags
+    tests: |
+      a = append_tag("alpha")
+      b = append_tag("beta")
+      assert a == ["alpha"]
+      assert b == ["beta"]
+      existing = ["base"]
+      assert append_tag("extra", existing) == ["base", "extra"]
+    solution: |
+      def append_tag(tag: str, tags: list[str] | None = None) -> list[str]:
+          if tags is None:
+              tags = []
+          tags.append(tag)
+          return tags
+    explanation: "Using [] as a default shares one list across every call that omits tags. Use None as a sentinel and create a new list inside the function."
+    hint_levels:
+      - "Why does b become ['alpha', 'beta'] in the starter?"
+      - "Replace the default [] with None (typed as list[str] | None = None)."
+      - "Add `if tags is None: tags = []` before appending."
+
+  - id: st11
+    type: read
+    title: "Testable CLIs with argparse"
+    body: |
+      `argparse.ArgumentParser` turns raw command-line strings into typed
+      attributes:
+
+      - `type=int` converts `"8080"` into the integer `8080`.
+      - `action="store_true"` creates a boolean flag (`False` when omitted).
+      - Passing a list to `parser.parse_args(argv)` lets unit tests exercise
+        your CLI cleanly without touching `sys.argv`.
+
+  - id: st12
+    type: predict
+    title: "Parsing typed options and flags"
+    code: |
+      import argparse
+      parser = argparse.ArgumentParser()
+      parser.add_argument("--retries", type=int, default=1)
+      parser.add_argument("--dry-run", action="store_true")
+      args = parser.parse_args(["--retries", "3", "--dry-run"])
+      print(type(args.retries).__name__, args.retries, args.dry_run)
+    choices:
+      - text: "str 3 True"
+        why: "type=int converts '3' into an int."
+      - text: "int 3 True"
+        why: "Correct. --retries is parsed as int 3 and --dry-run becomes True."
+      - text: "int 3 False"
+        why: "Passing --dry-run with action='store_true' sets it to True."
+      - text: "int 1 True"
+        why: "The explicit argument '3' overrides default=1."
+    answer: 1
+    hint_levels:
+      - "What type does type=int produce?"
+      - "What value does action='store_true' set when --dry-run is present?"
+      - "retries is int 3 and dry_run is True."
+
+  - id: st13
+    type: predict
+    title: "Passing functions matching Callable[[str], str]"
+    code: |
+      from collections.abc import Callable
+
+      def run_twice(text: str, fn: Callable[[str], str]) -> str:
+          return fn(fn(text))
+
+      print(run_twice(" ok ", lambda s: s.strip().upper()))
+    choices:
+      - text: " OK "
+        why: "strip() removes leading and trailing spaces."
+      - text: "OK"
+        why: "Correct. First call gives 'OK', second call keeps 'OK'."
+      - text: "ok"
+        why: "upper() converts the string to uppercase."
+      - text: "TypeError"
+        why: "The lambda accepts one str and returns one str."
+    answer: 1
+    hint_levels:
+      - "What does the first fn(' ok ') return?"
+      - "It strips spaces and uppercases: 'OK'."
+      - "Applying fn again to 'OK' still returns 'OK'."
+
+  - id: st14
+    type: fix
+    title: "Fix shallow copy in clone_config"
+    task: "clone_config(cfg) should return an independent deep copy so mutating nested lists/dicts never modifies cfg."
+    starter: |
+      import copy
+
+      def clone_config(cfg: dict) -> dict:
+          return copy.copy(cfg)
+    tests: |
+      original = {"hosts": ["web01"], "limits": {"retries": 3}}
+      cloned = clone_config(original)
+      cloned["hosts"].append("db01")
+      cloned["limits"]["retries"] = 9
+      assert original == {"hosts": ["web01"], "limits": {"retries": 3}}
+    solution: |
+      import copy
+
+      def clone_config(cfg: dict) -> dict:
+          return copy.deepcopy(cfg)
+    explanation: "copy.copy only duplicates the outer dictionary, leaving nested lists and dicts shared. Use copy.deepcopy for recursive isolation."
+    hint_levels:
+      - "Which inner objects still change in original when using copy.copy?"
+      - "Both 'hosts' (list) and 'limits' (dict) are shared."
+      - "Replace copy.copy(cfg) with copy.deepcopy(cfg)."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: safe default bucket helper"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: add_item
+    test_class: AddItem
+    hint_levels:
+      - "Check `if bucket is None:` and set `bucket = []`."
+      - "Append `item` to `bucket`."
+      - "Return `bucket`."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: typed Callable pipeline"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: apply_pipeline
+    test_class: ApplyPipeline
+    hint_levels:
+      - "Use a list comprehension applying `transform(value)` to each element."
+      - "Do not mutate the original `values` list."
+      - "Return `[transform(v) for v in values]`."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: testable argparse parser"
+    exercise: exercises/practice.py
+    setup: exercises/setup.py
+    function: parse_health_args
+    test_class: ParseHealthArgs
+    hint_levels:
+      - "Import `argparse` and create `argparse.ArgumentParser()`."
+      - "Add `--host` (`required=True`), `--port` (`type=int, default=443`), and `--verbose` (`action='store_true'`)."
+      - "Call `args = parser.parse_args(argv)` and return `{'host': args.host, 'port': args.port, 'verbose': args.verbose}`."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: typed CLI config inspector"
+    guide: handson.md
+    check: "inspect_cli.py prints api01:8443 [prod] and is committed in Git."
+
+  - id: st19
+    type: explain
+    prompt: "Explain the difference between copy.copy and copy.deepcopy, why def f(items=[]) is dangerous, and why passing argv to parse_args(argv) improves testability."
+    rubric: [explains shallow vs deep copy, explains shared mutable default, explains testing without sys.argv]
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Toolsmith"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and both coding challenges pass"
+    draws_from: [st03, st05, st06, st09, st12, st13, st14, st17]
+
+review_cards:
+  from_steps: [st03, st05, st06, st09, st12, st13]
+  vocab: true

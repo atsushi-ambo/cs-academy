@@ -1,0 +1,49 @@
+id: s7.m04.u20
+title: "AI-assisted engineering and coding agent harnesses"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 95
+prerequisites:
+  - s7.m04.u04
+  - s7.m04.u10
+objectives:
+  - Write concise repository instruction files (AGENTS.md) that encode durable invariants within a small token budget.
+  - Enforce repro-first TDD verification loops before accepting an agent-authored patch.
+  - Compact agent context windows by keeping pinned rules and high-priority failure signals over verbose logs.
+  - Guard coding agents with least-privilege tool boundaries, approval gates, and automated unsafe-diff audits.
+skills:
+  - ai.agent-harnesses
+  - ai.context-hygiene
+  - ai.tool-boundaries
+  - ai.diff-auditing
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: official_doc
+    title: "Python pathlib module"
+    url: https://docs.python.org/3/library/pathlib.html
+  - kind: official_doc
+    title: "Python unittest module"
+    url: https://docs.python.org/3/library/unittest.html
+  - kind: official_doc
+    title: "Python subprocess security considerations"
+    url: https://docs.python.org/3/library/subprocess.html#security-considerations
+vocab:
+  - {en: agent harness, ja: エージェントハーネス（ツールの境界・検証・承認を強制する実行基盤）}
+  - {en: repository instructions, ja: リポジトリ指示ファイル（AGENTS.md など規約と検証手順を記す短い文書）}
+  - {en: repro-first TDD, ja: 再現ファースト TDD（修正前に失敗テストを再現し通過と実行確認を順序立てる手法）}
+  - {en: context hygiene, ja: コンテキスト衛生（不要なログを削り重要な指示や失敗情報だけを残す管理）}
+  - {en: token budget, ja: トークン予算（モデルに渡す文脈量の上限）}
+  - {en: least privilege, ja: 最小権限（作業に必要な最小限のツールとパスだけを許可する原則）}
+  - {en: path traversal, ja: パストラバーサル（.. などを使い作業ディレクトリ外へアクセスする脆弱性）}
+  - {en: approval gate, ja: 承認ゲート（破壊的・外部影響のある操作の前に人間の承認を要求する関門）}
+  - {en: protected path, ja: 保護パス（CI設定や本番インフラなど自動編集を禁止する重要ファイル群）}
+  - {en: verification pipeline, ja: 検証パイプライン（再現・修正・テスト・実行確認を順に判定する仕組み）}

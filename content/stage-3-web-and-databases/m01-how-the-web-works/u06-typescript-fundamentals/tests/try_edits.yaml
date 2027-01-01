@@ -1,0 +1,2 @@
+- find: '"id": 7'
+  replace: '"user_id": 7'

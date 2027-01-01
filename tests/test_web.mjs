@@ -544,3 +544,65 @@ test("Reference saves personal note and Review runs timed mock drill", async () 
   finish.events.click();
   assert.ok(main.all("h2").some((h) => h.textContent.includes("スコア: 1 / 1（正答率 100%）")));
 });
+
+test("Today renders level, weekly goal strip, and in-progress lessons", async () => {
+  const data = {
+    ...summary,
+    xp: 75,
+    level: 2,
+    level_xp: 25,
+    level_target: 50,
+    total_completed_steps: 12,
+    week_days: [
+      {label: "月", date: "2026-12-28", xp: 10, done: true, is_today: false},
+      {label: "火", date: "2026-12-29", xp: 0, done: false, is_today: true},
+    ],
+    in_progress: [{id: uid, title: "Lists", stage: 1, completed: 3, total: 10, percent: 30}],
+  };
+  const {main, load} = await boot((_, path) => path === "/api/today" ? data : {});
+  await load("today");
+  assert.ok(main.all("span").some((s) => s.textContent === "Lv. 2"));
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("学習中のユニット (1)")));
+});
+
+test("Play opens slide modal, Reference toggles slides, and Solution shows diff", async () => {
+  const lesson = "# Lists Intro\nOverview text\n\n## Indexing\nUse 0-based index\n\n## Slicing\nUse start:stop";
+  const step = {
+    id: uid + "/st14", type: "code", title: "Last", starter: "def f(x):\n    return 0\n",
+    tests: true, can_open_solution: true,
+  };
+  const {main, load} = await boot((method, path) => {
+    if (path === "/api/today") return summary;
+    if (path.startsWith("/api/play?") && method === "GET") {
+      return {unit: "Lists", index: 1, total: 1, completed_steps: [], step, resources: {lesson, vocab: []}};
+    }
+    if (method === "POST") {
+      return {solution: "def f(x):\n    return x[-1]\n", explanation: "Use -1"};
+    }
+    if (path.startsWith("/api/reference")) {
+      return {title: "Lists", lesson, vocab: [], supplements: [], drills: []};
+    }
+    return {};
+  });
+  await load("play", uid);
+  const slideLink = main.all("a").find((a) => a.textContent === "📖 スライド");
+  assert.ok(slideLink);
+  slideLink.events.click();
+  assert.ok(main.all("span").some((s) => s.textContent === "スライド 1 / 3"));
+  const nextSlide = main.all("button").find((b) => b.textContent === "次へ →");
+  nextSlide.events.click();
+  assert.ok(main.all("h2").some((h) => h.textContent === "Indexing"));
+
+  const openSol = main.all("button").find((b) => b.textContent === "模範解答を開く");
+  await openSol.events.click();
+  const diffTab = main.all("button").find((b) => b.textContent.includes("差分 (Diff)"));
+  assert.ok(diffTab);
+  diffTab.events.click();
+  assert.ok(main.all("div").some((d) => d.textContent.includes("+     return x[-1]")));
+
+  await load("reference", uid);
+  const toggleBtn = main.all("button").find((b) => b.textContent.includes("スライド表示"));
+  assert.ok(toggleBtn);
+  toggleBtn.events.click();
+  assert.ok(main.all("span").some((s) => s.textContent === "スライド 1 / 3"));
+});

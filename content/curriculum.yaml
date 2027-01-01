@@ -79,6 +79,7 @@ stages:
           - {id: s1.m03.u03, title: "Dictionaries", ex: [exercism/inventory-management, exercism/word-count, exercism/etl]}
           - {id: s1.m03.u04, title: "Sets", ex: [exercism/cater-waiter, exercism/isogram, exercism/pangram]}
           - {id: s1.m03.u05, title: "List comprehensions", ex: [exercism/making-the-grade]}
+          - {id: s1.m03.u06, title: "Standard library collections and Pythonic loops"}
       - id: s1.m04
         title: Functions
         units:
@@ -87,6 +88,7 @@ stages:
           - {id: s1.m04.u03, title: "Default and keyword arguments"}
           - {id: s1.m04.u04, title: "Functions as values (lambda, sorted with key)", ex: [exercism/strain]}
           - {id: s1.m04.u05, title: "Closures and decorators", next: [HackerRank Python Closures and Decorators]}
+          - {id: s1.m04.u06, title: "Iterators, generators, and lazy pipelines"}
       - id: s1.m05
         title: Errors and Testing
         units:
@@ -108,6 +110,7 @@ stages:
           - {id: s1.m07.u02, title: "Dataclasses and enums", ex: [exercism/high-scores]}
           - {id: s1.m07.u03, title: "Modules, packages, and pip"}
           - {id: s1.m07.u04, title: "Your first API call (HTTP + JSON, an LLM API)"}
+          - {id: s1.m07.u05, title: "Type hints, copying, and CLI tools with argparse"}
       - id: s1.boss
         title: "Project: a command-line tool"
         units:
@@ -207,6 +210,7 @@ stages:
           - {id: s3.m01.u03, title: "HTML and CSS basics"}
           - {id: s3.m01.u04, title: "JavaScript in the browser: DOM and fetch"}
           - {id: s3.m01.u05, title: "JSON, browser storage, and single-page apps"}
+          - {id: s3.m01.u06, title: "TypeScript types, unions, and generics"}
       - id: s3.m02
         title: SQL and Relational Databases
         units:
@@ -454,6 +458,9 @@ stages:
           - {id: s7.m04.u15, title: "Dataset engineering: deduplication, filtering, and leakage", read: [AI Engineering (C)]}
           - {id: s7.m04.u16, title: "Inference optimization: KV cache, quantization, and batching", read: [AI Engineering (C)]}
           - {id: s7.m04.u17, title: "Multi-agent orchestration, memory, and human-in-the-loop", read: [Building Applications with AI Agents (C)]}
+          - {id: s7.m04.u18, title: "Data analysis, summary statistics, and A/B testing"}
+          - {id: s7.m04.u19, title: "Machine learning fundamentals: splits, loss, and evaluation"}
+          - {id: s7.m04.u20, title: "AI-assisted engineering and coding agent harnesses"}
       - id: s7.capstone
         title: Capstone
         units:

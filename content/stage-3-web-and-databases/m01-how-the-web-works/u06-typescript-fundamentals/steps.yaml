@@ -1,0 +1,362 @@
+# Play sequence for TypeScript types, unions, and generics.
+unit: s3.m01.u06
+python_min: "3.9"
+steps:
+  - id: st01
+    type: read
+    title: "Static typing, inference, and type erasure"
+    body: |
+      JavaScript discovers type mismatches only when a line executes (**dynamic typing**).
+      TypeScript adds **static typing** so the compiler flags wrong types before shipping:
+
+      ```ts
+      let retries = 3;      // inferred as number (type inference)
+      retries = "three";    // compile error!
+      ```
+
+      When TypeScript compiles to JavaScript, **type erasure** removes all type
+      annotations. That means JSON from `fetch()` still needs runtime validation
+      — which we will model directly in Python dicts throughout this unit.
+
+  - id: st02
+    type: try
+    title: "Run a structural shape check"
+    starter: |
+      schema = {"id": int, "email": str}
+      user = {"id": 7, "email": "ada@example.com", "role": "admin"}
+      missing = [k for k in schema if k not in user]
+      print(f"ok={len(missing) == 0} missing={missing}")
+    task: "Run the code. Then change user's 'id' key to 'user_id' so it prints ok=False missing=['id']."
+    check: {stdout_line: "ok=False missing=['id']"}
+
+  - id: st03
+    type: read
+    title: "Interfaces and structural typing"
+    body: |
+      In nominal languages, a value matches a type only if it declares that exact
+      class name. TypeScript uses **structural typing**: compatibility depends on
+      having at least the required fields with matching types.
+
+      ```ts
+      interface User { id: number; email: string; }
+      const raw = { id: 1, email: "a@example.com", role: "admin" };
+      // raw is assignable to User because it has both id and email.
+      ```
+
+      Extra properties on an existing variable are allowed; missing or wrong-type
+      required properties fail.
+
+  - id: st04
+    type: predict
+    title: "Structural check with an extra field"
+    code: |
+      required = {"id": str, "active": bool}
+      candidate = {"id": "u1", "active": True, "plan": "pro"}
+      missing = [k for k in required if k not in candidate]
+      wrong = [k for k, t in required.items() if k in candidate and type(candidate[k]) is not t]
+      print(missing == [] and wrong == [], sorted(set(candidate) - set(required)))
+    choices:
+      - text: "False ['plan']"
+        why: "Structural typing accepts extra fields like 'plan' as long as all required fields match."
+      - text: "True ['plan']"
+        why: "Correct. Both 'id' and 'active' exist with exact types, and 'plan' is an extra field."
+      - text: "True []"
+        why: "set(candidate) - set(required) contains the extra key 'plan'."
+      - text: "False []"
+        why: "Neither missing nor wrong has any entries, so the check returns True."
+    answer: 1
+    hint_levels:
+      - "Are 'id' and 'active' both present with the right types?"
+      - "What is set(candidate) - set(required)?"
+      - "missing and wrong are empty (True), and the extra key is ['plan']."
+
+  - id: st05
+    type: read
+    title: "Discriminated unions and exhaustive narrowing"
+    body: |
+      A **discriminated union** groups object shapes that share a literal tag field
+      such as `kind` or `status`:
+
+      ```ts
+      type Result =
+        | { kind: "ok"; data: string }
+        | { kind: "err"; code: number };
+      ```
+
+      Checking `result.kind` narrows the value to one branch. Adding a `never`
+      check in the `default` branch makes the check **exhaustive**: forgetting a
+      new variant becomes a compile-time error instead of a silent bug.
+
+  - id: st06
+    type: predict
+    title: "Narrowing a discriminated union"
+    code: |
+      def describe(event):
+          if event["kind"] == "ok":
+              return f"data={event['data']}"
+          if event["kind"] == "err":
+              return f"code={event['code']}"
+          return "unhandled"
+
+      events = [{"kind": "err", "code": 404}, {"kind": "ok", "data": "done"}]
+      print(" | ".join(describe(e) for e in events))
+    choices:
+      - text: "data=done | code=404"
+        why: "The list has the 'err' event first and the 'ok' event second."
+      - text: "code=404 | data=done"
+        why: "Correct. Each event is narrowed by its 'kind' tag and formatted in order."
+      - text: "code=404 | unhandled"
+        why: "The second event has kind == 'ok', which matches the first branch."
+      - text: "unhandled | data=done"
+        why: "The first event has kind == 'err', which matches the second branch."
+    answer: 1
+    hint_levels:
+      - "Which event is first in events?"
+      - "First event has kind 'err' with code 404; second has kind 'ok' with data 'done'."
+      - "Joining with ' | ' produces 'code=404 | data=done'."
+
+  - id: st07
+    type: parsons
+    title: "Order a union narrowing check"
+    task: "Arrange the lines to check the 'kind' tag safely before reading 'code', and print the narrowed message."
+    lines:
+      - 'event = {"kind": "err", "code": 503}'
+      - 'if event.get("kind") == "err":'
+      - '    msg = "HTTP " + str(event["code"])'
+      - 'print(msg)'
+    expected_stdout: "HTTP 503"
+    hint_levels:
+      - "Define event before inspecting its 'kind' field."
+      - "Branch on event.get('kind') == 'err' before formatting msg."
+      - "Print msg last after the indented assignment."
+
+  - id: st08
+    type: read
+    title: "Watch out: bool is a subclass of int in Python"
+    body: |
+      In TypeScript, `boolean` and `number` are completely separate types.
+      In Python, `bool` subclasses `int`, so `isinstance(True, int)` returns `True`!
+
+      When modeling TypeScript validation in Python:
+      - Reject `bool` when checking `"int"` or `"float"`.
+      - Use `type(value) is int` (or `isinstance(value, int) and not isinstance(value, bool)`).
+
+  - id: st09
+    type: predict
+    title: "The bool-as-int trap"
+    code: |
+      def check_naive(x):
+          return isinstance(x, int)
+
+      def check_strict(x):
+          return type(x) is int
+
+      print(check_naive(True), check_strict(True), check_strict(5))
+    choices:
+      - text: "False False True"
+        why: "Because bool subclasses int in Python, isinstance(True, int) is True."
+      - text: "True True True"
+        why: "type(True) is bool, not int, so check_strict(True) returns False."
+      - text: "True False True"
+        why: "Correct. isinstance(True, int) is True, while type(True) is int is False."
+      - text: "True False False"
+        why: "type(5) is int evaluates to True."
+    answer: 2
+    hint_levels:
+      - "Remember that bool inherits from int in Python."
+      - "isinstance accepts subclasses; `type(x) is int` checks the exact class."
+      - "The three booleans printed are True, False, True."
+
+  - id: st10
+    type: fix
+    title: "Fix exact int vs bool check"
+    task: "has_exact_type(value, expected) should match 'bool' for booleans, 'int' for non-bool integers, and 'str' for strings."
+    starter: |
+      def has_exact_type(value, expected):
+          if expected == "bool":
+              return isinstance(value, bool)
+          if expected == "int":
+              return isinstance(value, int)
+          if expected == "str":
+              return isinstance(value, str)
+          return False
+    tests: |
+      assert has_exact_type(True, "bool") is True
+      assert has_exact_type(True, "int") is False
+      assert has_exact_type(False, "int") is False
+      assert has_exact_type(42, "int") is True
+      assert has_exact_type("hi", "str") is True
+    solution: |
+      def has_exact_type(value, expected):
+          if expected == "bool":
+              return isinstance(value, bool)
+          if expected == "int":
+              return type(value) is int
+          if expected == "str":
+              return isinstance(value, str)
+          return False
+    explanation: "Because bool subclasses int, isinstance(True, int) is True. Checking type(value) is int separates booleans from integers."
+    hint_levels:
+      - "Which line wrongly accepts True when expected is 'int'?"
+      - "isinstance(value, int) returns True for bool values."
+      - "Change isinstance(value, int) to type(value) is int (or exclude bool)."
+
+  - id: st11
+    type: read
+    title: "Generics and utility types"
+    body: |
+      **Generics** let one container or helper work across many types without
+      falling back to `any`:
+
+      ```ts
+      interface Box<T> { value: T; }
+      const numBox: Box<number> = { value: 42 };
+      ```
+
+      **Utility types** derive new object types from existing ones:
+      - `Partial<T>`: every field becomes optional.
+      - `Required<T>`: every field becomes required.
+      - `Pick<T, K>` / `Omit<T, K>`: select or drop a subset of keys.
+      - `Readonly<T>`: every field becomes immutable.
+
+  - id: st12
+    type: predict
+    title: "Generic envelope wrapper"
+    code: |
+      def wrap_ok(payload):
+          return {"ok": True, "payload": payload}
+
+      env = wrap_ok({"count": 3})
+      print(env["ok"], env["payload"]["count"], type(env["payload"]).__name__)
+    choices:
+      - text: "True 3 str"
+        why: "payload is passed through unchanged as a dict, not converted to a string."
+      - text: "True 3 dict"
+        why: "Correct. The wrapper preserves the inner payload type (dict) and value."
+      - text: "False 3 dict"
+        why: "wrap_ok sets 'ok' to True."
+      - text: "True {'count': 3} dict"
+        why: "The second printed value is env['payload']['count'], which is 3."
+    answer: 1
+    hint_levels:
+      - "Does wrap_ok alter payload?"
+      - "env['payload'] stays {'count': 3}, whose type name is 'dict'."
+      - "Output is 'True 3 dict'."
+
+  - id: st13
+    type: predict
+    title: "Detecting a missing union handler"
+    code: |
+      variants = {"ok", "err", "pending"}
+      handlers = {"ok", "err"}
+      missing = sorted(variants - handlers)
+      print(missing)
+    choices:
+      - text: "[]"
+        why: "'pending' is in variants but missing from handlers."
+      - text: "['ok', 'err']"
+        why: "Set difference variants - handlers removes keys present in handlers."
+      - text: "['pending']"
+        why: "Correct. 'pending' has no handler, so exhaustiveness fails."
+      - text: "['err', 'ok', 'pending']"
+        why: "Only unhandled variants remain after subtracting handlers."
+    answer: 2
+    hint_levels:
+      - "Compute variants minus handlers."
+      - "Both 'ok' and 'err' are covered."
+      - "Only ['pending'] remains."
+
+  - id: st14
+    type: fix
+    title: "Fix exhaustiveness direction"
+    task: "missing_union_handlers(variants, handlers) should return a sorted list of variant tags that are NOT covered by handlers."
+    starter: |
+      def missing_union_handlers(variants, handlers):
+          return sorted(set(handlers) - set(variants))
+    tests: |
+      assert missing_union_handlers(["ok", "err", "pending"], ["ok", "err"]) == ["pending"]
+      assert missing_union_handlers(["ok", "err"], ["ok", "err", "extra"]) == []
+      assert missing_union_handlers(["a"], []) == ["a"]
+    solution: |
+      def missing_union_handlers(variants, handlers):
+          return sorted(set(variants) - set(handlers))
+    explanation: "Subtract handlers from variants to find uncovered tags. The starter reversed the operands and reported extra handlers instead."
+    hint_levels:
+      - "What does set(handlers) - set(variants) return for variants=['ok', 'pending'], handlers=['ok']?"
+      - "It returns an empty list because the operands are backwards."
+      - "Change it to sorted(set(variants) - set(handlers))."
+
+  - id: st15
+    type: code
+    title: "Exercise 1: structural shape checker"
+    exercise: exercises/practice.py
+    function: check_structural_shape
+    test_class: CheckStructuralShape
+    hint_levels:
+      - "First verify isinstance(value, dict); otherwise every schema key is missing."
+      - "Check exact types so bool does not pass as int or float (and validate schema type names)."
+      - "Return {'ok': not missing and not wrong_type, 'missing': sorted(missing), 'wrong_type': sorted(wrong_type)}."
+
+  - id: st16
+    type: code
+    title: "Exercise 2: discriminated union validator"
+    exercise: exercises/practice.py
+    function: validate_union
+    test_class: ValidateUnion
+    hint_levels:
+      - "Guard in order: payload is dict -> tag_field present and str -> tag in variants."
+      - "Check sorted fields of variants[tag]: report first 'missing_field:<name>', then first 'wrong_type:<name>'."
+      - "Return {'ok': True, 'tag': tag, 'error': None} when all fields match their exact runtime types."
+
+  - id: st17
+    type: code
+    title: "Exercise 3: utility type schema transformer"
+    exercise: exercises/practice.py
+    function: apply_utility_schema
+    test_class: ApplyUtilitySchema
+    hint_levels:
+      - "Copy every inner field dict ({**meta}) so the original schema is never mutated."
+      - "Partial/Required set optional True/False; Readonly sets readonly True."
+      - "Pick keeps only keys (raising ValueError if keys is None, KeyError if unknown); Omit removes keys."
+
+  - id: st18
+    type: terminal
+    title: "Hands-on: runtime schema & union validator"
+    guide: handson.md
+    check: "ts_check.py prints the expected ACCEPT/REJECT lines and the commit exists."
+
+  - id: st19
+    type: explain
+    prompt: "Explain the difference between structural and nominal typing, how discriminated unions support exhaustive checks, and why TypeScript's type erasure still requires runtime validation on API JSON."
+    rubric:
+      - contrasts structural shape checks with nominal type names
+      - explains tag-based narrowing and exhaustiveness
+      - connects type erasure to runtime boundary validation
+
+  - id: st20
+    type: boss
+    title: "Mini boss: Type Guardian"
+    time_limit_minutes: 15
+    pass_rule: "4 of 5 predicts correct and the union validator passes"
+    draws_from: [st04, st06, st09, st12, st13, st14, st16]
+
+review_cards:
+  from_steps: [st04, st06, st09, st12, st13]
+  vocab: true
+
+placement:
+  questions: [st04, st06, st09, st12]
+  minimum_correct: 3
+  title: "Placement: missing union tags"
+  starter: |
+    def missing_union_tags(variants, handled):
+        """Return a sorted list of union tags in `variants` absent from `handled`.
+
+        >>> missing_union_tags(["ok", "err", "retry"], ["ok"])
+        ['err', 'retry']
+        """
+        raise NotImplementedError
+  tests: |
+    assert missing_union_tags(["ok", "err", "retry"], ["ok"]) == ["err", "retry"]
+    assert missing_union_tags(["a", "b"], ["b", "a", "c"]) == []
+    assert missing_union_tags([], ["a"]) == []
