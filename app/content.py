@@ -199,7 +199,32 @@ def load_unit(catalog, directory, metadata):
     prerequisites = tuple(map(string, sequence(metadata.get("prerequisites", []))))
     require(uid not in prerequisites and len(set(prerequisites)) == len(prerequisites)
             and all(key in catalog.units for key in prerequisites), f"Invalid prerequisites: {uid}")
-    unit.update(version=version, status=status, prerequisites=prerequisites)
+    estimated_raw = metadata.get("estimated_minutes")
+    estimated_minutes = estimated_raw if type(estimated_raw) is int and estimated_raw > 0 else 0
+    objectives = [
+        item.strip() for item in sequence(metadata.get("objectives", []))
+        if isinstance(item, str) and item.strip()
+    ]
+    skills = [
+        item.strip() for item in sequence(metadata.get("skills", []))
+        if isinstance(item, str) and item.strip()
+    ]
+    references = []
+    for raw_ref in sequence(metadata.get("references", [])):
+        if not isinstance(raw_ref, dict):
+            continue
+        title = str(raw_ref.get("title", "")).strip()
+        url = str(raw_ref.get("url", "")).strip()
+        if title and (url.startswith("https://") or url.startswith("http://")):
+            references.append({
+                "kind": str(raw_ref.get("kind", "reference")).strip() or "reference",
+                "title": title,
+                "url": url,
+            })
+    unit.update(
+        version=version, status=status, prerequisites=prerequisites,
+        estimated_minutes=estimated_minutes, skills=skills,
+    )
     play_file = yaml_file(directory / "steps.yaml")
     require(play_file.get("unit") == uid, f"Wrong unit in steps.yaml: {uid}")
 
@@ -303,6 +328,10 @@ def load_unit(catalog, directory, metadata):
     catalog.resources[uid] = {
         "lesson": asset(directory, "lesson.md", "", ".md"),
         "vocab": metadata.get("vocab", []),
+        "estimated_minutes": estimated_minutes,
+        "objectives": objectives,
+        "skills": skills,
+        "references": references,
         **({"handson": handson} if handson is not None else {}),
     }
 

@@ -1,15 +1,16 @@
+import json
 import sys
 import traceback
 import unittest
-from contextlib import redirect_stderr
-from io import StringIO
+from contextlib import redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from app.content import load_catalog
 from runner import sandbox
-from runner.host import IMAGE, WALL_TIMEOUT, command, execute
+from runner.host import IMAGE, WALL_TIMEOUT, command, execute, strip_test_results
 
 from .support import LISTS, RECURSION
 
@@ -197,3 +198,68 @@ class TechniqueTest(unittest.TestCase):
                 self.assertIn("failures=1", output)
         status, output = self.grade_fixture(problem, problem.solution)
         self.assertEqual(status, sandbox.TESTS_PASSED, output)
+
+    def test_structured_test_results_marker_and_strip(self):
+        problem = load_catalog().problems[f"{LISTS}/st14"]
+        status, raw = self.grade_fixture(problem, problem.starter)
+        self.assertEqual(status, sandbox.TESTS_FAILED)
+        cleaned, records = strip_test_results(raw)
+        self.assertNotIn(sandbox.RESULTS_MARKER, cleaned)
+        self.assertIsInstance(records, list)
+        self.assertTrue(records)
+        self.assertTrue(all(rec["status"] in ("failed", "error") for rec in records))
+        self.assertIn("NotImplementedError", cleaned)
+
+        ok_status, ok_raw = self.grade_fixture(problem, problem.solution)
+        self.assertEqual(ok_status, sandbox.TESTS_PASSED)
+        _, ok_records = strip_test_results(ok_raw)
+        self.assertTrue(ok_records and all(rec["status"] == "passed" for rec in ok_records))
+
+    def test_trace_child_tracks_aliasing_and_step_cap(self):
+        with TemporaryDirectory(prefix="academy-trace-") as root:
+            script = Path(root) / "prog.py"
+            script.write_text("a = [1, 2]\nb = a\nb.append(3)\nprint(a)\n", encoding="utf-8")
+            out = StringIO()
+            with redirect_stdout(out):
+                rc = sandbox.run_trace_child(str(script))
+            self.assertEqual(rc, 0)
+            data = json.loads(out.getvalue())
+            self.assertFalse(data["truncated"])
+            self.assertEqual(data["stdout"], "[1, 2, 3]\n")
+            last_vars = {v["name"]: v for v in data["steps"][-1]["stack"][0]["vars"]}
+            self.assertIsNotNone(last_vars["a"]["id"])
+            self.assertEqual(last_vars["a"]["id"], last_vars["b"]["id"])
+
+            loop_script = Path(root) / "loop.py"
+            loop_script.write_text("x = 0\nfor i in range(200):\n    x += i\n", encoding="utf-8")
+            loop_out = StringIO()
+            with redirect_stdout(loop_out):
+                sandbox.run_trace_child(str(loop_script))
+            loop_data = json.loads(loop_out.getvalue())
+            self.assertTrue(loop_data["truncated"])
+            self.assertEqual(len(loop_data["steps"]), sandbox.MAX_TRACE_STEPS)
+
+    def test_sql_child_runs_queries_explain_and_reports_errors(self):
+        payload = json.dumps({
+            "setup_sql": "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO items VALUES (1, 'a'), (2, 'b');",
+            "sql": "SELECT name FROM items WHERE id = 1; -- comment\nSELECT * FROM items ORDER BY id DESC;",
+            "explain": True,
+        }).encode("utf-8")
+        out = StringIO()
+        with patch.object(sys, "stdin", type("S", (), {"buffer": BytesIO(payload)})()), redirect_stdout(out):
+            rc = sandbox.run_sql_child()
+        self.assertEqual(rc, 0)
+        parsed = json.loads(out.getvalue())
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(len(parsed["results"]), 2)
+        self.assertEqual(parsed["results"][0]["rows"], [["a"]])
+        self.assertTrue(parsed["results"][0]["plan"])
+
+        bad_payload = json.dumps({"setup_sql": "", "sql": "SELECT * FROM missing_tbl;"}).encode("utf-8")
+        bad_out = StringIO()
+        with patch.object(sys, "stdin", type("S", (), {"buffer": BytesIO(bad_payload)})()), redirect_stdout(bad_out):
+            bad_rc = sandbox.run_sql_child()
+        self.assertEqual(bad_rc, 1)
+        bad_parsed = json.loads(bad_out.getvalue())
+        self.assertFalse(bad_parsed["ok"])
+        self.assertIn("no such table", bad_parsed["error"])

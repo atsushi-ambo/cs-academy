@@ -1,4 +1,5 @@
-import {markdown} from "/markdown.js";
+import {renderLabPage, renderTraceViewer} from "/lab.js";
+import {inline, markdown} from "/markdown.js";
 
 const main = document.querySelector("#main");
 const xp = document.querySelector("#xp");
@@ -53,6 +54,82 @@ function node(tag, text, className) {
   if (text !== undefined) item.textContent = text;
   if (className) item.className = className;
   return item;
+}
+
+function readDraft(key, fallback = "") {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.v === 1 && typeof parsed.code === "string") {
+        return parsed.code;
+      }
+    }
+  } catch {}
+  try {
+    const legacy = sessionStorage.getItem(key);
+    if (typeof legacy === "string") return legacy;
+  } catch {}
+  return fallback;
+}
+
+function writeDraft(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify({v: 1, code: value}));
+  } catch {}
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {}
+}
+
+function clearDraft(key) {
+  try { localStorage.removeItem?.(key); } catch {}
+  try { sessionStorage.removeItem?.(key); } catch {}
+}
+
+function handleCodeKeydown(event, area, onChange) {
+  if (event.key === "Tab") {
+    event.preventDefault();
+    if (event.shiftKey) {
+      const start = area.selectionStart ?? 0;
+      const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const line = area.value.slice(lineStart, start);
+      const remove = Math.min(4, line.match(/^ */)?.[0].length ?? 0);
+      if (remove > 0) {
+        area.value = area.value.slice(0, lineStart) + area.value.slice(lineStart + remove);
+        area.setSelectionRange?.(start - remove, start - remove);
+        onChange?.();
+      }
+    } else {
+      insertSnippet(area, "    ", 4);
+      onChange?.();
+    }
+    return true;
+  }
+  if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    const start = area.selectionStart;
+    const end = area.selectionEnd ?? start;
+    if (typeof start === "number") {
+      const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const before = area.value.slice(lineStart, start);
+      const indent = before.match(/^ */)?.[0] ?? "";
+      const extra = before.trimEnd().endsWith(":") ? "    " : "";
+      if (indent || extra) {
+        event.preventDefault();
+        const insert = `\n${indent}${extra}`;
+        area.value = area.value.slice(0, start) + insert + area.value.slice(end);
+        const pos = start + insert.length;
+        area.setSelectionRange?.(pos, pos);
+        onChange?.();
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function makeDeps() {
+  return {node, button, card, status, codeBlock, api, act, numberedEditor, textarea, output};
 }
 
 function link(text, page, className = "button") {
@@ -318,6 +395,66 @@ async function today(view) {
     view.append(prog);
   }
 
+  if (Array.isArray(data.tracks) && data.tracks.length) {
+    const tCard = node("section", undefined, "card compact");
+    tCard.append(
+      node("h2", "🗺 キャリアトラック（目的別ロードマップ）"),
+      node("p", "気になるトラックに沿って進めると、迷わず実務・面接レベルまで到達できます。", "meta"),
+    );
+    const tGrid = node("div", undefined, "track-roadmap-grid");
+    for (const tr of data.tracks) {
+      const row = node("div", undefined, "track-roadmap");
+      const rHead = node("div", undefined, "progress-row-head");
+      const info = node("div");
+      info.append(node("strong", tr.title), node("span", ` · ${tr.completed}/${tr.total} (${tr.percent}%)`, "meta"));
+      rHead.append(info, ...(tr.next_unit_id ? [link("続きから学ぶ", `play/${tr.next_unit_id}`, "button button-sm secondary")] : []));
+      row.append(rHead, node("p", tr.subtitle, "meta"), meter(tr.completed, Math.max(1, tr.total), tr.title));
+      tGrid.append(row);
+    }
+    tCard.append(tGrid);
+    view.append(tCard);
+  }
+
+  if (data.mastery || (Array.isArray(data.weak_spots) && data.weak_spots.length)) {
+    const mCard = node("section", undefined, "card compact");
+    mCard.append(node("h2", "🎯 学習分析 & 苦手克服"));
+    if (data.mastery) {
+      const m = data.mastery;
+      const kpis = node("div", undefined, "mastery-grid");
+      const doneH = Math.round(((m.completed_minutes ?? 0) / 60) * 10) / 10;
+      const totalH = Math.round(((m.total_minutes ?? 0) / 60) * 10) / 10;
+      for (const [val, lbl] of [
+        [`${m.predict_accuracy ?? "–"}${m.predict_accuracy !== null && m.predict_accuracy !== undefined ? "%" : ""}`, `四択正答率 (${m.predict_attempts ?? 0}回)`],
+        [`${m.code_pass_rate ?? "–"}${m.code_pass_rate !== null && m.code_pass_rate !== undefined ? "%" : ""}`, `テスト合格率 (${m.code_attempts ?? 0}回)`],
+        [`${m.review_retention ?? "–"}${m.review_retention !== null && m.review_retention !== undefined ? "%" : ""}`, `FSRS 定着率 (${m.review_attempts ?? 0}回)`],
+        [`${doneH}h / ${totalH}h`, `完了 / 全推定学習時間`],
+      ]) {
+        const box = node("div", undefined, "mastery-kpi");
+        box.append(node("strong", val), node("span", lbl, "meta"));
+        kpis.append(box);
+      }
+      mCard.append(kpis);
+    }
+    if (Array.isArray(data.weak_spots) && data.weak_spots.length) {
+      mCard.append(node("h3", "つまずきやすい単元（復習おすすめ）"));
+      const wList = node("div", undefined, "weak-list");
+      for (const w of data.weak_spots) {
+        const row = node("div", undefined, "weak-row");
+        const info = node("div");
+        info.append(node("strong", w.unit_title), node("span", ` · Stage ${w.stage} · ${w.reason}`, "meta"));
+        const acts = node("div", undefined, "unit-actions");
+        acts.append(
+          link("教材", `reference/${w.unit_id}`, "button button-sm secondary"),
+          link("再挑戦", `play/${w.unit_id}`, "button button-sm"),
+        );
+        row.append(info, acts);
+        wList.append(row);
+      }
+      mCard.append(wList);
+    }
+    view.append(mCard);
+  }
+
   const explore = node("section", undefined, "card compact");
   explore.append(node("h2", "おすすめトラックからすぐ学ぶ"),
     node("p", "気になるテーマがあれば、前提ユニットの完了を待たずにすぐ開いて学習できます。", "meta"));
@@ -438,8 +575,9 @@ async function path(view) {
       const section = node("details");
       section.open = allOpen !== null ? allOpen
         : activeStage !== "all" || Boolean(query) || activeFilter !== "all" || stage.number === firstActiveStage;
+      const remHours = stage.remaining_minutes ? ` · 残り約 ${Math.round((stage.remaining_minutes / 60) * 10) / 10}h` : "";
       const stageMeta = stage.playable_units
-        ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了)` : "";
+        ? ` (${stage.completed_units ?? 0} / ${stage.playable_units} 修了${remHours})` : "";
       section.append(node("summary", `Stage ${stage.number} · ${stage.title}${stageMeta}`));
       for (const module of matchedModules) {
         const list = node("ul", undefined, "path-units");
@@ -452,7 +590,9 @@ async function path(view) {
             stars.setAttribute("title", unit.next_star ?? "");
             title.append(stars);
           }
+          const timeLabel = unit.estimated_minutes ? ` · ⏱ 約${unit.estimated_minutes}分` : "";
           const metaText = `${labels[unit.status]}${unit.skipped ? " · スキップ済み" : ""}`
+            + timeLabel
             + (unit.total && unit.next_star ? ` · ${unit.next_star}` : "");
           mainCol.append(title, node("span", metaText, "meta"));
           if (unit.blockers.length) {
@@ -627,10 +767,7 @@ function textarea(label, value, rows, code = false) {
   area.value = value;
   if (code) {
     area.addEventListener("keydown", (event) => {
-      if (event.key === "Tab") {
-        event.preventDefault();
-        insertSnippet(area, "    ", 4);
-      }
+      handleCodeKeydown(event, area);
     });
     box.append(codeToolbar(area));
   }
@@ -639,7 +776,7 @@ function textarea(label, value, rows, code = false) {
 }
 
 function output(result, context = {}) {
-  const {stepType, complete} = context;
+  const {stepType, complete, check} = context;
   const isTryPending = stepType === "try" && result.status === "passed" && !complete;
   const isRunOnly = (stepType === "code" || stepType === "fix") && result.status === "passed" && !complete;
   const container = node("div", undefined, "output");
@@ -657,9 +794,52 @@ function output(result, context = {}) {
       : (labels[result.status] ?? result.status);
   const banner = node("div", undefined, `result-banner ${bannerClass}`);
   banner.append(node("strong", bannerText));
+  if (typeof result.elapsed_ms === "number") {
+    banner.append(node("span", `⏱ ${result.elapsed_ms} ms`, "elapsed-badge"));
+  }
   container.append(banner);
-  for (const [name, value] of [["stdout", result.stdout], ["stderr", result.stderr]]) {
-    if (value) container.append(node("p", name, "meta"), codeBlock(value));
+
+  if (isTryPending && check) {
+    const expected = check.stdout_line !== undefined
+      ? `行が完全一致: ${check.stdout_line}`
+      : `含むべき文字: ${check.stdout_contains ?? ""}`;
+    const cmp = node("div", undefined, "try-compare");
+    const eCol = node("div");
+    eCol.append(node("span", "期待される出力条件", "meta"), codeBlock(expected));
+    const aCol = node("div");
+    aCol.append(node("span", "あなたの出力 (stdout)", "meta"), codeBlock(result.stdout || "（出力なし）"));
+    cmp.append(eCol, aCol);
+    container.append(cmp);
+  }
+
+  const hasCases = Array.isArray(result.test_cases) && result.test_cases.length > 0;
+  if (hasCases) {
+    const passedCount = result.test_cases.filter((tc) => tc.status === "passed").length;
+    const tcWrap = node("div", undefined, "test-cases");
+    tcWrap.append(node("p", `テストケース結果: ${passedCount} / ${result.test_cases.length} 合格`, "meta"));
+    const list = node("ul", undefined, "test-case-list");
+    for (const tc of result.test_cases) {
+      const ok = tc.status === "passed";
+      const li = node("li", undefined, ok ? "test-case passed" : "test-case failed");
+      li.append(node("strong", `${ok ? "✓" : "✗"} ${tc.name}`));
+      if (!ok && tc.message) li.append(node("span", tc.message, "test-case-msg"));
+      list.append(li);
+    }
+    tcWrap.append(list);
+    container.append(tcWrap);
+  }
+
+  if (result.stdout && !(isTryPending && check)) {
+    container.append(node("p", "stdout", "meta"), codeBlock(result.stdout));
+  }
+  if (result.stderr) {
+    if (hasCases) {
+      const rawBox = node("details", undefined, "stderr-drawer");
+      rawBox.append(node("summary", "詳細なトレースバック (stderr)"), codeBlock(result.stderr));
+      container.append(rawBox);
+    } else {
+      container.append(node("p", "stderr", "meta"), codeBlock(result.stderr));
+    }
   }
   if (result.truncated) container.append(node("p", "出力の上限を超えた部分を省略しました。"));
   return container;
@@ -684,11 +864,7 @@ function numberedEditor(label, value, rows) {
   area.addEventListener("input", syncLines);
   area.addEventListener("scroll", () => { gutter.scrollTop = area.scrollTop; });
   area.addEventListener("keydown", (event) => {
-    if (event.key === "Tab") {
-      event.preventDefault();
-      insertSnippet(area, "    ", 4);
-      syncLines();
-    }
+    handleCodeKeydown(event, area, syncLines);
   });
   syncLines();
   const shell = node("div", undefined, "editor-shell");
@@ -798,10 +974,10 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   right.append(message);
   const draft = `academy-draft-${step.id}`;
   const [editorBox, source, editorHead, syncLines] = numberedEditor(
-    "Python 3", sessionStorage.getItem(draft) ?? step.starter, 12,
+    "Python 3", readDraft(draft, step.starter), 12,
   );
   getEditorSource = () => source.value;
-  source.addEventListener("input", () => sessionStorage.setItem(draft, source.value));
+  source.addEventListener("input", () => writeDraft(draft, source.value));
 
   const [, stdin] = textarea("標準入力（Run 用）", "", 2);
   const stdinDrawer = node("details", undefined, "stdin-drawer");
@@ -817,7 +993,7 @@ function codingWorkspace(view, step, resources, send, message, resume) {
       const payload = {source: source.value};
       if (name === "run") payload.stdin = stdin.value;
       const result = await send(name, payload);
-      resultBox.replaceChildren(output(result, {stepType: step.type, complete: result.complete}));
+      resultBox.replaceChildren(output(result, {stepType: step.type, complete: result.complete, check: step.check}));
       message.textContent = name === "tests"
         ? (result.complete ? "すべてのテストに合格しました！" : `Run tests の失敗回数 ${result.failures}`)
         : step.type === "try" && result.status === "passed" && !result.complete
@@ -826,7 +1002,7 @@ function codingWorkspace(view, step, resources, send, message, resume) {
       if (result.complete) {
         fields.disabled = true;
         if (showHint) showHint.hidden = true;
-        sessionStorage.removeItem(draft);
+        clearDraft(draft);
         nextButton(right, resume);
         await hud();
       }
@@ -837,12 +1013,19 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   const headActions = node("div", undefined, "ide-head-actions");
   const resetBtn = button("初期に戻す", () => {
     source.value = step.starter;
-    sessionStorage.removeItem(draft);
+    clearDraft(draft);
     syncLines();
   }, "filter-btn");
+  const traceBtn = button("🔍 Trace", () => act(traceBtn, message, async () => {
+    message.textContent = "Docker でステップ実行をトレース中…";
+    const res = await api("lab/trace", {source: source.value, stdin: stdin.value, step: step.id});
+    resultBox.replaceChildren(renderTraceViewer(res, source.value, makeDeps()));
+    message.textContent = "";
+  }), "button button-sm secondary");
+  traceBtn.setAttribute("title", "変数・コールスタックを1行ずつ可視化（Python Tutor 相当）");
   const runBtn = runButton("▶ Run", "run");
   runBtn.setAttribute("title", "自分の入力でコードを実行（採点はしません）");
-  headActions.append(resetBtn, runBtn);
+  headActions.append(resetBtn, traceBtn, runBtn);
   let testBtn = null;
   if (step.tests) {
     testBtn = runButton("✓ Run tests", "tests");
@@ -973,7 +1156,9 @@ function renderSlideDeck(slides, {initialIndex = 0, onClose, title = ""} = {}) {
     const slide = slides[index] ?? {heading: "", body: ""};
     counter.textContent = `スライド ${index + 1} / ${slides.length}`;
     prog.value = index + 1;
-    cardSlot.replaceChildren(node("h2", slide.heading), markdown(slide.body));
+    const h2 = node("h2");
+    inline(h2, slide.heading);
+    cardSlot.replaceChildren(h2, markdown(slide.body));
     prevBtn.disabled = index === 0;
     nextBtn.textContent = index === slides.length - 1 ? (onClose ? "演習に進む (Esc)" : "最後のスライド") : "次へ →";
     nextBtn.disabled = !onClose && index === slides.length - 1;
@@ -1150,7 +1335,7 @@ async function play(view, uid, selected, open) {
   }
   view._toggleSlides = () => { if (slideOpen) closeSlides(); else openSlides(); };
 
-  topbar.append(link("教材", `reference/${uid}`, "topbar-link"), aiBtn);
+  topbar.append(link("教材", `reference/${uid}`, "topbar-link"), link("🧪 Lab", "lab", "topbar-link"), aiBtn);
   const drawer = renderStepDrawer(steps, uid, step?.id);
   if (drawer) topbar.append(drawer);
   view.append(topbar, aiSlot, slideSlot);
@@ -1191,8 +1376,12 @@ async function play(view, uid, selected, open) {
   } else if (step.complete) {
     if (step.choices) feedback(choices(panel, step.choices, () => {}), -1, step.feedback);
     if (step.lines) panel.append(codeBlock(step.lines.join("\n")));
-    if (step.starter) panel.append(codeBlock(step.starter));
-    if (step.can_open_solution) solutionButton(panel, step, send, message);
+    const shownCode = step.submitted_source ?? step.starter;
+    if (shownCode) {
+      if (step.submitted_source) panel.append(node("p", "あなたの合格コード", "meta"));
+      panel.append(codeBlock(shownCode));
+    }
+    if (step.can_open_solution) solutionButton(panel, step, send, message, () => shownCode);
   } else if (step.type === "read") {
     const next = button("次のステップ", () => act(next, message, async () => {
       await send("continue");
@@ -1466,21 +1655,190 @@ async function review(view) {
     opt.value = val;
     mockStage.append(opt);
   }
+  const mockMode = node("select");
+  mockMode.setAttribute("aria-label", "模擬演習の出題モード");
+  for (const [val, label] of [["random", "ランダム 5 問"], ["mistakes", "❌ 間違えた問題だけ集中復習"]]) {
+    const opt = node("option", label);
+    opt.value = val;
+    mockMode.append(opt);
+  }
   const mockMsg = status();
   const mockBody = node("div");
   const startMockBtn = button("5問スタート", () => act(startMockBtn, mockMsg, async () => {
     mockMsg.textContent = "問題を抽選中…";
-    const data = await api(`mock?stage=${encodeURIComponent(mockStage.value)}&count=5`);
+    const data = await api(`mock?stage=${encodeURIComponent(mockStage.value)}&count=5&mode=${encodeURIComponent(mockMode.value)}`);
     mockMsg.textContent = "";
     if (!data.questions?.length) {
-      mockBody.replaceChildren(node("p", "選択した Stage には出題可能な問題がありません。", "meta"));
+      mockBody.replaceChildren(node(
+        "p",
+        mockMode.value === "mistakes"
+          ? "まだ間違えた問題はありません！通常演習を進めると自動で抽出されます。"
+          : "選択した Stage には出題可能な問題がありません。",
+        "meta",
+      ));
       return;
     }
     runMockSession(mockBody, data.questions);
   }));
-  mockControls.append(mockStage, startMockBtn);
+  mockControls.append(mockStage, mockMode, startMockBtn);
   mockCard.append(mockControls, mockMsg, mockBody);
   view.append(mockCard);
+
+  // Timed Mock Interview Simulator
+  const intCard = card("🎯 模擬面接シミュレーター", "Mock Interview");
+  intCard.append(node(
+    "p",
+    "時間制限付きで本番形式の模擬面接（コーディング・システムデザイン・英語技術説明）を練習できます。学習進捗や FSRS スケジュールには影響しません。",
+    "meta",
+  ));
+  const intTabs = node("div", undefined, "pane-tabs");
+  const intMsg = status();
+  const intBody = node("div");
+  let intKind = "coding";
+  const intDefs = [
+    ["coding", "💻 Coding 30分"],
+    ["system_design", "🏛 System Design 45分"],
+    ["explain", "🗣 英語技術説明 15分"],
+  ];
+  const intBtns = intDefs.map(([k, lbl]) => {
+    const b = button(lbl, () => {
+      intKind = k;
+      for (const [key, el] of intBtns) el.setAttribute("aria-selected", key === intKind ? "true" : "false");
+    }, "pane-tab");
+    b.setAttribute("aria-selected", k === intKind ? "true" : "false");
+    intTabs.append(b);
+    return [k, b];
+  });
+  const startIntBtn = button("模擬面接を開始", () => act(startIntBtn, intMsg, async () => {
+    intMsg.textContent = "問題セットを準備中…";
+    const data = await api(`mock/interview?kind=${encodeURIComponent(intKind)}&stage=all`);
+    intMsg.textContent = "";
+    renderMockInterview(intBody, data);
+  }));
+  intCard.append(intTabs, startIntBtn, intMsg, intBody);
+  view.append(intCard);
+}
+
+function renderMockInterview(container, data) {
+  const startedAt = Date.now();
+  const limitSec = (data.time_limit_minutes ?? 30) * 60;
+  const clockEl = node("p", "", "notice");
+  const updateClock = () => {
+    const left = Math.max(0, limitSec - Math.floor((Date.now() - startedAt) / 1000));
+    clockEl.textContent = `⏱ 残り時間 ${minutes(left)}（制限 ${data.time_limit_minutes} 分）`;
+    return left;
+  };
+  updateClock();
+  const timer = setInterval(() => {
+    if (!clockEl.isConnected || !updateClock()) {
+      if (typeof clearInterval === "function") clearInterval(timer);
+    }
+  }, 1000);
+  const body = node("div", undefined, "interview-body");
+
+  if (data.kind === "coding") {
+    if (!data.problems?.length) {
+      container.replaceChildren(node("p", "出題可能なコーディング問題が見つかりません。", "meta"));
+      return;
+    }
+    for (const [idx, prob] of data.problems.entries()) {
+      const box = node("section", undefined, "boss-problem");
+      box.append(
+        node("p", `Stage ${prob.stage} · ${prob.unit_title}`, "meta"),
+        node("h3", `Q${idx + 1}. ${prob.title}`),
+        ...(prob.task ? [node("p", prob.task)] : []),
+      );
+      const [edBox, area] = textarea("Python 3", prob.starter, 10, true);
+      const pMsg = status();
+      const resSlot = node("div");
+      const testBtn = button("✓ Docker でテスト", () => act(testBtn, pMsg, async () => {
+        pMsg.textContent = "採点中…";
+        const r = await api("mock/run", {problem_id: prob.id, action: "tests", source: area.value});
+        resSlot.replaceChildren(output(r.execution, {stepType: "code", complete: r.complete}));
+        pMsg.textContent = r.complete ? "✓ 合格！" : "テスト結果を確認してください。";
+      }), "button button-sm");
+      box.append(edBox, testBtn, pMsg, resSlot);
+      body.append(box);
+    }
+  } else if (data.kind === "system_design") {
+    const scenarios = data.scenarios ?? [];
+    const sel = node("select");
+    for (const s of scenarios) {
+      const opt = node("option", s.title);
+      opt.value = s.id;
+      sel.append(opt);
+    }
+    const cardSlot = node("div");
+    function drawScenario() {
+      const sc = scenarios.find((s) => s.id === sel.value) ?? scenarios[0];
+      if (!sc) return;
+      const rub = node("ul", undefined, "rubric");
+      for (const r of sc.rubric) {
+        const lbl = node("label", undefined, "radio");
+        const chk = node("input");
+        chk.type = "checkbox";
+        lbl.append(chk, document.createTextNode(r));
+        const li = node("li");
+        li.append(lbl);
+        rub.append(li);
+      }
+      const [wLabel, wArea] = textarea("設計ワークシート（要件・容量試算・API・データモデル・ボトルネック対策）", "", 10);
+      const fbMsg = status();
+      const fbSlot = node("div");
+      const aiBtn = button("🤖 AI 面接官に講評してもらう", () => act(aiBtn, fbMsg, async () => {
+        if (!wArea.value.trim()) {
+          fbMsg.textContent = "先に設計メモを入力してください。";
+          return;
+        }
+        fbMsg.textContent = "AI が講評中…";
+        const res = await api("ai/review", {
+          unit: sc.unit_id, prompt: sc.prompt, rubric: sc.rubric, response: wArea.value,
+        });
+        const fb = node("div", undefined, "ai-msg");
+        fb.append(node("p", `講評 (${res.provider_name})`, "meta"), markdown(res.feedback));
+        fbSlot.replaceChildren(fb);
+        fbMsg.textContent = "";
+      }), "button button-sm secondary");
+      cardSlot.replaceChildren(
+        node("h3", sc.title),
+        node("p", sc.prompt),
+        link("参考ユニットの Study Guide を開く", `reference/${sc.unit_id}`, "button button-sm secondary"),
+        wLabel, rub, aiBtn, fbMsg, fbSlot,
+      );
+    }
+    sel.addEventListener("change", drawScenario);
+    drawScenario();
+    body.append(sel, cardSlot);
+  } else {
+    for (const [idx, pr] of (data.prompts ?? []).entries()) {
+      const box = node("section", undefined, "boss-problem");
+      const headRow = node("div", undefined, "card-head-row");
+      headRow.append(node("h3", `Q${idx + 1}. ${pr.title} (Stage ${pr.stage})`));
+      if (canSpeak()) headRow.append(makeSpeakButton(pr.prompt, "🔊 質問を読み上げる"));
+      const rub = node("ul", undefined, "rubric");
+      for (const r of pr.rubric) rub.append(node("li", `• ${r}`));
+      const [aLabel, aArea] = textarea("英語での回答（2〜4文）", "", 4);
+      const aMsg = status();
+      const aSlot = node("div");
+      const revBtn = button("🤖 AI に英語添削してもらう", () => act(revBtn, aMsg, async () => {
+        if (!aArea.value.trim()) {
+          aMsg.textContent = "回答を入力してください。";
+          return;
+        }
+        aMsg.textContent = "添削中…";
+        const res = await api("ai/review", {
+          unit: pr.unit_id, prompt: pr.prompt, rubric: pr.rubric, response: aArea.value,
+        });
+        const fb = node("div", undefined, "ai-msg");
+        fb.append(node("p", `添削 (${res.provider_name})`, "meta"), markdown(res.feedback));
+        aSlot.replaceChildren(fb);
+        aMsg.textContent = "";
+      }), "button button-sm secondary");
+      box.append(headRow, node("p", pr.prompt), rub, aLabel, revBtn, aMsg, aSlot);
+      body.append(box);
+    }
+  }
+  container.replaceChildren(clockEl, body);
 }
 
 function runMockSession(container, questions) {
@@ -2002,6 +2360,20 @@ function buildPlayAiDrawer(uid, unitTitle, getContext) {
 async function reference(view, uid) {
   const data = await api(`reference?unit=${encodeURIComponent(uid)}`);
   const panel = card(data.title, "Study Guide");
+  if (data.estimated_minutes || (Array.isArray(data.skills) && data.skills.length)) {
+    const metaBar = node("div", undefined, "skill-tags");
+    if (data.estimated_minutes) metaBar.append(node("span", `⏱ 目安 約${data.estimated_minutes}分`, "provider-badge ready"));
+    for (const sk of data.skills ?? []) metaBar.append(node("span", sk, "provider-badge"));
+    panel.append(metaBar);
+  }
+  if (Array.isArray(data.objectives) && data.objectives.length) {
+    const objBox = node("div", undefined, "objectives-box");
+    objBox.append(node("strong", "🎯 この単元で達成すること"));
+    const ul = node("ul");
+    for (const obj of data.objectives) ul.append(node("li", obj));
+    objBox.append(ul);
+    panel.append(objBox);
+  }
   const topActions = node("div", undefined, "track-actions");
   let isBookmarked = Boolean(data.bookmarked);
   const bmBtn = button(isBookmarked ? "★ ブックマーク済み" : "☆ お気に入りに追加", async () => {
@@ -2181,6 +2553,29 @@ async function reference(view, uid) {
   drillBar.append(drillKind, drillDiff, drillFocus, genDrillBtn);
   drillPane.append(drillBar, drillMsg, drillList);
   panes.push(["drills", () => `🧩 追加問題 (${drills.length})`, drillPane]);
+
+  if (Array.isArray(data.references) && data.references.length) {
+    const refPane = node("div", undefined, "ref-list");
+    const kindLabels = {
+      official_doc: "公式ドキュメント",
+      course: "コース",
+      external_course: "外部コース",
+      practice: "練習問題",
+      external_practice: "外部練習問題",
+      reference: "参考資料",
+    };
+    for (const ref of data.references) {
+      const row = node("div", undefined, "ref-row");
+      const badge = node("span", kindLabels[ref.kind] ?? ref.kind, "provider-badge");
+      const a = node("a", ref.title);
+      a.href = ref.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      row.append(badge, a);
+      refPane.append(row);
+    }
+    panes.push(["refs", () => `🔗 公式資料・練習 (${data.references.length})`, refPane]);
+  }
 
   let active = panes[0]?.[0] ?? "";
   const btns = panes.map(([key, getLabel]) => {
@@ -2502,7 +2897,11 @@ async function ai(view) {
   view.append(panel, libPanel);
 }
 
-const pages = {today, path, play, vocab, review, ai, placement, backups, reference};
+async function lab(view) {
+  await renderLabPage(view, makeDeps());
+}
+
+const pages = {today, path, play, lab, vocab, review, ai, placement, backups, reference};
 async function load(page, uid, selectedStep, open = false) {
   const selected = Object.hasOwn(pages, page) ? page : "today";
   activePredictButtons = null;

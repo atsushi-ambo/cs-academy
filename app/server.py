@@ -21,6 +21,7 @@ STATIC = {
     "/": ("index.html", "text/html"),
     "/app.css": ("app.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
+    "/lab.js": ("lab.js", "text/javascript"),
     "/markdown.js": ("markdown.js", "text/javascript"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
@@ -30,6 +31,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' 
        "frame-ancestors 'none'")
 GET_ROUTES = {
     "/api/today": "today",
+    "/api/analytics": "analytics",
     "/api/path": "path",
     "/api/play": "step_view",
     "/api/reviews": "reviews",
@@ -37,7 +39,9 @@ GET_ROUTES = {
     "/api/reference": "reference",
     "/api/vocab": "vocab",
     "/api/mock": "mock_quiz",
+    "/api/mock/interview": "mock_interview",
     "/api/slides": "slides_search",
+    "/api/lab": "lab_info",
 }
 POST_ROUTES = {
     "/api/play": "play",
@@ -46,6 +50,10 @@ POST_ROUTES = {
     "/api/placement/skip": "skip",
     "/api/bookmark": "toggle_bookmark",
     "/api/note": "save_unit_note",
+    "/api/mock/run": "mock_run",
+    "/api/lab/python": "lab_python",
+    "/api/lab/trace": "lab_trace",
+    "/api/lab/sql": "lab_sql",
 }
 AI_GET_ROUTES = {
     "/api/ai/status": "ai_status",
@@ -189,10 +197,21 @@ def handler_for(learning, port, extra_hosts=None):
                     return method(db, params["unit"][0])
                 if route == "mock_quiz":
                     params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
-                                      max_num_fields=2) if query else {}
-                    expect(set(params) <= {"stage", "count"}, "Invalid query fields")
+                                      max_num_fields=3) if query else {}
+                    expect(set(params) <= {"stage", "count", "mode"}, "Invalid query fields")
                     expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
-                    return method(db, params.get("stage", ["all"])[0], params.get("count", ["5"])[0])
+                    return method(
+                        db,
+                        params.get("stage", ["all"])[0],
+                        params.get("count", ["5"])[0],
+                        params.get("mode", ["random"])[0],
+                    )
+                if route == "mock_interview":
+                    params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
+                                      max_num_fields=2) if query else {}
+                    expect(set(params) <= {"kind", "stage"}, "Invalid query fields")
+                    expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
+                    return method(db, params.get("kind", ["coding"])[0], params.get("stage", ["all"])[0])
                 if route == "slides_search":
                     params = parse_qs(query, keep_blank_values=True, strict_parsing=True,
                                       max_num_fields=2) if query else {}
@@ -200,7 +219,7 @@ def handler_for(learning, port, extra_hosts=None):
                     expect(all(len(values) == 1 for values in params.values()), "Duplicate query field")
                     return method(db, params.get("q", [""])[0], params.get("stage", ["all"])[0])
                 expect(not separator, "Unexpected query")
-                if route in {"today", "reviews"}:
+                if route in {"today", "reviews", "analytics"}:
                     return method(db, learning.clock())
                 return method(db)
 

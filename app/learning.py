@@ -2,6 +2,8 @@ import json
 import random
 from datetime import date, timedelta
 
+from runner.host import with_setup
+
 from .ai import (
     DIFFICULTIES,
     DRILL_KINDS,
@@ -24,8 +26,16 @@ from .ai import (
     validate_drill,
 )
 from .content import SOURCE_LIMIT, STDIN_LIMIT, is_parsons_order
-from .execution import run_inline, run_problem
+from .execution import run_inline, run_problem, run_sql, run_trace
 from .fsrs import Grade, Memory, answer_grade, due_date, update
+from .lab import (
+    CAREER_TRACKS,
+    PYTHON_PRESETS,
+    SQL_DATASETS,
+    SQL_QUESTS,
+    SYSTEM_DESIGN_PROMPTS,
+    grade_sql_quest,
+)
 
 DAILY_REVIEW_LIMIT = 10
 CARDS_PER_DAY = 2
@@ -150,12 +160,15 @@ def calendar_days(db, today, span=35):
 
 class Learning:
     def __init__(self, store, *, clock=date.today, runner=run_problem,
-                 inline_runner=run_inline, ai_invoker=None):
+                 inline_runner=run_inline, trace_runner=run_trace, sql_runner=run_sql,
+                 ai_invoker=None):
         self.store = store
         self.catalog = store.catalog
         self.clock = clock
         self.runner = runner
         self.inline_runner = inline_runner
+        self.trace_runner = trace_runner
+        self.sql_runner = sql_runner
         self.ai = AIBridge(invoker=ai_invoker)
 
     def playable(self, uid):
@@ -240,6 +253,8 @@ class Learning:
             "status": "completed" if is_complete else unit["status"],
             "skipped": uid in skips, "recommend": bool(skips.get(uid)),
             "stars": stars, "next_star": next_star,
+            "estimated_minutes": unit.get("estimated_minutes", 0),
+            "skills": list(unit.get("skills", [])),
             "blockers": [{"id": key, "title": self.catalog.units[key]["title"]}
                          for key in self.blockers(uid, done, skips, activity)] if sequence else [],
             "placement": uid in self.catalog.placements,
@@ -257,7 +272,7 @@ class Learning:
         reviewed = self.reviewed_units(db)
         bookmarks = self.bookmarked_units(db)
         stages = {number: {"number": number, "title": title, "modules": [],
-                           "completed_units": 0, "playable_units": 0}
+                           "completed_units": 0, "playable_units": 0, "remaining_minutes": 0}
                   for number, title in self.catalog.stages.items()}
         modules = {}
         for mid, module in self.catalog.modules.items():
@@ -272,6 +287,8 @@ class Learning:
                 stage["playable_units"] += 1
                 if summary["status"] == "completed":
                     stage["completed_units"] += 1
+                else:
+                    stage["remaining_minutes"] += summary["estimated_minutes"]
         return {"stages": list(stages.values())}
 
     def reference(self, db, uid):
@@ -311,7 +328,7 @@ class Learning:
         )
         return {"unit": uid, "body": content}
 
-    def mock_quiz(self, db, stage="all", count="5"):
+    def mock_quiz(self, db, stage="all", count="5", mode="random"):
         stage_filter = None
         if stage != "all":
             expect(isinstance(stage, str) and stage.isdigit() and int(stage) in self.catalog.stages,
@@ -319,7 +336,19 @@ class Learning:
             stage_filter = int(stage)
         expect(isinstance(count, str) and count.isdigit() and 1 <= int(count) <= 15,
                "Invalid question count")
+        expect(mode in ("random", "mistakes"), "Invalid quiz mode")
         limit = int(count)
+        mistake_scores = {}
+        if mode == "mistakes":
+            for sid, cnt in db.execute(
+                "SELECT step_id, COUNT(*) FROM attempts "
+                "WHERE action='answer' AND result='wrong' GROUP BY step_id"
+            ):
+                mistake_scores[sid] = mistake_scores.get(sid, 0) + cnt
+            for cid, cnt in db.execute(
+                "SELECT card_id, COUNT(*) FROM review_logs WHERE grade=1 GROUP BY card_id"
+            ):
+                mistake_scores[cid] = mistake_scores.get(cid, 0) + cnt
         pool = []
         for uid, step_ids in self.catalog.play.items():
             unit = self.catalog.units[uid]
@@ -327,6 +356,8 @@ class Learning:
             if stage_filter is not None and stage_num != stage_filter:
                 continue
             for sid in step_ids:
+                if mode == "mistakes" and sid not in mistake_scores:
+                    continue
                 step = self.catalog.steps[sid]
                 if step["type"] == "predict":
                     pool.append({
@@ -340,8 +371,222 @@ class Learning:
                         "why": [item["why"] for item in step["choices"]],
                         "answer": step["answer"],
                     })
-        picked = random.sample(pool, min(limit, len(pool))) if pool else []
-        return {"stage": stage, "total_available": len(pool), "questions": picked}
+        if mode == "mistakes":
+            pool.sort(key=lambda item: (-mistake_scores.get(item["id"], 0), item["id"]))
+            picked = pool[:limit]
+        else:
+            picked = random.sample(pool, min(limit, len(pool))) if pool else []
+        return {"stage": stage, "mode": mode, "total_available": len(pool), "questions": picked}
+
+    def mock_interview(self, db, kind="coding", stage="all"):
+        expect(kind in ("coding", "system_design", "explain"), "Invalid interview kind")
+        stage_filter = None
+        if stage != "all":
+            expect(isinstance(stage, str) and stage.isdigit() and int(stage) in self.catalog.stages,
+                   "Invalid stage filter")
+            stage_filter = int(stage)
+        if kind == "system_design":
+            return {"kind": kind, "time_limit_minutes": 45, "scenarios": SYSTEM_DESIGN_PROMPTS}
+        if kind == "explain":
+            pool = []
+            for uid, step_ids in self.catalog.play.items():
+                unit = self.catalog.units[uid]
+                snum = self.catalog.modules[unit["module_id"]]["stage"]
+                if stage_filter is not None and snum != stage_filter:
+                    continue
+                for sid in step_ids:
+                    step = self.catalog.steps[sid]
+                    if step["type"] == "explain":
+                        pool.append({
+                            "id": sid, "unit_id": uid, "unit_title": unit["title"], "stage": snum,
+                            "title": self.step_title(sid), "prompt": step["prompt"],
+                            "rubric": list(step["rubric"]),
+                        })
+            picked = random.sample(pool, min(3, len(pool))) if pool else []
+            return {"kind": kind, "time_limit_minutes": 15, "prompts": picked}
+        pool = []
+        for uid, step_ids in self.catalog.play.items():
+            unit = self.catalog.units[uid]
+            snum = self.catalog.modules[unit["module_id"]]["stage"]
+            if stage_filter is not None:
+                if snum != stage_filter:
+                    continue
+            elif snum not in (1, 2):
+                continue
+            for sid in step_ids:
+                step = self.catalog.steps[sid]
+                if step["type"] == "code" and sid in self.catalog.problems:
+                    prob = self.catalog.problems[sid]
+                    if prob.test_body:
+                        pool.append({
+                            "id": sid, "unit_id": uid, "unit_title": unit["title"], "stage": snum,
+                            "title": self.step_title(sid), "task": step.get("task", ""),
+                            "starter": prob.starter, "hints": list(prob.hints),
+                        })
+        picked = random.sample(pool, min(2, len(pool))) if pool else []
+        return {"kind": kind, "time_limit_minutes": 30, "problems": picked}
+
+    def mock_run(self, db, body, today):
+        allow_fields(body, ("problem_id", "action", "source"), ("stdin",))
+        pid = body["problem_id"]
+        action = body["action"]
+        expect(isinstance(pid, str) and pid in self.catalog.problems, "Problem not found", 404)
+        expect(action in ("run", "tests"), "Invalid mock action")
+        source = text(body["source"], SOURCE_LIMIT)
+        if action == "tests":
+            expect(bool(self.catalog.problems[pid].test_body), "This problem has no test suite")
+            res = self.runner(pid, source)
+        else:
+            stdin = text(body.get("stdin", ""), STDIN_LIMIT)
+            res = self.runner(pid, source, stdin)
+        return {"execution": res, "complete": action == "tests" and res.get("status") == "passed"}
+
+    def lab_info(self, db):
+        datasets = [
+            {k: v for k, v in ds.items() if k != "setup_sql"}
+            for ds in SQL_DATASETS.values()
+        ]
+        quests = [
+            {
+                "id": q["id"], "dataset": q["dataset"], "title": q["title"],
+                "difficulty": q["difficulty"], "prompt": q["prompt"],
+                "hint": q["hint"], "solution_sql": q["solution_sql"],
+                "expected_columns": q["expected_columns"],
+            }
+            for q in SQL_QUESTS
+        ]
+        return {"datasets": datasets, "quests": quests, "python_presets": PYTHON_PRESETS}
+
+    def lab_python(self, db, body, today):
+        allow_fields(body, ("source",), ("stdin",))
+        source = text(body["source"], SOURCE_LIMIT)
+        stdin = text(body.get("stdin", ""), STDIN_LIMIT)
+        res = self.inline_runner(source, stdin=stdin)
+        return {"execution": res}
+
+    def lab_trace(self, db, body, today):
+        allow_fields(body, ("source",), ("stdin", "step"))
+        source = text(body["source"], SOURCE_LIMIT)
+        stdin = text(body.get("stdin", ""), STDIN_LIMIT)
+        step_id = body.get("step")
+        if step_id is not None:
+            expect(isinstance(step_id, str), "Invalid step ID")
+            problem = self.catalog.problems.get(step_id)
+            if problem and problem.setup:
+                source = with_setup(source, problem.setup)
+        return self.trace_runner(source, stdin=stdin)
+
+    def lab_sql(self, db, body, today):
+        allow_fields(body, ("dataset", "sql"), ("explain", "quest_id"))
+        ds_id = body["dataset"]
+        expect(isinstance(ds_id, str) and ds_id in SQL_DATASETS, "Invalid SQL dataset")
+        sql_source = text(body["sql"], SOURCE_LIMIT)
+        explain = bool(body.get("explain", False))
+        quest_id = body.get("quest_id")
+        quest = None
+        if quest_id is not None:
+            quest = next((q for q in SQL_QUESTS if q["id"] == quest_id), None)
+            expect(quest is not None, "SQL quest not found", 404)
+            expect(quest["dataset"] == ds_id, "Quest does not match dataset")
+        res = self.sql_runner(sql_source, setup_sql=SQL_DATASETS[ds_id]["setup_sql"], explain=explain)
+        if quest is not None and res.get("status") == "passed":
+            passed, message = grade_sql_quest(quest, res.get("results", []))
+            res = {**res, "quest_id": quest["id"], "quest_passed": passed, "quest_feedback": message}
+        elif quest is not None:
+            res = {**res, "quest_id": quest["id"], "quest_passed": False,
+                   "quest_feedback": res.get("error") or "SQL の実行に失敗しました。"}
+        return res
+
+    def _compute_analytics(self, db, units, done):
+        total_steps = sum(len(seq) for seq in self.catalog.play.values())
+        total_minutes = sum(u.get("estimated_minutes", 0) for u in units.values())
+        completed_minutes = sum(
+            u.get("estimated_minutes", 0) for u in units.values() if u["status"] == "completed"
+        )
+        p_total, p_ok = db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(result='correct'), 0) FROM attempts WHERE action='answer'"
+        ).fetchone()
+        c_total, c_ok = db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(result='passed'), 0) FROM attempts WHERE action='tests'"
+        ).fetchone()
+        r_total, r_ok = db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(grade>=3), 0) FROM review_logs WHERE event='due'"
+        ).fetchone()
+        mastery = {
+            "completed_steps": len(done),
+            "total_steps": total_steps,
+            "completed_minutes": completed_minutes,
+            "total_minutes": total_minutes,
+            "predict_accuracy": round(100 * p_ok / p_total) if p_total else None,
+            "predict_attempts": p_total,
+            "code_pass_rate": round(100 * c_ok / c_total) if c_total else None,
+            "code_attempts": c_total,
+            "review_retention": round(100 * r_ok / r_total) if r_total else None,
+            "review_attempts": r_total,
+        }
+        struggle = {}
+        for uid, cnt in db.execute(
+            "SELECT s.unit_id, COALESCE(SUM(p.failures), 0) FROM step_progress AS p "
+            "JOIN steps AS s ON s.id=p.step_id WHERE p.failures > 0 GROUP BY s.unit_id"
+        ):
+            if uid in units:
+                entry = struggle.setdefault(uid, {"failures": 0, "wrong": 0})
+                entry["failures"] += cnt
+        for uid, cnt in db.execute(
+            "SELECT unit_id, COUNT(*) FROM attempts WHERE action='answer' AND result='wrong' GROUP BY unit_id"
+        ):
+            if uid in units:
+                entry = struggle.setdefault(uid, {"failures": 0, "wrong": 0})
+                entry["wrong"] += cnt
+        for uid, cnt in db.execute(
+            "SELECT c.unit_id, COUNT(*) FROM review_logs AS l "
+            "JOIN review_cards AS c ON c.id=l.card_id WHERE l.grade=1 GROUP BY c.unit_id"
+        ):
+            if uid in units:
+                entry = struggle.setdefault(uid, {"failures": 0, "wrong": 0})
+                entry["wrong"] += cnt
+        weak_spots = []
+        for uid, counts in sorted(
+            struggle.items(),
+            key=lambda pair: (-(pair[1]["failures"] * 2 + pair[1]["wrong"]), pair[0]),
+        )[:8]:
+            reasons = []
+            if counts["failures"]:
+                reasons.append(f"テスト失敗 {counts['failures']}回")
+            if counts["wrong"]:
+                reasons.append(f"四択/復習ミス {counts['wrong']}回")
+            weak_spots.append({
+                "unit_id": uid,
+                "unit_title": units[uid]["title"],
+                "stage": self.catalog.modules[self.catalog.units[uid]["module_id"]]["stage"],
+                "failures": counts["failures"],
+                "wrong_answers": counts["wrong"],
+                "reason": " · ".join(reasons),
+            })
+        tracks = []
+        for track in CAREER_TRACKS:
+            valid = [u for u in track["units"] if u in units]
+            done_count = sum(1 for u in valid if units[u]["status"] == "completed")
+            next_uid = next((u for u in valid if units[u]["status"] != "completed"),
+                            valid[0] if valid else None)
+            tracks.append({
+                "id": track["id"],
+                "title": track["title"],
+                "subtitle": track["subtitle"],
+                "completed": done_count,
+                "total": len(valid),
+                "percent": round(100 * done_count / len(valid)) if valid else 0,
+                "next_unit_id": next_uid,
+            })
+        return mastery, weak_spots, tracks
+
+    def analytics(self, db, today):
+        done, skips, activity = self.completed(db), self.skips(db), self.activity(db)
+        reviewed_set = self.reviewed_units(db)
+        units = {uid: self.unit_summary(uid, done, skips, activity, reviewed_set)
+                 for uid in self.catalog.units if uid in self.catalog.play}
+        mastery, weak_spots, tracks = self._compute_analytics(db, units, done)
+        return {"mastery": mastery, "weak_spots": weak_spots, "tracks": tracks}
 
     def slides_search(self, db, q="", stage="all"):
         stage_filter = None
@@ -481,6 +726,7 @@ class Learning:
             for uid in in_progress_order
             if uid in units and 0 < units[uid]["completed"] < units[uid]["total"]
         ][:6]
+        mastery, weak_spots, tracks = self._compute_analytics(db, units, done)
         return {
             "unit": selected, "recommended": [unit for unit in open_units.values() if unit["recommend"]],
             "xp": xp_total,
@@ -490,6 +736,9 @@ class Learning:
             "total_completed_steps": len(done),
             "week_days": week_days,
             "in_progress": in_progress,
+            "mastery": mastery,
+            "weak_spots": weak_spots,
+            "tracks": tracks,
             "rank": self.rank_for(units),
             "completed_units": completed_units, "playable_units": len(units),
             "stage_progress": list(stage_progress.values()),
@@ -564,9 +813,12 @@ class Learning:
                 questions=[self.question(q) for q in spec["questions"]],
                 problems=spec["problems"],
             )
+        if raw["type"] == "try" and "check" in raw:
+            view["check"] = raw["check"]
         if key in self.catalog.problems:
             problem = self.catalog.problems[key]
             view.update(starter=problem.starter, tests=bool(problem.test_body),
+                        submitted_source=self.step_submission(db, uid, key),
                         can_open_solution=bool(
                             problem.solution and (view["complete"] or state["failures"] >= 3)
                         ),
@@ -581,6 +833,13 @@ class Learning:
             (key, self.version(uid)),
         ).fetchone()
         return row["body"] if row else ""
+
+    def step_submission(self, db, uid, key):
+        row = db.execute(
+            "SELECT source FROM step_submissions WHERE step_id=? AND unit_version=?",
+            (key, self.version(uid)),
+        ).fetchone()
+        return row["source"] if row else None
 
     def save_note(self, db, uid, key, day, body):
         db.execute(
@@ -813,12 +1072,20 @@ class Learning:
             return {**result, "complete": complete}
 
         fields(body, "unit", "step", "action", "source")
-        result = self.runner(key, text(body["source"], SOURCE_LIMIT))
+        submitted_source = text(body["source"], SOURCE_LIMIT)
+        result = self.runner(key, submitted_source)
         status = result["status"]
         failures = state["failures"]
         if status != "unavailable":
             self.attempt(db, uid, key, day, action, status)
             if status == "passed":
+                db.execute(
+                    """INSERT INTO step_submissions (step_id, unit_version, source, passed_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT(step_id, unit_version)
+                       DO UPDATE SET source=excluded.source, passed_at=excluded.passed_at""",
+                    (key, self.version(uid), submitted_source, now_iso()),
+                )
                 self.complete(db, uid, key, day, 15 - 3 * state["hints"])
                 progress(db, day, "code")
             else:
