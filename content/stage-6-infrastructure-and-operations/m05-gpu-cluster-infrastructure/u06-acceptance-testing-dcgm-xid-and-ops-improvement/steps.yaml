@@ -1,0 +1,368 @@
+unit: s6.m05.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Acceptance gates before a GPU node enters production
+  body: |
+    A GPU server that boots into Linux is not yet ready for production training.
+    **Acceptance testing** runs an automated checklist before admitting a node to the scheduler:
+
+    1. **BOM check**: expected GPU count, memory, NVLink/NIC topology, and firmware versions.
+    2. **DCGM diagnostics**: stress tests (`dcgmi diag -r 3` / level 3–4) covering thermals, power, PCIe, and memory.
+    3. **ECC and Xid check**: zero uncorrectable ECC errors and zero critical Xid events.
+    4. **NCCL collective benchmark**: real bus bandwidth (`busbw`) meets the cluster floor.
+    5. **Smoke job**: a tiny end-to-end job schedules, runs, and exits cleanly.
+
+    Rather than stopping at the first error, a good acceptance gate collects **every** failing reason
+    in a fixed order so hardware teams can fix all issues in a single maintenance window.
+- id: st02
+  type: predict
+  title: Collect multiple gate failures in fixed order
+  code: |
+    report = {"bom_ok": False, "dcgm_ok": True, "max_temp_c": 88.0}
+    thresholds = {"max_temp_c": 85.0}
+    reasons = []
+    if not report["bom_ok"]:
+        reasons.append("bom_mismatch")
+    if not report["dcgm_ok"]:
+        reasons.append("dcgm_failed")
+    if report["max_temp_c"] > thresholds["max_temp_c"]:
+        reasons.append("over_temperature")
+    print(reasons)
+  choices:
+  - text: "['bom_mismatch']"
+    why: "Because independent `if` statements are used instead of `elif`, the temperature check still runs."
+  - text: "['bom_mismatch', 'over_temperature']"
+    why: "`bom_ok` is `False`, `dcgm_ok` is `True`, and `88.0 > 85.0` triggers `over_temperature`."
+  - text: "['over_temperature', 'bom_mismatch']"
+    why: "Reasons are appended in fixed check order: BOM first, DCGM second, temperature third."
+  - text: "['bom_mismatch', 'dcgm_failed', 'over_temperature']"
+    why: "`dcgm_ok` is `True`, so `'dcgm_failed'` is not appended."
+  answer: 1
+- id: st03
+  type: try
+  title: Pass the NCCL bandwidth acceptance threshold
+  task: "Change `busbw = 250.0` to `busbw = 320.0` so the check prints `PASS`."
+  starter: |
+    busbw = 250.0
+    min_busbw = 300.0
+    status = "PASS" if busbw >= min_busbw else "FAIL"
+    print(status)
+  check:
+    stdout_line: 'PASS'
+- id: st04
+  type: read
+  title: Reading NCCL missing vs below-threshold safely
+  body: |
+    Acceptance test pipelines occasionally fail to produce an NCCL measurement—for example, when an
+    interconnect link drops before the benchmark starts. In Python, storing that absence as `None`
+    prevents confusing a **missing** test with a **zero** bandwidth reading.
+
+    Always check `if busbw is None:` **before** `elif busbw < thresholds["min_busbw_gbps"]:`.
+    Comparing `None < 300.0` raises a `TypeError` and crashes the gate instead of reporting
+    `"nccl_missing"` cleanly.
+- id: st05
+  type: predict
+  title: Handle a missing NCCL measurement before comparing
+  code: |
+    busbw = None
+    min_bw = 300.0
+    if busbw is None:
+        print("nccl_missing")
+    elif busbw < min_bw:
+        print("nccl_below_threshold")
+    else:
+        print("ok")
+  choices:
+  - text: nccl_missing
+    why: "Checking `is None` first catches the missing result before any `<` comparison runs."
+  - text: nccl_below_threshold
+    why: "Because `if busbw is None:` matches first, the `elif` branch is skipped."
+  - text: ok
+    why: "`None` does not fall through to `else` when guarded by `is None`."
+  - text: TypeError
+    why: "A `TypeError` would only occur if `busbw < min_bw` ran without checking `is None` first."
+  answer: 0
+- id: st06
+  type: parsons
+  title: Classify Xid codes in strict severity order
+  task: "Arrange the lines so hardware RMA codes are checked first, resettable codes second, and app/driver codes last, printing `drain_reset_retest`."
+  lines:
+  - "codes = {13, 63}"
+  - "if codes & {48, 74, 79, 95}:"
+  - '    print("rma_quarantine")'
+  - "elif codes & {63, 64, 94}:"
+  - '    print("drain_reset_retest")'
+  - "else:"
+  - '    print("app_or_driver_check")'
+  expected_stdout: |
+    drain_reset_retest
+  accepted_orders: []
+- id: st07
+  type: fix
+  title: Fix the acceptance gate that stops at the first failure
+  task: "Return ALL applicable reasons (`bom_mismatch`, `dcgm_failed`, `over_temperature`). Currently `elif` stops after the first failure."
+  starter: |
+    def check_basic_gate(report, max_temp_c):
+        reasons = []
+        if not report["bom_ok"]:
+            reasons.append("bom_mismatch")
+        elif not report["dcgm_ok"]:
+            reasons.append("dcgm_failed")
+        elif report["max_temp_c"] > max_temp_c:
+            reasons.append("over_temperature")
+        return {"passed": len(reasons) == 0, "reasons": reasons}
+  solution: |
+    def check_basic_gate(report, max_temp_c):
+        reasons = []
+        if not report["bom_ok"]:
+            reasons.append("bom_mismatch")
+        if not report["dcgm_ok"]:
+            reasons.append("dcgm_failed")
+        if report["max_temp_c"] > max_temp_c:
+            reasons.append("over_temperature")
+        return {"passed": len(reasons) == 0, "reasons": reasons}
+  tests: |
+    bad = {"bom_ok": False, "dcgm_ok": False, "max_temp_c": 90.0}
+    assert check_basic_gate(bad, 85.0) == {
+        "passed": False,
+        "reasons": ["bom_mismatch", "dcgm_failed", "over_temperature"],
+    }
+    good = {"bom_ok": True, "dcgm_ok": True, "max_temp_c": 85.0}
+    assert check_basic_gate(good, 85.0) == {"passed": True, "reasons": []}
+  hint_levels:
+  - "Trace what happens when both `bom_ok` and `dcgm_ok` are `False` with `if` / `elif`."
+  - "`elif` skips every remaining check as soon as one earlier condition is True."
+  - "Change both `elif` keywords to `if` so every condition is evaluated independently."
+  explanation: "Independent acceptance checks should each use `if`, not `elif`. That ensures operators receive the full list of defects in one diagnostic pass."
+- id: st08
+  type: read
+  title: Triage NVIDIA Xid errors and the RMA quarantine workflow
+  body: |
+    When a GPU encounters an unexpected fault, the NVIDIA driver writes an **Xid error** code to
+    the kernel log (`dmesg` / `journalctl`). Rather than treating every Xid as a dead GPU, teams
+    map codes to repeatable response actions:
+
+    - **Hardware / RMA (`48, 74, 79, 95`) -> `rma_quarantine`**: Double-bit ECC, NVLink error,
+      GPU fallen off the bus, or uncontained ECC error. Drain immediately, taint/quarantine the
+      node, collect logs and `nvidia-bug-report.sh`, and evaluate for **RMA**.
+    - **Resettable / contained (`63, 64, 94`) -> `drain_reset_retest`**: ECC page retirement / row
+      remapping events or contained ECC error. Drain, reset GPU/node, and re-run DCGM diagnostics
+      before returning to service.
+    - **App / driver faults (`13, 31, 43`) -> `app_or_driver_check`**: Graphics engine exception,
+      memory page fault, or stopped channel. Check user workload, CUDA version, or driver bug before
+      blaming hardware.
+    - **Unknown codes -> `manual_investigation`**: Never auto-close an unrecognized code.
+- id: st09
+  type: predict
+  title: Check the exact temperature boundary
+  code: |
+    temp = 85.0
+    limit = 85.0
+    print(temp > limit, temp >= limit)
+  choices:
+  - text: "False True"
+    why: "With strict `>`, a reading equal to the threshold passes; `>=` would reject the exact boundary."
+  - text: "True True"
+    why: "`85.0 > 85.0` is `False` because the two numbers are equal."
+  - text: "False False"
+    why: "`85.0 >= 85.0` is `True`."
+  - text: "True False"
+    why: "That reverses the results of `>` and `>=`."
+  answer: 0
+- id: st10
+  type: code
+  title: Implement evaluate_acceptance_gate
+  exercise: exercises/practice.py
+  function: evaluate_acceptance_gate
+  test_class: EvaluateAcceptanceGate
+  hint_levels:
+  - "Start with `reasons = []` and use separate `if` checks in the exact documented order."
+  - "Check `report['nccl_busbw_gbps'] is None` before comparing `< thresholds['min_busbw_gbps']`."
+  - "Use strict `>` for `max_temp_c`, `> 0` for ECC/Xid counts, and `<` for `min_busbw_gbps`. Return `{'passed': len(reasons) == 0, 'reasons': reasons}`."
+- id: st11
+  type: read
+  title: Fleet operations KPIs — allocation, utilization, goodput, and MTTR
+  body: |
+    Fixing individual broken nodes keeps today's jobs alive; tracking four fleet KPIs tells you
+    whether operations are actually improving month over month:
+
+    - **Allocation rate (`allocation_rate_pct`)**: `100 * allocated_gpu_h / available_gpu_h`.
+      Measures how well the scheduler fills healthy supply.
+    - **GPU utilization (`utilization_pct`)**: `100 * active_compute_h / allocated_gpu_h`.
+      High allocation with low utilization signals data-loading stalls or oversized requests.
+    - **Goodput (`goodput_pct`)**: `100 * goodput_h / allocated_gpu_h`.
+      Subtracts crashed, hung, or retried runs so you measure real useful progress.
+    - **Mean MTTR (`mean_mttr_min`)**: average minutes from fault detection to node recovery.
+      Lowering MTTR requires fast triage, automated drain, and pre-staged spare hardware.
+- id: st12
+  type: predict
+  title: Pick the winning action for mixed Xid codes
+  code: |
+    codes = {13, 64, 79}
+    if codes & {48, 74, 79, 95}:
+        action = "rma_quarantine"
+    elif codes & {63, 64, 94}:
+        action = "drain_reset_retest"
+    elif codes & {13, 31, 43}:
+        action = "app_or_driver_check"
+    else:
+        action = "manual_investigation"
+    print(action)
+  choices:
+  - text: app_or_driver_check
+    why: "Xid 13 is lower priority than both Xid 64 and Xid 79."
+  - text: drain_reset_retest
+    why: "Xid 79 (fallen off the bus) outranks Xid 64 and triggers quarantine first."
+  - text: rma_quarantine
+    why: "The intersection `codes & {48, 74, 79, 95}` is `{79}`, the highest-severity group."
+  - text: manual_investigation
+    why: "All three codes belong to known severity groups."
+  answer: 2
+- id: st13
+  type: fix
+  title: Fix the Xid triage priority inversion
+  task: "Ensure hardware/RMA codes `{48, 74, 79, 95}` take priority over resettable codes `{63, 64, 94}`. Right now `[63, 79]` returns `'drain_reset_retest'`."
+  starter: |
+    def classify_xid(xid_codes):
+        if not xid_codes:
+            return "healthy"
+        codes = set(xid_codes)
+        if codes & {63, 64, 94}:
+            return "drain_reset_retest"
+        if codes & {48, 74, 79, 95}:
+            return "rma_quarantine"
+        if codes & {13, 31, 43}:
+            return "app_or_driver_check"
+        return "manual_investigation"
+  solution: |
+    def classify_xid(xid_codes):
+        if not xid_codes:
+            return "healthy"
+        codes = set(xid_codes)
+        if codes & {48, 74, 79, 95}:
+            return "rma_quarantine"
+        if codes & {63, 64, 94}:
+            return "drain_reset_retest"
+        if codes & {13, 31, 43}:
+            return "app_or_driver_check"
+        return "manual_investigation"
+  tests: |
+    assert classify_xid([63, 79]) == "rma_quarantine"
+    assert classify_xid([63, 13]) == "drain_reset_retest"
+    assert classify_xid([31]) == "app_or_driver_check"
+    assert classify_xid([]) == "healthy"
+  hint_levels:
+  - "Trace `classify_xid([63, 79])`: which `if` branch matches first?"
+  - "A resettable event (63) should never hide a fatal bus drop (79)."
+  - "Move the `if codes & {48, 74, 79, 95}: return 'rma_quarantine'` block above `{63, 64, 94}`."
+  explanation: "Severe hardware faults (`48, 74, 79, 95`) must always be checked before lower-severity resettable or app codes so a faulty GPU is quarantined immediately."
+- id: st14
+  type: predict
+  title: Distinguish empty logs from unknown Xid codes
+  code: |
+    def classify(codes):
+        if not codes:
+            return "healthy"
+        if set(codes) & {48, 74, 79, 95}:
+            return "rma_quarantine"
+        return "manual_investigation"
+
+    print(classify([]), classify([999]))
+  choices:
+  - text: "healthy healthy"
+    why: "`[999]` is non-empty and unknown, so it must escalate to `manual_investigation`, not `healthy`."
+  - text: "healthy manual_investigation"
+    why: "An empty list means no Xid errors (`healthy`), while unrecognized `[999]` falls through to `manual_investigation`."
+  - text: "manual_investigation manual_investigation"
+    why: "The `if not codes:` guard returns `healthy` for an empty list."
+  - text: "healthy rma_quarantine"
+    why: "999 is not in `{48, 74, 79, 95}`."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement triage_xid_incident
+  exercise: exercises/practice.py
+  function: triage_xid_incident
+  test_class: TriageXidIncident
+  hint_levels:
+  - "Return `'healthy'` immediately when `not xid_codes`."
+  - "Convert `xid_codes` to a `set` and check intersections with `&` in severity order: RMA -> drain/reset -> app/driver."
+  - "Return `'manual_investigation'` if none of the three known sets match."
+- id: st16
+  type: try
+  title: Cut mean MTTR down to 30 minutes
+  task: "Change `mttr_mins = [120, 60, 90]` to `mttr_mins = [30, 45, 15]` so the printed mean is `30.0`."
+  starter: |
+    mttr_mins = [120, 60, 90]
+    mean_mttr = round(sum(mttr_mins) / len(mttr_mins), 1)
+    print(mean_mttr)
+  check:
+    stdout_line: '30.0'
+- id: st17
+  type: predict
+  title: Compare allocation, utilization, and goodput
+  code: |
+    allocated = 80
+    available = 100
+    active = 60
+    goodput = 48
+    print(round(100 * allocated / available, 1), round(100 * active / allocated, 1), round(100 * goodput / allocated, 1))
+  choices:
+  - text: "80.0 60.0 48.0"
+    why: "Utilization and goodput divide by `allocated` (80), not `available` (100)."
+  - text: "80.0 75.0 60.0"
+    why: "`80/100 = 80.0%`, `60/80 = 75.0%`, and `48/80 = 60.0%`."
+  - text: "75.0 80.0 60.0"
+    why: "The first printed value is allocation rate (`80/100`)."
+  - text: "80.0 75.0 48.0"
+    why: "Goodput is `100 * 48 / 80 = 60.0`, not `48.0`."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement compute_fleet_ops_metrics
+  exercise: exercises/practice.py
+  function: compute_fleet_ops_metrics
+  test_class: ComputeFleetOpsMetrics
+  hint_levels:
+  - "Raise `ValueError` right away if `available_gpu_h <= 0`."
+  - "Guard `allocated_gpu_h == 0` so `utilization_pct` and `goodput_pct` become `0.0` instead of dividing by zero."
+  - "Return `0.0` for `mean_mttr_min` when `mttr_mins` is empty, and wrap all four KPIs with `round(..., 1)`."
+- id: st19
+  type: explain
+  title: Explain why goodput matters more than allocation rate alone
+  prompt: "Write 3–4 sentences in English. A GPU cluster reports 95% allocation rate but only 55% goodput. What operational problems can cause that gap, and how do acceptance testing plus fast Xid triage help close it?"
+  rubric:
+  - "Explain the difference between allocation rate (GPUs assigned) and goodput (useful progress excluding failures/retries)."
+  - "Name at least one plausible cause of the gap (bad hardware/Xids causing crashes, stragglers, low utilization, or slow recovery)."
+  - "Connect automated acceptance testing and fast Xid triage/quarantine to keeping healthy nodes in service and raising goodput."
+  model_answer: "Allocation rate only measures whether GPUs are assigned to jobs, whereas goodput measures the share of allocated GPU-hours that produce useful progress after subtracting crashes, hangs, and retries. A 95% allocation rate with 55% goodput often means jobs are landing on degraded nodes that trigger Xid errors, ECC failures, or slow NCCL links, forcing frequent restarts. Running strict acceptance testing before nodes join the pool catches bad hardware early, and fast Xid triage quarantines failing nodes immediately so training jobs stop wasting hours retrying on unhealthy GPUs."
+- id: st20
+  type: terminal
+  title: "Hands-on: Run an acceptance gate, Xid triage, and KPI check"
+  guide: handson.md
+  check: "Verify your acceptance gate output for healthy and failing nodes, mixed Xid triage results, fleet KPI summary, and the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: GPU Cluster Operations"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

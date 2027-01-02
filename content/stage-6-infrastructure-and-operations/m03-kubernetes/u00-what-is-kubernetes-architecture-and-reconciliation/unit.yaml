@@ -1,0 +1,59 @@
+id: s6.m03.u00
+title: "What is Kubernetes? Control Plane, Worker Nodes, and Reconciliation"
+stage: 6
+module: "Kubernetes"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m02.u01
+objectives:
+- Explain the roles of Kubernetes control plane components (API server, etcd, scheduler, controller manager) and worker node components (kubelet, container runtime, kube-proxy).
+- Describe the declarative reconciliation loop that continuously moves actual state toward desired state.
+- Trace how replica scaling decides how many Pods to create or which excess active Pods to delete.
+- Implement deterministic node selection based on node readiness and remaining CPU/memory capacity.
+- Classify Pod health states into Pending, ImagePullBackOff, OOMKilled, CrashLoopBackOff, or Healthy from structured status fields.
+skills:
+- ops.k8s-architecture
+- ops.k8s-reconciliation
+- python.data-processing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "What is Kubernetes?"
+  url: https://kubernetes.io/docs/concepts/overview/what-is-kubernetes/
+- kind: official_doc
+  title: "Cluster Architecture"
+  url: https://kubernetes.io/docs/concepts/architecture/
+vocab:
+- en: control plane
+  ja: クラスタ全体を管理・調整する中枢コンポーネント群
+- en: worker node
+  ja: コンテナやPodを実際に実行する計算ノード
+- en: desired state
+  ja: マニフェストなどで宣言されたあるべき状態
+- en: actual state
+  ja: クラスタ上で現在観測されている実際の状態
+- en: reconciliation loop
+  ja: 実際の状態をあるべき状態に近づけ続ける制御ループ
+- en: api server
+  ja: クラスタ内の全操作を受け付け検証する窓口コンポーネント
+- en: etcd
+  ja: クラスタの状態や設定を永続化する分散キーバリューストア
+- en: scheduler
+  ja: 未配置のPodを実行する適切なWorker Nodeを選ぶコンポーネント
+- en: controller manager
+  ja: 各種コントローラを実行してレプリカ数などを維持するコンポーネント
+- en: kubelet
+  ja: 各ノード上でPodの起動と状態報告を担当するエージェント
+- en: container runtime
+  ja: ノード上で実際にコンテナイメージを取得し実行するソフトウェア
+- en: pod
+  ja: Kubernetesでスケジューリングと管理を行う最小の実行単位

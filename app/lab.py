@@ -239,6 +239,67 @@ INSERT INTO enrollments VALUES
     (9, 4, 2, 75, 0);
 """,
     },
+    "gpu_cluster": {
+        "id": "gpu_cluster",
+        "title": "GPU Cluster（ノード BOM・ジョブ Goodput・Xid 障害ログ）",
+        "description": "gpu_nodes / gpu_jobs / gpu_incidents の 3 テーブル。BOM ドリフト検知・ラック別 Goodput 集計・RMA 対象抽出・チーム別トップジョブを練習できます。",
+        "tables": [
+            {"name": "gpu_nodes", "columns": ["id (PK)", "name", "rack", "driver_ver", "bom_ok", "status"]},
+            {"name": "gpu_jobs", "columns": ["id (PK)", "team", "node_id (FK)", "allocated_gpu_h", "goodput_gpu_h", "status"]},
+            {"name": "gpu_incidents", "columns": ["id (PK)", "node_id (FK)", "xid_code", "action", "mttr_min"]},
+        ],
+        "starter_sql": (
+            "SELECT n.name, n.rack, n.driver_ver, n.bom_ok, n.status\n"
+            "FROM gpu_nodes AS n\n"
+            "ORDER BY n.rack, n.name;"
+        ),
+        "setup_sql": """
+CREATE TABLE gpu_nodes (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    rack TEXT NOT NULL,
+    driver_ver TEXT NOT NULL,
+    bom_ok INTEGER NOT NULL,
+    status TEXT NOT NULL
+);
+CREATE TABLE gpu_jobs (
+    id INTEGER PRIMARY KEY,
+    team TEXT NOT NULL,
+    node_id INTEGER NOT NULL REFERENCES gpu_nodes(id),
+    allocated_gpu_h REAL NOT NULL,
+    goodput_gpu_h REAL NOT NULL,
+    status TEXT NOT NULL
+);
+CREATE TABLE gpu_incidents (
+    id INTEGER PRIMARY KEY,
+    node_id INTEGER NOT NULL REFERENCES gpu_nodes(id),
+    xid_code INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    mttr_min INTEGER NOT NULL
+);
+
+INSERT INTO gpu_nodes VALUES
+    (1, 'gpu-r1-01', 'rack-01', '570.124', 1, 'ready'),
+    (2, 'gpu-r1-02', 'rack-01', '570.124', 1, 'ready'),
+    (3, 'gpu-r1-03', 'rack-01', '565.57',  0, 'cordoned'),
+    (4, 'gpu-r2-01', 'rack-02', '570.124', 1, 'ready'),
+    (5, 'gpu-r2-02', 'rack-02', '570.124', 1, 'quarantined');
+
+INSERT INTO gpu_jobs VALUES
+    (101, 'training',  1, 40.0, 36.0, 'completed'),
+    (102, 'training',  2, 40.0, 34.0, 'completed'),
+    (103, 'inference', 4, 20.0, 18.0, 'completed'),
+    (104, 'eval',      1, 10.0,  7.0, 'completed'),
+    (105, 'training',  4, 30.0, 24.0, 'completed'),
+    (106, 'inference', 2, 16.0, 12.0, 'failed');
+
+INSERT INTO gpu_incidents VALUES
+    (1, 3, 64, 'drain_reset_retest', 35),
+    (2, 5, 79, 'rma_quarantine',    180),
+    (3, 5, 48, 'rma_quarantine',    240),
+    (4, 2, 13, 'app_or_driver_check', 20);
+""",
+    },
 }
 
 
@@ -491,6 +552,94 @@ SQL_QUESTS = [
         ],
         "ordered": True,
     },
+    {
+        "id": "gpu-bom-drift",
+        "dataset": "gpu_cluster",
+        "title": "Q13: BOM ドリフト・非 Ready ノードの抽出",
+        "difficulty": "basic",
+        "prompt": "bom_ok = 0 または status != 'ready' のノードについて、`name`, `rack`, `driver_ver`, `status` を `name` 昇順で返してください。",
+        "hint": "WHERE bom_ok = 0 OR status != 'ready' と ORDER BY name ASC を使います。",
+        "solution_sql": (
+            "SELECT name, rack, driver_ver, status\n"
+            "FROM gpu_nodes\n"
+            "WHERE bom_ok = 0 OR status != 'ready'\n"
+            "ORDER BY name ASC;"
+        ),
+        "expected_columns": ["name", "rack", "driver_ver", "status"],
+        "expected_rows": [
+            ["gpu-r1-03", "rack-01", "565.57", "cordoned"],
+            ["gpu-r2-02", "rack-02", "570.124", "quarantined"],
+        ],
+        "ordered": True,
+    },
+    {
+        "id": "gpu-rack-goodput",
+        "dataset": "gpu_cluster",
+        "title": "Q14: ラック別の完了ジョブ Goodput 率",
+        "difficulty": "standard",
+        "prompt": "status = 'completed' のジョブだけを対象に、ラックごとの `rack`、総割当 GPU 時間 `total_alloc_h`、Goodput 率 `goodput_pct`（100.0 * 合計goodput / 合計alloc を小数第1位丸め）を `goodput_pct` 降順・`rack` 昇順で返してください。",
+        "hint": "gpu_nodes と gpu_jobs を JOIN し、WHERE j.status = 'completed' と GROUP BY n.rack を使います。",
+        "solution_sql": (
+            "SELECT n.rack,\n"
+            "       SUM(j.allocated_gpu_h) AS total_alloc_h,\n"
+            "       ROUND(100.0 * SUM(j.goodput_gpu_h) / SUM(j.allocated_gpu_h), 1) AS goodput_pct\n"
+            "FROM gpu_nodes AS n\n"
+            "JOIN gpu_jobs AS j ON j.node_id = n.id\n"
+            "WHERE j.status = 'completed'\n"
+            "GROUP BY n.rack\n"
+            "ORDER BY goodput_pct DESC, n.rack ASC;"
+        ),
+        "expected_columns": ["rack", "total_alloc_h", "goodput_pct"],
+        "expected_rows": [["rack-01", 90.0, 85.6], ["rack-02", 50.0, 84.0]],
+        "ordered": True,
+    },
+    {
+        "id": "gpu-xid-rma-nodes",
+        "dataset": "gpu_cluster",
+        "title": "Q15: RMA 隔離対象 Xid のノード別集計",
+        "difficulty": "basic",
+        "prompt": "action = 'rma_quarantine' のインシデントについて、ノードごとの `name`、発生件数 `rma_events`、累計 MTTR 分 `total_mttr_min` を `total_mttr_min` 降順・`name` 昇順で返してください。",
+        "hint": "gpu_nodes と gpu_incidents を JOIN し、WHERE i.action = 'rma_quarantine' で絞り込みます。",
+        "solution_sql": (
+            "SELECT n.name, COUNT(i.id) AS rma_events, SUM(i.mttr_min) AS total_mttr_min\n"
+            "FROM gpu_nodes AS n\n"
+            "JOIN gpu_incidents AS i ON i.node_id = n.id\n"
+            "WHERE i.action = 'rma_quarantine'\n"
+            "GROUP BY n.id, n.name\n"
+            "ORDER BY total_mttr_min DESC, n.name ASC;"
+        ),
+        "expected_columns": ["name", "rma_events", "total_mttr_min"],
+        "expected_rows": [["gpu-r2-02", 2, 420]],
+        "ordered": True,
+    },
+    {
+        "id": "gpu-team-top-job",
+        "dataset": "gpu_cluster",
+        "title": "Q16: チーム別の最高 Goodput 完了ジョブ（ウィンドウ関数）",
+        "difficulty": "advanced",
+        "prompt": "status = 'completed' のジョブについて、チームごとに `goodput_gpu_h` が最大のジョブ（同点はジョブ id 昇順）の `team`, `node_name`, `goodput_gpu_h` を `team` 昇順で返してください。",
+        "hint": "CTE 内で ROW_NUMBER() OVER (PARTITION BY j.team ORDER BY j.goodput_gpu_h DESC, j.id ASC) AS rn を計算し rn = 1 を抽出します。",
+        "solution_sql": (
+            "WITH ranked AS (\n"
+            "    SELECT j.team, n.name AS node_name, j.goodput_gpu_h,\n"
+            "           ROW_NUMBER() OVER (PARTITION BY j.team ORDER BY j.goodput_gpu_h DESC, j.id ASC) AS rn\n"
+            "    FROM gpu_jobs AS j\n"
+            "    JOIN gpu_nodes AS n ON n.id = j.node_id\n"
+            "    WHERE j.status = 'completed'\n"
+            ")\n"
+            "SELECT team, node_name, goodput_gpu_h\n"
+            "FROM ranked\n"
+            "WHERE rn = 1\n"
+            "ORDER BY team ASC;"
+        ),
+        "expected_columns": ["team", "node_name", "goodput_gpu_h"],
+        "expected_rows": [
+            ["eval", "gpu-r1-01", 7.0],
+            ["inference", "gpu-r2-01", 18.0],
+            ["training", "gpu-r1-01", 36.0],
+        ],
+        "ordered": True,
+    },
 ]
 
 
@@ -687,6 +836,66 @@ PYTHON_PRESETS = [
             "                heapq.heappush(pq, (ng + h((nr, nc)), ng, (nr, nc)))\n"
         ),
     },
+    {
+        "id": "k8s-reconcile",
+        "title": "Kubernetes: Desired State リコンシリエーション",
+        "source": (
+            "desired = 3\n"
+            "pods = [\n"
+            "    {'name': 'api-a', 'status': 'Running'},\n"
+            "    {'name': 'api-b', 'status': 'Failed'},\n"
+            "    {'name': 'api-c', 'status': 'Pending'},\n"
+            "]\n"
+            "active = [p['name'] for p in pods if p['status'] in ('Running', 'Pending')]\n"
+            "to_create = max(0, desired - len(active))\n"
+            "print('active:', active, 'create:', to_create)\n"
+        ),
+    },
+    {
+        "id": "k8s-taint-drain",
+        "title": "Kubernetes: ノード段階更新（cordon→drain→gate）",
+        "source": (
+            "nodes = ['gpu-01', 'gpu-02', 'gpu-03', 'gpu-04']\n"
+            "gates = {'gpu-01': True, 'gpu-02': False, 'gpu-03': True, 'gpu-04': True}\n"
+            "upgraded, failed = [], None\n"
+            "for i, node in enumerate(nodes):\n"
+            "    if not gates[node]:\n"
+            "        failed = node\n"
+            "        untouched = nodes[i + 1:]\n"
+            "        break\n"
+            "    upgraded.append(node)\n"
+            "print('upgraded:', upgraded, 'failed:', failed, 'untouched:', untouched)\n"
+        ),
+    },
+    {
+        "id": "nccl-busbw",
+        "title": "GPU通信: NCCL AllReduce 帯域（algbw → busbw）",
+        "source": (
+            "bytes_count = 4_000_000_000\n"
+            "elapsed_sec = 0.02\n"
+            "ranks = 8\n"
+            "algbw = (bytes_count / 1e9) / elapsed_sec\n"
+            "busbw = algbw * (2 * (ranks - 1) / ranks)\n"
+            "print('algbw:', round(algbw, 1), 'GB/s')\n"
+            "print('busbw:', round(busbw, 1), 'GB/s')\n"
+        ),
+    },
+    {
+        "id": "gpu-acceptance-gate",
+        "title": "GPU運用: 自動検収ゲート & Xid トリアージ",
+        "source": (
+            "report = {'bom_ok': True, 'dcgm_ok': True, 'temp_c': 76, 'xids': [79]}\n"
+            "rma_codes = {48, 74, 79, 95}\n"
+            "reasons = []\n"
+            "if not report['bom_ok']:\n"
+            "    reasons.append('bom_mismatch')\n"
+            "if report['temp_c'] > 85:\n"
+            "    reasons.append('over_temperature')\n"
+            "if any(code in rma_codes for code in report['xids']):\n"
+            "    reasons.append('rma_quarantine')\n"
+            "print('passed:', len(reasons) == 0, 'reasons:', reasons)\n"
+        ),
+    },
 ]
 
 
@@ -761,6 +970,17 @@ CAREER_TRACKS = [
             "s2.m06.u15", "s3.m02.u11", "s3.m02.u12", "s4.m02.u04",
             "s4.m02.u05", "s4.m03.u07", "s4.m05.u09", "s7.m02.u15",
             "s7.m04.u21", "s7.m04.u22",
+        ],
+    },
+    {
+        "id": "gpu-k8s-infra",
+        "title": "🚀 GPU クラスター & Kubernetes 運用マスター（0から本番構築・自動化）",
+        "subtitle": "K8s 基礎・ノード保守・BMC/PXE・ドライバ/CUDA・GPU Operator/DRA・NVLink/RDMA・Ansible 自動化・DCGM/Xid 運用改善",
+        "units": [
+            "s6.m01.u01", "s6.m02.u01", "s6.m03.u00", "s6.m03.u01",
+            "s6.m03.u06", "s6.m03.u08", "s6.m04.u02", "s6.m05.u01",
+            "s6.m05.u02", "s6.m05.u03", "s6.m05.u04", "s6.m05.u05",
+            "s6.m05.u06", "s6.m04.u04",
         ],
     },
 ]
@@ -869,6 +1089,32 @@ SYSTEM_DESIGN_PROMPTS = [
             "WAL の原則（データページ書き戻し前にログ永続化）と fsync トレードオフが明確",
             "クラッシュ後の Redo（History 再現）と Undo（未コミット巻き戻し）の役割が正しい",
             "チェックポイントによる復旧時間短縮とスループット影響を検討している",
+        ],
+    },
+    {
+        "id": "sd-gpu-cloud-cluster",
+        "title": "マルチテナント GPU クラウド基盤の設計（K8s / Slurm / 検収）",
+        "unit_id": "s6.m05.u03",
+        "prompt": "512 GPU 規模の AI 学習・推論向けマルチテナント GPU クラウド基盤を設計してください。ベアメタルプロビジョニング（BMC/Redfish/PXE/Golden BOM）、高速インターコネクト（NVLink/IB/RoCEv2）と並列ストレージ、Kubernetes（GPU Operator/MIG/DRA）と Slurm の棲み分け、テナント分離、検収・RMA フローを説明しましょう。",
+        "rubric": [
+            "物理ラック（電源冗長・液冷・OOB 管理網）から OS・ドライバまでの階層構造が明確",
+            "Golden BOM による版管理とベアメタル自動展開・途中再開設計がある",
+            "NVLink ドメイン内とノード間 RDMA 通信・ストレージ I/O（チェックポイント）のボトルネックに触れている",
+            "専有 / MIG / time-slicing の使い分けと Namespace/RBAC/NetworkPolicy によるテナント分離が適切",
+            "自動検収ゲート（DCGM / nccl-tests / Xid）と隔離・RMA・再検収フローを定義している",
+        ],
+    },
+    {
+        "id": "sd-gpu-node-upgrade",
+        "title": "無停止に近づける GPU ノード段階ソフト更新パイプラインの設計",
+        "unit_id": "s6.m03.u08",
+        "prompt": "稼働中の GPU Kubernetes クラスタ（64 ノード）に対し、OS カーネル・NVIDIA ドライバ・GPU Operator を安全に更新する自動化パイプラインを設計してください。cordon/drain/PDB、Ansible の serial/canary 実行と冪等性、更新後ゲート判定、失敗時の即時停止・ロールバック・運用指標（Goodput/MTTR）を説明しましょう。",
+        "rubric": [
+            "cordon → drain → 更新 → 受け入れゲート → uncordon の1台/少数波単位の手順が明確",
+            "PodDisruptionBudget（PDB）や長時間学習ジョブのチェックポイント退避への配慮がある",
+            "Ansible の check/diff・冪等性・serial / max_fail_percentage=0 による爆風半径制御がある",
+            "失敗ノードの隔離・証跡保存・原因解消後の限定再実行（--limit）手順が設計されている",
+            "Goodput・ノード復旧時間（MTTR）・BOM ドリフト率など運用改善 KPI を定義している",
         ],
     },
 ]

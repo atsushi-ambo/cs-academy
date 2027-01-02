@@ -1,0 +1,62 @@
+id: s6.m05.u01
+title: "GPU Datacenter Foundations: Racks, Liquid Cooling, BMC/Redfish, and PXE Provisioning"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m01.u01
+objectives:
+- Calculate rack power budgets and determine whether a rack survives a single A/B power feed loss.
+- Explain how direct liquid cooling (DLC) and coolant distribution units (CDUs) manage high-density GPU heat.
+- Describe how out-of-band BMC management and the DMTF Redfish REST API expose power, thermal, and inventory telemetry.
+- Trace a resumable bare-metal PXE/iPXE provisioning pipeline and detect configuration drift against a Golden BOM.
+- Implement three Python automation helpers for power redundancy checks, BOM drift auditing, and idempotent provisioning resume.
+skills:
+- infra.gpu-datacenter
+- infra.bmc-redfish
+- infra.baremetal-provisioning
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "DMTF Redfish Standard"
+  url: https://www.dmtf.org/standards/redfish
+- kind: official_doc
+  title: "iPXE Documentation"
+  url: https://ipxe.org/docs
+- kind: official_doc
+  title: "NVIDIA DGX GB200 User Guide"
+  url: https://docs.nvidia.com/dgx/dgxgb200-user-guide/
+vocab:
+- en: rack power budget
+  ja: ラック全体に割り当て可能な最大電力枠（電力バジェット）
+- en: power redundancy
+  ja: 電源系統の1系障害でも稼働を継続できる冗長設計
+- en: direct liquid cooling
+  ja: 冷却水をコールドプレートへ直接循環させて発熱部品を冷やす方式（DLC）
+- en: cdu
+  ja: 冷却液の循環・温度・圧力を制御する装置（Coolant Distribution Unit）
+- en: bmc
+  ja: OSとは独立してサーバー電源やセンサーを遠隔管理する専用コントローラー
+- en: redfish
+  ja: HTTPSとJSONでBMCを操作するDMTF標準の管理API仕様
+- en: out-of-band management
+  ja: 本番ネットワークやOS状態に依存しない別経路の管理アクセス
+- en: pxe boot
+  ja: ディスクではなくネットワーク経由で起動イメージを取得してブートする手順
+- en: dhcp
+  ja: 起動時のIPアドレスとブートサーバー情報を自動配布するプロトコル
+- en: golden bom
+  ja: 本番投入前に承認されたファームウェア・ドライバ・OS版の基準表
+- en: configuration drift
+  ja: 基準構成（Golden BOM）と実機状態との間に生じた差分
+- en: idempotent provisioning
+  ja: 何度再実行しても同じ最終状態に収束し安全に再開できる構築手順

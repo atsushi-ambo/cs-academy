@@ -1,0 +1,4 @@
+- find: 'busbw = 250.0'
+  replace: 'busbw = 320.0'
+- find: 'mttr_mins = [120, 60, 90]'
+  replace: 'mttr_mins = [30, 45, 15]'

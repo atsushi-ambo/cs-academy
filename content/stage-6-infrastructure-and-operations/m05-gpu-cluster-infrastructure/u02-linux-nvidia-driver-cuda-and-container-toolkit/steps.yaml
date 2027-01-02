@@ -1,0 +1,348 @@
+unit: s6.m05.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: PCIe, NUMA, and IOMMU on a Linux GPU node
+  body: |
+    Once Linux boots on a bare-metal server, the kernel discovers GPUs and high-speed NICs over
+    the **PCIe** bus (visible via `lspci`). Multi-socket servers split CPUs and memory into
+    **NUMA** (Non-Uniform Memory Access) nodes. A GPU talking to a NIC on the *same* NUMA node
+    stays on local PCIe paths; crossing to the remote socket adds latency and steals interconnect
+    bandwidth.
+
+    Meanwhile, **IOMMU** translates device DMA addresses so virtual machines and containers stay
+    isolated. Checking PCIe visibility and NUMA locality *before* blaming drivers saves hours of
+    debugging.
+- id: st02
+  type: predict
+  title: Match GPU and NIC on the same NUMA node
+  code: |
+    gpus = [{"id": "gpu0", "numa": 1}, {"id": "gpu1", "numa": 0}]
+    nics = [{"name": "eth1", "numa": 1}, {"name": "eth0", "numa": 0}]
+    by_numa = {n["numa"]: n["name"] for n in nics}
+    print([by_numa[g["numa"]] for g in gpus])
+  choices:
+  - text: "['eth0', 'eth1']"
+    why: "gpu0 is on NUMA 1 (eth1) and gpu1 is on NUMA 0 (eth0)."
+  - text: "['eth1', 'eth0']"
+    why: "Iterating gpus in order maps gpu0 (NUMA 1) to eth1 and gpu1 (NUMA 0) to eth0."
+  - text: "['eth1', 'eth1']"
+    why: "gpu1 is on NUMA 0, which matches eth0."
+  - text: "[1, 0]"
+    why: "The list comprehension outputs NIC names, not NUMA numbers."
+  answer: 1
+- id: st03
+  type: try
+  title: Filter PCIe devices for NVIDIA controllers
+  task: "Change target_vendor from '102b' to '10de' so the matching NVIDIA GPU bus prints."
+  starter: |
+    target_vendor = "102b"
+    devices = [("00:02.0", "102b"), ("17:00.0", "10de")]
+    hits = [bus for bus, vendor in devices if vendor == target_vendor]
+    print(hits)
+  check:
+    stdout_line: "['17:00.0']"
+- id: st04
+  type: read
+  title: Host driver, kernel modules, Secure Boot, and DKMS
+  body: |
+    The **NVIDIA driver** splits into a user-space library stack and a Linux **kernel module**
+    (`nvidia`, `nvidia_uvm`, `nvidia_drm`). Because kernel modules run inside kernel space, two
+    common boot issues stop `nvidia-smi` cold:
+
+    - **Kernel/driver mismatch**: An automatic kernel upgrade removes the module matching the new
+      `uname -r`. **DKMS** (Dynamic Kernel Module Support) rebuilds out-of-tree modules whenever a
+      new kernel installs.
+    - **Secure Boot**: UEFI rejects unsigned kernel modules. Operators either enroll a Machine
+      Owner Key (MOK) to sign modules or use pre-signed distribution packages.
+
+    Enabling **persistence mode** keeps the driver initialized between short jobs so workloads do
+    not pay repeated startup latency.
+- id: st05
+  type: predict
+  title: Trace ordered GPU triage layers
+  code: |
+    checks = {
+        "pcie_visible": True,
+        "kernel_module_loaded": True,
+        "secure_boot_ok": False,
+        "nvidia_smi_ok": False,
+    }
+    layers = [
+        ("pcie_visible", "hardware_or_bios"),
+        ("kernel_module_loaded", "kernel_driver_mismatch"),
+        ("secure_boot_ok", "module_signing"),
+        ("nvidia_smi_ok", "driver_runtime"),
+    ]
+    result = next((name for key, name in layers if not checks.get(key, False)), "healthy")
+    print(result)
+  choices:
+  - text: hardware_or_bios
+    why: "pcie_visible is True, so the check moves on."
+  - text: kernel_driver_mismatch
+    why: "kernel_module_loaded is True, so the check moves on."
+  - text: module_signing
+    why: "secure_boot_ok is the first False entry in layer order."
+  - text: driver_runtime
+    why: "Triage stops at the first failing lower layer (module_signing) before driver_runtime."
+  answer: 2
+- id: st06
+  type: parsons
+  title: Pick the lowest unused NIC on NUMA 0
+  task: "Order the lines to choose the alphabetically lowest unused NIC name on NUMA node 0."
+  lines:
+  - 'candidates = sorted(["ens3f0", "ens1f0", "ens2f0"])'
+  - 'used = {"ens1f0"}'
+  - 'available = [n for n in candidates if n not in used]'
+  - 'print(available[0])'
+  expected_stdout: |
+    ens2f0
+- id: st07
+  type: fix
+  title: Fix missing check keys during triage
+  task: "Treat any missing check key as False instead of raising KeyError. Currently checks[key] crashes on partial dictionaries."
+  starter: |
+    def first_failure(checks):
+        layers = [("pcie_visible", "hardware_or_bios"), ("nvidia_smi_ok", "driver_runtime")]
+        for key, label in layers:
+            if not checks[key]:
+                return label
+        return "healthy"
+  solution: |
+    def first_failure(checks):
+        layers = [("pcie_visible", "hardware_or_bios"), ("nvidia_smi_ok", "driver_runtime")]
+        for key, label in layers:
+            if not checks.get(key, False):
+                return label
+        return "healthy"
+  tests: |
+    assert first_failure({}) == "hardware_or_bios"
+    assert first_failure({"pcie_visible": True}) == "driver_runtime"
+    assert first_failure({"pcie_visible": True, "nvidia_smi_ok": True}) == "healthy"
+  hint_levels:
+  - "Indexing `checks[key]` raises `KeyError` when `key` is absent."
+  - "Use `dict.get(key, default)` so missing keys default to `False`."
+  - "Replace `checks[key]` with `checks.get(key, False)`."
+  explanation: "Partial diagnostic payloads often omit later or unrun checks. Using `checks.get(key, False)` safely treats missing entries as failing rather than crashing the triage tool."
+- id: st08
+  type: read
+  title: CUDA compatibility matrix and Forward Compatibility
+  body: |
+    Containers bundle the **CUDA Toolkit** user-space libraries, while the host supplies the
+    **NVIDIA driver** (supporting up to `driver_max_cuda`). Versions are compared as `(major, minor)`
+    tuples—for example `(12, 4) >= (12, 2)` is `True`.
+
+    Two compatibility rules matter in production:
+    - **Minor version compatibility (standard)**: A driver supports any container CUDA version
+      with `driver_max_cuda >= container_cuda`.
+    - **Forward compatibility (`forward_compat=True`)**: With NVIDIA's forward-compatibility
+      package inside the container, a container can run a *newer minor* CUDA version on an older
+      driver of the **same major version** (`driver_max_cuda[0] == container_cuda[0]`).
+
+    A major version jump (for example CUDA `13.x` on a `12.x` driver) still requires upgrading
+    the host driver.
+- id: st09
+  type: predict
+  title: Compare CUDA version tuples
+  code: |
+    driver = (12, 4)
+    c1 = (12, 2)
+    c2 = (12, 6)
+    c3 = (13, 0)
+    print(driver >= c1, driver >= c2, driver[0] == c2[0], driver[0] == c3[0])
+  choices:
+  - text: "True False True False"
+    why: "(12, 4) >= (12, 2) is True, >= (12, 6) is False, same major as (12, 6) is True, same major as (13, 0) is False."
+  - text: "True True True False"
+    why: "(12, 4) is smaller than (12, 6) because 4 < 6."
+  - text: "True False False False"
+    why: "(12, 4) and (12, 6) share major version 12."
+  - text: "False False True False"
+    why: "(12, 4) is greater than or equal to (12, 2)."
+  answer: 0
+- id: st10
+  type: code
+  title: Implement check_cuda_compatibility
+  exercise: exercises/practice.py
+  function: check_cuda_compatibility
+  test_class: CheckCudaCompatibility
+  hint_levels:
+  - "Python compares `(major, minor)` tuples lexicographically, so `driver_max_cuda >= container_cuda` handles standard compatibility."
+  - "When `forward_compat` is `True`, also allow matching major versions via `driver_max_cuda[0] == container_cuda[0]`."
+  - "Return a `bool`: `bool(driver_max_cuda >= container_cuda or (forward_compat and driver_max_cuda[0] == container_cuda[0]))`."
+- id: st11
+  type: read
+  title: NVIDIA Container Toolkit and CDI
+  body: |
+    A standard Linux container cannot see `/dev/nvidia*` device files or host driver shared
+    libraries. The **NVIDIA Container Toolkit** bridges the host driver and container runtime
+    (containerd, Docker, CRI-O) so containers stay portable without embedding the host kernel
+    driver inside the image.
+
+    Modern stacks increasingly rely on **CDI (Container Device Interface)**—a vendor-neutral JSON
+    or YAML spec describing which device nodes, mounts, and environment variables a container
+    receives. After installing the toolkit and configuring the runtime, always run a minimal CUDA
+    smoke test container (`nvidia-smi` inside the container) to confirm the full stack works end
+    to end.
+- id: st12
+  type: predict
+  title: Notice why tuple comparison beats string comparison
+  code: |
+    print(("12.10" >= "12.4"), ((12, 10) >= (12, 4)))
+  choices:
+  - text: "True True"
+    why: "As strings, '1' comes before '4', so '12.10' >= '12.4' is False."
+  - text: "False True"
+    why: "String comparison compares character '1' vs '4' (False), while tuple comparison compares integers 10 vs 4 (True)."
+  - text: "True False"
+    why: "Integer tuple comparison sees 10 >= 4 as True."
+  - text: "False False"
+    why: "Tuples of integers compare numerically."
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix forward compatibility major-version check
+  task: "With forward_compat=True, allow newer minor CUDA versions only when major versions match. Currently it returns True even across different major versions."
+  starter: |
+    def is_compat(driver, container, forward_compat=False):
+        if driver >= container:
+            return True
+        return forward_compat
+  solution: |
+    def is_compat(driver, container, forward_compat=False):
+        if driver >= container:
+            return True
+        return bool(forward_compat and driver[0] == container[0])
+  tests: |
+    assert is_compat((12, 4), (12, 6), False) is False
+    assert is_compat((12, 4), (12, 6), True) is True
+    assert is_compat((12, 4), (13, 0), True) is False
+    assert is_compat((13, 0), (12, 8), False) is True
+  hint_levels:
+  - "Check what happens for `is_compat((12, 4), (13, 0), True)`."
+  - "Forward compatibility only bridges minor versions inside the same CUDA major version."
+  - "Change `return forward_compat` to `return bool(forward_compat and driver[0] == container[0])`."
+  explanation: "Returning `forward_compat` unconditionally permits unsupported major version jumps like CUDA 13.0 on a 12.4 driver. Checking `driver[0] == container[0]` enforces same-major forward compatibility."
+- id: st14
+  type: predict
+  title: Track used NICs when pairing multiple GPUs
+  code: |
+    gpus = [{"id": "g0", "numa": 0}, {"id": "g1", "numa": 0}]
+    nics = ["eth0"]
+    used = set()
+    pairs = {}
+    for g in gpus:
+        pick = next((n for n in nics if n not in used), None)
+        if pick is not None:
+            used.add(pick)
+        pairs[g["id"]] = pick
+    print(pairs)
+  choices:
+  - text: "{'g0': 'eth0', 'g1': 'eth0'}"
+    why: "eth0 is added to used after pairing with g0, so g1 cannot reuse it."
+  - text: "{'g0': 'eth0', 'g1': None}"
+    why: "g0 claims eth0; no unused NIC remains for g1, so g1 receives None."
+  - text: "{'g0': None, 'g1': 'eth0'}"
+    why: "g0 is processed first and claims eth0."
+  - text: "{'g0': 'eth0'}"
+    why: "g1 is still recorded in pairs with value None."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement triage_missing_gpu
+  exercise: exercises/practice.py
+  function: triage_missing_gpu
+  test_class: TriageMissingGpu
+  hint_levels:
+  - "Define the 6 ordered `(key, layer_name)` pairs from `pcie_visible` down to `cuda_smoke_ok`."
+  - "Loop through the pairs in order and return `layer_name` for the first key where `not checks.get(key, False)`."
+  - "If all 6 checks pass as truthy, return `\"healthy\"`."
+- id: st16
+  type: try
+  title: Switch triage check to detect container runtime fault
+  task: "Change container_toolkit_ok from False to True so the failing check becomes cuda_compatibility."
+  starter: |
+    checks = {
+        "pcie_visible": True,
+        "kernel_module_loaded": True,
+        "secure_boot_ok": True,
+        "nvidia_smi_ok": True,
+        "container_toolkit_ok": False,
+        "cuda_smoke_ok": False,
+    }
+    order = [
+        ("pcie_visible", "hardware_or_bios"),
+        ("kernel_module_loaded", "kernel_driver_mismatch"),
+        ("secure_boot_ok", "module_signing"),
+        ("nvidia_smi_ok", "driver_runtime"),
+        ("container_toolkit_ok", "container_runtime"),
+        ("cuda_smoke_ok", "cuda_compatibility"),
+    ]
+    print(next((label for k, label in order if not checks.get(k, False)), "healthy"))
+  check:
+    stdout_line: cuda_compatibility
+- id: st17
+  type: predict
+  title: Verify sorted NIC selection order
+  code: |
+    nics = [{"name": "ib3", "numa": 0}, {"name": "ib1", "numa": 0}, {"name": "ib2", "numa": 1}]
+    numa0 = sorted(n["name"] for n in nics if n["numa"] == 0)
+    print(numa0[0])
+  choices:
+  - text: ib3
+    why: "Sorting puts ib1 before ib3."
+  - text: ib1
+    why: "Among NUMA 0 NICs (ib3 and ib1), ib1 is alphabetically lowest."
+  - text: ib2
+    why: "ib2 belongs to NUMA 1, not NUMA 0."
+  - text: "['ib1', 'ib3']"
+    why: "print(numa0[0]) prints only the first element."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement match_gpu_nic_numa
+  exercise: exercises/practice.py
+  function: match_gpu_nic_numa
+  test_class: MatchGpuNicNuma
+  hint_levels:
+  - "Group NIC names by `numa` node and sort each group's list ascending by `name`."
+  - "Iterate through `gpus` in input order and maintain a `used` set (or pop from the front of the sorted list for that NUMA)."
+  - "Assign the lowest unused same-NUMA NIC name to `result[gpu[\"id\"]]`, or `None` if no NIC remains on that NUMA node."
+- id: st19
+  type: explain
+  title: Explain bottom-up GPU triage and CUDA compatibility
+  prompt: "Write 2-4 sentences in English. Why should operators check PCIe visibility and Secure Boot before blaming CUDA containers, and when does CUDA forward compatibility allow a newer container CUDA version?"
+  rubric:
+  - "Explain that GPU visibility depends on ordered layers (PCIe hardware, kernel module/Secure Boot, host driver, Container Toolkit, then CUDA runtime)."
+  - "Note that higher layers cannot succeed if a lower layer fails."
+  - "Explain that forward compatibility allows a newer CUDA minor version on an older driver only within the same CUDA major version."
+  model_answer: "GPU workloads rely on a stack of layers from PCIe hardware through kernel modules, Secure Boot signing, the host NVIDIA driver, the Container Toolkit, and finally CUDA inside the container. Because higher layers depend on lower ones, checking bottom-up avoids wasting time debugging containers when hardware or module signing is the real fault. With forward compatibility enabled, a container may run a newer CUDA minor version on an older host driver as long as both share the same CUDA major version."
+- id: st20
+  type: terminal
+  title: "Hands-on: Run layered GPU triage and CUDA matrix checks"
+  guide: handson.md
+  check: "Execute the local Python CUDA compatibility, triage, and NUMA pairing script, review Mac vs real GPU node commands, and complete the break-and-observe step."
+- id: st21
+  type: boss
+  title: "Unit challenge: Linux GPU Node, NVIDIA Driver, and Container Toolkit"
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

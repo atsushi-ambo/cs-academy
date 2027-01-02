@@ -1,0 +1,63 @@
+id: s6.m05.u04
+title: "GPU Cluster Interconnects & Storage: NVLink, InfiniBand, RoCEv2, and Parallel FS"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s6.m05.u02
+- s4.m05.u08
+objectives:
+- Distinguish scale-up interconnects (NVLink/NVSwitch) from scale-out fabrics (InfiniBand, RoCEv2, RDMA).
+- Compute NCCL algorithm bandwidth (algbw) and bus bandwidth (busbw) for multi-rank AllReduce runs.
+- Diagnose cluster network bottlenecks using the cascade LinkDown -> OpticsOrCableDegradation -> CongestionOrPFCStorm -> TopologyOrRoutingBottleneck -> Healthy.
+- Estimate distributed checkpoint write times bounded by storage capacity and aggregate writer throughput, and explain GPUDirect RDMA/Storage.
+- Implement three self-contained Python functions for NCCL bandwidth, bottleneck triage, and checkpoint I/O time estimation.
+skills:
+- gpu-networking.nvlink-rdma
+- gpu-networking.nccl
+- gpu-storage.parallel-fs-gds
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "NCCL User Guide: Collective Operations"
+  url: https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html
+- kind: official_doc
+  title: "NVIDIA nccl-tests (Bus Bandwidth Definition)"
+  url: https://github.com/NVIDIA/nccl-tests
+- kind: official_doc
+  title: "NVIDIA GPUDirect Storage Overview Guide"
+  url: https://docs.nvidia.com/gpudirect-storage/overview-guide/
+vocab:
+- en: nvlink
+  ja: "ノード内の GPU 同士を高帯域・低遅延で直接接続する高速インターコネクト（NVLink）"
+- en: nvswitch
+  ja: "ノード内の全 GPU をフルメッシュに近い高帯域で相互接続するスイッチ ASIC（NVSwitch）"
+- en: infiniband
+  ja: "低遅延・ロスレス・RDMA ネイティブの HPC / AI クラスタ向けネットワーク規格（InfiniBand）"
+- en: rocev2
+  ja: "Ethernet/UDP 上で RDMA を実現するプロトコル（RDMA over Converged Ethernet v2）"
+- en: rdma
+  ja: "CPU や OS カーネルを介さずリモートメモリへ直接読み書きする通信技術（RDMA）"
+- en: pfc
+  ja: "優先度ごとにパケット送信を一時停止させ、ロスレス Ethernet を維持する仕組み（Priority Flow Control）"
+- en: ecn
+  ja: "輻輳の兆候をパケットのマークで通知し、送信側がレートを調整する仕組み（Explicit Congestion Notification）"
+- en: all-reduce
+  ja: "全 GPU のテンソルを集約演算して結果を全 GPU に配布する集団通信（AllReduce）"
+- en: bus bandwidth
+  ja: "リング理論値に基づいてハードウェア実効帯域を比較できるようにした NCCL 指標（busbw）"
+- en: gpudirect rdma
+  ja: "ホストメモリを経由せず NIC と GPU メモリ間で直接 RDMA 転送する技術"
+- en: gpudirect storage
+  ja: "CPU バウンスバッファを介さずストレージと GPU メモリ間で直接 DMA 転送する技術（GDS）"
+- en: parallel filesystem
+  ja: "複数ストレージサーバへデータを分散し、多数ノードの並列 I/O をさばくファイルシステム（例: Lustre）"

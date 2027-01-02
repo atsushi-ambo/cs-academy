@@ -1,0 +1,386 @@
+unit: s6.m03.u08
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why operators use taints instead of relying on luck
+  body: |
+    In a multi-purpose cluster, not every worker node is interchangeable. You may reserve
+    GPU nodes for machine learning jobs, isolate ingress nodes, or mark a node as undergoing
+    maintenance. **Taints** live on nodes and repel Pods unless a Pod carries a matching
+    **toleration**.
+
+    A taint has three fields: `key`, `value`, and `effect`:
+    - `NoSchedule`: blocks new Pods without a matching toleration (existing Pods stay).
+    - `NoExecute`: blocks new Pods *and* evicts running Pods without a matching toleration.
+    - `PreferNoSchedule`: a soft preference only; it does **not** hard-block scheduling.
+
+    A Pod can be scheduled onto a tainted node only when **every** `NoSchedule` and
+    `NoExecute` taint on that node is matched by at least one toleration on the Pod.
+- id: st02
+  type: predict
+  title: Check a single taint against a toleration
+  code: |
+    taint = {"key": "dedicated", "value": "gpu", "effect": "NoSchedule"}
+    tol = {"key": "dedicated", "operator": "Equal", "value": "gpu", "effect": "NoSchedule"}
+    effect_ok = tol["effect"] == "" or tol["effect"] == taint["effect"]
+    key_ok = tol["key"] == taint["key"] and tol["value"] == taint["value"]
+    print(effect_ok and key_ok)
+  choices:
+  - text: 'True'
+    why: "Both key/value (dedicated=gpu) and effect (NoSchedule) match exactly."
+  - text: 'False'
+    why: "All fields match, so the toleration allows scheduling on the tainted node."
+  - text: NoSchedule
+    why: "print outputs the boolean result of `effect_ok and key_ok`, not the effect string."
+  - text: gpu
+    why: "The expression compares fields with `==` and prints True or False."
+  answer: 0
+- id: st03
+  type: try
+  title: Make the Pod tolerate the gpu taint
+  task: "Change tol_value from \"cpu\" to \"gpu\" so the script prints True."
+  starter: |
+    taint_value = "gpu"
+    tol_value = "cpu"
+    print(taint_value == tol_value)
+  check:
+    stdout_line: 'True'
+- id: st04
+  type: read
+  title: Wildcard matching with Exists and empty fields
+  body: |
+    Toleration matching has two powerful wildcard rules from the official Kubernetes specification:
+
+    1. **`operator == "Exists"`**: ignores `value` completely. Any value on the taint matches
+       as long as `key` matches.
+    2. **Empty `key` with `operator == "Exists"`**: matches **all** taint keys on the node
+       (commonly used by critical system DaemonSets).
+    3. **Empty `effect` (`""`)**: matches **all** taint effects (`NoSchedule`, `NoExecute`,
+       and `PreferNoSchedule`).
+
+    Remember: a toleration **permits** scheduling onto a tainted node; it does **not** force
+    the Pod onto that node. And remember that `PreferNoSchedule` taints are ignored by hard
+    scheduling checks.
+- id: st05
+  type: predict
+  title: Trace wildcard toleration matching
+  code: |
+    def matches(taint, tol):
+        if tol["effect"] != "" and tol["effect"] != taint["effect"]:
+            return False
+        if tol["operator"] == "Exists":
+            return tol["key"] == "" or tol["key"] == taint["key"]
+        return tol["key"] == taint["key"] and tol["value"] == taint["value"]
+
+    taint = {"key": "maintenance", "value": "true", "effect": "NoExecute"}
+    tol = {"key": "", "operator": "Exists", "value": "", "effect": ""}
+    print(matches(taint, tol))
+  choices:
+  - text: 'False'
+    why: "Empty key with Exists matches every key, and empty effect matches every effect."
+  - text: 'True'
+    why: "The catch-all toleration (empty key, Exists, empty effect) matches any taint including NoExecute."
+  - text: None
+    why: "matches returns a boolean True or False."
+  - text: NoExecute
+    why: "print outputs the boolean return value of matches()."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Assemble a PDB eviction check
+  task: "Put the lines in order so the script prints True when evicting 1 of 4 ready Pods keeps at least 3 available."
+  lines:
+  - ready_pods = 4
+  - min_available = 3
+  - evicting_count = 1
+  - "remaining = ready_pods - evicting_count"
+  - "allowed = remaining >= min_available"
+  - print(allowed)
+  expected_stdout: |
+    True
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+    - 5
+- id: st07
+  type: fix
+  title: Fix the taint effect filter
+  task: "Fix needs_match so PreferNoSchedule does not block scheduling, while NoSchedule and NoExecute both require a matching toleration."
+  starter: |
+    def needs_match(taint):
+        return taint["effect"] in ("NoSchedule", "NoExecute", "PreferNoSchedule")
+  solution: |
+    def needs_match(taint):
+        return taint["effect"] in ("NoSchedule", "NoExecute")
+  tests: |
+    assert needs_match({"key": "k", "value": "v", "effect": "NoSchedule"}) is True
+    assert needs_match({"key": "k", "value": "v", "effect": "NoExecute"}) is True
+    assert needs_match({"key": "k", "value": "v", "effect": "PreferNoSchedule"}) is False
+  hint_levels:
+  - "Review which taint effects are hard scheduling blocks versus soft preferences."
+  - "PreferNoSchedule tells the scheduler to avoid the node if possible, not reject Pods outright."
+  - "Remove \"PreferNoSchedule\" from the tuple in needs_match."
+  explanation: "Only NoSchedule and NoExecute are enforced as hard blocks by our taint check; PreferNoSchedule is a soft hint and must return False."
+- id: st08
+  type: read
+  title: Protecting availability during drain with PodDisruptionBudgets
+  body: |
+    Before rebooting or upgrading a worker node, operators follow a three-step dance:
+    1. **`cordon`**: mark the node unschedulable so no *new* Pods land on it.
+    2. **`drain`**: evict existing Pods gracefully so replacement Pods start elsewhere.
+    3. **`uncordon`**: mark the node schedulable again after upgrades and checks succeed.
+
+    During `drain`, Kubernetes respects each workload's **PodDisruptionBudget (PDB)**.
+    If a service has `ready_pods` healthy replicas and requires at least `min_available`
+    replicas online, evicting `evicting_count` Pods is allowed only when:
+    `ready_pods - evicting_count >= min_available`.
+    If eviction would drop below `min_available`, `drain` pauses instead of causing an outage.
+- id: st09
+  type: predict
+  title: Boundary check on PDB eviction
+  code: |
+    def can_evict(ready_pods, min_available, evicting_count):
+        return ready_pods - evicting_count >= min_available
+
+    print(can_evict(3, 2, 1), can_evict(3, 2, 2))
+  choices:
+  - text: True True
+    why: "Evicting 2 from 3 leaves only 1 ready Pod, which is below min_available=2."
+  - text: True False
+    why: "3 - 1 = 2 (>= 2) is allowed, whereas 3 - 2 = 1 (< 2) violates the PDB."
+  - text: False True
+    why: "Check the two calls in order: evicting 1 leaves 2, while evicting 2 leaves 1."
+  - text: False False
+    why: "Exact equality (remaining == min_available) is still permitted by >=."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement can_schedule_with_taints
+  exercise: exercises/practice.py
+  function: can_schedule_with_taints
+  test_class: CanScheduleWithTaints
+  hint_levels:
+  - "Filter node_taints to only those with effect in (\"NoSchedule\", \"NoExecute\")."
+  - "For each blocking taint, check whether at least one toleration matches both effect (tol_effect == \"\" or equal) and key/value (Exists vs Equal)."
+  - "With operator == \"Exists\", ignore value and match if tol_key == \"\" or tol_key == taint[\"key\"]. Return True only if all blocking taints match."
+- id: st11
+  type: read
+  title: Safe one-by-one rolling node upgrades with acceptance gates
+  body: |
+    Upgrading every worker node at once is a fast way to take down production. Instead,
+    production teams run a **rolling node upgrade** one node at a time:
+
+    `cordon` -> `drain` -> `upgrade` -> `acceptance gate` -> `uncordon`
+
+    After each node finishes upgrading, an **acceptance gate** verifies critical signals
+    (for example: kubelet Ready, system DaemonSets healthy, sample Pod passes readiness probes,
+    and no unexpected error spikes).
+    - If the gate **passes**, the node is uncordoned and added to `upgraded`, and the loop
+      moves to the next node.
+    - If the gate **fails**, the rollout **halts immediately**: the failed node stays cordoned
+      as `failed_node`, and every remaining node is recorded in `untouched`.
+- id: st12
+  type: predict
+  title: Trace a rolling upgrade that halts mid-cluster
+  code: |
+    nodes = ["node-a", "node-b", "node-c", "node-d"]
+    gates = {"node-a": True, "node-b": False, "node-c": True, "node-d": True}
+    upgraded = []
+    failed_node = None
+    untouched = []
+    for i, node in enumerate(nodes):
+        if gates.get(node, False):
+            upgraded.append(node)
+        else:
+            failed_node = node
+            untouched = nodes[i + 1:]
+            break
+    print(upgraded, failed_node, untouched)
+  choices:
+  - text: "['node-a', 'node-c', 'node-d'] node-b []"
+    why: "break stops the loop on the first failure so node-c and node-d are never touched."
+  - text: "['node-a'] node-b ['node-c', 'node-d']"
+    why: "node-a passes, node-b fails and halts the rollout, leaving node-c and node-d untouched."
+  - text: "['node-a', 'node-b'] None ['node-c', 'node-d']"
+    why: "node-b failed its gate, so it is recorded in failed_node rather than upgraded."
+  - text: "[] node-b ['node-a', 'node-c', 'node-d']"
+    why: "node-a ran first and passed its gate before node-b was processed."
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the rolling upgrade halt condition
+  task: "Fix plan_upgrade so it stops immediately on the first failed gate and leaves later nodes untouched."
+  starter: |
+    def plan_upgrade(nodes, gate_results):
+        upgraded = []
+        failed_node = None
+        untouched = []
+        for idx, node in enumerate(nodes):
+            if gate_results.get(node, False):
+                upgraded.append(node)
+            else:
+                failed_node = node
+                untouched = list(nodes[idx + 1:])
+        return {"upgraded": upgraded, "failed_node": failed_node, "untouched": untouched}
+  solution: |
+    def plan_upgrade(nodes, gate_results):
+        upgraded = []
+        failed_node = None
+        untouched = []
+        for idx, node in enumerate(nodes):
+            if gate_results.get(node, False):
+                upgraded.append(node)
+            else:
+                failed_node = node
+                untouched = list(nodes[idx + 1:])
+                break
+        return {"upgraded": upgraded, "failed_node": failed_node, "untouched": untouched}
+  tests: |
+    res = plan_upgrade(["n1", "n2", "n3"], {"n1": True, "n2": False, "n3": True})
+    assert res == {"upgraded": ["n1"], "failed_node": "n2", "untouched": ["n3"]}
+    assert plan_upgrade(["n1", "n2"], {"n1": True, "n2": True}) == {
+        "upgraded": ["n1", "n2"], "failed_node": None, "untouched": []
+    }
+  hint_levels:
+  - "Trace what happens after n2 fails the gate in the starter code."
+  - "Without stopping the loop, n3 is still checked and appended to upgraded even though untouched already includes n3."
+  - "Add `break` right after `untouched = list(nodes[idx + 1:])`."
+  explanation: "A safety gate only protects the rest of the cluster if the loop exits immediately on failure. Adding `break` prevents subsequent nodes from being upgraded or placed in both lists."
+- id: st14
+  type: predict
+  title: Require every blocking taint to match
+  code: |
+    taints = [
+        {"key": "gpu", "value": "true", "effect": "NoSchedule"},
+        {"key": "zone", "value": "a", "effect": "NoExecute"},
+    ]
+    tols = [{"key": "gpu", "operator": "Equal", "value": "true", "effect": "NoSchedule"}]
+
+    def match(taint, tol):
+        if tol["effect"] and tol["effect"] != taint["effect"]:
+            return False
+        if tol["operator"] == "Exists":
+            return tol["key"] == "" or tol["key"] == taint["key"]
+        return tol["key"] == taint["key"] and tol["value"] == taint["value"]
+
+    print(all(any(match(t, tol) for tol in tols) for t in taints))
+  choices:
+  - text: 'True'
+    why: "any() matches the gpu taint, but all() requires the zone NoExecute taint to match too."
+  - text: 'False'
+    why: "Because the zone NoExecute taint has no matching toleration, all() returns False."
+  - text: zone
+    why: "print outputs the boolean returned by all()."
+  - text: gpu
+    why: "The expression evaluates to a boolean, not a taint key."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement can_evict_under_pdb
+  exercise: exercises/practice.py
+  function: can_evict_under_pdb
+  test_class: CanEvictUnderPdb
+  hint_levels:
+  - "Validate all three arguments first: raise ValueError if any of ready_pods, min_available, or evicting_count is less than 0."
+  - "Compute the remaining ready Pods after eviction: ready_pods - evicting_count."
+  - "Return ready_pods - evicting_count >= min_available."
+- id: st16
+  type: try
+  title: Enforce negative-input validation in a PDB check
+  task: "Change ready_pods from 3 to 1 so remaining drops below min_available and prints False."
+  starter: |
+    ready_pods = 3
+    min_available = 2
+    evicting_count = 1
+    print(ready_pods - evicting_count >= min_available)
+  check:
+    stdout_line: 'False'
+- id: st17
+  type: predict
+  title: Upgrade fails on the very first node
+  code: |
+    nodes = ["n1", "n2", "n3"]
+    gates = {"n1": False, "n2": True, "n3": True}
+    upgraded, failed, untouched = [], None, []
+    for i, node in enumerate(nodes):
+        if gates.get(node, False):
+            upgraded.append(node)
+        else:
+            failed = node
+            untouched = nodes[i + 1:]
+            break
+    print(f"u={len(upgraded)} f={failed} rest={len(untouched)}")
+  choices:
+  - text: u=2 f=n1 rest=0
+    why: "The loop breaks on n1 before checking n2 or n3."
+  - text: u=0 f=n1 rest=2
+    why: "n1 fails immediately, so upgraded stays empty and both n2 and n3 remain untouched."
+  - text: u=1 f=n1 rest=2
+    why: "n1 failed its gate, so it is not added to upgraded."
+  - text: u=0 f=None rest=3
+    why: "n1 was attempted and failed, so failed is set to n1 and rest has 2 nodes."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement plan_rolling_node_upgrade
+  exercise: exercises/practice.py
+  function: plan_rolling_node_upgrade
+  test_class: PlanRollingNodeUpgrade
+  hint_levels:
+  - "Initialize upgraded = [], failed_node = None, and untouched = []."
+  - "Iterate with enumerate(nodes); if gate_results.get(node, False) is True, append node to upgraded."
+  - "On the first False (or missing) gate, set failed_node = node, untouched = list(nodes[idx + 1:]), and break immediately."
+- id: st19
+  type: explain
+  title: Explain a safe rolling node upgrade workflow
+  prompt: "Write 3-5 sentences in English. Describe the exact sequence of steps to upgrade a worker node safely (cordon, drain, upgrade, gate, uncordon), how a PodDisruptionBudget protects the service during drain, and why the rollout must stop if an acceptance gate fails."
+  rubric:
+  - "Name the sequence cordon -> drain -> upgrade -> acceptance gate -> uncordon."
+  - "Explain that cordon prevents new Pods while drain gracefully evicts existing Pods."
+  - "Explain that a PodDisruptionBudget keeps at least minAvailable Pods running so drain does not cause an outage."
+  - "Explain that halting on the first failed gate limits blast radius by keeping the failed node cordoned and remaining nodes untouched."
+  model_answer: "To upgrade a worker node safely, operators first cordon the node to block new Pods, then drain it to gracefully evict existing Pods onto healthy nodes. During drain, a PodDisruptionBudget ensures that ready replicas never fall below minAvailable, pausing eviction if needed to prevent an outage. After upgrading the node, an acceptance gate verifies that the node and workloads are healthy before uncordoning it back into service. If the gate fails, the rollout stops immediately with the failed node left cordoned and all remaining nodes untouched so a single bad upgrade cannot take down the entire cluster."
+- id: st20
+  type: terminal
+  title: "Hands-on: Simulate taints, PDB eviction, and rolling node upgrades"
+  guide: handson.md
+  check: "Verify that you ran the Python simulator for taints, PDB checks, and rolling upgrades (plus optional kind/kubectl taint & drain commands) and completed the break-and-observe section."
+- id: st21
+  type: boss
+  title: "Unit challenge: Node Operations and Safe Rolling Upgrades"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

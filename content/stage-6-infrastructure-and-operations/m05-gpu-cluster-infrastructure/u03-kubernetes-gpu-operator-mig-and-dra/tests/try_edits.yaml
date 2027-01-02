@@ -1,0 +1,4 @@
+- find: 'gpu_request = 4'
+  replace: 'gpu_request = 2'
+- find: 'total_slices = 4'
+  replace: 'total_slices = 7'

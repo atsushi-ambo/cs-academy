@@ -1,0 +1,444 @@
+unit: s6.m03.u00
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Declarative control instead of manual checklists
+  body: |
+    Running one container by hand is easy; keeping fifty containers healthy across multiple
+    servers during restarts, traffic spikes, and crashes is hard. **Kubernetes** solves this by
+    letting operators declare the **desired state** ("run 3 copies of this web app") instead of
+    issuing fragile one-off shell scripts.
+
+    A cluster splits responsibilities between two halves:
+    - The **control plane** acts as the brain: the **API server** receives requests, **etcd**
+      stores cluster state, the **scheduler** picks nodes for new Pods, and the **controller
+      manager** runs **reconciliation loops**.
+    - Each **worker node** runs the workloads: **kubelet** talks to the API server, the
+      **container runtime** starts containers, and **kube-proxy** maintains network routing rules.
+
+    Whenever **actual state** drifts from **desired state**, controllers compute the smallest
+    action needed to close the gap.
+- id: st02
+  type: predict
+  title: Compute the replica gap
+  code: |
+    desired = 4
+    statuses = ["Running", "Pending", "Failed", "Terminating", "Running"]
+    active = sum(1 for s in statuses if s in ("Running", "Pending"))
+    print(f"active={active} create={max(0, desired - active)}")
+  choices:
+  - text: active=3 create=1
+    why: "Only Running (2) and Pending (1) count as active; Failed and Terminating are ignored, so 4 - 3 = 1 Pod must be created."
+  - text: active=2 create=2
+    why: "Pending Pods are already on their way up and count as active so the controller does not over-create."
+  - text: active=5 create=0
+    why: "Failed and Terminating Pods are no longer healthy or starting, so they do not count toward desired replicas."
+  - text: active=4 create=0
+    why: "Terminating Pods are shutting down and excluded from the active count."
+  answer: 0
+- id: st03
+  type: try
+  title: Scale a Deployment target from 2 to 5
+  task: "Change desired from 2 to 5 so the reconciliation summary prints create=3."
+  starter: |
+    desired = 2
+    active = 2
+    diff = desired - active
+    print(f"create={max(0, diff)}")
+  check:
+    stdout_line: create=3
+- id: st04
+  type: read
+  title: How controllers choose which excess Pods to delete
+  body: |
+    When you scale *down* (for example from 5 replicas to 3), **actual state** exceeds
+    **desired state**. Deleting arbitrary Pods could kill healthy traffic-serving instances
+    while leaving stuck `Pending` Pods alive.
+
+    Controllers therefore prioritize deletion deterministically:
+    1. Only active Pods (`Running` or `Pending`) count toward the target.
+    2. `Pending` Pods are deleted before `Running` Pods so live capacity stays intact.
+    3. Within the same status group, this unit's rule deletes the lexicographically largest
+       `name` first (a predictable tie-breaker for testing and debugging).
+
+    Notice the same principle applies in production Kubernetes: ReplicaSet deletion cost and
+    readiness/phase checks protect serving Pods whenever possible.
+- id: st05
+  type: predict
+  title: Trace scale-down deletion priority
+  code: |
+    pods = [
+        {"name": "api-a", "status": "Running"},
+        {"name": "api-c", "status": "Running"},
+        {"name": "api-b", "status": "Pending"},
+        {"name": "api-z", "status": "Failed"},
+    ]
+    active = [p for p in pods if p["status"] in ("Running", "Pending")]
+    ordered = sorted(
+        sorted(active, key=lambda p: p["name"], reverse=True),
+        key=lambda p: 0 if p["status"] == "Pending" else 1,
+    )
+    print([p["name"] for p in ordered[:2]])
+  choices:
+  - text: "['api-z', 'api-c']"
+    why: "api-z has status Failed, so it is filtered out before sorting."
+  - text: "['api-c', 'api-b']"
+    why: "Status priority runs after name sorting, putting Pending (api-b) ahead of Running (api-c)."
+  - text: "['api-b', 'api-c']"
+    why: "Python's sorted() is stable: api-b (Pending) comes first, followed by the largest Running name api-c."
+  - text: "['api-b', 'api-a']"
+    why: "Within Running Pods, reverse=True selects api-c before api-a."
+  answer: 2
+- id: st06
+  type: parsons
+  title: Build a reconciliation action line
+  task: "Arrange the lines so the script counts active Pods and prints create=2."
+  lines:
+  - pods = ["Running", "Failed", "Terminating"]
+  - desired = 3
+  - active = 0
+  - "for status in pods:"
+  - "    if status in (\"Running\", \"Pending\"):"
+  - "        active += 1"
+  - "print(f\"create={max(0, desired - active)}\")"
+  expected_stdout: |
+    create=2
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 2
+    - 0
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix the active Pod filter in reconciliation
+  task: "Fix the bug so only Running and Pending Pods count as active, and negative desired raises ValueError."
+  starter: |
+    def count_to_create(desired, pods):
+        if desired < 0:
+            raise ValueError("desired must be non-negative")
+        active = 0
+        for pod in pods:
+            if pod["status"] in ("Running", "Pending", "Terminating"):
+                active += 1
+        return max(0, desired - active)
+  solution: |
+    def count_to_create(desired, pods):
+        if desired < 0:
+            raise ValueError("desired must be non-negative")
+        active = 0
+        for pod in pods:
+            if pod["status"] in ("Running", "Pending"):
+                active += 1
+        return max(0, desired - active)
+  tests: |
+    assert count_to_create(3, [{"name": "a", "status": "Running"}, {"name": "b", "status": "Terminating"}]) == 2
+    assert count_to_create(2, [{"name": "a", "status": "Running"}, {"name": "b", "status": "Pending"}]) == 0
+    try:
+        count_to_create(-1, [])
+        raise AssertionError("Expected ValueError")
+    except ValueError:
+        pass
+  hint_levels:
+  - "Check which Pod lifecycle statuses are considered active."
+  - "A Terminating Pod is shutting down, so it must not prevent creating a replacement."
+  - "Remove \"Terminating\" from the tuple in the if condition."
+  explanation: "Counting Terminating Pods as active delays replacement until shutdown finishes. Filtering strictly to (\"Running\", \"Pending\") triggers the needed creation right away."
+- id: st08
+  type: read
+  title: "Inside the scheduler: filter, then score"
+  body: |
+    When a new Pod is created, it sits in `Pending` with no node assigned until the
+    **scheduler** runs two classic phases:
+
+    1. **Filtering**: Drop every node that cannot run the Pod — nodes with `ready=False`,
+       or nodes whose `free_cpu` or `free_mem_gb` is smaller than the Pod's request.
+    2. **Scoring**: Rank the surviving candidate nodes. In this unit, we pick the node with
+       the largest remaining headroom `(free_cpu - cpu, free_mem_gb - mem_gb)` (a least-loaded
+       spread strategy), breaking exact ties by the lexicographically smallest node `name`.
+
+    If no node survives filtering, the scheduler returns `None` and the Pod stays `Pending`
+    waiting for capacity or manual intervention.
+- id: st09
+  type: predict
+  title: Trace filter and score tie-breaking
+  code: |
+    nodes = [
+        {"name": "n2", "ready": True, "free_cpu": 4, "free_mem_gb": 8},
+        {"name": "n1", "ready": False, "free_cpu": 8, "free_mem_gb": 16},
+        {"name": "n3", "ready": True, "free_cpu": 4, "free_mem_gb": 12},
+    ]
+    req = {"cpu": 2, "mem_gb": 4}
+    ok = [n for n in nodes if n["ready"] and n["free_cpu"] >= req["cpu"] and n["free_mem_gb"] >= req["mem_gb"]]
+    best = min(ok, key=lambda n: (-(n["free_cpu"] - req["cpu"]), -(n["free_mem_gb"] - req["mem_gb"]), n["name"]))
+    print(best["name"])
+  choices:
+  - text: n1
+    why: "n1 has the most CPU and memory, but ready is False so filtering eliminates it first."
+  - text: n2
+    why: "n2 ties n3 on remaining CPU (2), but n3 has more remaining memory (8 GB vs 4 GB)."
+  - text: n3
+    why: "n1 is NotReady; between n2 and n3, both leave 2 CPU, and n3 leaves 8 GB memory vs n2's 4 GB."
+  - text: None
+    why: "Both n2 and n3 are ready and satisfy the request."
+  answer: 2
+- id: st10
+  type: code
+  title: Implement reconcile_replicas
+  exercise: exercises/practice.py
+  function: reconcile_replicas
+  test_class: ReconcileReplicas
+  hint_levels:
+  - "Validate desired < 0 with ValueError, then filter pods to those whose status is \"Running\" or \"Pending\"."
+  - "If active_count < desired, return {\"create\": desired - active_count, \"delete\": []}; if equal, return {\"create\": 0, \"delete\": []}."
+  - "For scale-down, sort active pods by name descending first, then stably sort by 0 if status == \"Pending\" else 1, and slice the first active_count - desired names."
+- id: st11
+  type: read
+  title: Reading Pod states like an on-call engineer
+  body: |
+    When a workload breaks, operators inspect Pod status fields from the earliest stage of the
+    lifecycle to the latest so they fix the **root cause**, not a symptom:
+
+    1. **Unscheduled (`scheduled=False`)** -> `Pending`: the scheduler has not bound the Pod yet.
+    2. **Image pull failure (`waiting_reason` in `ImagePullBackOff`/`ErrImagePull`)** ->
+       `ImagePullBackOff`: check image tag, registry access, or pull secrets.
+    3. **Out-of-memory kill (`oom_killed=True` or `exit_code == 137`)** -> `OOMKilled`:
+       Linux killed the container (128 + SIGKILL 9 = 137) for exceeding its memory limit.
+    4. **Repeated crash (`waiting_reason == "CrashLoopBackOff"` or non-zero `exit_code`)** ->
+       `CrashLoopBackOff`: inspect application logs from the previous container run.
+    5. **Passing checks (`ready=True`)** -> `Healthy`.
+- id: st12
+  type: predict
+  title: Diagnose OOMKilled vs CrashLoopBackOff
+  code: |
+    def diagnose(status):
+        if not status["scheduled"]:
+            return "Pending"
+        if status["waiting_reason"] in ("ImagePullBackOff", "ErrImagePull"):
+            return "ImagePullBackOff"
+        if status["oom_killed"] or status["exit_code"] == 137:
+            return "OOMKilled"
+        if status["waiting_reason"] == "CrashLoopBackOff" or (
+            status["exit_code"] is not None and status["exit_code"] != 0
+        ):
+            return "CrashLoopBackOff"
+        if status["ready"]:
+            return "Healthy"
+        return "Pending"
+
+    print(diagnose({
+        "scheduled": True,
+        "waiting_reason": "CrashLoopBackOff",
+        "oom_killed": False,
+        "exit_code": 137,
+        "ready": False,
+    }))
+  choices:
+  - text: CrashLoopBackOff
+    why: "exit_code == 137 is checked before CrashLoopBackOff so the OOM root cause is reported."
+  - text: OOMKilled
+    why: "Even though waiting_reason is CrashLoopBackOff, exit_code 137 indicates SIGKILL from OOM."
+  - text: Pending
+    why: "scheduled is True, so the function moves past the first check."
+  - text: Healthy
+    why: "ready is False and exit_code is 137."
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the scheduler readiness check
+  task: "Fix pick_node so unready nodes are never selected even if they have more free CPU."
+  starter: |
+    def pick_node(nodes, pod_req):
+        candidates = [
+            n for n in nodes
+            if n["free_cpu"] >= pod_req["cpu"] and n["free_mem_gb"] >= pod_req["mem_gb"]
+        ]
+        if not candidates:
+            return None
+        best = min(
+            candidates,
+            key=lambda n: (
+                -(n["free_cpu"] - pod_req["cpu"]),
+                -(n["free_mem_gb"] - pod_req["mem_gb"]),
+                n["name"],
+            ),
+        )
+        return best["name"]
+  solution: |
+    def pick_node(nodes, pod_req):
+        candidates = [
+            n for n in nodes
+            if n["ready"]
+            and n["free_cpu"] >= pod_req["cpu"]
+            and n["free_mem_gb"] >= pod_req["mem_gb"]
+        ]
+        if not candidates:
+            return None
+        best = min(
+            candidates,
+            key=lambda n: (
+                -(n["free_cpu"] - pod_req["cpu"]),
+                -(n["free_mem_gb"] - pod_req["mem_gb"]),
+                n["name"],
+            ),
+        )
+        return best["name"]
+  tests: |
+    nodes = [
+        {"name": "node-a", "ready": False, "free_cpu": 16, "free_mem_gb": 64},
+        {"name": "node-b", "ready": True, "free_cpu": 4, "free_mem_gb": 8},
+    ]
+    assert pick_node(nodes, {"cpu": 2, "mem_gb": 4}) == "node-b"
+    assert pick_node(nodes[:1], {"cpu": 2, "mem_gb": 4}) is None
+  hint_levels:
+  - "Compare the filtering condition against the node dictionary fields."
+  - "The candidate list checks CPU and memory, but ignores whether the node is ready."
+  - "Add `n[\"ready\"] and` inside the list comprehension filter."
+  explanation: "Scheduling onto a NotReady node leaves Pods stranded. Checking `n[\"ready\"]` during filtering ensures only healthy worker nodes participate in scoring."
+- id: st14
+  type: predict
+  title: Tie-break identical candidate nodes
+  code: |
+    nodes = [
+        {"name": "worker-b", "ready": True, "free_cpu": 6, "free_mem_gb": 16},
+        {"name": "worker-a", "ready": True, "free_cpu": 6, "free_mem_gb": 16},
+    ]
+    req = {"cpu": 2, "mem_gb": 4}
+    best = min(nodes, key=lambda n: (-(n["free_cpu"] - req["cpu"]), -(n["free_mem_gb"] - req["mem_gb"]), n["name"]))
+    print(best["name"])
+  choices:
+  - text: worker-b
+    why: "When remaining CPU and memory tie, the smallest name wins alphabetically, not the first item."
+  - text: worker-a
+    why: "Both leave (4, 12); comparing \"worker-a\" < \"worker-b\" selects worker-a."
+  - text: "['worker-a', 'worker-b']"
+    why: "min() returns a single node dictionary, and print outputs its name string."
+  - text: None
+    why: "Both nodes satisfy the request and are ready."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement schedule_pod
+  exercise: exercises/practice.py
+  function: schedule_pod
+  test_class: SchedulePod
+  hint_levels:
+  - "Filter nodes where ready is True, free_cpu >= pod_req[\"cpu\"], and free_mem_gb >= pod_req[\"mem_gb\"]."
+  - "If the filtered candidate list is empty, return None."
+  - "Use min(candidates, key=lambda n: (-(n[\"free_cpu\"] - req_cpu), -(n[\"free_mem_gb\"] - req_mem), n[\"name\"]))[\"name\"]."
+- id: st16
+  type: try
+  title: Trigger the ImagePullBackOff diagnostic branch
+  task: "Change waiting_reason from None to \"ImagePullBackOff\" so the script prints ImagePullBackOff."
+  starter: |
+    scheduled = True
+    waiting_reason = None
+    if not scheduled:
+        print("Pending")
+    elif waiting_reason in ("ImagePullBackOff", "ErrImagePull"):
+        print("ImagePullBackOff")
+    else:
+        print("Healthy")
+  check:
+    stdout_line: ImagePullBackOff
+- id: st17
+  type: predict
+  title: Scheduled but not yet ready
+  code: |
+    status = {
+        "scheduled": True,
+        "waiting_reason": None,
+        "oom_killed": False,
+        "exit_code": 0,
+        "ready": False,
+    }
+    if not status["scheduled"]:
+        result = "Pending"
+    elif status["waiting_reason"] in ("ImagePullBackOff", "ErrImagePull"):
+        result = "ImagePullBackOff"
+    elif status["oom_killed"] or status["exit_code"] == 137:
+        result = "OOMKilled"
+    elif status["waiting_reason"] == "CrashLoopBackOff" or (
+        status["exit_code"] is not None and status["exit_code"] != 0
+    ):
+        result = "CrashLoopBackOff"
+    elif status["ready"]:
+        result = "Healthy"
+    else:
+        result = "Pending"
+    print(result)
+  choices:
+  - text: Healthy
+    why: "ready is False, so the Pod is not ready to serve traffic yet."
+  - text: CrashLoopBackOff
+    why: "exit_code is 0, which is not a failure code."
+  - text: OOMKilled
+    why: "oom_killed is False and exit_code is 0, not 137."
+  - text: Pending
+    why: "With no failure signal and ready still False, the fallback state is Pending."
+  answer: 3
+- id: st18
+  type: code
+  title: Implement diagnose_pod_state
+  exercise: exercises/practice.py
+  function: diagnose_pod_state
+  test_class: DiagnosePodState
+  hint_levels:
+  - "Check scheduled first: if not status.get(\"scheduled\"), return \"Pending\"."
+  - "Check waiting_reason for ImagePullBackOff/ErrImagePull, then check oom_killed or exit_code == 137 for OOMKilled."
+  - "Next return CrashLoopBackOff for waiting_reason == \"CrashLoopBackOff\" or non-zero exit_code; return \"Healthy\" if ready is True, else \"Pending\"."
+- id: st19
+  type: explain
+  title: Explain the control plane and reconciliation loop
+  prompt: "Write 3-5 sentences in English. Explain how the API server, etcd, scheduler, controller manager, and kubelet cooperate when you declare desired replicas = 3 and one Pod crashes."
+  rubric:
+  - "Identify the API server as the central entry point and etcd as the persistent store of desired/actual state."
+  - "Explain that the controller manager detects the gap between actual and desired replicas and requests a replacement Pod."
+  - "Explain that the scheduler assigns the new Pod to an eligible worker node."
+  - "Explain that kubelet on the chosen worker node pulls/starts the container via the container runtime and reports status back."
+  model_answer: "When you declare desired replicas = 3, the API server validates the request and stores it in etcd. If one Pod crashes, the controller manager notices in its reconciliation loop that active Pods dropped below 3 and creates a replacement Pod object via the API server. The scheduler filters ready worker nodes with enough free CPU and memory, scores them, and binds the new Pod to the best node. Finally, kubelet on that node instructs the container runtime to start the container and reports the updated status back to the API server."
+- id: st20
+  type: terminal
+  title: "Hands-on: Inspect control plane, reconciliation, and Pod states"
+  guide: handson.md
+  check: "Verify that you ran the Python simulator for reconciliation, scheduling, and diagnosis (plus optional kind/kubectl checks) and completed the break-and-observe section."
+- id: st21
+  type: boss
+  title: "Unit challenge: Kubernetes Architecture and Reconciliation"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

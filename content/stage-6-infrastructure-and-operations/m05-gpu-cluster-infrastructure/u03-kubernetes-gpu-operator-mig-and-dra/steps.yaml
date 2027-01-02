@@ -1,0 +1,400 @@
+unit: s6.m05.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: How Kubernetes discovers and schedules GPUs
+  body: |
+    Out of the box, Kubernetes knows how to count CPU and memory, not GPUs.
+    To schedule GPUs, each GPU node runs a **Device Plugin** DaemonSet that registers
+    with the local `kubelet` over a Unix socket and advertises **extended resources**
+    such as `nvidia.com/gpu: 8`.
+
+    Extended resources are always **whole integers** (`limits` equals `requests`) and
+    cannot be overcommitted by default. When a Pod asks for `nvidia.com/gpu: 2`,
+    `kube-scheduler` runs a filter cascade:
+    1. Node must be `Ready`.
+    2. Node labels must satisfy the Pod's `nodeSelector`.
+    3. Pod `tolerations` must match every `NoSchedule` taint on the node.
+    4. Node must have enough free GPUs: `allocatable_gpus - allocated_gpus >= gpu_request`.
+- id: st02
+  type: predict
+  title: Count free GPUs on a worker node
+  code: |
+    node = {"allocatable_gpus": 8, "allocated_gpus": 5}
+    gpu_request = 4
+    free = node["allocatable_gpus"] - node["allocated_gpus"]
+    print(f"{free} {free >= gpu_request}")
+  choices:
+  - text: 3 False
+    why: "8 - 5 = 3 free GPUs, which is less than the request of 4, so the node cannot fit the pod."
+  - text: 3 True
+    why: "3 is not greater than or equal to 4."
+  - text: 5 False
+    why: "allocated_gpus (5) is already in use; free GPUs are allocatable minus allocated (3)."
+  - text: 8 True
+    why: "You must subtract allocated_gpus before comparing against gpu_request."
+  answer: 0
+- id: st03
+  type: try
+  title: Adjust gpu_request so the pod fits
+  task: "Change gpu_request from 4 to 2 so the free GPU check prints Scheduled."
+  starter: |
+    allocatable_gpus = 8
+    allocated_gpus = 5
+    gpu_request = 4
+    free = allocatable_gpus - allocated_gpus
+    print("Scheduled" if free >= gpu_request else "InsufficientGPU")
+  check:
+    stdout_line: Scheduled
+- id: st04
+  type: read
+  title: NVIDIA GPU Operator automates the node stack
+  body: |
+    Manually installing drivers, container runtimes, plugins, and metrics exporters
+    across hundreds of nodes drifts quickly. The **NVIDIA GPU Operator** bundles them
+    as Kubernetes-managed DaemonSets:
+
+    - **NVIDIA Driver** (optional if pre-installed on host OS)
+    - **Container Toolkit** (exposes GPU devices into container namespaces)
+    - **Device Plugin** (advertises `nvidia.com/gpu` and optional time-sliced replicas)
+    - **GPU Feature Discovery (GFD)** (labels nodes with model, VRAM, MIG capability)
+    - **MIG Manager** (reconfigures **MIG** profiles declaratively via ConfigMaps/labels)
+    - **DCGM Exporter** (publishes temperature, utilization, XID, and ECC metrics)
+- id: st05
+  type: predict
+  title: Trace label matching before taint checks
+  code: |
+    labels = {"gpu.model": "a100", "zone": "az-1"}
+    selector = {"gpu.model": "h100"}
+    matched = all(labels.get(k) == v for k, v in selector.items())
+    print("LabelOK" if matched else "LabelMismatch")
+  choices:
+  - text: LabelOK
+    why: "labels.get('gpu.model') is 'a100', which does not equal 'h100'."
+  - text: LabelMismatch
+    why: "Because the node selector requires 'h100' and the node has 'a100', all(...) evaluates to False."
+  - text: "True"
+    why: "The print statement outputs either 'LabelOK' or 'LabelMismatch', not a boolean."
+  - text: "False"
+    why: "The ternary expression chooses 'LabelMismatch' when matched is False."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Order the Pending pod triage cascade
+  task: "Arrange the checks in the exact order: Ready -> Label -> Taint -> GPU capacity -> Scheduled."
+  lines:
+  - 'nodes = [{"ready": True, "label_ok": True, "taint_ok": True, "free": 1}]'
+  - req = 2
+  - ready = [n for n in nodes if n["ready"]]
+  - 'if not ready: print("NoReadyNodes")'
+  - 'elif not any(n["label_ok"] for n in ready): print("LabelMismatch")'
+  - 'elif not any(n["taint_ok"] for n in ready if n["label_ok"]): print("TaintMismatch")'
+  - 'elif not any(n["free"] >= req for n in ready if n["label_ok"] and n["taint_ok"]): print("InsufficientGPU")'
+  - 'else: print("Scheduled")'
+  expected_stdout: |
+    InsufficientGPU
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+- id: st07
+  type: fix
+  title: Fix the Pending pod cascade order and capacity check
+  task: "Return the exact Pending reason using cascade order: NoReadyNodes -> LabelMismatch -> TaintMismatch -> InsufficientGPU -> Scheduled. Currently the starter ignores allocated_gpus and checks capacity before taints."
+  starter: |
+    def diagnose_simple(nodes, gpu_request, required_label):
+        ready = [n for n in nodes if n["ready"]]
+        if not ready:
+            return "NoReadyNodes"
+        labeled = [n for n in ready if n["labels"].get("tier") == required_label]
+        if not labeled:
+            return "LabelMismatch"
+        cap = [n for n in labeled if n["allocatable_gpus"] >= gpu_request]
+        if not cap:
+            return "InsufficientGPU"
+        untainted = [n for n in cap if not n["tainted"]]
+        if not untainted:
+            return "TaintMismatch"
+        return "Scheduled"
+  solution: |
+    def diagnose_simple(nodes, gpu_request, required_label):
+        ready = [n for n in nodes if n["ready"]]
+        if not ready:
+            return "NoReadyNodes"
+        labeled = [n for n in ready if n["labels"].get("tier") == required_label]
+        if not labeled:
+            return "LabelMismatch"
+        untainted = [n for n in labeled if not n["tainted"]]
+        if not untainted:
+            return "TaintMismatch"
+        cap = [n for n in untainted if n["allocatable_gpus"] - n["allocated_gpus"] >= gpu_request]
+        if not cap:
+            return "InsufficientGPU"
+        return "Scheduled"
+  tests: |
+    nodes = [
+        {"ready": True, "labels": {"tier": "gpu"}, "tainted": True, "allocatable_gpus": 8, "allocated_gpus": 0},
+        {"ready": True, "labels": {"tier": "gpu"}, "tainted": False, "allocatable_gpus": 8, "allocated_gpus": 6},
+    ]
+    assert diagnose_simple(nodes, 4, "gpu") == "InsufficientGPU"
+    tainted_only = [
+        {"ready": True, "labels": {"tier": "gpu"}, "tainted": True, "allocatable_gpus": 1, "allocated_gpus": 0},
+    ]
+    assert diagnose_simple(tainted_only, 4, "gpu") == "TaintMismatch"
+    assert diagnose_simple([], 1, "gpu") == "NoReadyNodes"
+    assert diagnose_simple(nodes, 1, "cpu") == "LabelMismatch"
+    assert diagnose_simple(nodes, 2, "gpu") == "Scheduled"
+  hint_levels:
+  - "Check the order of the two filters after LabelMismatch: taints must be checked before GPU capacity."
+  - "Compute free GPUs as `n['allocatable_gpus'] - n['allocated_gpus']`, not just `n['allocatable_gpus']`."
+  - "Filter `untainted` from `labeled` first (returning `TaintMismatch` if empty), then filter `cap` from `untainted` using `allocatable_gpus - allocated_gpus >= gpu_request`."
+  explanation: "Checking capacity before taints misreports `TaintMismatch` as `InsufficientGPU` on tainted nodes, and ignoring `allocated_gpus` overestimates free capacity. Filtering `untainted` first and subtracting `allocated_gpus` matches the required scheduler diagnosis cascade."
+- id: st08
+  type: read
+  title: Sharing GPUs — Exclusive, MIG, and Time-Slicing
+  body: |
+    Full GPUs are expensive, so Kubernetes supports three main sharing modes:
+
+    - **Exclusive**: One container owns the whole GPU. Best for **multi-node training**
+      or workloads needing more than 50% of VRAM (maximum throughput and full NVLink/RDMA).
+    - **MIG (Multi-Instance GPU)**: Hardware-level partitioning on supported GPUs into
+      isolated **GPU Instances** (valid slice sizes `1, 2, 3, 4, 7`). Memory bandwidth,
+      cache, and faults are isolated—ideal for **multi-tenant** inference or notebooks.
+    - **Time-Slicing**: Software context switching managed by the Device Plugin. Simple
+      and works on any GPU, but provides **no VRAM isolation** and **no fault isolation**.
+      Best for low-utilization dev/test or trusted small workloads.
+- id: st09
+  type: predict
+  title: Pick the sharing mode for a training job
+  code: |
+    def mode(multi_node, isolate, vram):
+        if multi_node or vram > 0.5:
+            return "exclusive"
+        if isolate:
+            return "mig"
+        return "time-slicing"
+
+    print(mode(True, True, 0.25))
+  choices:
+  - text: mig
+    why: "Even though multi_tenant_isolation is True, multi_node_training takes priority first."
+  - text: time-slicing
+    why: "Time-slicing is only used when multi_node is False, vram <= 0.5, and isolate is False."
+  - text: exclusive
+    why: "The first branch matches whenever multi_node_training is True or vram_fraction > 0.5."
+  - text: error
+    why: "0.25 is a valid VRAM fraction in (0, 1.0], so no error is raised."
+  answer: 2
+- id: st10
+  type: code
+  title: Implement diagnose_gpu_pod_pending
+  exercise: exercises/practice.py
+  function: diagnose_gpu_pod_pending
+  test_class: DiagnoseGpuPodPending
+  hint_levels:
+  - "Filter `nodes` step by step: first `ready`, then all `node_selector` key/value pairs, then tolerations for every `NoSchedule` taint, then `allocatable_gpus - allocated_gpus >= gpu_request`."
+  - "Write a small helper inside `diagnose_gpu_pod_pending` to check whether a single toleration matches a taint: ignore tolerations whose non-empty `effect` differs from `taint['effect']`; for `Exists`, match an empty key or identical key; for `Equal`, match both key and value."
+  - "Return `NoReadyNodes`, `LabelMismatch`, `TaintMismatch`, or `InsufficientGPU` immediately as soon as a filtered list becomes empty; return `Scheduled` if at least one node survives all four filters."
+- id: st11
+  type: read
+  title: Dynamic Resource Allocation (DRA) moves past integers
+  body: |
+    Device Plugin extended resources treat every GPU on a node as an identical integer.
+    That makes it awkward to ask for "a GPU with at least 40 GB VRAM and NVLink enabled,
+    shared cleanly across two containers in the same Pod."
+
+    **Dynamic Resource Allocation (DRA)** solves this with structured Kubernetes objects:
+    - **`DeviceClass`**: defines a category of devices and attribute selectors.
+    - **`ResourceClaim`** / **`ResourceClaimTemplate`**: describes what a Pod requests
+      (memory, driver attributes, sharing mode, exact topology) and stores allocation state.
+    - **Resource Drivers**: advertise structured device slices instead of opaque counters.
+
+    DRA separates *what* a workload needs from *how* a driver provisions it, keeping
+    the scheduler expressive for modern GPU clusters.
+- id: st12
+  type: predict
+  title: Trace sequential MIG slice packing
+  code: |
+    remaining = 7
+    allocated = []
+    rejected = []
+    for wid, need in [("a", 3), ("b", 4), ("c", 1)]:
+        if remaining >= need:
+            allocated.append(wid)
+            remaining -= need
+        else:
+            rejected.append(wid)
+    print(f"{allocated} {rejected} {remaining}")
+  choices:
+  - text: "['a', 'b'] ['c'] 0"
+    why: "3 + 4 = 7 leaves 0 remaining slices, so workload 'c' (needs 1) is rejected."
+  - text: "['a', 'b', 'c'] [] 0"
+    why: "After 'a' (3) and 'b' (4), 0 slices remain, which cannot fit 'c'."
+  - text: "['a'] ['b', 'c'] 4"
+    why: "4 remaining slices is >= 4, so 'b' fits exactly."
+  - text: "['a', 'b'] [] 0"
+    why: "Rejected workloads must be appended to rejected, not dropped silently."
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix the MIG packing boundary and loop continuation
+  task: "Pack workloads sequentially while remaining >= need. Rejected workloads must be recorded without stopping the loop for smaller requests later. Currently the starter uses > and breaks early."
+  starter: |
+    def pack_simple(total_slices, requests):
+        remaining = total_slices
+        allocated = []
+        rejected = []
+        for wid, need in requests:
+            if remaining > need:
+                allocated.append(wid)
+                remaining -= need
+            else:
+                rejected.append(wid)
+                break
+        return {"allocated": allocated, "rejected": rejected, "remaining_slices": remaining}
+  solution: |
+    def pack_simple(total_slices, requests):
+        remaining = total_slices
+        allocated = []
+        rejected = []
+        for wid, need in requests:
+            if remaining >= need:
+                allocated.append(wid)
+                remaining -= need
+            else:
+                rejected.append(wid)
+        return {"allocated": allocated, "rejected": rejected, "remaining_slices": remaining}
+  tests: |
+    assert pack_simple(7, [("a", 4), ("b", 4), ("c", 3)]) == {
+        "allocated": ["a", "c"], "rejected": ["b"], "remaining_slices": 0
+    }
+    assert pack_simple(3, [("x", 3)]) == {
+        "allocated": ["x"], "rejected": [], "remaining_slices": 0
+    }
+    assert pack_simple(2, [("x", 3), ("y", 1)]) == {
+        "allocated": ["y"], "rejected": ["x"], "remaining_slices": 1
+    }
+  hint_levels:
+  - "Test what happens when `remaining` equals `need` (for example 3 slices left and a request needs 3)."
+  - "When request `'b'` is rejected, check whether `'c'` (smaller) is ever examined."
+  - "Change `>` to `>=` and remove the `break` statement in the `else` branch."
+  explanation: "Strict `>` rejects workloads that fit the remaining slices exactly, and `break` stops the allocator from packing smaller workloads that appear later in the queue."
+- id: st14
+  type: predict
+  title: Check toleration matching with Exists and empty effect
+  code: |
+    taint = {"key": "nvidia.com/gpu", "value": "present", "effect": "NoSchedule"}
+    tol = {"key": "nvidia.com/gpu", "operator": "Exists", "value": "", "effect": ""}
+    effect_ok = not tol["effect"] or tol["effect"] == taint["effect"]
+    key_ok = (tol["operator"] == "Exists") and (tol["key"] == "" or tol["key"] == taint["key"])
+    print(effect_ok and key_ok)
+  choices:
+  - text: "False"
+    why: "An empty effect matches all effects, and operator Exists ignores the taint value."
+  - text: "True"
+    why: "Empty effect matches NoSchedule, and Exists matches the identical key regardless of value."
+  - text: "NoSchedule"
+    why: "The expression evaluates `effect_ok and key_ok`, which is a boolean."
+  - text: "Exists"
+    why: "print outputs the boolean result of `effect_ok and key_ok`."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement pack_mig_profiles
+  exercise: exercises/practice.py
+  function: pack_mig_profiles
+  test_class: PackMigProfiles
+  hint_levels:
+  - "Validate inputs first: raise `ValueError` if `total_slices < 0` (or bool/non-int), and for each `(workload_id, need)` verify `need` is an int (not bool) in `{1, 2, 3, 4, 7}`."
+  - "Maintain `remaining = total_slices`, `allocated = []`, and `rejected = []`."
+  - "For each `(workload_id, need)`, if `remaining >= need` append `workload_id` to `allocated` and subtract `need`; else append `workload_id` to `rejected`. Return the dict with keys `allocated`, `rejected`, and `remaining_slices`."
+- id: st16
+  type: try
+  title: Expand MIG slices so all three workloads pack
+  task: "Change total_slices from 4 to 7 so allocated prints ['api', 'batch', 'eval']."
+  starter: |
+    total_slices = 4
+    remaining = total_slices
+    allocated = []
+    for wid, need in [("api", 2), ("batch", 3), ("eval", 2)]:
+        if remaining >= need:
+            allocated.append(wid)
+            remaining -= need
+    print(allocated)
+  check:
+    stdout_line: "['api', 'batch', 'eval']"
+- id: st17
+  type: predict
+  title: Test the VRAM fraction boundary at 0.5
+  code: |
+    def choose(multi_node, isolate, vram):
+        if multi_node or vram > 0.5:
+            return "exclusive"
+        if isolate:
+            return "mig"
+        return "time-slicing"
+
+    print(f"{choose(False, True, 0.5)} {choose(False, True, 0.51)}")
+  choices:
+  - text: mig exclusive
+    why: "0.5 is not strictly greater than 0.5, so it falls through to mig; 0.51 triggers exclusive."
+  - text: exclusive exclusive
+    why: "The rule uses `>`, not `>=`, so 0.5 stays eligible for sharing."
+  - text: mig mig
+    why: "0.51 is greater than 0.5, so it requires exclusive."
+  - text: time-slicing exclusive
+    why: "With multi_tenant_isolation=True, 0.5 selects mig instead of time-slicing."
+  answer: 0
+- id: st18
+  type: code
+  title: Implement recommend_gpu_sharing
+  exercise: exercises/practice.py
+  function: recommend_gpu_sharing
+  test_class: RecommendGpuSharing
+  hint_levels:
+  - "Extract `vram = workload['vram_fraction']` and validate it is a real number (`int` or `float`, not `bool`) with `0 < vram <= 1.0`, otherwise raise `ValueError`."
+  - "Check `if workload['multi_node_training'] or vram > 0.5: return 'exclusive'` first."
+  - "Next check `if workload['multi_tenant_isolation']: return 'mig'`, and otherwise return `'time-slicing'`."
+- id: st19
+  type: explain
+  title: Explain GPU sharing strategies and DRA
+  prompt: "Write 3-5 sentences in English. Compare exclusive GPU, MIG, and time-slicing for Kubernetes workloads, and explain one key limitation of Device Plugin extended resources that Dynamic Resource Allocation (DRA) solves."
+  rubric:
+  - "Explain when to choose exclusive GPU (multi-node training or high VRAM usage > 50%)."
+  - "Contrast MIG (hardware isolation for multi-tenant workloads) with time-slicing (software sharing without memory or fault isolation)."
+  - "State a limitation of Device Plugin extended resources (opaque integer counts) and how DRA improves it (structured parameters / ResourceClaim / DeviceClass)."
+  model_answer: "Exclusive GPU allocation gives a single container the entire device and is best for multi-node training or jobs requiring more than half of VRAM. MIG partitions a supported GPU in hardware so multi-tenant workloads get isolated memory and compute slices, whereas time-slicing shares one GPU in software with no VRAM or fault isolation. Classic Device Plugin extended resources only expose identical integer counts like nvidia.com/gpu, making fine-grained selection hard. Dynamic Resource Allocation (DRA) solves this with ResourceClaim and DeviceClass objects that match structured device attributes and sharing rules."
+- id: st20
+  type: terminal
+  title: "Hands-on: GPU scheduling cascade and DRA exploration"
+  guide: handson.md
+  check: "Verify that you ran the local Python scheduling/MIG simulations, optionally inspected DRA objects with kubectl explain (or kind), and completed the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: GPU on Kubernetes"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

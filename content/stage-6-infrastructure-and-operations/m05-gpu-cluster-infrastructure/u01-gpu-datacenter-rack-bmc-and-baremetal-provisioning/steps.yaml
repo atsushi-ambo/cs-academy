@@ -1,0 +1,332 @@
+unit: s6.m05.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: High-density GPU racks and A/B power redundancy
+  body: |
+    A single GPU compute rack can draw tens to over a hundred kilowatts—far more than a traditional
+    CPU rack. To prevent one upstream breaker trip or PDU failure from taking down the whole rack,
+    datacenters wire two independent electrical feeds: **Feed A** and **Feed B**.
+
+    In a **1+1 (2N) redundant** rack, the total steady-state load must fit inside the *weaker*
+    single feed (`min(feed_a_limit_kw, feed_b_limit_kw)`). Under normal operation both feeds share
+    the load, but during a feed loss the surviving feed carries **100%** of the rack power.
+
+    Keeping a positive **headroom** (`surviving_limit - total_kw >= 0`) avoids tripping the
+    surviving breaker during peak training spikes.
+- id: st02
+  type: predict
+  title: Check surviving single-feed headroom
+  code: |
+    nodes_kw = [10.4, 10.6, 12.0]
+    feed_a = 40.0
+    feed_b = 35.0
+    total = round(sum(nodes_kw), 2)
+    surviving = min(feed_a, feed_b)
+    print(total, surviving >= total, round(surviving - total, 2))
+  choices:
+  - text: '33.0 True 7.0'
+    why: "This uses feed_a (40.0), but losing feed_a leaves only feed_b (35.0)."
+  - text: '33.0 True 2.0'
+    why: "The total is 33.0 kW, the weaker surviving feed is 35.0 kW, and 35.0 - 33.0 = 2.0 kW headroom."
+  - text: '33.0 False -2.0'
+    why: "33.0 kW is less than 35.0 kW, so the surviving feed can carry the full load."
+  - text: '75.0 True 42.0'
+    why: "We take min(feed_a, feed_b) for single-feed loss, not the sum of both feeds."
+  answer: 1
+- id: st03
+  type: try
+  title: Trim rack load to fit a 30 kW surviving feed
+  task: "Change node4 from 10.0 to 6.0 so total rack power is 30.0 kW and survives is True."
+  starter: |
+    node4 = 10.0
+    nodes_kw = [8.0, 8.0, 8.0, node4]
+    total = round(sum(nodes_kw), 2)
+    print(total, total <= 30.0)
+  check:
+    stdout_line: '30.0 True'
+- id: st04
+  type: read
+  title: Direct liquid cooling (DLC) and thermal telemetry
+  body: |
+    Above roughly 30–40 kW per rack, moving enough cold air becomes noisy, power-hungry, and
+    physically impractical. Modern GPU racks use **direct liquid cooling (DLC)**: cold plates sit
+    directly on high-heat GPUs and CPUs, carrying heat into a liquid loop managed by a **Coolant
+    Distribution Unit (CDU)**.
+
+    CDUs monitor four key signals continuously:
+    - **Supply / return coolant temperature** (delta-T reflects removed heat load).
+    - **Differential pressure** (detects pump trouble or clogged manifolds).
+    - **Flow rate** (verifies coolant reaches every compute tray).
+    - **Leak sensors** (triggers automatic valve shutoff and alerts before hardware damage).
+
+    Note that liquid cooling removes most heat, yet air still cools smaller components like NICs,
+    drives, and power shelves.
+- id: st05
+  type: predict
+  title: Flag a thermal supply threshold breach
+  code: |
+    temps_c = {"cdu-01": 31.5, "cdu-02": 36.2, "cdu-03": 34.0}
+    limit_c = 35.0
+    alerts = sorted(name for name, t in temps_c.items() if t > limit_c)
+    print(alerts)
+  choices:
+  - text: "['cdu-01', 'cdu-03']"
+    why: "Both 31.5 and 34.0 are below the 35.0 C threshold."
+  - text: "['cdu-02', 'cdu-03']"
+    why: "The condition is strictly greater than 35.0, so 34.0 does not trigger an alert."
+  - text: "['cdu-02']"
+    why: "Only cdu-02 (36.2 C) exceeds 35.0 C."
+  - text: "cdu-02"
+    why: "print(alerts) outputs the Python list representation, not a bare string."
+  answer: 2
+- id: st06
+  type: parsons
+  title: Build a Redfish chassis power readout
+  task: "Order the lines to parse a simulated Redfish JSON response and print the rack draw in kW."
+  lines:
+  - 'chassis = {"Power": {"ConsumedWatts": 24500}}'
+  - 'watts = chassis["Power"]["ConsumedWatts"]'
+  - 'kw = round(watts / 1000, 2)'
+  - 'print(f"{kw} kW")'
+  expected_stdout: |
+    24.5 kW
+- id: st07
+  type: fix
+  title: Fix the single-feed redundancy check
+  task: "Return True only if total_kw fits within the weaker surviving feed (min of feed_a and feed_b). Currently it adds both feeds together."
+  starter: |
+    def survives_feed_loss(nodes_kw, feed_a, feed_b):
+        total = sum(nodes_kw)
+        limit = feed_a + feed_b
+        return total <= limit
+  solution: |
+    def survives_feed_loss(nodes_kw, feed_a, feed_b):
+        total = sum(nodes_kw)
+        limit = min(feed_a, feed_b)
+        return total <= limit
+  tests: |
+    assert survives_feed_loss([15.0, 15.0], 32.0, 32.0) is True
+    assert survives_feed_loss([20.0, 15.0], 40.0, 30.0) is False
+    assert survives_feed_loss([20.0, 10.0], 30.0, 40.0) is True
+  hint_levels:
+  - "Ask what capacity remains when Feed A trips offline."
+  - "During a single-feed outage, only the smaller of feed_a and feed_b stays powered."
+  - "Replace `feed_a + feed_b` with `min(feed_a, feed_b)`."
+  explanation: "Adding both feeds checks combined dual-feed capacity rather than N+1 survivability. Using `min(feed_a, feed_b)` ensures the rack survives even if the larger feed fails."
+- id: st08
+  type: read
+  title: Out-of-band management with BMC and DMTF Redfish
+  body: |
+    A **Baseboard Management Controller (BMC)** is a small independent computer embedded on the
+    server motherboard with its own dedicated management NIC and IP address. Because it runs
+    **out-of-band**, you can power-cycle a hung node, read fan/temperature sensors, inspect
+    firmware versions, or attach a virtual ISO even when Linux has panicked or has no OS installed.
+
+    **DMTF Redfish** replaces legacy binary IPMI tools with a standard **HTTPS + JSON** REST API.
+    For example:
+    - `/redfish/v1/Systems/1` exposes BIOS version, boot override, and power state.
+    - `/redfish/v1/Chassis/1/Power` exposes PSU health and power consumption.
+    - `/redfish/v1/UpdateService/FirmwareInventory` exposes component versions for **Golden BOM** checks.
+
+    Never expose BMC interfaces to the public internet—isolate them on a private management VLAN
+    with strong credentials and TLS verification enabled.
+- id: st09
+  type: predict
+  title: Spot missing and mismatched BOM entries
+  code: |
+    expected = {"bios": "2.4", "bmc": "1.9", "nic_fw": "28.39"}
+    actual = {"bios": "2.4", "bmc": "1.8"}
+    missing = sorted(k for k in expected if k not in actual)
+    mismatched = sorted(k for k, v in expected.items() if k in actual and actual[k] != v)
+    print(missing, mismatched)
+  choices:
+  - text: "['nic_fw'] ['bmc']"
+    why: "nic_fw is absent from actual, while bmc exists with version 1.8 instead of 1.9."
+  - text: "['bmc'] ['nic_fw']"
+    why: "bmc is present with the wrong version (mismatched); nic_fw is absent (missing)."
+  - text: "['nic_fw'] ['bios', 'bmc']"
+    why: "bios matches version 2.4 in both dictionaries."
+  - text: "[] ['bmc', 'nic_fw']"
+    why: "Checking `k not in actual` separates missing components from mismatched versions."
+  answer: 0
+- id: st10
+  type: code
+  title: Implement check_rack_power_redundancy
+  exercise: exercises/practice.py
+  function: check_rack_power_redundancy
+  test_class: CheckRackPowerRedundancy
+  hint_levels:
+  - "Compute `total_kw = round(sum(nodes_kw), 2)` first so floating-point noise does not skew results."
+  - "Find the single surviving feed limit with `min(feed_a_limit_kw, feed_b_limit_kw)`."
+  - "Return a dict with keys `total_kw`, `survives_single_feed_loss` (`total_kw <= limit`), and `headroom_kw` (`round(limit - total_kw, 2)`)."
+- id: st11
+  type: read
+  title: Bare-metal PXE/iPXE boot and idempotent provisioning
+  body: |
+    To provision dozens or hundreds of GPU servers identically, engineers do not plug USB sticks
+    into each rack. Instead they rely on network booting (**PXE** / **iPXE**) orchestrated as a
+    repeatable state machine:
+
+    1. BMC sets one-time boot to network and powers on the node (`discovered`).
+    2. **DHCP** hands out an IP and next-server pointer; the node downloads the iPXE loader, kernel,
+       and initrd (`pxe_booted`).
+    3. Automated installer partitions NVMe disks and installs Linux (`os_installed`).
+    4. Configuration management applies hardening, networking, and Golden BOM firmware (`configured`).
+    5. Burn-in checks confirm thermals, GPUs, and fabrics (`accepted`).
+    6. Scheduler marks the node ready for workloads (`in_service`).
+
+    Because real racks encounter flaky cables or timeouts, each step should be **idempotent**:
+    failed nodes are quarantined for inspection while healthy partial nodes resume at their next
+    unfinished stage instead of starting over blindly.
+- id: st12
+  type: predict
+  title: Compute the next provisioning stage
+  code: |
+    stages = ["discovered", "pxe_booted", "os_installed", "configured", "accepted", "in_service"]
+    current = "os_installed"
+    nxt = stages[stages.index(current) + 1]
+    print(nxt)
+  choices:
+  - text: os_installed
+    why: "Adding 1 to the index advances past the completed stage."
+  - text: configured
+    why: "os_installed is index 2, so index 3 is configured."
+  - text: accepted
+    why: "accepted is index 4, two stages ahead of os_installed."
+  - text: pxe_booted
+    why: "pxe_booted is index 1, which is the previous stage."
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix quarantined node handling in resume planner
+  task: "Nodes with failed=True must be placed in quarantined even if their stage is not in_service. Currently they are placed in resume_at instead."
+  starter: |
+    def classify_node(stage, failed, pipeline):
+        if stage == "in_service":
+            return "ready"
+        return pipeline[pipeline.index(stage) + 1]
+  solution: |
+    def classify_node(stage, failed, pipeline):
+        if failed:
+            return "quarantined"
+        if stage == "in_service":
+            return "ready"
+        return pipeline[pipeline.index(stage) + 1]
+  tests: |
+    pipe = ["discovered", "pxe_booted", "os_installed", "configured", "accepted", "in_service"]
+    assert classify_node("pxe_booted", True, pipe) == "quarantined"
+    assert classify_node("in_service", True, pipe) == "quarantined"
+    assert classify_node("in_service", False, pipe) == "ready"
+    assert classify_node("discovered", False, pipe) == "pxe_booted"
+  hint_levels:
+  - "Notice that the `failed` parameter is never checked."
+  - "A node marked `failed=True` must be quarantined before checking `in_service` or advancing to the next stage."
+  - "Add `if failed: return \"quarantined\"` at the top of the function."
+  explanation: "Checking `if failed:` first guarantees broken nodes—even those previously `in_service`—are routed to `quarantined` instead of being marked `ready` or retried automatically."
+- id: st14
+  type: predict
+  title: Order of keys when sorting compliant nodes
+  code: |
+    drift = {"node-b": {"missing": ["bmc"]}, "node-a": {"missing": []}}
+    nodes = ["node-c", "node-a", "node-b"]
+    ok = sorted(n for n in nodes if n not in drift)
+    print(ok)
+  choices:
+  - text: "['node-c']"
+    why: "Only node-c is absent from the drift dictionary."
+  - text: "['node-a', 'node-c']"
+    why: "node-a is a key in drift, so `n not in drift` excludes it."
+  - text: "['node-b', 'node-c']"
+    why: "node-b is in drift, while node-c is not."
+  - text: "[]"
+    why: "node-c is not present in drift."
+  answer: 0
+- id: st15
+  type: code
+  title: Implement audit_golden_bom
+  exercise: exercises/practice.py
+  function: audit_golden_bom
+  test_class: AuditGoldenBom
+  hint_levels:
+  - "Iterate through each `node, actual` in `inventory.items()` and collect `missing` and `mismatched` against `expected_bom`."
+  - "If `comp not in actual`, append `comp` to `missing`; elif `actual[comp] != exp_ver`, store `{\"actual\": actual[comp], \"expected\": exp_ver}` in `mismatched[comp]`."
+  - "If both `missing` and `mismatched` are empty, append `node` to `compliant`; otherwise store `{\"missing\": sorted(missing), \"mismatched\": mismatched}` in `drift[node]`. Return `compliant` sorted."
+- id: st16
+  type: try
+  title: Verify DHCP boot stage progression
+  task: "Change idx from 0 to 2 so the printed stage after os_installed is configured."
+  starter: |
+    stages = ["discovered", "pxe_booted", "os_installed", "configured", "accepted", "in_service"]
+    idx = 0
+    print(stages[idx + 1])
+  check:
+    stdout_line: configured
+- id: st17
+  type: predict
+  title: Catch an unknown stage error
+  code: |
+    stages = ["discovered", "pxe_booted", "os_installed"]
+    def next_stage(stage):
+        if stage not in stages:
+            return "invalid"
+        return stages[stages.index(stage) + 1]
+    print(next_stage("rebooted"))
+  choices:
+  - text: pxe_booted
+    why: "rebooted is not in the stages list."
+  - text: invalid
+    why: "The guard catches rebooted before calling stages.index(stage) and returns invalid."
+  - text: discovered
+    why: "It does not fall back to the first stage."
+  - text: ValueError
+    why: "Because the function checks `if stage not in stages:`, it returns the string invalid instead of raising."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement plan_provisioning_resume
+  exercise: exercises/practice.py
+  function: plan_provisioning_resume
+  test_class: PlanProvisioningResume
+  hint_levels:
+  - "Define `pipeline = [\"discovered\", \"pxe_booted\", \"os_installed\", \"configured\", \"accepted\", \"in_service\"]`."
+  - "For each node, validate `stage in pipeline` first and raise `ValueError` if unknown (even when `failed` is True)."
+  - "Route `failed=True` to `quarantined`, `stage == \"in_service\"` to `ready`, and all others to `resume_at[node] = pipeline[pipeline.index(stage) + 1]`. Sort `ready` and `quarantined`."
+- id: st19
+  type: explain
+  title: Explain BMC/Redfish and single-feed loss safety
+  prompt: "Write 2-4 sentences in English. Why do GPU datacenter operators keep BMC management on an out-of-band network with Redfish, and why must a redundant rack stay within min(feed_a_limit_kw, feed_b_limit_kw)?"
+  rubric:
+  - "Explain that out-of-band BMC/Redfish allows power, sensor, and firmware management even when the host OS or primary network is down."
+  - "Mention Redfish uses HTTPS and JSON (a standard REST API) rather than legacy binary protocols."
+  - "Explain that during a single power feed loss, the weaker surviving feed must carry the entire rack load."
+  model_answer: "Out-of-band BMC access lets operators power-cycle servers, check thermal sensors, and audit firmware even if the host OS hangs or has no operating system yet. Redfish exposes those controls over standard HTTPS and JSON APIs, making automated Golden BOM audits safe and scriptable. For power safety, a 1+1 redundant rack must fit within min(feed_a_limit_kw, feed_b_limit_kw) so the weaker surviving feed can carry the full load without tripping if the other feed fails."
+- id: st20
+  type: terminal
+  title: "Hands-on: Audit simulated Redfish JSON and rack power"
+  guide: handson.md
+  check: "Run the local Python Redfish power and Golden BOM audit script, distinguish local Mac checks from real hardware checks, and complete the break-and-observe step."
+- id: st21
+  type: boss
+  title: "Unit challenge: GPU Datacenter Rack, BMC, and Provisioning"
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

@@ -1,0 +1,355 @@
+unit: s6.m05.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Scale-up inside a node vs scale-out across nodes
+  body: |
+    Large GPU training depends on two distinct network tiers:
+
+    - **Scale-up (intra-node)**: **NVLink** and **NVSwitch** connect GPUs inside the same
+      server at very high bandwidth and ultra-low latency—far faster than PCIe or Ethernet.
+    - **Scale-out (inter-node)**: **InfiniBand** or **RoCEv2** (RDMA over Converged Ethernet v2)
+      connects GPU servers together across racks using **RDMA**, bypassing the CPU and OS
+      kernel TCP stack.
+
+    Pairing NVLink inside each box with **GPUDirect RDMA** between boxes keeps gradient
+    synchronization from starving compute cores.
+- id: st02
+  type: predict
+  title: Compute the AllReduce bus bandwidth factor
+  code: |
+    num_ranks = 8
+    algbw = 100.0
+    factor = 2 * (num_ranks - 1) / num_ranks
+    busbw = algbw * factor
+    print(f"{factor} {busbw}")
+  choices:
+  - text: "1.75 175.0"
+    why: "2 * (8 - 1) / 8 = 14 / 8 = 1.75, so 100.0 * 1.75 = 175.0 GB/s."
+  - text: "0.875 87.5"
+    why: "AllReduce both reduces and broadcasts, so the formula includes a factor of 2."
+  - text: "2.0 200.0"
+    why: "The factor approaches 2 only as num_ranks grows very large; for 8 ranks it is 14/8."
+  - text: "1.5 150.0"
+    why: "1.5 corresponds to num_ranks = 4, not 8."
+  answer: 0
+- id: st03
+  type: try
+  title: Scale the AllReduce ring to 8 ranks
+  task: "Change num_ranks from 2 to 8 so the bus bandwidth factor prints 1.75."
+  starter: |
+    num_ranks = 2
+    factor = 2 * (num_ranks - 1) / num_ranks
+    print(factor)
+  check:
+    stdout_line: '1.75'
+- id: st04
+  type: read
+  title: Keeping lossless fabrics healthy — FEC, BER, PFC, and ECN
+  body: |
+    **RoCEv2** requires a *lossless* Ethernet fabric because RDMA performs poorly on packet
+    drops. Switches pair **ECN** (Explicit Congestion Notification, proactive rate slowdown)
+    with **PFC** (Priority Flow Control, emergency hop-by-hop pause frames).
+
+    When diagnosing slow cluster jobs, inspect layers from the physical wire upward:
+    1. **LinkDown**: interface or port is offline.
+    2. **OpticsOrCableDegradation**: `fec_uncorrectable > 0` or `ber_high` is True.
+    3. **CongestionOrPFCStorm**: `pfc_pause_pct >= 5.0` (excessive pause frames propagating back).
+    4. **TopologyOrRoutingBottleneck**: `busbw_ratio < 0.8` (healthy links, poor effective bandwidth).
+    5. **Healthy**: all checks pass.
+- id: st05
+  type: predict
+  title: Trace the bottleneck cascade priority
+  code: |
+    def classify(m):
+        if not m["link_up"]:
+            return "LinkDown"
+        if m["fec_uncorrectable"] > 0 or m["ber_high"]:
+            return "OpticsOrCableDegradation"
+        if m["pfc_pause_pct"] >= 5.0:
+            return "CongestionOrPFCStorm"
+        if m["busbw_ratio"] < 0.8:
+            return "TopologyOrRoutingBottleneck"
+        return "Healthy"
+
+    sample = {"link_up": True, "fec_uncorrectable": 2, "ber_high": False, "pfc_pause_pct": 12.0, "busbw_ratio": 0.5}
+    print(classify(sample))
+  choices:
+  - text: CongestionOrPFCStorm
+    why: "Physical layer errors (fec_uncorrectable > 0) are checked before PFC pause percentage."
+  - text: OpticsOrCableDegradation
+    why: "Link is up, so the next check sees fec_uncorrectable == 2 > 0 and returns immediately."
+  - text: TopologyOrRoutingBottleneck
+    why: "Topology is checked only after physical health and PFC congestion pass."
+  - text: LinkDown
+    why: "link_up is True, so the link is not down."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Arrange the NCCL bus bandwidth calculation
+  task: "Put the lines in order to compute and print algbw and busbw for 4 GB over 2.0 s across 4 ranks."
+  lines:
+  - bytes_count, elapsed_sec, num_ranks = 4_000_000_000, 2.0, 4
+  - algbw = (bytes_count / 1e9) / elapsed_sec
+  - factor = 0.0 if num_ranks == 1 else 2 * (num_ranks - 1) / num_ranks
+  - busbw = algbw * factor
+  - 'print(f"{round(algbw, 3)} {round(busbw, 3)}")'
+  expected_stdout: |
+    2.0 3.0
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: Fix the AllReduce bus bandwidth formula
+  task: "Compute algbw in GB/s (using 1e9 bytes/GB) and busbw = algbw * 2 * (num_ranks - 1) / num_ranks (0.0 when num_ranks == 1). Currently the starter drops the factor of 2 and uses 1024**3."
+  starter: |
+    def calc_bw(bytes_count, elapsed_sec, num_ranks):
+        algbw = (bytes_count / (1024 ** 3)) / elapsed_sec
+        busbw = algbw * ((num_ranks - 1) / num_ranks)
+        return {"algbw_gbps": round(algbw, 3), "busbw_gbps": round(busbw, 3)}
+  solution: |
+    def calc_bw(bytes_count, elapsed_sec, num_ranks):
+        algbw = (bytes_count / 1e9) / elapsed_sec
+        busbw = 0.0 if num_ranks == 1 else algbw * (2 * (num_ranks - 1) / num_ranks)
+        return {"algbw_gbps": round(algbw, 3), "busbw_gbps": round(busbw, 3)}
+  tests: |
+    assert calc_bw(1_000_000_000, 1.0, 4) == {"algbw_gbps": 1.0, "busbw_gbps": 1.5}
+    assert calc_bw(2_000_000_000, 2.0, 1) == {"algbw_gbps": 1.0, "busbw_gbps": 0.0}
+    assert calc_bw(0, 1.0, 8) == {"algbw_gbps": 0.0, "busbw_gbps": 0.0}
+  hint_levels:
+  - "Check the unit divisor: decimal GB/s divides bytes by `1e9`, not `1024 ** 3`."
+  - "In AllReduce, each rank both sends and receives `(n - 1) / n` of the buffer, so the factor is `2 * (num_ranks - 1) / num_ranks`."
+  - "Divide by `1e9` and set `busbw = 0.0 if num_ranks == 1 else algbw * (2 * (num_ranks - 1) / num_ranks)`."
+  explanation: "NCCL `nccl-tests` reports decimal GB/s (`1e9` bytes) and multiplies `algbw` by `2 * (n - 1) / n` for ring AllReduce. Missing the factor of `2` cuts `busbw` in half, and using `1024 ** 3` switches to GiB/s."
+- id: st08
+  type: read
+  title: Reading nccl-tests — algbw vs busbw
+  body: |
+    When you run `all_reduce_perf` from **nccl-tests**, the table reports two bandwidth columns:
+
+    - **`algbw` (Algorithm Bandwidth)**: `message_bytes / 1e9 / elapsed_sec`. Easy to read,
+      but it changes with the number of participating GPUs (`num_ranks`).
+    - **`busbw` (Bus Bandwidth)**: `algbw * 2 * (num_ranks - 1) / num_ranks`. Normalizes
+      the traffic so you can compare results directly against link hardware peak across
+      different cluster sizes!
+
+    For `num_ranks = 1`, no data moves across any rank boundary, so `busbw = 0.0`.
+    Comparing measured `busbw` to expected peak gives `busbw_ratio`: values below `0.8`
+    flag a likely topology, rail-alignment, or ECMP routing problem.
+- id: st09
+  type: predict
+  title: Compare busbw for 1 rank vs 4 ranks
+  code: |
+    def bw(bytes_count, elapsed_sec, n):
+        alg = (bytes_count / 1e9) / elapsed_sec
+        bus = 0.0 if n == 1 else alg * (2 * (n - 1) / n)
+        return round(bus, 3)
+
+    print(f"{bw(2_000_000_000, 1.0, 1)} {bw(2_000_000_000, 1.0, 4)}")
+  choices:
+  - text: "2.0 3.0"
+    why: "With num_ranks = 1, there is no inter-rank transfer so busbw is 0.0, not 2.0."
+  - text: "0.0 3.0"
+    why: "Single-rank busbw is 0.0; for 4 ranks algbw=2.0 and factor=1.5, giving 3.0 GB/s."
+  - text: "0.0 1.5"
+    why: "Remember to multiply by algbw (2.0): 2.0 * 1.5 = 3.0."
+  - text: "0.0 4.0"
+    why: "The factor for n=4 is 2*(4-1)/4 = 1.5, not 2.0."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement nccl_bus_bandwidth
+  exercise: exercises/practice.py
+  function: nccl_bus_bandwidth
+  test_class: NcclBusBandwidth
+  hint_levels:
+  - "Validate inputs first: raise `ValueError` if `bytes_count < 0`, `elapsed_sec <= 0`, or `num_ranks < 1` (also reject booleans)."
+  - "Compute `algbw = (bytes_count / 1e9) / elapsed_sec`, and set `busbw = 0.0 if num_ranks == 1 else algbw * (2 * (num_ranks - 1) / num_ranks)`."
+  - "Return `{'algbw_gbps': round(algbw, 3), 'busbw_gbps': round(busbw, 3)}`."
+- id: st11
+  type: read
+  title: Parallel filesystems, GPUDirect Storage, and checkpoint I/O
+  body: |
+    Training a large model writes checkpoints periodically to a **parallel filesystem**
+    (such as Lustre, which stripes object data across many storage targets in parallel).
+    Traditional reads and writes bounce data through CPU host memory:
+    `NVMe/Storage -> CPU RAM -> GPU VRAM`.
+
+    **GPUDirect Storage (GDS)** enables a direct DMA path between storage and GPU memory,
+    cutting CPU overhead and bounce-buffer copies.
+
+    To estimate checkpoint write time for a model:
+    - Total size in GB = `param_billions * bytes_per_param`
+      (because `1e9 params * B bytes / 1e9 bytes-per-GB = B * param_billions` GB)
+    - Effective bandwidth = `min(storage_cap_gbps, writers * per_writer_gbps)`
+    - Write time = `round(total_gb / effective_gbps, 2)` seconds.
+- id: st12
+  type: predict
+  title: Spot when aggregate writer speed hits the storage cap
+  code: |
+    def ckpt_time(param_b, bpp, cap, writers, per_w):
+        total = param_b * bpp
+        eff = min(cap, writers * per_w)
+        return round(total / eff, 2)
+
+    print(f"{ckpt_time(70, 2, 200, 4, 20)} {ckpt_time(70, 2, 200, 16, 20)}")
+  choices:
+  - text: "1.75 0.7"
+    why: "With 4 writers (80 GB/s) time is 140/80=1.75 s; with 16 writers (320 GB/s) storage caps effective speed at 200 GB/s -> 0.7 s."
+  - text: "1.75 0.44"
+    why: "16 * 20 = 320 GB/s exceeds the storage cap of 200 GB/s, so min(200, 320) = 200."
+  - text: "0.7 0.7"
+    why: "4 writers only reach 80 GB/s, which is below the 200 GB/s storage cap."
+  - text: "1.75 1.75"
+    why: "Adding writers helps until writers * per_writer_gbps reaches storage_cap_gbps."
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix the PFC threshold and cascade ordering bug
+  task: "Match the exact bottleneck cascade: LinkDown -> OpticsOrCableDegradation -> CongestionOrPFCStorm (pfc_pause_pct >= 5.0) -> TopologyOrRoutingBottleneck (busbw_ratio < 0.8) -> Healthy. Currently the starter uses > 5.0 and checks busbw_ratio before PFC."
+  starter: |
+    def triage_link(metrics):
+        if not metrics["link_up"]:
+            return "LinkDown"
+        if metrics["fec_uncorrectable"] > 0 or metrics["ber_high"]:
+            return "OpticsOrCableDegradation"
+        if metrics["busbw_ratio"] < 0.8:
+            return "TopologyOrRoutingBottleneck"
+        if metrics["pfc_pause_pct"] > 5.0:
+            return "CongestionOrPFCStorm"
+        return "Healthy"
+  solution: |
+    def triage_link(metrics):
+        if not metrics["link_up"]:
+            return "LinkDown"
+        if metrics["fec_uncorrectable"] > 0 or metrics["ber_high"]:
+            return "OpticsOrCableDegradation"
+        if metrics["pfc_pause_pct"] >= 5.0:
+            return "CongestionOrPFCStorm"
+        if metrics["busbw_ratio"] < 0.8:
+            return "TopologyOrRoutingBottleneck"
+        return "Healthy"
+  tests: |
+    base = {"link_up": True, "fec_uncorrectable": 0, "ber_high": False, "pfc_pause_pct": 0.0, "busbw_ratio": 0.95}
+    assert triage_link({**base, "pfc_pause_pct": 5.0}) == "CongestionOrPFCStorm"
+    assert triage_link({**base, "pfc_pause_pct": 6.0, "busbw_ratio": 0.6}) == "CongestionOrPFCStorm"
+    assert triage_link({**base, "pfc_pause_pct": 4.9, "busbw_ratio": 0.79}) == "TopologyOrRoutingBottleneck"
+    assert triage_link({**base, "busbw_ratio": 0.8}) == "Healthy"
+  hint_levels:
+  - "Compare `pfc_pause_pct == 5.0` against the specification: it must trigger `CongestionOrPFCStorm`."
+  - "When both `pfc_pause_pct >= 5.0` and `busbw_ratio < 0.8` are True, congestion must be reported before topology."
+  - "Move `if metrics['pfc_pause_pct'] >= 5.0:` above `if metrics['busbw_ratio'] < 0.8:` and change `>` to `>=`."
+  explanation: "A PFC storm itself drags down `busbw_ratio`, so checking `busbw_ratio` first hides congestion behind a topology alert. Using `>= 5.0` also ensures the exact boundary value triggers `CongestionOrPFCStorm`."
+- id: st14
+  type: predict
+  title: Test exact boundaries on PFC and busbw_ratio
+  code: |
+    def triage(pfc, ratio):
+        if pfc >= 5.0:
+            return "CongestionOrPFCStorm"
+        if ratio < 0.8:
+            return "TopologyOrRoutingBottleneck"
+        return "Healthy"
+
+    print(f"{triage(5.0, 0.9)} {triage(4.9, 0.8)}")
+  choices:
+  - text: "CongestionOrPFCStorm Healthy"
+    why: "pfc == 5.0 hits >= 5.0 (CongestionOrPFCStorm); ratio == 0.8 is not < 0.8 (Healthy)."
+  - text: "Healthy Healthy"
+    why: "5.0 triggers CongestionOrPFCStorm because the threshold is inclusive (`>= 5.0`)."
+  - text: "CongestionOrPFCStorm TopologyOrRoutingBottleneck"
+    why: "The topology threshold is strict (`< 0.8`), so 0.8 is Healthy."
+  - text: "Healthy TopologyOrRoutingBottleneck"
+    why: "Both boundary comparisons are inverted in that choice."
+  answer: 0
+- id: st15
+  type: code
+  title: Implement classify_network_bottleneck
+  exercise: exercises/practice.py
+  function: classify_network_bottleneck
+  test_class: ClassifyNetworkBottleneck
+  hint_levels:
+  - "Follow the exact five-step cascade from link down through physical errors, PFC congestion, topology, and healthy."
+  - "Use `not metrics['link_up']`, `metrics['fec_uncorrectable'] > 0 or metrics['ber_high']`, `metrics['pfc_pause_pct'] >= 5.0`, and `metrics['busbw_ratio'] < 0.8`."
+  - "Return the exact strings: `LinkDown`, `OpticsOrCableDegradation`, `CongestionOrPFCStorm`, `TopologyOrRoutingBottleneck`, or `Healthy`."
+- id: st16
+  type: try
+  title: Add writers until storage bandwidth saturates
+  task: "Change writers from 4 to 16 so effective write bandwidth hits the storage cap 200."
+  starter: |
+    storage_cap_gbps = 200
+    writers = 4
+    per_writer_gbps = 20
+    effective_gbps = min(storage_cap_gbps, writers * per_writer_gbps)
+    print(effective_gbps)
+  check:
+    stdout_line: '200'
+- id: st17
+  type: predict
+  title: Estimate checkpoint time for a 70B model with optimizer states
+  code: |
+    total_gb = 70 * 16
+    effective_gbps = min(280, 16 * 25)
+    print(round(total_gb / effective_gbps, 2))
+  choices:
+  - text: '4.0'
+    why: "total_gb = 1120 GB; 16 * 25 = 400 exceeds cap 280, so 1120 / 280 = 4.0 seconds."
+  - text: '2.8'
+    why: "2.8 ignores the storage cap of 280 GB/s (1120 / 400 = 2.8)."
+  - text: '1.0'
+    why: "1120 / 280 equals 4.0, not 1.0."
+  - text: '4.5'
+    why: "Check the division: 280 * 4 = 1120 exactly."
+  answer: 0
+- id: st18
+  type: code
+  title: Implement estimate_checkpoint_io_time
+  exercise: exercises/practice.py
+  function: estimate_checkpoint_io_time
+  test_class: EstimateCheckpointIoTime
+  hint_levels:
+  - "Validate all five numeric arguments first: reject booleans and raise `ValueError` if any value is `<= 0`."
+  - "Compute `total_gb = param_billions * bytes_per_param` and `effective_gbps = min(storage_cap_gbps, writers * per_writer_gbps)`."
+  - "Return `round(total_gb / effective_gbps, 2)`."
+- id: st19
+  type: explain
+  title: Explain algbw vs busbw and checkpoint bandwidth caps
+  prompt: "Write 3-5 sentences in English. Explain why nccl-tests reports both algbw and busbw for AllReduce, and explain why adding more checkpoint writers eventually stops reducing checkpoint write time."
+  rubric:
+  - "Define algbw as message size divided by elapsed time, noting it depends on rank count."
+  - "Explain that busbw scales algbw by 2*(n-1)/n to reflect hardware link utilization across cluster sizes."
+  - "Explain that effective checkpoint bandwidth is min(storage_cap_gbps, writers * per_writer_gbps), so extra writers cannot exceed the storage ceiling."
+  model_answer: "In nccl-tests, algbw simply divides the message size in GB by the elapsed time, which varies with how many ranks participate in the AllReduce. Bus bandwidth (busbw) multiplies algbw by 2*(n-1)/n so engineers can compare effective link utilization against hardware peak across different cluster sizes. For checkpoint writes, aggregate client throughput grows as writers * per_writer_gbps, but the parallel filesystem has a hard ceiling (storage_cap_gbps). Because effective bandwidth is min(storage_cap_gbps, writers * per_writer_gbps), adding writers beyond the saturation point no longer reduces checkpoint time."
+- id: st20
+  type: terminal
+  title: "Hands-on: Simulate NCCL busbw, bottleneck triage, and checkpoint I/O"
+  guide: handson.md
+  check: "Verify that you ran the local Python NCCL/bottleneck/checkpoint simulations and completed the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: GPU Cluster Interconnects & Storage"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

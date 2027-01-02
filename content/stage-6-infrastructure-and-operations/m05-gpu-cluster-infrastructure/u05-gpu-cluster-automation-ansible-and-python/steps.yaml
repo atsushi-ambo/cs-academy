@@ -1,0 +1,377 @@
+unit: s6.m05.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why GPU fleet changes demand idempotency and dry runs
+  body: |
+    Updating a single workstation by hand is forgiving; updating 256 GPU nodes with SSH loops is a fast
+    way to take an entire training cluster offline. Two ideas keep fleet automation safe:
+
+    - **Idempotency**: running the same playbook twice produces the same final state, with zero changes
+      on the second run. If a node is already on the desired driver and service state, automation leaves
+      it untouched instead of restarting workloads unnecessarily.
+    - **Check mode and diff mode**: Ansible's `--check` simulates changes without mutating the target,
+      and `--diff` prints exact before/after state. Together they turn risky edits into reviewable plans.
+
+    Before rolling out a real playbook, operators compare `current_state` against `desired_state` and
+    inspect the exact list of keys that drifted.
+- id: st02
+  type: predict
+  title: Spot only the keys that drifted
+  code: |
+    current = {"driver": "550", "dcgm": "up"}
+    desired = {"driver": "550", "persistence": "on"}
+    diff = [k for k in sorted(desired) if current.get(k) != desired[k]]
+    print(diff)
+  choices:
+  - text: "['driver', 'persistence']"
+    why: "Both nodes already have `driver` set to `'550'`, so only `'persistence'` differs."
+  - text: "['persistence']"
+    why: "`current.get('persistence')` is `None`, which does not equal `'on'`, while `'driver'` already matches."
+  - text: "['dcgm', 'persistence']"
+    why: "The comprehension only iterates over `desired`, so extra keys present only in `current` are ignored."
+  - text: "[]"
+    why: "`'persistence'` is missing from `current`, so it counts as a drift that must be added."
+  answer: 1
+- id: st03
+  type: try
+  title: Shrink the canary wave before widening
+  task: "Change `batches = [2, 4]` to `batches = [1, 2]` so the script prints `1 2`."
+  starter: |
+    hosts = ["g1", "g2", "g3", "g4", "g5"]
+    batches = [2, 4]
+    first_wave = hosts[:batches[0]]
+    second_wave = hosts[batches[0]:batches[0] + batches[1]]
+    print(len(first_wave), len(second_wave))
+  check:
+    stdout_line: '1 2'
+- id: st04
+  type: read
+  title: Canary waves and serial rollouts limit blast radius
+  body: |
+    Even a syntax-clean playbook can break a subtle kernel module or NCCL topology setting.
+    Instead of updating every GPU host at once, Ansible's `serial:` keyword splits the inventory
+    into expanding **waves**:
+
+    ```text
+    [g01]  --> verify health -->  [g02, g03]  --> verify health -->  [g04, g05]
+    canary                        wave 2                             wave 3 (repeat last size)
+    ```
+
+    A **canary rollout** starts tiny (for example, 1 host), checks health probes, and only then
+    expands (`batch_sizes = [1, 2, 4]`). If the inventory has more hosts than entries in `batch_sizes`,
+    the last batch size repeats until all hosts are covered. Paired with `max_fail_percentage: 0`,
+    any failure halts the rollout immediately so untouched waves stay healthy.
+- id: st05
+  type: predict
+  title: Trace wave sizes when the last batch repeats
+  code: |
+    hosts = ["g1", "g2", "g3", "g4", "g5"]
+    batches = [1, 2]
+    idx = 0
+    w = 0
+    waves = []
+    while idx < len(hosts):
+        size = batches[w] if w < len(batches) else batches[-1]
+        waves.append(len(hosts[idx:idx + size]))
+        idx += size
+        w += 1
+    print(waves)
+  choices:
+  - text: "[1, 2, 1, 1]"
+    why: "Once `w` reaches 2, the script repeats `batches[-1]`, which is 2, not 1."
+  - text: "[1, 2, 2]"
+    why: "Wave 0 takes 1 host (`g1`), wave 1 takes 2 (`g2`, `g3`), and wave 2 repeats size 2 (`g4`, `g5`)."
+  - text: "[1, 2]"
+    why: "The loop continues while `idx < len(hosts)`, so the remaining 2 hosts form a third wave."
+  - text: "[2, 2, 1]"
+    why: "The first wave uses `batches[0]`, which is 1, not 2."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Halt the loop on the first failed host
+  task: "Order the lines so the script prints healthy hosts up to the failing node (`n2`) and then stops."
+  lines:
+  - hosts = ["n1", "n2", "n3", "n4"]
+  - failed = {"n2"}
+  - "for host in hosts:"
+  - "    if host in failed:"
+  - "        break"
+  - "    print(host)"
+  expected_stdout: |
+    n1
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+- id: st07
+  type: fix
+  title: Fix the rollout that keeps running after a failure
+  task: "Return the list of succeeded hosts and stop before executing any later wave once a wave has a failure. Right now later waves still run even after a failed wave."
+  starter: |
+    def run_waves(waves, failed_hosts):
+        failed_set = set(failed_hosts)
+        succeeded = []
+        halted = False
+        for wave in waves:
+            wave_failed = [h for h in wave if h in failed_set]
+            succeeded.extend(h for h in wave if h not in failed_set)
+            if wave_failed:
+                halted = True
+        return succeeded, halted
+  solution: |
+    def run_waves(waves, failed_hosts):
+        failed_set = set(failed_hosts)
+        succeeded = []
+        halted = False
+        for wave in waves:
+            if halted:
+                break
+            wave_failed = [h for h in wave if h in failed_set]
+            succeeded.extend(h for h in wave if h not in failed_set)
+            if wave_failed:
+                halted = True
+        return succeeded, halted
+  tests: |
+    assert run_waves([["g1"], ["g2", "g3"], ["g4"]], ["g2"]) == (["g1", "g3"], True)
+    assert run_waves([["g1"], ["g2"], ["g3"]], ["g1"]) == ([], True)
+    assert run_waves([["g1", "g2"], ["g3"]], []) == (["g1", "g2", "g3"], False)
+  hint_levels:
+  - "Trace what the loop does on `['g4']` after `halted` became `True` during `['g2', 'g3']`."
+  - "`halted` is set to `True`, but the loop never checks it before processing the next wave."
+  - "Add `if halted: break` right at the start of the `for wave in waves:` loop."
+  explanation: "Setting a flag alone does not stop subsequent waves. Checking `if halted: break` at the top of the loop guarantees untouched waves are never executed after a failure."
+- id: st08
+  type: read
+  title: Safe state convergence in Python ops scripts
+  body: |
+    Not every fleet check belongs inside a giant YAML playbook. Teams often write small, unit-tested
+    Python scripts to compare live node state (for example, output from `nvidia-smi` or exporter APIs)
+    against a declared baseline before approving a change window.
+
+    Three habits keep those scripts trustworthy:
+    1. **Sort keys before emitting diffs** so humans and CI logs see deterministic output every run.
+    2. **Never mutate input dicts**—build a fresh `next_state` copy so callers can still inspect
+       `current_state` during rollback logging or dry-run reporting.
+    3. **Preserve unmanaged keys** that exist in `current_state` but are not declared in `desired_state`,
+       so checking one subsystem (like driver version) does not wipe out unrelated host metadata.
+- id: st09
+  type: predict
+  title: Predict the hosts updated when wave 2 fails
+  code: |
+    hosts = ["g1", "g2", "g3", "g4"]
+    failed = {"g2"}
+    succeeded = []
+    halted = False
+    for wave in [["g1"], ["g2", "g3"], ["g4"]]:
+        if halted:
+            continue
+        ok = [h for h in wave if h not in failed]
+        bad = [h for h in wave if h in failed]
+        succeeded.extend(ok)
+        if bad:
+            halted = True
+    print(succeeded, halted)
+  choices:
+  - text: "['g1'] True"
+    why: "Inside wave 2 (`['g2', 'g3']`), `g3` is healthy and is still recorded in `succeeded` before halting later waves."
+  - text: "['g1', 'g3'] True"
+    why: "Wave 1 succeeds (`g1`), wave 2 records `g3` as succeeded and `g2` as failed then sets `halted = True`, and wave 3 (`g4`) is skipped."
+  - text: "['g1', 'g3', 'g4'] True"
+    why: "Once `halted` is `True`, wave 3 is skipped by `continue`."
+  - text: "['g1', 'g3'] False"
+    why: "Because `bad` contains `'g2'`, `if bad:` sets `halted = True`."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement plan_canary_rollout
+  exercise: exercises/practice.py
+  function: plan_canary_rollout
+  test_class: PlanCanaryRollout
+  hint_levels:
+  - "Validate `batch_sizes` first: raise `ValueError` if it is empty or contains any integer `<= 0`."
+  - "Walk `hosts` with an index pointer; use `batch_sizes[wave_number]` while in range, otherwise repeat `batch_sizes[-1]`."
+  - "Convert `failed_hosts` to a `set`. Once any host in a wave fails, set `halted = True` and append every host from later waves to `skipped`."
+- id: st11
+  type: read
+  title: Gang scheduling with Slurm GRES and Kueue
+  body: |
+    Distributed AI training jobs behave differently from stateless web replicas. An 8-GPU training job
+    cannot make progress with 6 GPUs while waiting for the other 2—holding partial GPUs just wastes
+    expensive capacity and can deadlock collectives.
+
+    Cluster schedulers solve this with **gang scheduling** (all-or-nothing admission):
+    - **Slurm GRES** (`--gres=gpu:8`) declares generic resources per node and allocates full job
+      requirements together across allocated nodes.
+    - **Kueue** queues Kubernetes `Job` workloads at the cluster/cohort level and admits a job only
+      when its full quota is available.
+
+    In priority order, **skip-to-fit** gang scheduling checks whether each job fits in `remaining`
+    GPUs. If the highest-priority huge job cannot fit yet, it stays `queued`, while smaller jobs that
+    do fit can still run—reducing idle GPUs caused by **head-of-line blocking**.
+- id: st12
+  type: predict
+  title: Check whether copying prevents mutating current state
+  code: |
+    current = {"driver": "535"}
+    desired = {"driver": "550", "mig": False}
+    next_state = dict(current)
+    next_state.update(desired)
+    print(current["driver"], next_state["driver"])
+  choices:
+  - text: "550 550"
+    why: "`dict(current)` creates a shallow copy, so calling `update` on `next_state` does not alter `current`."
+  - text: "535 550"
+    why: "`current` retains `'535'` because `update` only mutates the copy `next_state`."
+  - text: "535 535"
+    why: "`next_state.update(desired)` overwrites `'driver'` in `next_state` with `'550'`."
+  - text: "None 550"
+    why: "`'driver'` was already present in `current`, so it stays `'535'`."
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the gang scheduler tie-break sort order
+  task: "Sort jobs by higher `priority` first, breaking ties by `id` ascending. Right now ties sort in reverse ID order."
+  starter: |
+    def order_jobs(jobs):
+        return [
+            job["id"]
+            for job in sorted(jobs, key=lambda j: (j["priority"], j["id"]), reverse=True)
+        ]
+  solution: |
+    def order_jobs(jobs):
+        return [
+            job["id"]
+            for job in sorted(jobs, key=lambda j: (-j["priority"], j["id"]))
+        ]
+  tests: |
+    sample = [
+        {"id": "job-b", "priority": 5, "gpus": 2},
+        {"id": "job-a", "priority": 5, "gpus": 2},
+        {"id": "job-c", "priority": 10, "gpus": 4},
+    ]
+    assert order_jobs(sample) == ["job-c", "job-a", "job-b"]
+  hint_levels:
+  - "Using `reverse=True` reverses BOTH parts of the tuple: `priority` and `id`."
+  - "When `priority` is negated inside the key tuple, Python's default ascending sort orders higher priorities first."
+  - "Replace `key=lambda j: (j['priority'], j['id']), reverse=True` with `key=lambda j: (-j['priority'], j['id'])`."
+  explanation: "Passing `reverse=True` flips every element of the sort key, so `'job-b'` came before `'job-a'`. Negating `priority` keeps highest priority first while sorting equal-priority IDs ascending."
+- id: st14
+  type: predict
+  title: Predict the tie-broken gang scheduling order
+  code: |
+    jobs = [
+        {"id": "eval", "priority": 5, "gpus": 4},
+        {"id": "alpha", "priority": 5, "gpus": 4},
+        {"id": "train", "priority": 10, "gpus": 8},
+    ]
+    ordered = sorted(jobs, key=lambda j: (-j["priority"], j["id"]))
+    print([j["id"] for j in ordered])
+  choices:
+  - text: "['train', 'eval', 'alpha']"
+    why: "With equal priority 5, `'alpha'` comes before `'eval'` in ascending alphabetical order."
+  - text: "['train', 'alpha', 'eval']"
+    why: "`-10` comes before `-5`, and for the tie at `-5`, `'alpha' < 'eval'`."
+  - text: "['alpha', 'eval', 'train']"
+    why: "Because `priority` is negated, higher numeric priority sorts first."
+  - text: "['eval', 'alpha', 'train']"
+    why: "Priority 10 has key `-10`, which is smaller than `-5`, so `'train'` is first."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement check_idempotent_convergence
+  exercise: exercises/practice.py
+  function: check_idempotent_convergence
+  test_class: CheckIdempotentConvergence
+  hint_levels:
+  - "Iterate over `sorted(desired_state)` so the `changes` list always comes out in deterministic key order."
+  - "Record `{'key': k, 'from': current_state.get(k), 'to': v}` when `k not in current_state or current_state[k] != v`."
+  - "Copy `current_state` with `dict(current_state)`, call `next_state.update(desired_state)`, and return `{'changed': bool(changes), 'changes': changes, 'next_state': next_state}`."
+- id: st16
+  type: try
+  title: Expand GPU capacity so both jobs fit
+  task: "Change `available = 8` to `available = 10` so both `train-m` and `debug-s` are scheduled."
+  starter: |
+    available = 8
+    jobs = [("train-m", 8), ("debug-s", 2)]
+    scheduled = []
+    for name, need in jobs:
+        if need <= available:
+            available -= need
+            scheduled.append(name)
+    print(scheduled)
+  check:
+    stdout_line: "['train-m', 'debug-s']"
+- id: st17
+  type: predict
+  title: Trace skip-to-fit gang scheduling with 8 GPUs
+  code: |
+    remaining = 8
+    jobs = [("big", 12), ("mid", 6), ("tiny", 2)]
+    scheduled = []
+    for name, need in jobs:
+        if need <= remaining:
+            remaining -= need
+            scheduled.append(name)
+    print(scheduled, remaining)
+  choices:
+  - text: "[] 8"
+    why: "Skip-to-fit scheduling does not stop at `('big', 12)`; it checks later jobs that still fit."
+  - text: "['mid'] 2"
+    why: "After scheduling `mid`, 2 GPUs remain, which is enough for `tiny`."
+  - text: "['mid', 'tiny'] 0"
+    why: "`big` needs 12 > 8 so it is skipped; `mid` takes 6 (leaving 2); `tiny` takes 2 (leaving 0)."
+  - text: "['big'] 0"
+    why: "Gang scheduling is all-or-nothing, so a 12-GPU job cannot take only 8 GPUs."
+  answer: 2
+- id: st18
+  type: code
+  title: Implement gang_schedule_jobs
+  exercise: exercises/practice.py
+  function: gang_schedule_jobs
+  test_class: GangScheduleJobs
+  hint_levels:
+  - "Sort `jobs` with `key=lambda job: (-job['priority'], job['id'])` without mutating the input list."
+  - "Track `remaining = available_gpus`, `scheduled = []`, and `queued = []`."
+  - "If `job['gpus'] <= remaining`, subtract `job['gpus']` from `remaining` and append `job['id']` to `scheduled`; else append `job['id']` to `queued`."
+- id: st19
+  type: explain
+  title: Explain idempotent canary rollouts and gang scheduling
+  prompt: "Write 3–4 sentences in English. Why should GPU cluster maintenance combine Ansible idempotency (`--check --diff`) with small serial canary waves, and how does gang scheduling prevent wasted GPUs for multi-GPU training jobs?"
+  rubric:
+  - "Explain idempotency and how `--check --diff` surfaces drift before applying changes."
+  - "Explain how small serial canary waves halt on failure to limit blast radius."
+  - "Explain how gang scheduling allocates all required GPUs atomically (all-or-nothing) instead of stranding partial GPUs."
+  model_answer: "Idempotent automation ensures re-running a playbook leaves converged GPU nodes untouched, and `--check --diff` previews exact configuration drift before anything changes. Splitting inventory updates into small serial canary waves that halt on the first failure limits blast radius so a bad driver or config edit never takes down the entire fleet at once. For workloads, gang scheduling allocates every GPU a training job requires atomically—either all GPUs or none—so jobs do not hoard partial GPU sets while waiting for the rest."
+- id: st20
+  type: terminal
+  title: "Hands-on: Dry-run Ansible localhost and simulate rollouts"
+  guide: handson.md
+  check: "Verify your local convergence check, Ansible `--check --diff` run (or pure-Python equivalent if Ansible is not installed), and gang scheduler output, including the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: GPU Cluster Automation"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

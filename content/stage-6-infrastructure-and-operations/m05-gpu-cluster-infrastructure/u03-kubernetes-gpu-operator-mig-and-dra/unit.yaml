@@ -1,0 +1,63 @@
+id: s6.m05.u03
+title: "GPU on Kubernetes: Device Plugin, NVIDIA GPU Operator, MIG, and DRA"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s6.m03.u08
+- s6.m05.u02
+objectives:
+- Explain how the Kubernetes Device Plugin advertises GPUs as extended resources and how the kube-scheduler selects GPU nodes.
+- Diagnose Pending GPU pods using the cascade order NoReadyNodes -> LabelMismatch -> TaintMismatch -> InsufficientGPU.
+- Compare GPU Operator components and decide between exclusive GPU, MIG, and time-slicing for a given workload.
+- Model sequential MIG slice packing and explain how Dynamic Resource Allocation (DRA) extends beyond Device Plugin limits.
+- Implement three self-contained Python functions for Pending triage, MIG slice packing, and GPU sharing selection.
+skills:
+- kubernetes.gpu-scheduling
+- nvidia.gpu-operator-mig
+- kubernetes.dra
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Kubernetes: Schedule GPUs"
+  url: https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/
+- kind: official_doc
+  title: "NVIDIA GPU Operator: Getting Started"
+  url: https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html
+- kind: official_doc
+  title: "Kubernetes: Dynamic Resource Allocation (DRA)"
+  url: https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/
+vocab:
+- en: device plugin
+  ja: "ノード上の GPU などのハードウェアを kubelet に登録・割り当てする拡張プロセス（Device Plugin）"
+- en: extended resource
+  ja: "CPU やメモリ以外のカスタム資源（例: nvidia.com/gpu）を整数単位で扱う Kubernetes リソース"
+- en: gpu operator
+  ja: "ドライバ・Container Toolkit・Device Plugin・DCGM Exporter などの GPU 基盤一式を自動管理する Operator"
+- en: mig
+  ja: "1枚の対応 GPU をメモリや演算コアごとハードウェア的に独立分割する機能（Multi-Instance GPU）"
+- en: gpu instance
+  ja: "MIG で分割された独立なメモリ・SM スライスを持つ仮想 GPU 区画（GPU Instance）"
+- en: time-slicing
+  ja: "1枚の GPU を時分割で複数コンテナに共有させる方式（メモリや障害の厳格な隔離はない）"
+- en: dynamic resource allocation
+  ja: "Device Plugin の整数カウントを超え、構造化パラメータで GPU を要求・共有する API（DRA）"
+- en: resource claim
+  ja: "DRA でワークロードが必要とするデバイス条件と割り当て結果を表現するオブジェクト（ResourceClaim）"
+- en: device class
+  ja: "DRA で利用可能なデバイスの種類や選択条件（属性フィルタ）を定義するオブジェクト（DeviceClass）"
+- en: node selector
+  ja: "Pod を配置するノードをラベルの完全一致で絞り込む指定（nodeSelector）"
+- en: taint
+  ja: "特定条件を満たさない Pod の配置を拒否・退避させるノード側の印（Taint）"
+- en: toleration
+  ja: "ノードの Taint を許容してスケジュール可能にする Pod 側の指定（Toleration）"

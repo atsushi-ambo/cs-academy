@@ -1,0 +1,4 @@
+- find: 'tol_value = "cpu"'
+  replace: 'tol_value = "gpu"'
+- find: 'ready_pods = 3'
+  replace: 'ready_pods = 1'
