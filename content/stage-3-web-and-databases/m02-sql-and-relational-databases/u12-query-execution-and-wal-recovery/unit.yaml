@@ -1,5 +1,5 @@
 id: s3.m02.u12
-title: "Query Execution Engines and WAL Crash Recovery (CMU 15-445)"
+title: "Query Execution Engines and WAL Crash Recovery"
 stage: 3
 module: "SQL and Relational Databases"
 version: 1

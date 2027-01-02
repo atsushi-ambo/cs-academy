@@ -1,4 +1,4 @@
-# From NAND to ALU: Boolean Logic Gates and Binary Adders (Nand2Tetris / Berkeley CS 61C)
+# From NAND to ALU: Boolean Logic Gates and Binary Adders
 
 コンピュータの内部には小さな計算係が住んでいるわけではなく、あるのは `0` と `1` の電圧を切り替える膨大なスイッチ（トランジスタ）だけです。**Nand2Tetris** と **UC Berkeley CS 61C** が教えてくれる最も美しい事実のひとつは、たった1種類の部品 **NAND gate** から、足し算器そして CPU の心臓部 **ALU**（Arithmetic Logic Unit）まで一直線に組み上げられることです。
 

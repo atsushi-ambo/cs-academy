@@ -447,8 +447,8 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertEqual(analytics["mastery"]["predict_accuracy"], 67)
         self.assertEqual(today["mastery"]["code_pass_rate"], 100)
         self.assertEqual(len(today["tracks"]), 8)
-        self.assertEqual(today["tracks"][0]["id"], "cs50-zero")
-        self.assertIn("university-cs", [t["id"] for t in today["tracks"]])
+        self.assertEqual(today["tracks"][0]["id"], "cs-starter")
+        self.assertIn("cs-core-deep-dive", [t["id"] for t in today["tracks"]])
         self.assertIn("gpu-k8s-infra", [t["id"] for t in today["tracks"]])
         self.assertTrue(any(w["unit_id"] == LISTS for w in today["weak_spots"]))
 

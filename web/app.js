@@ -380,8 +380,8 @@ async function today(view) {
   if (Array.isArray(data.tracks) && data.tracks.length) {
     const tCard = node("section", undefined, "card compact");
     tCard.append(
-      node("h2", "🗺 キャリアトラック（ゼロ→シニア ＋ 名門大学 CS ＋ GPU/K8s 基盤）"),
-      node("p", "完全初学者（CS50流）から Phase 0 → Phase 5、名門大学 CS セレクト、GPU クラスター & Kubernetes 運用マスターまで目的に合わせて学べます。", "meta"),
+      node("h2", "🗺 学習コース一覧（初級 → 上級・専門）"),
+      node("p", "完全未経験からの入門コースから、Python・アルゴリズム・Web・OS・システム設計・CS 深掘り・GPU/Kubernetes 運用まで目的に合わせて学べます。", "meta"),
     );
     const tGrid = node("div", undefined, "track-roadmap-grid");
     for (const tr of data.tracks) {
@@ -438,19 +438,19 @@ async function today(view) {
   }
 
   const explore = node("section", undefined, "card compact");
-  explore.append(node("h2", "おすすめトラックからすぐ学ぶ"),
+  explore.append(node("h2", "すぐ始めるおすすめ単元"),
     node("p", "気になるテーマがあれば、前提ユニットの完了を待たずにすぐ開いて学習できます。", "meta"));
   const tracks = [
-    ["s0.m00.u01", "🌱 ゼロから始める CS50 入門", "未経験向け: 計算論的思考・文字/色・最初のPython"],
-    ["s1.m03.u01", "🐍 Python 演習", "Lists: 基礎からテスト合格まで"],
-    ["s2.m08.u01", "⚡ アルゴリズム解法", "Two Pointers（面接頻出パターン）"],
-    ["s7.m03.u07", "🏛 システムデザイン面接", "分散 Rate Limiter を設計する"],
-    ["s7.m02.u05", "📚 DDIA 分散データ基盤", "LSM-Tree / SSTable vs B-Tree"],
-    ["s7.m04.u08", "🤖 AI Engineering", "Embedding & ハイブリッド検索 RAG"],
-    ["s4.m02.u04", "🎓 名門大学 CS (Nand2Tetris/MIT/CMU)", "NAND→ALU・Buffer Pool・Raft・A* を実装"],
-    ["s7.m04.u21", "🧠 探索 AI & 統計 ML (CS188/CS229)", "A* 最短経路・Minimax α-β・Naive Bayes"],
-    ["s6.m03.u00", "☸️ Kubernetes 0から運用・段階更新", "Control Plane・Taint/Drain・無停止更新"],
-    ["s6.m05.u01", "🚀 GPU クラスター & NVIDIA 基盤", "BMC/PXE・ドライバ/CUDA・DCGM/Xid 検収"],
+    ["s0.m00.u01", "🌱 CS 入門・最初の1歩", "未経験向け: 計算論的思考・データ表現・最初の Python"],
+    ["s1.m03.u01", "🐍 Python 基礎演習", "リスト操作: 基礎から自動テスト合格まで"],
+    ["s2.m08.u01", "⚡ アルゴリズム解法パターン", "Two Pointers（頻出パターン演習）"],
+    ["s7.m03.u07", "🏛 システム設計演習", "分散 Rate Limiter を設計する"],
+    ["s7.m02.u05", "📚 分散データ基盤", "LSM-Tree / SSTable vs B-Tree の仕組み"],
+    ["s7.m04.u08", "🤖 AI エンジニアリング", "Embedding & ハイブリッド検索 RAG"],
+    ["s4.m02.u04", "🧩 コンピュータ内部構造", "NAND 論理ゲート→ALU・DB 内部・Raft を実装"],
+    ["s7.m04.u21", "🧠 探索 AI & 機械学習基礎", "A* 最短経路・Minimax α-β・Naive Bayes"],
+    ["s6.m03.u00", "☸️ Kubernetes 入門と運用", "Control Plane・Taint/Drain・無停止更新"],
+    ["s6.m05.u01", "🚀 GPU クラスター基盤運用", "ベアメタル構築・CUDA・DCGM/Xid 自動検収"],
   ];
   const grid = node("div", undefined, "track-grid");
   for (const [uid, title, desc] of tracks) {
@@ -1767,14 +1767,14 @@ async function review(view) {
   mockStage.setAttribute("aria-label", "模擬演習の Stage を選択");
   for (const [val, label] of [
     ["all", "全 Stage ミックス"],
-    ["0", "Stage 0 · Getting Started"],
-    ["1", "Stage 1 · Python"],
-    ["2", "Stage 2 · Algorithms"],
-    ["3", "Stage 3 · Web & Databases"],
-    ["4", "Stage 4 · Computers & Networks"],
-    ["5", "Stage 5 · Software Engineering"],
-    ["6", "Stage 6 · Infrastructure & Ops"],
-    ["7", "Stage 7 · System Design & AI"],
+    ["0", "Stage 0 · CS 入門と開発環境"],
+    ["1", "Stage 1 · Python プログラミング"],
+    ["2", "Stage 2 · 数学・データ構造・アルゴリズム"],
+    ["3", "Stage 3 · Web 開発・データベース・セキュリティ"],
+    ["4", "Stage 4 · コンピュータ基礎・OS・ネットワーク"],
+    ["5", "Stage 5 · ソフトウェア設計・開発プロセス"],
+    ["6", "Stage 6 · Linux・Kubernetes・GPU インフラ運用"],
+    ["7", "Stage 7 · システム設計・分散基盤・AI エンジニアリング"],
   ]) {
     const opt = node("option", label);
     opt.value = val;

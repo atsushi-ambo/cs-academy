@@ -17,11 +17,11 @@
 
 stages:
   - stage: 0
-    title: Getting Started
+    title: "CS 入門と開発環境"
     hours: 40
     modules:
       - id: s0.m00
-        title: "CS50-Style Foundations: Starting from Zero"
+        title: "Foundations: Starting from Zero"
         units:
           - {id: s0.m00.u01, title: "What is Computer Science? Computational Thinking and Algorithms"}
           - {id: s0.m00.u02, title: "How Computers Represent Text, Colors, and Media (ASCII, UTF-8, RGB)"}
@@ -61,7 +61,7 @@ stages:
           - {id: s0.m05.u03, title: "Asking good questions (to people and to AI)"}
 
   - stage: 1
-    title: Programming in Python
+    title: "Python プログラミング"
     hours: 110
     modules:
       - id: s1.m01
@@ -96,7 +96,7 @@ stages:
           - {id: s1.m04.u04, title: "Functions as values (lambda, sorted with key)", ex: [exercism/strain]}
           - {id: s1.m04.u05, title: "Closures and decorators", next: [HackerRank Python Closures and Decorators]}
           - {id: s1.m04.u06, title: "Iterators, generators, and lazy pipelines"}
-          - {id: s1.m04.u07, title: "Higher-Order Abstractions, Currying, and Tree Recursion (UC Berkeley CS 61A)"}
+          - {id: s1.m04.u07, title: "Higher-Order Abstractions, Currying, and Tree Recursion"}
       - id: s1.m05
         title: Errors and Testing
         units:
@@ -125,7 +125,7 @@ stages:
           - {id: s1.boss.u01, title: "Build a server health-check CLI with tests and Git history"}
 
   - stage: 2
-    title: Math and Algorithms
+    title: "数学・データ構造・アルゴリズム"
     hours: 240
     modules:
       - id: s2.m01
@@ -187,15 +187,15 @@ stages:
           - {id: s2.m06.u11, title: "Minimum spanning trees (Kruskal and Prim)"}
           - {id: s2.m06.u12, title: "Bit manipulation techniques"}
           - {id: s2.m06.u13, title: "String matching (Rolling hash and KMP)"}
-          - {id: s2.m06.u14, title: "Negative-Weight Shortest Paths: Bellman-Ford and Floyd-Warshall (MIT 6.006)"}
-          - {id: s2.m06.u15, title: "Range Queries at Scale: Fenwick Trees and Segment Trees (Princeton COS 226 / MIT 6.046)"}
-          - {id: s2.m06.u16, title: "Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut (MIT 6.046)"}
+          - {id: s2.m06.u14, title: "Negative-Weight Shortest Paths: Bellman-Ford and Floyd-Warshall"}
+          - {id: s2.m06.u15, title: "Range Queries at Scale: Fenwick Trees and Segment Trees"}
+          - {id: s2.m06.u16, title: "Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut"}
       - id: s2.m07
         title: Dynamic Programming
         units:
           - {id: s2.m07.u01, title: "Memoization", ex: [exercism/change]}
           - {id: s2.m07.u02, title: "Tabulation: knapsack", ex: [exercism/knapsack], next: [LeetCode Explore Dynamic Programming]}
-          - {id: s2.m07.u03, title: "Sequence Dynamic Programming: LCS, Edit Distance, and LIS (MIT 6.006)"}
+          - {id: s2.m07.u03, title: "Sequence Dynamic Programming: LCS, Edit Distance, and LIS"}
       - id: s2.m08
         title: Problem-Solving Patterns
         units:
@@ -211,7 +211,7 @@ stages:
           - {id: s2.boss.u01, title: "Solve 5 mixed problems in 90 minutes, explain one in English"}
 
   - stage: 3
-    title: Web and Databases
+    title: "Web 開発・データベース・セキュリティ"
     hours: 190
     modules:
       - id: s3.m01
@@ -237,8 +237,8 @@ stages:
           - {id: s3.m02.u05, title: "Transactions and isolation"}
           - {id: s3.m02.u06, title: "SQL anti-patterns", read: [SQL Antipatterns (C)]}
           - {id: s3.m02.u10, title: "SQL query tuning and fixing real-world antipatterns", read: [SQL Antipatterns (C)]}
-          - {id: s3.m02.u11, title: "Database Storage Internals: Slotted Pages and Buffer Pool Eviction (CMU 15-445)"}
-          - {id: s3.m02.u12, title: "Query Execution Engines and WAL Crash Recovery (CMU 15-445)"}
+          - {id: s3.m02.u11, title: "Database Storage Internals: Slotted Pages and Buffer Pool Eviction"}
+          - {id: s3.m02.u12, title: "Query Execution Engines and WAL Crash Recovery"}
       - id: s3.m03
         title: Building a Web API in Python
         units:
@@ -269,7 +269,7 @@ stages:
           - {id: s3.boss.u01, title: "Build a notes API + page that summarizes notes with an LLM API"}
 
   - stage: 4
-    title: How Computers and Networks Work
+    title: "コンピュータ基礎・OS・ネットワーク"
     hours: 135
     modules:
       - id: s4.m01
@@ -285,8 +285,8 @@ stages:
           - {id: s4.m02.u01, title: "CPU, instructions, and the clock", read: [Computer Architecture (C)]}
           - {id: s4.m02.u02, title: "Memory hierarchy and caches"}
           - {id: s4.m02.u03, title: "Floating point surprises", next: [Recursion 初級 浮動小数点]}
-          - {id: s4.m02.u04, title: "From NAND to ALU: Boolean Logic Gates and Binary Adders (Nand2Tetris / Berkeley CS 61C)"}
-          - {id: s4.m02.u05, title: "Two's Complement, Endianness, and a Tiny Stack VM (CMU 15-213 / CS 61C)"}
+          - {id: s4.m02.u04, title: "From NAND to ALU: Boolean Logic Gates and Binary Adders"}
+          - {id: s4.m02.u05, title: "Two's Complement, Endianness, and a Tiny Stack VM"}
       - id: s4.m03
         title: Operating Systems
         units:
@@ -296,7 +296,7 @@ stages:
           - {id: s4.m03.u02, title: "Virtual memory"}
           - {id: s4.m03.u03, title: "Files and file descriptors"}
           - {id: s4.m03.u04, title: "Permissions and users"}
-          - {id: s4.m03.u07, title: "OS Internals: CPU Scheduling and Page Replacement (MIT 6.1810 / OSTEP / Berkeley CS 162)"}
+          - {id: s4.m03.u07, title: "OS Internals: CPU Scheduling and Page Replacement"}
       - id: s4.m04
         title: Concurrency
         units:
@@ -314,7 +314,7 @@ stages:
           - {id: s4.m05.u05, title: "TLS and certificates", next: [Recursion CSプロジェクト3]}
           - {id: s4.m05.u07, title: "HTTP/2 and HTTP/3: what changed"}
           - {id: s4.m05.u08, title: "TCP flow control and congestion control (sliding window and AIMD)", read: [TCP/IP Illustrated (C)]}
-          - {id: s4.m05.u09, title: "Reliable Transport Lab: Internet Checksums and TCP Stream Reassembly (Stanford CS144)"}
+          - {id: s4.m05.u09, title: "Reliable Transport Lab: Internet Checksums and TCP Stream Reassembly"}
       - id: s4.m06
         title: Compilers, Runtimes, and Cryptography
         units:
@@ -324,7 +324,7 @@ stages:
           - {id: s4.m06.u04, title: "Public-key cryptography, OAuth 2.0, OIDC, and JWT"}
 
   - stage: 5
-    title: Software Engineering and Upstream
+    title: "ソフトウェア設計・開発プロセス"
     hours: 115
     modules:
       - id: s5.m01
@@ -367,7 +367,7 @@ stages:
           - {id: s5.m04.u04, title: "Operations and IT service management basics", read: [ITIL 4 (C)]}
 
   - stage: 6
-    title: Infrastructure and Operations
+    title: "Linux・Kubernetes・GPU インフラ運用"
     hours: 135
     modules:
       - id: s6.m01
@@ -421,7 +421,7 @@ stages:
           - {id: s6.m05.u06, title: "GPU Cluster Operations: Acceptance Testing, DCGM/Xid Triage, RMA, and Ops Improvement"}
 
   - stage: 7
-    title: Architecture, System Design, and AI
+    title: "システム設計・分散基盤・AI エンジニアリング"
     hours: 150
     modules:
       - id: s7.m01
@@ -449,7 +449,7 @@ stages:
           - {id: s7.m02.u12, title: "Distributed transactions (2PC) vs consensus (Raft)", read: [Designing Data-Intensive Applications 2nd (C)]}
           - {id: s7.m02.u13, title: "Batch processing, event logs, and Change Data Capture (CDC)", read: [Designing Data-Intensive Applications 2nd (C)]}
           - {id: s7.m02.u14, title: "Stream processing, event sourcing, CQRS, and idempotency", read: [Designing Data-Intensive Applications 2nd (C)]}
-          - {id: s7.m02.u15, title: "Distributed Systems Labs: MapReduce Shuffle and Raft Elections (MIT 6.5840 / 6.824)"}
+          - {id: s7.m02.u15, title: "Distributed Systems Labs: MapReduce Shuffle and Raft Elections"}
       - id: s7.m03
         title: System Design Practice
         units:
@@ -496,8 +496,8 @@ stages:
           - {id: s7.m04.u18, title: "Data analysis, summary statistics, and A/B testing"}
           - {id: s7.m04.u19, title: "Machine learning fundamentals: splits, loss, and evaluation"}
           - {id: s7.m04.u20, title: "AI-assisted engineering and coding agent harnesses"}
-          - {id: s7.m04.u21, title: "Classical AI Search: A* Pathfinding and Minimax Alpha-Beta (Berkeley CS 188 / CS50 AI)"}
-          - {id: s7.m04.u22, title: "Statistical ML from Scratch: Naive Bayes and Gradient Descent (Stanford CS229 / CS50 AI)"}
+          - {id: s7.m04.u21, title: "Classical AI Search: A* Pathfinding and Minimax Alpha-Beta"}
+          - {id: s7.m04.u22, title: "Statistical ML from Scratch: Naive Bayes and Gradient Descent"}
           - {id: s7.m04.u23, title: "Distributed LLM Training: Data, Tensor, Pipeline Parallelism, and ZeRO Memory Math"}
           - {id: s7.m04.u24, title: "LLM Inference Serving Systems: Continuous Batching, PagedAttention, and Disaggregated Prefill"}
       - id: s7.capstone

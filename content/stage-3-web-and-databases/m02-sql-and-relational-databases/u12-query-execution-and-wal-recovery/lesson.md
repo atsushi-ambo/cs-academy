@@ -1,4 +1,4 @@
-# Query Execution Engines and WAL Crash Recovery (CMU 15-445)
+# Query Execution Engines and WAL Crash Recovery
 
 SQLで `SELECT * FROM a JOIN b ON a.id = b.a_id` と書くと、データベースは裏側で**物理実行演算子**（ハッシュ結合やソートマージ結合）を選んで結果を組み立てます。そして `COMMIT` した瞬間に電源が落ちてもデータを失わないよう、**Write-Ahead Log（WAL）** を使ってクラッシュから回復します。
 

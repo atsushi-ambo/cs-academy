@@ -1,4 +1,6 @@
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import unittest
@@ -10,6 +12,14 @@ from unittest.mock import patch
 import yaml
 
 from app.content import ROOT, ContentError, ContentYAML, StrictMappings, load_catalog
+from app.lab import (
+    CAREER_TRACKS,
+    PYTHON_PRESETS,
+    SQL_DATASETS,
+    SQL_QUESTS,
+    SYSTEM_DESIGN_PROMPTS,
+    grade_sql_quest,
+)
 
 from .support import LISTS, UNIT
 
@@ -141,3 +151,37 @@ class ContentTest(unittest.TestCase):
     def test_rejects_missing_explain_rubric(self):
         with self.assertRaisesRegex(ContentError, "Missing rubric"):
             self.changed("[correct idea, a concrete example, clear English]", "[]")
+
+    def test_visible_titles_exclude_external_course_labels(self):
+        forbidden = re.compile(
+            r"CS50|MIT |Berkeley|Stanford|CMU|Princeton|Nand2Tetris|OSTEP|Harvard|LeetCode|DDIA",
+            re.IGNORECASE,
+        )
+        catalog = load_catalog()
+        titles = [
+            *catalog.stages.values(),
+            *(module["title"] for module in catalog.modules.values()),
+            *(unit["title"] for unit in catalog.units.values()),
+            *(track["title"] for track in CAREER_TRACKS),
+            *(track["subtitle"] for track in CAREER_TRACKS),
+            *(dataset["title"] for dataset in SQL_DATASETS.values()),
+            *(preset["title"] for preset in PYTHON_PRESETS),
+            *(prompt["title"] for prompt in SYSTEM_DESIGN_PROMPTS),
+        ]
+        offenders = [title for title in titles if forbidden.search(title)]
+        self.assertEqual(offenders, [])
+
+    def test_all_sql_quests_pass_with_authored_solutions(self):
+        for quest in SQL_QUESTS:
+            with self.subTest(quest=quest["id"]):
+                dataset = SQL_DATASETS[quest["dataset"]]
+                conn = sqlite3.connect(":memory:")
+                try:
+                    conn.executescript(dataset["setup_sql"])
+                    cur = conn.execute(quest["solution_sql"])
+                    cols = [desc[0] for desc in cur.description]
+                    rows = [list(row) for row in cur.fetchall()]
+                finally:
+                    conn.close()
+                ok, msg = grade_sql_quest(quest, [{"columns": cols, "rows": rows}])
+                self.assertTrue(ok, msg)

@@ -1,5 +1,5 @@
 id: s3.m02.u11
-title: "Database Storage Internals: Slotted Pages and Buffer Pool Eviction (CMU 15-445)"
+title: "Database Storage Internals: Slotted Pages and Buffer Pool Eviction"
 stage: 3
 module: "SQL and Relational Databases"
 version: 1

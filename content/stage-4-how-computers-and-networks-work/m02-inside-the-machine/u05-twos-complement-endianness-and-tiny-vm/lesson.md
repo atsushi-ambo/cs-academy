@@ -1,4 +1,4 @@
-# Two's Complement, Endianness, and a Tiny Stack VM (CMU 15-213 / CS 61C)
+# Two's Complement, Endianness, and a Tiny Stack VM
 
 「コンピュータはすべて `0` と `1` だけ」と言われますが、実際には **同じビット列でも解釈のルール次第で意味が変わります**。CMU 15-213（CS:APP）と UC Berkeley CS 61C が徹底して重視するのは、データ表現のルールと命令実行モデルを正確に読み解く力です。
 

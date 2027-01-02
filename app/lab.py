@@ -175,17 +175,17 @@ INSERT INTO employees VALUES
     (6, 'Natsuki', 3, 1, 155);
 """,
     },
-    "university": {
-        "id": "university",
-        "title": "University CS（名門大学 CS 講義・履修成績）",
-        "description": "courses / students / enrollments の 3 テーブル。加重平均・未履修検出・講座別トップ抽出（ウィンドウ関数）を練習できます。",
+    "academy": {
+        "id": "academy",
+        "title": "CS Academy（コース・受講生・履修成績）",
+        "description": "courses / students / enrollments の 3 テーブル。加重平均・未履修検出・コース別トップ抽出（ウィンドウ関数）を練習できます。",
         "tables": [
-            {"name": "courses", "columns": ["id (PK)", "code", "title", "university", "credits"]},
+            {"name": "courses", "columns": ["id (PK)", "code", "title", "category", "credits"]},
             {"name": "students", "columns": ["id (PK)", "name", "major", "cohort"]},
             {"name": "enrollments", "columns": ["id (PK)", "student_id (FK)", "course_id (FK)", "score", "completed"]},
         ],
         "starter_sql": (
-            "SELECT c.code, c.university, s.name, e.score, e.completed\n"
+            "SELECT c.code, c.category, s.name, e.score, e.completed\n"
             "FROM enrollments AS e\n"
             "JOIN courses AS c ON c.id = e.course_id\n"
             "JOIN students AS s ON s.id = e.student_id\n"
@@ -196,7 +196,7 @@ CREATE TABLE courses (
     id INTEGER PRIMARY KEY,
     code TEXT NOT NULL,
     title TEXT NOT NULL,
-    university TEXT NOT NULL,
+    category TEXT NOT NULL,
     credits INTEGER NOT NULL
 );
 CREATE TABLE students (
@@ -214,11 +214,11 @@ CREATE TABLE enrollments (
 );
 
 INSERT INTO courses VALUES
-    (1, 'CS50', 'Intro to CS', 'Harvard', 4),
-    (2, '6.006', 'Intro to Algorithms', 'MIT', 4),
-    (3, 'CS61A', 'SICP in Python', 'UC Berkeley', 4),
-    (4, '15-445', 'Database Systems', 'CMU', 3),
-    (5, 'CS144', 'Computer Networking', 'Stanford', 3);
+    (1, 'CS101', 'CS Foundations', 'Foundations', 4),
+    (2, 'ALG201', 'Algorithms', 'Algorithms', 4),
+    (3, 'PY102', 'Python Design', 'Programming', 4),
+    (4, 'DB301', 'Database Systems', 'Data', 3),
+    (5, 'NET302', 'Computer Networks', 'Systems', 3);
 
 INSERT INTO students VALUES
     (1, 'Aoi', 'CS', 2026),
@@ -464,11 +464,11 @@ SQL_QUESTS = [
         "ordered": True,
     },
     {
-        "id": "uni-course-avg",
-        "dataset": "university",
-        "title": "Q9: 修了済み学生の講義別平均スコア",
+        "id": "academy-course-avg",
+        "dataset": "academy",
+        "title": "Q9: 修了済み受講生のコース別平均スコア",
         "difficulty": "basic",
-        "prompt": "completed = 1 の履修だけを対象に、講義ごとの `code` と平均点 `avg_score`（小数第1位で丸め）を `avg_score` 降順・`code` 昇順で返してください。",
+        "prompt": "completed = 1 の履修だけを対象に、コースごとの `code` と平均点 `avg_score`（小数第1位で丸め）を `avg_score` 降順・`code` 昇順で返してください。",
         "hint": "courses と enrollments を JOIN し、WHERE e.completed = 1 と ROUND(AVG(e.score), 1) を使います。",
         "solution_sql": (
             "SELECT c.code, ROUND(AVG(e.score), 1) AS avg_score\n"
@@ -479,33 +479,33 @@ SQL_QUESTS = [
             "ORDER BY avg_score DESC, c.code ASC;"
         ),
         "expected_columns": ["code", "avg_score"],
-        "expected_rows": [["6.006", 92.0], ["CS61A", 91.0], ["15-445", 88.7], ["CS50", 88.5]],
+        "expected_rows": [["ALG201", 92.0], ["PY102", 91.0], ["DB301", 88.7], ["CS101", 88.5]],
         "ordered": True,
     },
     {
-        "id": "uni-unclaimed-courses",
-        "dataset": "university",
-        "title": "Q10: まだ履修者がいない講義",
+        "id": "academy-unclaimed-courses",
+        "dataset": "academy",
+        "title": "Q10: まだ履修者がいないコース",
         "difficulty": "basic",
-        "prompt": "enrollments に1件も登録がない講義の `code` と `university` を `code` 昇順で返してください。",
+        "prompt": "enrollments に1件も登録がないコースの `code` と `category` を `code` 昇順で返してください。",
         "hint": "courses LEFT JOIN enrollments ON e.course_id = c.id とし、WHERE e.id IS NULL で絞り込みます。",
         "solution_sql": (
-            "SELECT c.code, c.university\n"
+            "SELECT c.code, c.category\n"
             "FROM courses AS c\n"
             "LEFT JOIN enrollments AS e ON e.course_id = c.id\n"
             "WHERE e.id IS NULL\n"
             "ORDER BY c.code ASC;"
         ),
-        "expected_columns": ["code", "university"],
-        "expected_rows": [["CS144", "Stanford"]],
+        "expected_columns": ["code", "category"],
+        "expected_rows": [["NET302", "Systems"]],
         "ordered": True,
     },
     {
-        "id": "uni-weighted-score",
-        "dataset": "university",
+        "id": "academy-weighted-score",
+        "dataset": "academy",
         "title": "Q11: 単位加重平均スコア（7単位以上修了者）",
         "difficulty": "standard",
-        "prompt": "completed = 1 の講義のみを集計し、合計単位数が 7 以上の学生について `name`, `total_credits`, `weighted_avg`（単位加重平均を小数第1位丸め）を `weighted_avg` 降順・`name` 昇順で返してください。",
+        "prompt": "completed = 1 のコースのみを集計し、合計単位数が 7 以上の受講生について `name`, `total_credits`, `weighted_avg`（単位加重平均を小数第1位丸め）を `weighted_avg` 降順・`name` 昇順で返してください。",
         "hint": "1.0 * SUM(e.score * c.credits) / SUM(c.credits) を ROUND(..., 1) で丸め、HAVING SUM(c.credits) >= 7 で絞り込みます。",
         "solution_sql": (
             "SELECT s.name, SUM(c.credits) AS total_credits,\n"
@@ -523,11 +523,11 @@ SQL_QUESTS = [
         "ordered": True,
     },
     {
-        "id": "uni-top-per-course",
-        "dataset": "university",
-        "title": "Q12: 講義ごとの最高得点者（ウィンドウ関数）",
+        "id": "academy-top-per-course",
+        "dataset": "academy",
+        "title": "Q12: コースごとの最高得点者（ウィンドウ関数）",
         "difficulty": "advanced",
-        "prompt": "completed = 1 の履修について、各講義で最もスコアが高い学生の `code`, `name`, `score`（同点は `name` 昇順）を `code` 昇順で返してください。",
+        "prompt": "completed = 1 の履修について、各コースで最もスコアが高い受講生の `code`, `name`, `score`（同点は `name` 昇順）を `code` 昇順で返してください。",
         "hint": "WITH ranked AS (...) 内で ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY e.score DESC, s.name ASC) AS rn を使います。",
         "solution_sql": (
             "WITH ranked AS (\n"
@@ -545,10 +545,10 @@ SQL_QUESTS = [
         ),
         "expected_columns": ["code", "name", "score"],
         "expected_rows": [
-            ["15-445", "Aoi", 92],
-            ["6.006", "Mina", 96],
-            ["CS50", "Aoi", 95],
-            ["CS61A", "Ren", 91],
+            ["ALG201", "Mina", 96],
+            ["CS101", "Aoi", 95],
+            ["DB301", "Aoi", 92],
+            ["PY102", "Ren", 91],
         ],
         "ordered": True,
     },
@@ -646,7 +646,7 @@ SQL_QUESTS = [
 PYTHON_PRESETS = [
     {
         "id": "aliasing",
-        "title": "リストのエイリアス vs コピー（#id を確認）",
+        "title": "Python基礎: リストのエイリアス vs コピー（#id を確認）",
         "source": (
             "a = ['web01', 'web02']\n"
             "b = a          # 同じリストオブジェクトを指す\n"
@@ -658,7 +658,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "recursion",
-        "title": "再帰のコールスタック（階乗 / 合計）",
+        "title": "Python基礎: 再帰のコールスタック（階乗 / 合計）",
         "source": (
             "def sum_to(n):\n"
             "    if n <= 1:\n"
@@ -672,7 +672,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "two-pointers",
-        "title": "Two Pointers（ソート済み配列のペア探索）",
+        "title": "アルゴリズム: Two Pointers（ソート済み配列のペア探索）",
         "source": (
             "nums = [2, 5, 7, 11, 15]\n"
             "target = 18\n"
@@ -690,7 +690,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "sliding-window",
-        "title": "Sliding Window（連続 k 要素の最大和）",
+        "title": "アルゴリズム: Sliding Window（連続 k 要素の最大和）",
         "source": (
             "loads = [3, 1, 5, 2, 6, 4]\n"
             "k = 3\n"
@@ -705,7 +705,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "binary-search",
-        "title": "Binary Search（探索範囲の半分化）",
+        "title": "アルゴリズム: Binary Search（探索範囲の半分化）",
         "source": (
             "arr = [4, 10, 15, 22, 31, 48, 56]\n"
             "target = 31\n"
@@ -723,7 +723,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "bfs",
-        "title": "BFS グラフ探索（deque の動き）",
+        "title": "アルゴリズム: BFS グラフ探索（deque の動き）",
         "source": (
             "from collections import deque\n"
             "graph = {'A': ['B', 'C'], 'B': ['D'], 'C': ['D', 'E'], 'D': [], 'E': []}\n"
@@ -739,8 +739,8 @@ PYTHON_PRESETS = [
         ),
     },
     {
-        "id": "cs61a-closure",
-        "title": "CS61A: 高階関数とカリー化（クロージャ）",
+        "id": "higher-order-closure",
+        "title": "Python応用: 高階関数とカリー化（クロージャ）",
         "source": (
             "def make_adder(k):\n"
             "    def adder(n):\n"
@@ -757,7 +757,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "nand-adder",
-        "title": "Nand2Tetris: NAND ゲートから全加算器",
+        "title": "コンピュータ基礎: NAND ゲートから全加算器",
         "source": (
             "def nand(a, b):\n"
             "    return 0 if (a and b) else 1\n"
@@ -775,8 +775,8 @@ PYTHON_PRESETS = [
         ),
     },
     {
-        "id": "mit-edit-distance",
-        "title": "MIT 6.006: Edit Distance（2D DP テーブル）",
+        "id": "edit-distance",
+        "title": "アルゴリズム: 編集距離 Edit Distance（2D DP テーブル）",
         "source": (
             "a, b = 'cat', 'cut'\n"
             "dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]\n"
@@ -792,8 +792,8 @@ PYTHON_PRESETS = [
         ),
     },
     {
-        "id": "ostep-round-robin",
-        "title": "OSTEP: CPU Round-Robin スケジューリング",
+        "id": "cpu-round-robin",
+        "title": "OS: CPU Round-Robin スケジューリング",
         "source": (
             "from collections import deque\n"
             "q = deque([('A', 5), ('B', 3), ('C', 2)])\n"
@@ -813,8 +813,8 @@ PYTHON_PRESETS = [
         ),
     },
     {
-        "id": "cs188-astar",
-        "title": "Berkeley CS188: A* グリッド最短経路探索",
+        "id": "astar-grid",
+        "title": "探索AI: A* グリッド最短経路探索",
         "source": (
             "import heapq\n"
             "grid = [[0, 0, 0], [1, 1, 0], [0, 0, 0]]\n"
@@ -898,7 +898,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "edmonds-karp",
-        "title": "MIT 6.046: Edmonds-Karp 最大フロー（BFS 増加道）",
+        "title": "アルゴリズム: Edmonds-Karp 最大フロー（BFS 増加道）",
         "source": (
             "from collections import deque\n"
             "n = 4\n"
@@ -936,7 +936,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "vdom-diff",
-        "title": "Frontend: Virtual DOM 差分 & Keyed List 再調整",
+        "title": "フロントエンド: Virtual DOM 差分 & Keyed List 再調整",
         "source": (
             "old_keys = ['a', 'b', 'c', 'd']\n"
             "new_keys = ['c', 'a', 'e', 'd']\n"
@@ -949,7 +949,7 @@ PYTHON_PRESETS = [
     },
     {
         "id": "paged-attention-batch",
-        "title": "LLM Serving: Continuous Batching スロット回転",
+        "title": "LLM推論: Continuous Batching スロット回転",
         "source": (
             "queue = [('r1', 3), ('r2', 1), ('r3', 2)]\n"
             "max_batch = 2\n"
@@ -976,9 +976,9 @@ PYTHON_PRESETS = [
 
 CAREER_TRACKS = [
     {
-        "id": "cs50-zero",
-        "title": "🌱 Phase 0: 完全初学者スタート（CS50 流ゼロから入門）",
-        "subtitle": "未経験から計算論的思考・文字/色・最初のPython・デバッグ・Git・エラーの読み方まで",
+        "id": "cs-starter",
+        "title": "🌱 初級｜ゼロから始める CS 入門コース",
+        "subtitle": "未経験から計算論的思考・データ表現・最初の Python・デバッグ・Git・エラーの読み方まで",
         "units": [
             "s0.m00.u01", "s0.m00.u02", "s0.m00.u03", "s0.m00.u04",
             "s0.m01.u03", "s0.m02.u01", "s0.m04.u01", "s0.m05.u01",
@@ -987,8 +987,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "python-pro",
-        "title": "🐍 Phase 1: Python 実務マスター（ジュニア基礎）",
-        "subtitle": "基本文法から collections・ジェネレータ・型ヒント・pytest・CLI ツールまで",
+        "title": "🐍 初級〜中級｜Python 実務開発コース",
+        "subtitle": "基本文法・コレクション・関数設計・型ヒント・pytest テスト・CLI ツール開発まで",
         "units": [
             "s1.m03.u01", "s1.m03.u03", "s1.m03.u05", "s1.m03.u06",
             "s1.m04.u05", "s1.m04.u06", "s1.m05.u02", "s1.m07.u02",
@@ -997,8 +997,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "algo-interview",
-        "title": "⚡ Phase 2: アルゴリズム & データ構造（Recursion / LeetCode 相当）",
-        "subtitle": "計算量・ハッシュ・再帰・木・グラフ・DP・頻出 5 パターン",
+        "title": "⚡ 中級｜アルゴリズム & データ構造コース",
+        "subtitle": "計算量・ハッシュ・再帰・木・グラフ・動的計画法・頻出解法パターンを体系的に習得",
         "units": [
             "s2.m02.u01", "s2.m03.u03", "s2.m03.u04", "s2.m04.u01",
             "s2.m05.u01", "s2.m06.u01", "s2.m06.u03", "s2.m07.u01",
@@ -1007,8 +1007,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "web-db-sec",
-        "title": "🌐 Phase 3: Web・SQL・セキュリティ実践（フルスタック）",
-        "subtitle": "HTTP・TypeScript・SQL・インデックス・FastAPI・OWASP 脆弱性対策",
+        "title": "🌐 中級｜Web・SQL・セキュリティ実践コース",
+        "subtitle": "HTTP・フロントエンド・SQL 設計・インデックス・Web API・リアルタイム通信・脆弱性対策",
         "units": [
             "s3.m01.u01", "s3.m01.u06", "s3.m01.u07", "s3.m02.u01", "s3.m02.u02",
             "s3.m02.u04", "s3.m02.u05", "s3.m03.u01", "s3.m03.u02", "s3.m03.u10",
@@ -1017,8 +1017,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "systems-infra",
-        "title": "🖥 Phase 4: OS・ネットワーク・設計・Docker/K8s（ミドル→シニア）",
-        "subtitle": "Cポインタ・プロセス/スレッド・TCP/UDP・設計書/SOLID・CI・デザインパターン・K8s",
+        "title": "🖥 中級〜上級｜OS・ネットワーク・設計・コンテナコース",
+        "subtitle": "C とメモリ・プロセス/並行処理・TCP/IP・ソフトウェア設計・CI/CD・Docker・Kubernetes 基礎",
         "units": [
             "s4.m01.u01", "s4.m01.u03", "s4.m03.u01", "s4.m04.u01",
             "s4.m05.u03", "s5.m02.u01", "s5.m03.u03", "s5.m04.u01",
@@ -1027,8 +1027,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "sysdesign-ai",
-        "title": "🏛 Phase 5: システムデザイン & AI エンジニアリング（シニア到達）",
-        "subtitle": "DDIA 分散基盤・大規模設計・RAG・A/Bテスト・ML・AI ハーネス・Capstone",
+        "title": "🏛 上級｜システム設計 & AI エンジニアリングコース",
+        "subtitle": "分散データ基盤・大規模システム設計・RAG・評価・ML 実装・LLM 推論基盤・総合 Capstone",
         "units": [
             "s7.m02.u01", "s7.m02.u05", "s7.m02.u08", "s7.m03.u01",
             "s7.m03.u02", "s7.m03.u07", "s7.m04.u03", "s7.m04.u08",
@@ -1037,9 +1037,9 @@ CAREER_TRACKS = [
         ],
     },
     {
-        "id": "university-cs",
-        "title": "🎓 名門大学 CS 名講義セレクト（CS50 / MIT / Berkeley / Stanford / CMU）",
-        "subtitle": "ハーバード・MIT・UCB・スタンフォード・CMU・Nand2Tetris の王道課題をコードで体得",
+        "id": "cs-core-deep-dive",
+        "title": "🎓 上級｜コンピュータサイエンス深掘りコース",
+        "subtitle": "論理回路・仮想マシン・OS スケジューラ・TCP 再構築・DB ストレージ内部・Raft・探索 AI を実装",
         "units": [
             "s0.m00.u01", "s1.m04.u07", "s2.m07.u03", "s2.m06.u14",
             "s2.m06.u15", "s3.m02.u11", "s3.m02.u12", "s4.m02.u04",
@@ -1049,8 +1049,8 @@ CAREER_TRACKS = [
     },
     {
         "id": "gpu-k8s-infra",
-        "title": "🚀 GPU クラスター & Kubernetes 運用マスター（0から本番構築・自動化）",
-        "subtitle": "K8s 基礎・ノード保守・BMC/PXE・ドライバ/CUDA・GPU Operator/DRA・NVLink/RDMA・Ansible 自動化・DCGM/Xid 運用改善",
+        "title": "🚀 専門｜GPU クラスター & Kubernetes 運用コース",
+        "subtitle": "K8s 基礎・ノード段階更新・ベアメタル構築・CUDA/GPU Operator・NVLink/RDMA・自動化・監視運用",
         "units": [
             "s6.m01.u01", "s6.m02.u01", "s6.m03.u00", "s6.m03.u01",
             "s6.m03.u06", "s6.m03.u08", "s6.m04.u02", "s6.m05.u01",
@@ -1142,7 +1142,7 @@ SYSTEM_DESIGN_PROMPTS = [
     },
     {
         "id": "sd-mapreduce-batch",
-        "title": "大規模 MapReduce バッチ集計基盤の設計（MIT 6.5840）",
+        "title": "大規模 MapReduce バッチ集計基盤の設計",
         "unit_id": "s7.m02.u15",
         "prompt": "1 日 50 TB の Web アクセスログを集計する分散バッチ処理基盤（MapReduce / Shuffle / Reduce）を設計してください。入力スプリット、パーティション関数、Straggler（遅いワーカー）対策、ワーカー障害時の再実行と冪等出力（atomic rename）を説明しましょう。",
         "rubric": [
@@ -1155,7 +1155,7 @@ SYSTEM_DESIGN_PROMPTS = [
     },
     {
         "id": "sd-oltp-storage",
-        "title": "OLTP 向けページストレージ & WAL リカバリ基盤の設計（CMU 15-445）",
+        "title": "OLTP 向けページストレージ & WAL リカバリ基盤の設計",
         "unit_id": "s3.m02.u11",
         "prompt": "メモリ容量より大きいデータセットを扱う OLTP リレーショナル DB のストレージエンジンを設計してください。Slotted Page レイアウト、Buffer Pool の置換戦略（LRU-K / CLOCK）、WAL（Write-Ahead Logging）と ARIES 方式クラッシュリカバリ（Analysis / Redo / Undo）を説明しましょう。",
         "rubric": [

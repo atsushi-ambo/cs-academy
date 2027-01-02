@@ -1,4 +1,4 @@
-# Database Storage Internals: Slotted Pages and Buffer Pool Eviction (CMU 15-445)
+# Database Storage Internals: Slotted Pages and Buffer Pool Eviction
 
 SQLクエリを実行するとき、データベースエンジンは行（**tuple**）をそのままテキストファイルに書き並べているわけではありません。OSやストレージとのやり取りを効率化するため、ディスクを固定長ブロック（**page**、通常 4 KiB〜16 KiB）に区切り、メモリ上の **buffer pool**（固定長 **frame** の配列）にキャッシュしながら読み書きします。
 
