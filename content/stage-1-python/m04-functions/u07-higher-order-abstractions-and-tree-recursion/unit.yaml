@@ -1,0 +1,59 @@
+id: s1.m04.u07
+title: "Higher-Order Abstractions, Currying, and Tree Recursion (UC Berkeley CS 61A)"
+stage: 1
+module: "Functions"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s1.m04.u05
+objectives:
+- Build reusable data pipelines by composing single-argument functions from left to right.
+- Apply currying and partial application to specialize multi-argument functions into single-argument tools.
+- Model branching problems as tree recursion with clear base cases for empty, zero, and negative states.
+- Combine memoization with tree recursion to count integer partitions without redundant recomputation.
+- Traverse nested dictionary trees with arbitrary branching factors and fold transformed node values into a result.
+skills:
+- python.higher-order-functions
+- python.recursion
+- computing.abstraction
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "UC Berkeley CS 61A: Structure and Interpretation of Computer Programs"
+  url: https://cs61a.org/
+- kind: textbook
+  title: "Composing Programs: Functions and Abstraction"
+  url: https://www.composingprograms.com/
+vocab:
+- en: higher-order function
+  ja: 関数を引数に受け取るか、関数を戻り値として返す関数（高階関数）
+- en: function composition
+  ja: 複数の関数をつなぎ、ある関数の出力を次の関数の入力に渡す操作（関数合成）
+- en: pipeline
+  ja: データを一連の変換ステップへ順番に流す処理構造（パイプライン）
+- en: currying
+  ja: 複数引数の関数を、1引数関数を返す関数の連鎖へ変換する技法（カリー化）
+- en: partial application
+  ja: 一部の引数をあらかじめ固定し、残りの引数だけを受け取る新しい関数を作ること（部分適用）
+- en: identity function
+  ja: 受け取った値を一切加工せずにそのまま返す関数（恒等関数）
+- en: tree recursion
+  ja: 1回の関数呼び出しから2回以上の再帰呼び出しが枝分かれする再帰（木再帰）
+- en: integer partition
+  ja: ある正の整数を、順序を区別しない正の整数の和として表す方法（整数分割）
+- en: branching factor
+  ja: 木構造の1つのノードが持つ子ノードの個数（分岐係数）
+- en: memoization
+  ja: 同じ引数に対する計算結果を保存し、再計算を避ける最適化（メモ化）
+- en: base case
+  ja: これ以上分解せず即座に値を返す再帰の終了条件（基底ケース）
+- en: recursive leap of faith
+  ja: より小さな部分問題に対する再帰呼び出しが正しく動くと信頼して全体を書く考え方（再帰の飛躍）

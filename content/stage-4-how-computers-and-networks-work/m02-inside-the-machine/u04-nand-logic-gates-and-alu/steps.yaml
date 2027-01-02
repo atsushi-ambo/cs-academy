@@ -1,0 +1,388 @@
+unit: s4.m02.u04
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: One universal gate to rule them all
+  body: |
+    In **Nand2Tetris**, an entire working computer grows from a single primitive: the **NAND gate**.
+    `nand(x, y)` returns `0` *only* when both `x` and `y` are `1`; otherwise it returns `1`.
+
+    Because NAND exhibits **functional completeness**, you can build every other gate without
+    touching Python's `and`, `or`, `not`, or `^`:
+    - `NOT(a)` = `nand(a, a)`
+    - `AND(a, b)` = `nand(nand(a, b), nand(a, b))`
+    - `OR(a, b)` = `nand(nand(a, a), nand(b, b))` (De Morgan's law!)
+    - `XOR(a, b)` = let `t = nand(a, b)`, then `nand(nand(a, t), nand(b, t))` (just 4 NAND gates!)
+- id: st02
+  type: predict
+  title: Trace De Morgan OR built from NAND
+  code: |
+    def nand(x, y):
+        return 0 if (x == 1 and y == 1) else 1
+
+    def gate_or(a, b):
+        return nand(nand(a, a), nand(b, b))
+
+    print([gate_or(a, b) for a, b in [(0, 0), (0, 1), (1, 0), (1, 1)]])
+  choices:
+  - text: '[0, 1, 1, 1]'
+    why: '`nand(a, a)` negates `a` and `nand(b, b)` negates `b`; applying NAND gives NOT((NOT a) AND (NOT b)) = a OR b.'
+  - text: '[1, 0, 0, 0]'
+    why: That is NOR, the inverse of OR.
+  - text: '[0, 0, 0, 1]'
+    why: That is AND; OR outputs 1 whenever at least one input is 1.
+  - text: '[0, 1, 1, 0]'
+    why: That is XOR; for (1, 1), `nand(0, 0)` evaluates to 1.
+  answer: 0
+- id: st03
+  type: try
+  title: Compute XOR for inputs (1, 1)
+  task: Change b from 0 to 1 so the 4-NAND XOR circuit prints 0.
+  starter: |
+    def nand(x, y):
+        return 0 if (x == 1 and y == 1) else 1
+    a, b = 1, 0
+    t = nand(a, b)
+    xor_val = nand(nand(a, t), nand(b, t))
+    print(xor_val)
+  check:
+    stdout_line: '0'
+- id: st04
+  type: read
+  title: From logic gates to half and full adders
+  body: |
+    Once you have logic gates, binary addition is just two tiny circuits:
+
+    1. **Half adder** (2 inputs: `x`, `y`):
+       - `sum = x ^ y`
+       - `carry = x & y`
+    2. **Full adder** (3 inputs: `x`, `y`, `carry_in`):
+       - First add `x` and `y` with a half adder -> `(s1, c1)`.
+       - Next add `s1` and `carry_in` with a second half adder -> `(s2, c2)`.
+       - Final outputs: `sum = s2`, `carry_out = c1 | c2`.
+
+    Because a single bit column can at most produce `1 + 1 + 1 = 3` (`sum=1, carry=1`), `c1` and `c2`
+    can never both be `1` at the same time.
+- id: st05
+  type: predict
+  title: Full adder truth check on 1 + 1 + 1
+  code: |
+    def half_adder(x, y):
+        return x ^ y, x & y
+
+    def full_adder(x, y, cin):
+        s1, c1 = half_adder(x, y)
+        s2, c2 = half_adder(s1, cin)
+        return s2, c1 | c2
+
+    print(full_adder(1, 1, 1))
+  choices:
+  - text: '(1, 1)'
+    why: '`half_adder(1, 1)` gives `(0, 1)`; `half_adder(0, 1)` gives `(1, 0)`; `1 | 0` gives carry 1, representing binary 11 (decimal 3).'
+  - text: '(0, 1)'
+    why: That is `1 + 1 + 0` (decimal 2), not `1 + 1 + 1` (decimal 3).
+  - text: '(1, 0)'
+    why: That would lose the carry bit produced by `1 + 1`.
+  - text: '(0, 0)'
+    why: Only `(0, 0, 0)` returns `(0, 0)`.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Assemble the LSB-to-MSB ripple-carry loop
+  task: Order the lines so the adder walks from the rightmost bit to the leftmost bit, accumulates sum_bits, reverses to MSB-first, and prints ([0, 0], 1).
+  lines:
+  - 'bits_a, bits_b = [1, 1], [0, 1]'
+  - 'carry = 0'
+  - 'rev_sum = []'
+  - 'for i in range(len(bits_a) - 1, -1, -1):'
+  - '    s = bits_a[i] ^ bits_b[i] ^ carry'
+  - '    carry = (bits_a[i] & bits_b[i]) | (carry & (bits_a[i] ^ bits_b[i]))'
+  - '    rev_sum.append(s)'
+  - 'print((rev_sum[::-1], carry))'
+  expected_stdout: |
+    ([0, 0], 1)
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+- id: st07
+  type: fix
+  title: Fix the reversed carry direction
+  task: 'Add two equal-length MSB-first bit lists and return (sum_bits, carry_out). Currently the loop walks left-to-right (MSB to LSB), propagating carries the wrong way.'
+  starter: |
+    def add_bits(bits_a, bits_b):
+        if len(bits_a) != len(bits_b):
+            raise ValueError("Bit lists must have equal length")
+        carry = 0
+        out = []
+        for a, b in zip(bits_a, bits_b):
+            s = a ^ b ^ carry
+            carry = (a & b) | (carry & (a ^ b))
+            out.append(s)
+        return out, carry
+  solution: |
+    def add_bits(bits_a, bits_b):
+        if len(bits_a) != len(bits_b):
+            raise ValueError("Bit lists must have equal length")
+        carry = 0
+        out = []
+        for i in range(len(bits_a) - 1, -1, -1):
+            a, b = bits_a[i], bits_b[i]
+            s = a ^ b ^ carry
+            carry = (a & b) | (carry & (a ^ b))
+            out.append(s)
+        return out[::-1], carry
+  tests: |
+    assert add_bits([0, 1, 0, 1], [0, 0, 1, 1]) == ([1, 0, 0, 0], 0)
+    assert add_bits([1, 1], [0, 1]) == ([0, 0], 1)
+    assert add_bits([], []) == ([], 0)
+  hint_levels:
+  - In MSB-first order, index `0` is the largest place value and the last index is the 1s place.
+  - Carries must ripple from the least-significant bit (rightmost) toward the most-significant bit (leftmost).
+  - Iterate `for i in range(len(bits_a) - 1, -1, -1):` and reverse `out` with `out[::-1]` before returning.
+  explanation: Binary addition ripples carries from the rightmost (LSB) column to the leftmost (MSB) column. Iterating left-to-right sends carries in the wrong direction; reversing the iteration order and reversing `out` at the end restores MSB-first ordering.
+- id: st08
+  type: read
+  title: The ALU and its status flags
+  body: |
+    Stacking adders and logic gates behind a selector gives you the CPU's **ALU** (Arithmetic Logic Unit).
+    Our 8-bit ALU masks inputs and outputs with `0xFF` (a **bitmask** for 8 bits: `0..255`) so every
+    result wraps around cleanly inside one byte:
+    - `"ADD"`: `(x + y) & 0xFF`
+    - `"SUB"`: `(x - y) & 0xFF`
+    - `"AND"`: `(x & y) & 0xFF`
+    - `"OR"`: `(x | y) & 0xFF`
+    - `"XOR"`: `(x ^ y) & 0xFF`
+    - `"NOT_X"`: `(~x) & 0xFF`
+
+    Right beside the 8-bit `result`, hardware also wires two 1-bit status flags so branch
+    instructions know what happened:
+    - **`zero` flag**: `result == 0`
+    - **`negative` flag**: `bool(result & 0x80)` (the MSB / bit 7 is `1`, meaning negative in 8-bit two's complement!)
+- id: st09
+  type: predict
+  title: Predict 8-bit ALU wraparound and flags
+  code: |
+    x, y = 0, 1
+    r = (x - y) & 0xFF
+    print(r, r == 0, bool(r & 0x80))
+  choices:
+  - text: 255 False True
+    why: 'In Python, `-1 & 0xFF` wraps to `255` (`0b11111111`); it is nonzero and bit 7 (`0x80`) is 1, so `negative` is True.'
+  - text: -1 False True
+    why: Applying the `& 0xFF` bitmask produces an unsigned 8-bit integer `255`, not `-1`.
+  - text: 255 False False
+    why: '`255` in binary is `11111111`, so `255 & 0x80` is `128`, which is truthy (`True`).'
+  - text: 0 True False
+    why: Subtraction wraps modulo 256 to `255`, not `0`.
+  answer: 0
+- id: st10
+  type: code
+  title: Implement nand_gate_suite
+  exercise: exercises/practice.py
+  function: nand_gate_suite
+  test_class: NandGateSuite
+  hint_levels:
+  - 'Define a nested helper `def nand(x, y): return 0 if (x == 1 and y == 1) else 1` inside `nand_gate_suite`.'
+  - Express `NOT` as `nand(a, a)`, `AND` as `nand(nand(a, b), nand(a, b))`, and `OR` as `nand(nand(a, a), nand(b, b))`.
+  - 'Express `XOR` using `t = nand(a, b)` followed by `nand(nand(a, t), nand(b, t))`, and return `{"NOT": ..., "AND": ..., "OR": ..., "XOR": ...}`.'
+- id: st11
+  type: read
+  title: Why Python's bitwise NOT needs a bitmask
+  body: |
+    Python integers have arbitrary precision, so `~0` is `-1` and `~5` is `-6` in two's complement
+    with conceptually infinite leading `1` bits. That surprises hardware students the first time!
+
+    Inside an 8-bit ALU, wires are physically only 8 bits wide. Applying `& 0xFF` (`0b11111111`)
+    slices off every bit above bit 7:
+    - `~0 & 0xFF` -> `255` (`0b11111111`)
+    - `~0b10101010 & 0xFF` -> `0b01010101` (`85`)
+    - `(200 + 100) & 0xFF` -> `44` (`300 - 256`)
+
+    Notice that masking with `0xFF` also automatically sets bit 7 (`0x80 = 128`) as the exact
+    sign-bit test for `negative`.
+- id: st12
+  type: predict
+  title: Check NOT_X and the negative flag
+  code: |
+    x = 0b00001111
+    r = (~x) & 0xFF
+    print(r, r == 0, bool(r & 0x80))
+  choices:
+  - text: 240 False True
+    why: '`~0b00001111 & 0xFF` flips all 8 bits to `0b11110000` (240), which is nonzero and has bit 7 set.'
+  - text: -16 False True
+    why: Masking with `0xFF` converts `-16` to its unsigned 8-bit pattern `240`.
+  - text: 240 False False
+    why: Bit 7 of `11110000` is `1`, so `bool(240 & 0x80)` is `True`.
+  - text: 15 False False
+    why: '`~` inverts every bit; `00001111` becomes `11110000`.'
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix missing 8-bit mask on NOT_X and ADD
+  task: 'Return an 8-bit ALU result dict {"result": r, "zero": r == 0, "negative": bool(r & 0x80)}. Currently ADD overflows past 255 and NOT_X returns a negative Python int.'
+  starter: |
+    def mini_alu(x, y, op):
+        x = x & 0xFF
+        y = y & 0xFF
+        if op == "ADD":
+            r = x + y
+        elif op == "NOT_X":
+            r = ~x
+        else:
+            raise ValueError(f"Unknown op: {op}")
+        return {"result": r, "zero": r == 0, "negative": bool(r & 0x80)}
+  solution: |
+    def mini_alu(x, y, op):
+        x = x & 0xFF
+        y = y & 0xFF
+        if op == "ADD":
+            r = (x + y) & 0xFF
+        elif op == "NOT_X":
+            r = (~x) & 0xFF
+        else:
+            raise ValueError(f"Unknown op: {op}")
+        return {"result": r, "zero": r == 0, "negative": bool(r & 0x80)}
+  tests: |
+    assert mini_alu(200, 56, "ADD") == {"result": 0, "zero": True, "negative": False}
+    assert mini_alu(0, 0, "NOT_X") == {"result": 255, "zero": False, "negative": True}
+    assert mini_alu(255, 0, "NOT_X") == {"result": 0, "zero": True, "negative": False}
+  hint_levels:
+  - Test `mini_alu(200, 56, "ADD")` and `mini_alu(0, 0, "NOT_X")` by hand.
+  - Without `& 0xFF` after the operation, `200 + 56` stays `256` and `~0` stays `-1`.
+  - Wrap both results with `& 0xFF` (i.e., `(x + y) & 0xFF` and `(~x) & 0xFF`).
+  explanation: Python integers do not wrap automatically at 8 bits. Masking every ALU output with `& 0xFF` keeps results inside `0..255` and makes the `zero` and `negative` flags reflect the true 8-bit wire values.
+- id: st14
+  type: predict
+  title: Overflow wraps to zero in 8-bit ADD
+  code: |
+    r = (128 + 128) & 0xFF
+    print(r, r == 0, bool(r & 0x80))
+  choices:
+  - text: 0 True False
+    why: '128 + 128 = 256 = 0b1_0000_0000; masking with 0xFF drops the carry-out bit, leaving 0 with zero=True and negative=False.'
+  - text: 256 False False
+    why: '`& 0xFF` keeps only the lowest 8 bits.'
+  - text: 0 True True
+    why: Bit 7 of `0` is `0`, so `negative` is `False`.
+  - text: 128 False True
+    why: Both `128`s have bit 7 set, so adding them produces `256`, whose low 8 bits are all zero.
+  answer: 0
+- id: st15
+  type: code
+  title: Implement ripple_carry_add
+  exercise: exercises/practice.py
+  function: ripple_carry_add
+  test_class: RippleCarryAdd
+  hint_levels:
+  - 'First check `if len(bits_a) != len(bits_b): raise ValueError(...)`.'
+  - Nest `half_adder(x, y)` and `full_adder(x, y, cin)` helpers inside `ripple_carry_add`.
+  - Loop `i` from `len(bits_a) - 1` down to `0`, append each sum bit, update `carry`, and return `(sum_bits[::-1], carry)`.
+- id: st16
+  type: try
+  title: Flip the ALU result to trigger the negative flag
+  task: Change y from 10 to 200 so that (x + y) & 0xFF sets the negative flag to True.
+  starter: |
+    x = 20
+    y = 10
+    r = (x + y) & 0xFF
+    print(bool(r & 0x80))
+  check:
+    stdout_line: 'True'
+- id: st17
+  type: predict
+  title: Count NAND gates in XOR
+  code: |
+    def nand(x, y):
+        return 0 if (x == 1 and y == 1) else 1
+
+    calls = 0
+    def tracked_nand(x, y):
+        global calls
+        calls += 1
+        return nand(x, y)
+
+    a, b = 1, 0
+    t = tracked_nand(a, b)
+    res = tracked_nand(tracked_nand(a, t), tracked_nand(b, t))
+    print(res, calls)
+  choices:
+  - text: 1 4
+    why: '1 XOR 0 is 1, computed with 4 NAND evaluations: `t`, `nand(a, t)`, `nand(b, t)`, and the final outer `nand`.'
+  - text: 1 3
+    why: '`t` is reused twice, plus 2 middle NANDs and 1 outer NAND = 4 calls total.'
+  - text: 0 4
+    why: XOR returns 1 when inputs differ (`1` and `0`).
+  - text: 1 5
+    why: Storing `t = tracked_nand(a, b)` avoids evaluating `nand(a, b)` twice, keeping the total at 4.
+  answer: 0
+- id: st18
+  type: code
+  title: Implement alu_compute
+  exercise: exercises/practice.py
+  function: alu_compute
+  test_class: AluCompute
+  hint_levels:
+  - Mask inputs with `x8 = x & 0xFF` and `y8 = y & 0xFF` at the top of the function.
+  - Dispatch on `op` for `"ADD"`, `"SUB"`, `"AND"`, `"OR"`, `"XOR"`, `"NOT_X"`, masking every result with `& 0xFF`, and raise `ValueError` for any unknown `op`.
+  - 'Return `{"result": r, "zero": r == 0, "negative": bool(r & 0x80)}`.'
+- id: st19
+  type: explain
+  title: Explain how a CPU computes addition from NAND gates
+  prompt: Write 2–4 sentences in English. Trace the abstraction ladder from a single NAND gate to a multi-bit ripple-carry adder and finally an ALU with status flags.
+  rubric:
+  - Explain that NAND is functionally complete (all logic gates like NOT, AND, OR, XOR can be built from it).
+  - Explain how half adders and full adders chain carries from LSB to MSB in a ripple-carry adder.
+  - Explain that an ALU combines arithmetic/logic operations with status flags (`zero` and `negative`).
+  model_answer: Because NAND is functionally complete, logic gates such as NOT, AND, OR, and XOR can all be wired exclusively from NAND gates. Combining those gates creates a half adder and a full adder, which chain together from the least-significant bit to the most-significant bit so carries ripple across an entire word. An ALU wraps the adder alongside bitwise gates and a bitmask, emitting both the fixed-width result and status flags (`zero` when all bits are 0, `negative` when bit 7 is 1) for conditional branching.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Verify NAND truth tables, adders, and 8-bit ALU'
+  guide: handson.md
+  check: Verify that your terminal prints all 4 truth-table rows, the ripple-carry sum, and ALU flags, and complete both break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: NAND to ALU'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

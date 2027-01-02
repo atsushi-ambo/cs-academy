@@ -1,0 +1,4 @@
+- find: 'corrupt_byte = 0x01'
+  replace: 'corrupt_byte = 0x00'
+- find: 'window_size = 5'
+  replace: 'window_size = 2'

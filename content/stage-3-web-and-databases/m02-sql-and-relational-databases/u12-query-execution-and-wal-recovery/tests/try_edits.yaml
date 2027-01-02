@@ -1,0 +1,4 @@
+- find: 'right_rows = [{"uid": 1, "grade": "B"}]'
+  replace: 'right_rows = [{"uid": 1, "grade": "B"}, {"uid": 2, "grade": "A"}]'
+- find: 'right_pairs = [(2, 20), (4, 40)]'
+  replace: 'right_pairs = [(2, 20), (3, 30), (4, 40)]'

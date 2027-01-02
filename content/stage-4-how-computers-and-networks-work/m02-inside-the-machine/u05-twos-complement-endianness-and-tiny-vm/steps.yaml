@@ -1,0 +1,370 @@
+unit: s4.m02.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why computers love two's complement
+  body: |
+    In **two's complement**, a `bits`-wide signed integer uses its top bit (**sign bit**) as
+    weight `-2**(bits - 1)` instead of `+2**(bits - 1)`. That single design eliminates `-0` and lets
+    the exact same adder handle positive and negative numbers!
+
+    Its **asymmetric range** is:
+    - Minimum: `-2**(bits - 1)` (e.g., `-128` for 8 bits: `10000000`)
+    - Maximum: `2**(bits - 1) - 1` (e.g., `+127` for 8 bits: `01111111`)
+
+    Notice `-1` is always all ones (`11111111` in 8 bits). In Python, masking with `(1 << bits) - 1`
+    and formatting with `0{bits}b` gives the exact fixed-width bit string!
+- id: st02
+  type: predict
+  title: Encode -1 and -5 in 4-bit two's complement
+  code: |
+    bits = 4
+    mask = (1 << bits) - 1
+    print(format(-1 & mask, f"0{bits}b"), format(-5 & mask, f"0{bits}b"))
+  choices:
+  - text: 1111 1011
+    why: 'In 4-bit two''s complement, -1 is `16 - 1 = 15` (`1111`) and -5 is `16 - 5 = 11` (`1011`).'
+  - text: 1001 1101
+    why: That looks like sign-magnitude (`1` + `001` / `1` + `101`), not two's complement.
+  - text: 1111 1010
+    why: '`1010` is `-6` (invert `0101` -> `1010` is one''s complement without adding 1).'
+  - text: 0111 1011
+    why: '`0111` is `+7`; `-1` has sign bit `1`.'
+  answer: 0
+- id: st03
+  type: try
+  title: Find the minimum 8-bit two's complement pattern
+  task: Change value from -1 to -128 so the output prints 10000000.
+  starter: |
+    bits = 8
+    value = -1
+    mask = (1 << bits) - 1
+    print(format(value & mask, f"0{bits}b"))
+  check:
+    stdout_line: '10000000'
+- id: st04
+  type: read
+  title: Big-endian vs little-endian byte order
+  body: |
+    When an integer spans multiple bytes—like `0x0102` (`[0x01, 0x02]`)—computers disagree on which
+    byte sits at the lowest memory address. That choice is **endianness**:
+    - **Big-endian** (**network byte order**): most-significant byte first.
+      `[0x01, 0x02]` means `0x01 * 256 + 0x02 = 258`.
+    - **Little-endian** (x86-64, most ARM Linux/macOS): least-significant byte first.
+      `[0x01, 0x02]` means `0x02 * 256 + 0x01 = 513`.
+
+    Both orders store the exact same bytes; only the order used to shift and combine them differs.
+    An empty byte list `[]` decodes cleanly to `0`.
+- id: st05
+  type: predict
+  title: Decode the same bytes under both orders
+  code: |
+    data = [0x01, 0x00]
+    big = 0
+    for b in data:
+        big = (big << 8) | b
+    little = 0
+    for b in reversed(data):
+        little = (little << 8) | b
+    print(big, little)
+  choices:
+  - text: 256 1
+    why: 'Big-endian puts `0x01` in the 256s place (`0x0100 = 256`); little-endian puts `0x00` in the 256s place and `0x01` in the 1s place (`0x0001 = 1`).'
+  - text: 1 256
+    why: Big-endian treats the first byte as most significant, so `0x01` shifts left by 8 to become `256`.
+  - text: 256 256
+    why: Reversing `[0x01, 0x00]` gives `[0x00, 0x01]`, which decodes to `1`.
+  - text: 16 1
+    why: Shifting by 8 multiplies by 256 (one byte), not 16 (one nibble).
+  answer: 0
+- id: st06
+  type: parsons
+  title: Arrange big-endian byte decoding
+  task: Put the lines in order to decode [0x12, 0x34] as big-endian and print 4660.
+  lines:
+  - 'byte_list = [0x12, 0x34]'
+  - 'value = 0'
+  - 'for b in byte_list:'
+  - '    if not (0 <= b <= 255):'
+  - '        raise ValueError("Byte out of range")'
+  - '    value = (value << 8) | b'
+  - print(value)
+  expected_stdout: |
+    4660
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix the two's complement upper bound check
+  task: 'Raise ValueError if value is outside [-2**(bits-1), 2**(bits-1)-1] or bits < 1. Currently +128 is mistakenly accepted for 8 bits.'
+  starter: |
+    def encode_tc(value, bits):
+        if bits < 1:
+            raise ValueError("bits must be >= 1")
+        lo = -(1 << (bits - 1))
+        hi = 1 << (bits - 1)
+        if value < lo or value > hi:
+            raise ValueError("value out of range")
+        return format(value & ((1 << bits) - 1), f"0{bits}b")
+  solution: |
+    def encode_tc(value, bits):
+        if bits < 1:
+            raise ValueError("bits must be >= 1")
+        lo = -(1 << (bits - 1))
+        hi = (1 << (bits - 1)) - 1
+        if value < lo or value > hi:
+            raise ValueError("value out of range")
+        return format(value & ((1 << bits) - 1), f"0{bits}b")
+  tests: |
+    assert encode_tc(-128, 8) == "10000000"
+    assert encode_tc(127, 8) == "01111111"
+    try:
+        encode_tc(128, 8)
+        raise AssertionError("Expected ValueError for +128")
+    except ValueError:
+        pass
+  hint_levels:
+  - "Recall the asymmetric range of 8-bit two's complement: `-128` through `+127`."
+  - '`1 << (bits - 1)` equals `128`, which wraps to `-128` when formatted in 8 bits.'
+  - 'Subtract `1` when computing `hi`: `hi = (1 << (bits - 1)) - 1`.'
+  explanation: Zero occupies one positive code (`00000000`), so the maximum positive value is `2**(bits - 1) - 1`. Allowing `2**(bits - 1)` silently encodes `+128` as `-128` (`10000000`).
+- id: st08
+  type: read
+  title: Inside a tiny stack VM
+  body: |
+    Python's own bytecode interpreter, the JVM, and WebAssembly are all **stack machines**.
+    Instead of naming registers, every **opcode** pushes or pops values from a single **LIFO**
+    (Last-In, First-Out) stack:
+    - `"PUSH n"`: push integer `n`
+    - `"ADD"`: pop `b`, pop `a`, push `a + b`
+    - `"SUB"`: pop `b` (top), pop `a` (second_top), push **`a - b`**
+    - `"MUL"`: pop `b`, pop `a`, push `a * b`
+    - `"DUP"`: duplicate top item
+    - `"SWAP"`: swap the top two items
+    - `"POP"`: discard top item
+
+    Pay special attention to **operand order** on `SUB`: `"PUSH 10"`, `"PUSH 3"`, `"SUB"` pops
+    `top = 3`, `second_top = 10`, and pushes `10 - 3 = 7`! Attempting to pop when the stack lacks
+    enough elements must raise `ValueError` (**stack underflow**).
+- id: st09
+  type: predict
+  title: Trace operand order in a stack VM
+  code: |
+    stack = []
+    for ins in ["PUSH 10", "PUSH 3", "SUB", "DUP", "MUL"]:
+        parts = ins.split()
+        op = parts[0]
+        if op == "PUSH":
+            stack.append(int(parts[1]))
+        elif op == "SUB":
+            b, a = stack.pop(), stack.pop()
+            stack.append(a - b)
+        elif op == "DUP":
+            stack.append(stack[-1])
+        elif op == "MUL":
+            b, a = stack.pop(), stack.pop()
+            stack.append(a * b)
+    print(stack)
+  choices:
+  - text: '[49]'
+    why: '`10 - 3 = 7`; `DUP` produces `[7, 7]`; `MUL` pushes `49`.'
+  - text: '[-49]'
+    why: Even if `SUB` had produced `-7`, `(-7) * (-7)` is still `49`—and `SUB` computes `10 - 3 = 7` anyway.
+  - text: '[7, 7]'
+    why: The final `MUL` instruction multiplies the two `7`s into `[49]`.
+  - text: '[7]'
+    why: '`DUP` duplicates `7` before `MUL` multiplies them into `49`.'
+  answer: 0
+- id: st10
+  type: code
+  title: Implement encode_twos_complement
+  exercise: exercises/practice.py
+  function: encode_twos_complement
+  test_class: EncodeTwosComplement
+  hint_levels:
+  - 'Reject invalid inputs first: `if bits < 1: raise ValueError(...)`.'
+  - Compute `lo = -(1 << (bits - 1))` and `hi = (1 << (bits - 1)) - 1`, raising `ValueError` if `value < lo or value > hi`.
+  - Mask with `(1 << bits) - 1` and return `format(value & mask, f"0{bits}b")`.
+- id: st11
+  type: read
+  title: Stack manipulation with SWAP, DUP, and POP
+  body: |
+    Why do stack VMs include `DUP`, `SWAP`, and `POP` even though they do zero arithmetic?
+    Because values on a LIFO stack are buried underneath newer values!
+
+    Trace `["PUSH 2", "PUSH 9", "SWAP", "SUB"]`:
+    1. `PUSH 2` -> `[2]`
+    2. `PUSH 9` -> `[2, 9]`
+    3. `SWAP` -> `[9, 2]` (now `2` is on top and `9` is second from top)
+    4. `SUB` -> pops `top = 2`, `second_top = 9`, pushes `9 - 2 = 7` -> `[7]`
+
+    Checking `len(stack) < required` *before* mutating the stack keeps error handling clean and
+    predictable whenever a program hits **stack underflow**.
+- id: st12
+  type: predict
+  title: Trace SWAP before SUB
+  code: |
+    stack = [2, 9]
+    stack[-1], stack[-2] = stack[-2], stack[-1]
+    top = stack.pop()
+    second = stack.pop()
+    stack.append(second - top)
+    print(stack)
+  choices:
+  - text: '[7]'
+    why: '`SWAP` turns `[2, 9]` into `[9, 2]`; then `top=2`, `second=9`, so `second - top = 9 - 2 = 7`.'
+  - text: '[-7]'
+    why: '`SWAP` reversed the pair before `SUB`, turning `2 - 9` into `9 - 2 = 7`.'
+  - text: '[9, 2]'
+    why: Both values are popped and replaced with their difference `7`.
+  - text: '[2, 9]'
+    why: The stack is mutated in place by `SWAP` and `SUB`.
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix reversed SUB operand order in the stack VM
+  task: 'Execute SUB as second_top - top and raise ValueError on stack underflow. Currently SUB computes top - second_top.'
+  starter: |
+    def exec_sub(stack):
+        if len(stack) < 2:
+            raise ValueError("Stack underflow")
+        a = stack.pop()
+        b = stack.pop()
+        stack.append(a - b)
+        return stack
+  solution: |
+    def exec_sub(stack):
+        if len(stack) < 2:
+            raise ValueError("Stack underflow")
+        top = stack.pop()
+        second = stack.pop()
+        stack.append(second - top)
+        return stack
+  tests: |
+    assert exec_sub([10, 3]) == [7]
+    assert exec_sub([2, 9]) == [-7]
+    try:
+        exec_sub([5])
+        raise AssertionError("Expected ValueError")
+    except ValueError:
+        pass
+  hint_levels:
+  - Remember `stack.pop()` removes the *top* (rightmost) element first.
+  - On `[10, 3]`, the first pop returns `3` and the second pop returns `10`.
+  - Compute `second - top` instead of `a - b`.
+  explanation: Because stacks are LIFO, popping twice yields the right-hand operand (`top`) first and the left-hand operand (`second_top`) second. Subtracting `top - second_top` silently negates every subtraction!
+- id: st14
+  type: predict
+  title: Predict 3-byte little-endian decoding
+  code: |
+    byte_list = [0x04, 0x03, 0x02]
+    val = 0
+    for b in reversed(byte_list):
+        val = (val << 8) | b
+    print(hex(val))
+  choices:
+  - text: '0x20304'
+    why: 'Little-endian reads the highest byte last: `0x02 * 65536 + 0x03 * 256 + 0x04 = 0x020304`, formatted by `hex()` without a leading zero as `0x20304`.'
+  - text: '0x40302'
+    why: That is big-endian order (`[0x04, 0x03, 0x02]`).
+  - text: '0x020304'
+    why: Python's `hex()` omits leading zeros after `0x`.
+  - text: '0x234'
+    why: Each byte occupies 8 bits (2 hex digits), so `0x03` stays `03`, not `3`.
+  answer: 0
+- id: st15
+  type: code
+  title: Implement decode_endian_uint
+  exercise: exercises/practice.py
+  function: decode_endian_uint
+  test_class: DecodeEndianUint
+  hint_levels:
+  - Check `order in ("big", "little")` and raise `ValueError` otherwise.
+  - Validate every element is an integer in `0 <= b <= 255` (raising `ValueError` if not).
+  - Iterate `byte_list` for `"big"` or `reversed(byte_list)` for `"little"`, updating `value = (value << 8) | b`. Empty list returns `0`.
+- id: st16
+  type: try
+  title: Decode a little-endian 16-bit port number
+  task: Change order from "big" to "little" so the output prints 20480.
+  starter: |
+    byte_list = [0x00, 0x50]
+    order = "big"
+    seq = byte_list if order == "big" else reversed(byte_list)
+    value = 0
+    for b in seq:
+        value = (value << 8) | b
+    print(value)
+  check:
+    stdout_line: '20480'
+- id: st17
+  type: predict
+  title: Trace the 1-bit two's complement boundary
+  code: |
+    bits = 1
+    lo = -(1 << (bits - 1))
+    hi = (1 << (bits - 1)) - 1
+    print(lo, hi, format(-1 & ((1 << bits) - 1), f"0{bits}b"))
+  choices:
+  - text: -1 0 1
+    why: 'For 1 bit, `lo = -1`, `hi = 0`, and `-1` is encoded as the single sign bit `1`.'
+  - text: 0 1 1
+    why: That is unsigned 1-bit range, not two's complement.
+  - text: -1 1 1
+    why: A 1-bit integer only has two patterns (`0` and `1`), so it can represent only `-1` and `0`.
+  - text: -2 1 1
+    why: '`1 << (1 - 1)` is `1 << 0 = 1`, giving range `[-1, 0]`.'
+  answer: 0
+- id: st18
+  type: code
+  title: Implement run_stack_vm
+  exercise: exercises/practice.py
+  function: run_stack_vm
+  test_class: RunStackVm
+  hint_levels:
+  - Start with `stack = []` and split each instruction string with `ins.strip().split()`.
+  - For `"PUSH n"`, verify there are exactly 2 tokens and parse `int(parts[1])`; raise `ValueError` for malformed instructions or unknown opcodes.
+  - Check `len(stack) < 2` before `ADD`, `SUB` (`second - top`), `MUL`, and `SWAP`, and `len(stack) < 1` before `DUP` and `POP`. Return `stack`.
+- id: st19
+  type: explain
+  title: Explain two's complement and endianness in your own words
+  prompt: Write 2–4 sentences in English. Explain why 8-bit two's complement spans -128 to +127 (instead of -127 to +127), and explain the difference between big-endian and little-endian for the bytes `[0x01, 0x02]`.
+  rubric:
+  - Mention there is only one zero (`00000000`), giving the negative side one extra value (`-128`).
+  - Explain big-endian (`[0x01, 0x02]` = `0x0102` = 258, most-significant byte first).
+  - Explain little-endian (`[0x01, 0x02]` = `0x0201` = 513, least-significant byte first).
+  model_answer: In 8-bit two's complement, there are 256 bit patterns, and zero takes only one of them (`00000000`), leaving 127 positive numbers (`1..127`) and 128 negative numbers (`-128..-1`). Endianness specifies the byte order of multi-byte integers in memory. For `[0x01, 0x02]`, big-endian places the most-significant byte first (`0x0102 = 258`), while little-endian places the least-significant byte first (`0x0201 = 513`).
+- id: st20
+  type: terminal
+  title: 'Hands-on: Encode two''s complement, decode bytes, and run the VM'
+  guide: handson.md
+  check: Verify that your terminal prints the two's complement encodings, both endian decodings, and the stack VM output, and complete both break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Two''s Complement, Endianness, and Stack VM'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

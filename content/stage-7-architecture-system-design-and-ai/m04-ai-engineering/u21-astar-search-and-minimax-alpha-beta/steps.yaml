@@ -1,0 +1,453 @@
+unit: s7.m04.u21
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Model a grid as a state space and score with f = g + h
+  body: |
+    In classical AI search (as taught in Berkeley CS 188 and Harvard CS50 AI), a navigation problem
+    is a **state space**: each open cell `(r, c)` is a state, each 4-neighbor move (up, down, left,
+    right) has step cost `1`, and walls (`1`) are blocked transitions.
+
+    Uninformed search (like BFS or Dijkstra) expands states by **path cost** `g(n)` alone.
+    **A* search** adds a **heuristic function** `h(n)` that estimates the remaining distance to
+    the goal and prioritizes states with the smallest total score:
+
+    `f(n) = g(n) + h(n)`
+
+    On a 4-neighbor grid with unit move cost, **Manhattan distance**
+    `h((r, c)) = |r - gr| + |c - gc|` is both **admissible** (never overestimates the true
+    shortest remaining distance) and **consistent** (satisfies `h(u) <= 1 + h(v)` for every move).
+- id: st02
+  type: predict
+  title: Evaluate f(n) = g(n) + h(n) with Manhattan distance
+  code: |
+    goal = (3, 4)
+    def h(cell):
+        return abs(cell[0] - goal[0]) + abs(cell[1] - goal[1])
+
+    f_a = 2 + h((1, 2))
+    f_b = 3 + h((2, 3))
+    print(f_a, f_b)
+  choices:
+  - text: 6 5
+    why: 'For (1, 2), h = |1-3| + |2-4| = 4, so f_a = 2 + 4 = 6. For (2, 3), h = |2-3| + |3-4| = 2, so f_b = 3 + 2 = 5.'
+  - text: 5 6
+    why: The cell (2, 3) has a smaller total score f = 5 than (1, 2) with f = 6.
+  - text: 4 2
+    why: That prints only h(n), forgetting to add path cost g(n).
+  - text: 6 6
+    why: From (2, 3) to (3, 4) is 2 Manhattan steps, not 3, so 3 + 2 = 5.
+  answer: 0
+- id: st03
+  type: try
+  title: Update the goal to change Manhattan distance to 6
+  task: Change goal from (1, 2) to (3, 3) so the printed Manhattan distance from (0, 0) is 6.
+  starter: |
+    start = (0, 0)
+    goal = (1, 2)
+    print(abs(start[0] - goal[0]) + abs(start[1] - goal[1]))
+  check:
+    stdout_line: '6'
+- id: st04
+  type: read
+  title: Priority queues, stale entries, and optimality in A*
+  body: |
+    Python's `heapq` module gives us a min-heap **priority queue**: `heapq.heappop` always returns
+    the smallest tuple in `O(log n)` time. Storing `(f, g, node)` pops the lowest total estimated
+    cost first and breaks ties deterministically.
+
+    Because `heapq` has no cheap "decrease-key" operation, A* simply pushes a better path to the
+    same cell as a new tuple. When an older, worse tuple later pops out, we discard it as **stale**:
+    `if g > best_g.get(node, float("inf")): continue`.
+
+    With an admissible and consistent heuristic, the very first time A* pops `goal` (not when it
+    merely *generates* `goal`), its path cost `g` is mathematically guaranteed to be optimal.
+- id: st05
+  type: predict
+  title: Which node pops first from the A* min-heap?
+  code: |
+    import heapq
+
+    pq = []
+    heapq.heappush(pq, (6, 2, "A"))
+    heapq.heappush(pq, (5, 3, "B"))
+    heapq.heappush(pq, (5, 2, "C"))
+    print(heapq.heappop(pq)[2])
+  choices:
+  - text: A
+    why: A has f = 6, which is larger than both B and C (f = 5).
+  - text: B
+    why: B and C tie on f = 5, so Python compares the second element g; C has g = 2 < 3.
+  - text: C
+    why: C ties B on f = 5 and beats B on the tie-breaker g = 2 < 3, so C pops first.
+  - text: ABC
+    why: heappop removes and prints only the single smallest item's node label.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Reconstruct the shortest path from parent pointers
+  task: Put the lines in order so the loop walks backward from goal to start and prints [(0, 0), (0, 1), (1, 1)].
+  lines:
+  - "parent = {(0, 1): (0, 0), (1, 1): (0, 1)}"
+  - path = []
+  - cur = (1, 1)
+  - "while cur is not None:"
+  - "    path.append(cur)"
+  - "    cur = parent.get(cur)"
+  - path.reverse()
+  - print(path)
+  expected_stdout: |
+    [(0, 0), (0, 1), (1, 1)]
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+- id: st07
+  type: fix
+  title: Fix greedy search pretending to be A*
+  task: 'The search below prioritizes h(n) alone (greedy best-first search) instead of f(n) = g(n) + h(n), so it can return a non-shortest path around obstacles. Fix the priority calculation so it returns the true shortest-path length.'
+  starter: |
+    def astar_len(grid, start, goal):
+        import heapq
+        rows, cols = len(grid), len(grid[0])
+        h = lambda p: abs(p[0] - goal[0]) + abs(p[1] - goal[1])
+        pq = [(h(start), 0, start)]
+        best = {start: 0}
+        while pq:
+            _, g, (r, c) = heapq.heappop(pq)
+            if (r, c) == goal:
+                return g
+            if g > best.get((r, c), float("inf")):
+                continue
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0:
+                    ng = g + 1
+                    if ng < best.get((nr, nc), float("inf")):
+                        best[(nr, nc)] = ng
+                        heapq.heappush(pq, (h((nr, nc)), ng, (nr, nc)))
+        return -1
+  solution: |
+    def astar_len(grid, start, goal):
+        import heapq
+        rows, cols = len(grid), len(grid[0])
+        h = lambda p: abs(p[0] - goal[0]) + abs(p[1] - goal[1])
+        pq = [(h(start), 0, start)]
+        best = {start: 0}
+        while pq:
+            _, g, (r, c) = heapq.heappop(pq)
+            if (r, c) == goal:
+                return g
+            if g > best.get((r, c), float("inf")):
+                continue
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0:
+                    ng = g + 1
+                    if ng < best.get((nr, nc), float("inf")):
+                        best[(nr, nc)] = ng
+                        heapq.heappush(pq, (ng + h((nr, nc)), ng, (nr, nc)))
+        return -1
+  tests: |
+    g_trap = [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0, 1, 1, 1, 1, 1, 0],
+        [0, 0, 0, 0, 0, 1, 0],
+        [0, 1, 1, 1, 0, 1, 0],
+        [0, 0, 0, 0, 0, 0, 0],
+    ]
+    assert astar_len(g_trap, (0, 0), (4, 4)) == 8
+    assert astar_len(g_trap, (0, 1), (4, 4)) == 9
+  hint_levels:
+  - Compare the priority tuple pushed to `pq` with the A* formula `f(n) = g(n) + h(n)`.
+  - Currently `heapq.heappush(pq, (h((nr, nc)), ng, (nr, nc)))` omits `ng`, so long detours that happen to sit close to the goal jump ahead of shorter paths.
+  - Change the priority term to `ng + h((nr, nc))`.
+  explanation: Greedy best-first search sorts only by `h(n)` and ignores the cost `g(n)` already paid, so it can pop the goal via a longer path first. A* adds `ng + h((nr, nc))` so every state is scored by its true lower-bound total path cost.
+- id: st08
+  type: predict
+  title: Check blocked start or unreachable goal behavior
+  code: |
+    grid = [
+        [0, 1, 0],
+        [0, 1, 0],
+        [0, 1, 0],
+    ]
+    start = (0, 0)
+    goal = (0, 2)
+    wall_col = all(row[1] == 1 for row in grid)
+    print([] if wall_col else [start, goal])
+  choices:
+  - text: '[]'
+    why: Column 1 is completely blocked by walls (1), separating start from goal, so pathfinding returns an empty list.
+  - text: '[(0, 0), (0, 2)]'
+    why: 4-neighbor moves cannot jump across a solid column of walls.
+  - text: 'None'
+    why: The expression returns `[]`, not `None`, when no path exists.
+  - text: '-1'
+    why: Path-returning search functions return `[]` rather than a sentinel integer when unreachable.
+  answer: 0
+- id: st09
+  type: code
+  title: Implement astar_grid
+  exercise: exercises/practice.py
+  function: astar_grid
+  test_class: AstarGrid
+  hint_levels:
+  - Validate `grid`, `start`, and `goal` first; return `[]` if out of bounds or on a wall (`1`), and `[start]` if `start == goal`.
+  - Use `import heapq` inside the function and store `(f, g, (r, c))` tuples where `f = g + abs(r - gr) + abs(c - gc)`. Track `best_g` and `parent`, skipping stale entries where `g > best_g[(r, c)]`.
+  - When popping `goal`, walk `parent` backward to `start`, reverse the list, and return it; return `[]` if the priority queue empties.
+- id: st10
+  type: read
+  title: Adversarial search and Minimax on a game tree
+  body: |
+    Pathfinding assumes the world does not fight back. Two-player zero-sum games (like tic-tac-toe
+    or chess) need adversarial search: every node in the **game tree** alternates between
+    **MAX** (maximizing your score) and **MIN** (an opponent minimizing your score).
+
+    ```text
+             MAX (root)
+            /          \
+          MIN          MIN
+         /   \        /   \
+        3    12      8     2
+    ```
+
+    **Minimax** works bottom-up: the left MIN node chooses `min(3, 12) = 3`, the right MIN node
+    chooses `min(8, 2) = 2`, and the root MAX node chooses `max(3, 2) = 3`.
+    Each recursive call flips `maximizing` to `not maximizing`.
+- id: st11
+  type: predict
+  title: Trace a 2-ply Minimax tree with MAX at root
+  code: |
+    def minimax(tree, maximizing):
+        if isinstance(tree, (int, float)):
+            return tree
+        vals = [minimax(c, not maximizing) for c in tree]
+        return max(vals) if maximizing else min(vals)
+
+    game = [[3, 12, 8], [2, 4, 6], [14, 5, 2]]
+    print(minimax(game, True))
+  choices:
+  - text: '2'
+    why: The minimum leaf in the whole tree is 2, but MAX picks the highest MIN-branch value (3).
+  - text: '3'
+    why: The three MIN children return min(3,12,8)=3, min(2,4,6)=2, and min(14,5,2)=2; MAX takes max(3,2,2)=3.
+  - text: '8'
+    why: A rational opponent at the first MIN node would choose 3, never 8.
+  - text: '14'
+    why: The third MIN child forces the score down to 2, so 14 is unreachable under optimal play.
+  answer: 1
+- id: st12
+  type: predict
+  title: Flip the root player to MIN
+  code: |
+    def minimax(tree, maximizing):
+        if isinstance(tree, (int, float)):
+            return tree
+        vals = [minimax(c, not maximizing) for c in tree]
+        return max(vals) if maximizing else min(vals)
+
+    game = [[1, 9], [6, 4], [7, 2]]
+    print(minimax(game, False))
+  choices:
+  - text: '1'
+    why: MAX chooses the larger value inside each child list, so no child returns 1.
+  - text: '4'
+    why: The root is MIN, so it takes min(max(1,9), max(6,4), max(7,2)) = min(9, 6, 7) = 6, not 4.
+  - text: '6'
+    why: Each MAX child picks its maximum (9, 6, 7), and the root MIN picks min(9, 6, 7) = 6.
+  - text: '9'
+    why: A MIN root chooses the smallest child result (6), not the largest (9).
+  answer: 2
+- id: st13
+  type: fix
+  title: Fix Minimax forgetting to alternate turns
+  task: 'The function below passes the same maximizing flag to every recursive call instead of alternating players. Fix it so MAX and MIN alternate at every depth.'
+  starter: |
+    def mm_eval(tree, maximizing):
+        if isinstance(tree, (int, float)):
+            return tree
+        vals = [mm_eval(child, maximizing) for child in tree]
+        return max(vals) if maximizing else min(vals)
+  solution: |
+    def mm_eval(tree, maximizing):
+        if isinstance(tree, (int, float)):
+            return tree
+        vals = [mm_eval(child, not maximizing) for child in tree]
+        return max(vals) if maximizing else min(vals)
+  tests: |
+    assert mm_eval([[3, 12], [8, 2]], True) == 3
+    assert mm_eval([[1, 9], [6, 4], [7, 2]], False) == 6
+    assert mm_eval([[[1, 4], [2, 3]], [[5, 0], [8, 6]]], True) == 5
+  hint_levels:
+  - Look at the recursive call inside the list comprehension.
+  - Currently `mm_eval(child, maximizing)` keeps the same player at every level of the tree.
+  - Change the second argument to `not maximizing`.
+  explanation: Minimax models two opposing players taking turns. Passing `not maximizing` switches between MAX and MIN at each depth level.
+- id: st14
+  type: code
+  title: Implement minimax_value
+  exercise: exercises/practice.py
+  function: minimax_value
+  test_class: MinimaxValue
+  hint_levels:
+  - 'Base case: if `tree` is an `int` or `float` (and not a `bool`), return `tree` directly.'
+  - Recursively evaluate each child subtree with `not maximizing`.
+  - Return `max(values)` when `maximizing` is `True` and `min(values)` when `False`.
+- id: st15
+  type: read
+  title: Cut dead branches with Alpha-Beta pruning
+  body: |
+    Full Minimax visits every single leaf in the game tree. **Alpha-Beta pruning** computes the
+    exact same root value while skipping subtrees that cannot possibly change the decision.
+
+    It tracks two running bounds down every path:
+    - **Alpha bound (`alpha`)**: the best (highest) value MAX is already guaranteed along the path.
+    - **Beta bound (`beta`)**: the best (lowest) value MIN is already guaranteed along the path.
+
+    Whenever `alpha >= beta`, the current player has found a branch at least as bad as what the
+    opponent can already force elsewhere—so remaining siblings are **pruned** (`break`).
+    Move ordering matters dramatically: when good moves appear on the left, pruning skips far more
+    leaves without ever changing the minimax value.
+- id: st16
+  type: try
+  title: Reorder the right branch to trigger pruning earlier
+  task: Change the second child from [4, 2, 1] to [2, 4, 1] so left-to-right alpha-beta evaluates only 4 leaves instead of 5.
+  starter: |
+    def ab_count(tree):
+        leaves = 0
+        def search(node, is_max, alpha, beta):
+            nonlocal leaves
+            if isinstance(node, (int, float)):
+                leaves += 1
+                return node
+            if is_max:
+                val = float("-inf")
+                for c in node:
+                    val = max(val, search(c, False, alpha, beta))
+                    alpha = max(alpha, val)
+                    if alpha >= beta:
+                        break
+                return val
+            val = float("inf")
+            for c in node:
+                val = min(val, search(c, True, alpha, beta))
+                beta = min(beta, val)
+                if alpha >= beta:
+                    break
+            return val
+        search(tree, True, float("-inf"), float("inf"))
+        return leaves
+
+    tree = [[3, 12, 8], [4, 2, 1]]
+    print(ab_count(tree))
+  check:
+    stdout_line: '4'
+- id: st17
+  type: predict
+  title: Count leaf evaluations under left-to-right Alpha-Beta pruning
+  code: |
+    def ab(tree, maximizing):
+        leaves = 0
+        def search(node, is_max, alpha, beta):
+            nonlocal leaves
+            if isinstance(node, (int, float)):
+                leaves += 1
+                return node
+            if is_max:
+                val = float("-inf")
+                for c in node:
+                    val = max(val, search(c, False, alpha, beta))
+                    alpha = max(alpha, val)
+                    if alpha >= beta:
+                        break
+                return val
+            val = float("inf")
+            for c in node:
+                val = min(val, search(c, True, alpha, beta))
+                beta = min(beta, val)
+                if alpha >= beta:
+                    break
+            return val
+        return (search(tree, maximizing, float("-inf"), float("inf")), leaves)
+
+    print(ab([[5, 9, 7], [2, 8, 6], [4, 1, 3]], True))
+  choices:
+  - text: (5, 9)
+    why: Without pruning there are 9 leaves, but after finding 2 in the second branch and 4 then 1 in the third, pruning skips 3 leaves.
+  - text: (5, 6)
+    why: 'Branch 1 checks 5, 9, 7 (3 leaves) giving alpha=5. Branch 2 checks 2 <= 5 (1 leaf) and prunes the rest; branch 3 checks 4 <= 5 (1 leaf) and prunes the rest, totaling 5 leaves.'
+  - text: (5, 5)
+    why: 'Branch 1 evaluates all 3 leaves (5, 9, 7) giving alpha=5. Branch 2 sees 2 <= 5 and prunes (8, 6). Branch 3 sees 4 <= 5 and prunes (1, 3). Total: (5, 5).'
+  - text: (4, 5)
+    why: The first child returns min(5, 9, 7) = 5, so MAX achieves 5.
+  answer: 2
+- id: st18
+  type: code
+  title: Implement alphabeta_count
+  exercise: exercises/practice.py
+  function: alphabeta_count
+  test_class: AlphabetaCount
+  hint_levels:
+  - Keep a `leaves = 0` counter inside `alphabeta_count` and use a nested `search(node, is_max, alpha, beta)` with `nonlocal leaves`.
+  - Initialize `alpha = float("-inf")` and `beta = float("inf")` at the root. Increment `leaves` only when visiting an `int` or `float` leaf (not a `bool`).
+  - After updating `alpha = max(alpha, val)` (for MAX) or `beta = min(beta, val)` (for MIN), break out of the child loop whenever `alpha >= beta`. Return `(root_value, leaves)`.
+- id: st19
+  type: explain
+  title: Explain A* optimality and Alpha-Beta pruning
+  prompt: Write 2–4 sentences in English explaining (1) why an admissible heuristic guarantees A* returns a shortest path when it pops the goal, and (2) why Alpha-Beta pruning always returns the same value as full Minimax while evaluating fewer leaves.
+  rubric:
+  - Explain that an admissible heuristic never overestimates remaining cost, so f(n) <= true optimal path cost.
+  - Mention that popping the goal first means no unexpanded node can offer a cheaper total path.
+  - Explain that Alpha-Beta only skips branches where alpha >= beta because the opponent already has a better option elsewhere, leaving the minimax value unchanged.
+  model_answer: An admissible heuristic never overestimates the true remaining distance to the goal, so every node's f(n) = g(n) + h(n) is a lower bound on any complete path through it. When A* pops the goal from the priority queue, no remaining frontier node can produce a strictly shorter path. Similarly, Alpha-Beta pruning tracks the best guaranteed bounds (alpha for MAX and beta for MIN) and skips remaining siblings whenever alpha >= beta, because a rational opponent would never choose that subtree; therefore the final root value is identical to full Minimax with fewer leaf evaluations.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Benchmark A* vs BFS and Alpha-Beta pruning'
+  guide: handson.md
+  check: Run the terminal script to compare A* vs Dijkstra expansions and Minimax vs Alpha-Beta leaf counts, then complete the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: A* Search and Minimax Alpha-Beta'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st08
+  - st11
+  - st12
+  - st17
+  - st13
+  - st14
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st08
+  - st11
+  - st12
+  - st17
+  vocab: true

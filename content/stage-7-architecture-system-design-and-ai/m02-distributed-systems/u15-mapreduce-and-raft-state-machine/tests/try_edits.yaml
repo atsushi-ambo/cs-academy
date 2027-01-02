@@ -1,0 +1,4 @@
+- find: 'num_reducers = 2'
+  replace: 'num_reducers = 4'
+- find: 'match_indices = [2, 2, 1, 0, 0]'
+  replace: 'match_indices = [2, 2, 2, 0, 0]'

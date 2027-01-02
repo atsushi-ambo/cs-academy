@@ -1,0 +1,402 @@
+unit: s2.m07.u03
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Comparing two sequences prefix by prefix
+  body: |
+    In MIT 6.006, sequence dynamic programming solves alignment problems—like `git diff`,
+    spell-checking, and DNA matching—by following the **SRTBOT** mindset: define **Subproblems**
+    over prefixes `a[:i]` and `b[:j]`.
+
+    A **subsequence** keeps the original left-to-right order while allowing skipped elements
+    (so `"ace"` is a subsequence of `"abcde"`, even though the letters are not contiguous).
+
+    For **Longest Common Subsequence (LCS)**:
+    - If `a[i-1] == b[j-1]`, both characters match, so take `dp[i-1][j-1] + 1`.
+    - Otherwise, skip one character from either side: `max(dp[i-1][j], dp[i][j-1])`.
+    Empty prefixes have LCS length `0`.
+- id: st02
+  type: predict
+  title: Trace LCS on two short strings
+  code: |
+    a, b = "abc", "ac"
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1] + 1
+            else:
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+    print(dp[-1][-1])
+  choices:
+  - text: '1'
+    why: Both `'a'` and `'c'` appear in order in both strings, giving length 2.
+  - text: '2'
+    why: The longest common subsequence is `"ac"`, which has length 2.
+  - text: '3'
+    why: "`'b'` does not appear in `\"ac\"`, so length 3 is impossible."
+  - text: '0'
+    why: Two characters match in order, so the result is nonzero.
+  answer: 1
+- id: st03
+  type: try
+  title: Extend the matching string to raise LCS to 3
+  task: Change `b = "car"` to `b = "cats"` so the LCS with `"cat"` prints 3.
+  starter: |
+    a = "cat"
+    b = "car"
+    dp = [0] * (len(b) + 1)
+    for ch in a:
+        prev = 0
+        for j, other in enumerate(b, 1):
+            saved = dp[j]
+            dp[j] = prev + 1 if ch == other else max(dp[j], dp[j - 1])
+            prev = saved
+    print(dp[-1])
+  check:
+    stdout_line: '3'
+- id: st04
+  type: read
+  title: Turning match/mismatch into Levenshtein edit distance
+  body: |
+    **Edit distance** (Levenshtein distance) asks for the fewest single-character edits—
+    **insert**, **delete**, or **replace** (each costing `1`)—to transform `source` into `target`.
+
+    Unlike LCS, the base cases are **not zero**:
+    - Transforming a prefix of length `i` into an empty string `""` costs `i` deletions.
+    - Transforming an empty string `""` into a prefix of length `j` costs `j` insertions.
+
+    For `source[i-1]` and `target[j-1]`:
+    - Equal characters: free diagonal move `dp[i-1][j-1]`.
+    - Different characters: `1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])`
+      (delete, insert, or replace respectively).
+- id: st05
+  type: predict
+  title: Compute edit distance between "flaw" and "lawn"
+  code: |
+    s, t = "flaw", "lawn"
+    dp = [[0] * (len(t) + 1) for _ in range(len(s) + 1)]
+    for i in range(len(s) + 1):
+        dp[i][0] = i
+    for j in range(len(t) + 1):
+        dp[0][j] = j
+    for i in range(1, len(s) + 1):
+        for j in range(1, len(t) + 1):
+            if s[i - 1] == t[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1]
+            else:
+                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+    print(dp[-1][-1])
+  choices:
+  - text: '1'
+    why: You cannot both remove `'f'` and add `'n'` in a single edit.
+  - text: '3'
+    why: "`'l'`, `'a'`, and `'w'` already align in order, so only 2 edits are needed."
+  - text: '2'
+    why: 'Delete `f` (`flaw -> law`) and insert `n` (`law -> lawn`): total cost 2.'
+  - text: '4'
+    why: Replacing every letter is never optimal when `"law"` matches.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Build a 1D rolling-array LCS loop
+  task: Arrange the lines to compute the LCS length of `"ab"` and `"acb"` using a single `dp` row, printing 2.
+  lines:
+  - 'a, b = "ab", "acb"'
+  - 'dp = [0] * (len(b) + 1)'
+  - 'for ch in a:'
+  - '    prev = 0'
+  - '    for j, other in enumerate(b, 1):'
+  - '        temp = dp[j]'
+  - '        dp[j] = prev + 1 if ch == other else max(dp[j], dp[j - 1])'
+  - '        prev = temp'
+  - print(dp[-1])
+  expected_stdout: |
+    2
+  accepted_orders: []
+- id: st07
+  type: fix
+  title: Fix the missing base cases in edit distance
+  task: 'Return the Levenshtein edit distance between `s` and `t`. Right now empty-string base costs are missing, causing wrong answers.'
+  starter: |
+    def lev(s, t):
+        m, n = len(s), len(t)
+        dp = [[0] * (n + 1) for _ in range(m + 1)]
+        for i in range(1, m + 1):
+            for j in range(1, n + 1):
+                if s[i - 1] == t[j - 1]:
+                    dp[i][j] = dp[i - 1][j - 1]
+                else:
+                    dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+        return dp[m][n]
+  solution: |
+    def lev(s, t):
+        m, n = len(s), len(t)
+        dp = [[0] * (n + 1) for _ in range(m + 1)]
+        for i in range(m + 1):
+            dp[i][0] = i
+        for j in range(n + 1):
+            dp[0][j] = j
+        for i in range(1, m + 1):
+            for j in range(1, n + 1):
+                if s[i - 1] == t[j - 1]:
+                    dp[i][j] = dp[i - 1][j - 1]
+                else:
+                    dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+        return dp[m][n]
+  tests: |
+    assert lev("", "abc") == 3
+    assert lev("abc", "") == 3
+    assert lev("cat", "cut") == 1
+    assert lev("kitten", "sitting") == 3
+  hint_levels:
+  - What does `lev("", "abc")` return in the starter code?
+  - Transforming length `i` to `""` takes `i` deletions, and `""` to length `j` takes `j` insertions.
+  - Initialize `dp[i][0] = i` for all `i` and `dp[0][j] = j` for all `j` before the nested loops.
+  explanation: Leaving row 0 and column 0 as zeros pretends inserting or deleting from an empty string is free. Initializing `dp[i][0] = i` and `dp[0][j] = j` establishes the exact base costs.
+- id: st08
+  type: read
+  title: Longest Increasing Subsequence in O(n log n)
+  body: |
+    Standard DP computes **Longest Increasing Subsequence (LIS)** in O(n²) time by checking
+    all earlier indices `j < i`. Can we do much better?
+
+    Maintain a sorted **tails array** where `tails[k]` is the *smallest possible ending value* of
+    any strictly increasing subsequence of length `k + 1` seen so far. For each number `x`:
+    - Find `pos = bisect_left(tails, x)`.
+    - If `pos == len(tails)`, append `x` (we extended the longest sequence!).
+    - Otherwise, replace `tails[pos] = x` (we found a smaller, easier-to-extend ending).
+
+    Because `bisect_left` runs in O(log n), the total time drops to **O(n log n)**.
+    Important subtlety: `len(tails)` is always the exact LIS length, even though the values inside
+    `tails` may not themselves form a valid subsequence of the input!
+- id: st09
+  type: predict
+  title: Trace edit distance on a swap ("ab" vs "ba")
+  code: |
+    s, t = "ab", "ba"
+    prev = list(range(len(t) + 1))
+    for i, sc in enumerate(s, 1):
+        curr = [i] + [0] * len(t)
+        for j, tc in enumerate(t, 1):
+            cost = 0 if sc == tc else 1
+            curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+        prev = curr
+    print(prev[-1])
+  choices:
+  - text: '1'
+    why: Levenshtein distance has no single-cost swap/transposition operation (that is Damerau-Levenshtein).
+  - text: '2'
+    why: Either replace both letters or delete `'a'` and insert `'a'`; minimum cost is 2.
+  - text: '0'
+    why: The two strings have different character orders, so their distance is positive.
+  - text: '3'
+    why: Deleting `'a'` and inserting `'a'` at the end already transforms `"ab"` into `"ba"` in 2 edits.
+  answer: 1
+- id: st10
+  type: code
+  title: Implement longest_common_subsequence
+  exercise: exercises/practice.py
+  function: longest_common_subsequence
+  test_class: LongestCommonSubsequence
+  hint_levels:
+  - Works on both strings and lists, so index or iterate directly without assuming `str` methods.
+  - If `len(a) < len(b)`, swap them to keep the rolling array `dp = [0] * (len(b) + 1)` as short as possible.
+  - Track `prev` (the old diagonal `dp[j - 1]` from the previous row) before overwriting `dp[j]`.
+- id: st11
+  type: read
+  title: Why bisect_left beats bisect_right for strict LIS
+  body: |
+    Suppose the input contains equal numbers like `[2, 2, 2]`. A **strictly increasing**
+    subsequence requires every next element to be strictly greater (`>`), so the answer is `1`.
+
+    Compare the two `bisect` functions when `tails = [2]` and the next value is `x = 2`:
+    - `bisect_left([2], 2)` returns `0`, so we overwrite `tails[0] = 2`. `tails` stays `[2]` (length `1`).
+    - `bisect_right([2], 2)` returns `1`, so we append `2` and get `tails = [2, 2]` (length `2`, **wrong** for strict LIS!).
+
+    Whenever you want *strictly* increasing, reach for `bisect_left`. (`bisect_right` corresponds
+    to *non-decreasing* subsequences where equal elements are allowed.)
+- id: st12
+  type: predict
+  title: Inspect the tails array after processing [3, 5, 1, 6]
+  code: |
+    import bisect
+
+    tails = []
+    for x in [3, 5, 1, 6]:
+        pos = bisect.bisect_left(tails, x)
+        if pos == len(tails):
+            tails.append(x)
+        else:
+            tails[pos] = x
+    print(tails)
+  choices:
+  - text: '[3, 5, 6]'
+    why: When `1` arrives, `bisect_left([3, 5], 1)` returns `0`, replacing `3` with `1`.
+  - text: '[1, 3, 5, 6]'
+    why: '`1` overwrites `3` rather than shifting elements right, so length stays 3.'
+  - text: '[1, 5, 6]'
+    why: '`3 -> [3]`, `5 -> [3, 5]`, `1 -> [1, 5]`, `6 -> [1, 5, 6]`.'
+  - text: '[1, 6]'
+    why: '`6` is larger than `5`, so it appends at index 2.'
+  answer: 2
+- id: st13
+  type: fix
+  title: Fix duplicate handling in strictly increasing LIS
+  task: 'Return the length of the longest *strictly* increasing subsequence. Currently duplicate values are counted as increasing.'
+  starter: |
+    def strict_lis(nums):
+        import bisect
+        tails = []
+        for x in nums:
+            pos = bisect.bisect_right(tails, x)
+            if pos == len(tails):
+                tails.append(x)
+            else:
+                tails[pos] = x
+        return len(tails)
+  solution: |
+    def strict_lis(nums):
+        import bisect
+        tails = []
+        for x in nums:
+            pos = bisect.bisect_left(tails, x)
+            if pos == len(tails):
+                tails.append(x)
+            else:
+                tails[pos] = x
+        return len(tails)
+  tests: |
+    assert strict_lis([]) == 0
+    assert strict_lis([2, 2, 2]) == 1
+    assert strict_lis([1, 2, 2, 3]) == 3
+    assert strict_lis([10, 9, 2, 5, 3, 7, 101, 18]) == 4
+  hint_levels:
+  - Trace `strict_lis([2, 2, 2])` and watch what index `bisect_right` returns.
+  - '`bisect_right` places duplicates *after* equal values, causing `tails` to grow.'
+  - Change `bisect.bisect_right(tails, x)` to `bisect.bisect_left(tails, x)`.
+  explanation: '`bisect_left` returns the first index where `tails[pos] >= x`, so duplicates overwrite an existing equal value instead of extending `tails`.'
+- id: st14
+  type: predict
+  title: Check LIS length on repeated values
+  code: |
+    import bisect
+
+    def lis_len(nums):
+        tails = []
+        for x in nums:
+            i = bisect.bisect_left(tails, x)
+            if i == len(tails):
+                tails.append(x)
+            else:
+                tails[i] = x
+        return len(tails)
+
+    print(lis_len([4, 4, 4, 5, 5]))
+  choices:
+  - text: '5'
+    why: Duplicates cannot strictly increase, so the subsequence cannot include all 5 elements.
+  - text: '1'
+    why: The value `5` is strictly greater than `4`, so length 2 is achievable.
+  - text: '2'
+    why: The only strictly increasing values are `4` followed by `5`, giving length 2.
+  - text: '3'
+    why: Equal values overwrite in place using `bisect_left`.
+  answer: 2
+- id: st15
+  type: code
+  title: Implement edit_distance
+  exercise: exercises/practice.py
+  function: edit_distance
+  test_class: EditDistance
+  hint_levels:
+  - Start with `prev = list(range(len(target) + 1))` representing edits from an empty prefix of `source`.
+  - For each row `i` from `1` to `len(source)`, initialize `curr = [i] + [0] * len(target)`.
+  - 'If characters match, `curr[j] = prev[j - 1]`; otherwise `curr[j] = 1 + min(prev[j], curr[j - 1], prev[j - 1])`.'
+- id: st16
+  type: try
+  title: Add a value so the LIS length reaches 4
+  task: Change the list `[10, 5, 6, 3, 7]` to `[10, 5, 6, 3, 7, 9]` so the printed LIS length is 4.
+  starter: |
+    import bisect
+
+    nums = [10, 5, 6, 3, 7]
+    tails = []
+    for x in nums:
+        i = bisect.bisect_left(tails, x)
+        if i == len(tails):
+            tails.append(x)
+        else:
+            tails[i] = x
+    print(len(tails))
+  check:
+    stdout_line: '4'
+- id: st17
+  type: predict
+  title: Run LCS on lists of integers
+  code: |
+    a = [1, 4, 2, 5]
+    b = [4, 2, 3, 5]
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a, 1):
+        for j, y in enumerate(b, 1):
+            dp[i][j] = dp[i - 1][j - 1] + 1 if x == y else max(dp[i - 1][j], dp[i][j - 1])
+    print(dp[-1][-1])
+  choices:
+  - text: '2'
+    why: '`4`, `2`, and `5` all appear in the same relative order in both lists.'
+  - text: '3'
+    why: The longest common subsequence is `[4, 2, 5]`, which has length 3.
+  - text: '4'
+    why: '`1` is not in `b` and `3` is not in `a`, so length 4 is impossible.'
+  - text: '1'
+    why: Only contiguous matching ignores skipping `3` in `b`.
+  answer: 1
+- id: st18
+  type: code
+  title: Implement longest_increasing_subsequence
+  exercise: exercises/practice.py
+  function: longest_increasing_subsequence
+  test_class: LongestIncreasingSubsequence
+  hint_levels:
+  - Remember to write `import bisect` inside the function body so it stays self-contained when extracted for testing.
+  - Maintain `tails = []` and for each `x` in `nums`, compute `pos = bisect.bisect_left(tails, x)`.
+  - Append `x` if `pos == len(tails)`, otherwise set `tails[pos] = x`; return `len(tails)`.
+- id: st19
+  type: explain
+  title: Explain why tails is not always a valid subsequence
+  prompt: Write 2–4 sentences in English. Using `[3, 5, 1, 6]` as an example, explain why the `tails` array `[1, 5, 6]` still gives the correct LIS length even though `1` appears after `5` in the original list.
+  rubric:
+  - Explain what `tails[k]` represents (the smallest ending value of any increasing subsequence of length `k + 1`).
+  - Note why replacing `3` with `1` preserves the length-2 candidate `[3, 5]` while making future length-2 extensions easier.
+  - Conclude that `len(tails)` tracks the maximum achievable length rather than reconstructing the exact elements.
+  model_answer: Each entry `tails[k]` stores the smallest possible ending value of any strictly increasing subsequence of length `k + 1` seen so far. In `[3, 5, 1, 6]`, overwriting `3` with `1` does not erase the fact that `[3, 5]` already exists as a length-2 subsequence; it only gives future elements a smaller length-1 base to extend. Therefore `len(tails)` always matches the true LIS length even when the array elements come from different positions in the input.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Visualize DP tables and benchmark O(n log n) LIS'
+  guide: handson.md
+  check: Verify that your terminal prints the edit distance grid, compares LCS/edit distance outputs, and runs the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Sequence Dynamic Programming'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

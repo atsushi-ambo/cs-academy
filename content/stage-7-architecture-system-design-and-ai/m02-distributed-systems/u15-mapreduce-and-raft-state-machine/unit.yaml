@@ -1,0 +1,59 @@
+id: s7.m02.u15
+title: "Distributed Systems Labs: MapReduce Shuffle and Raft Elections (MIT 6.5840 / 6.824)"
+stage: 7
+module: Distributed Systems
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s7.m02.u12
+objectives:
+- Partition intermediate MapReduce pairs deterministically without relying on Python's randomized hash().
+- Trace the Map -> Partition/Shuffle -> Sort/Group -> Reduce dataflow pipeline.
+- Implement Raft's RequestVote RPC as a pure state transition enforcing term updates, single vote per term, and log up-to-date rules.
+- Apply Raft's leader commit rule (including the Figure 8 current-term safety constraint) using match indices.
+- Build three self-contained Python functions mirroring the core invariants of MIT 6.5840 Labs 1 and 3.
+skills:
+- distributed.mapreduce
+- distributed.raft-elections
+- distributed.raft-commit-safety
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "MIT 6.5840 (formerly 6.824): Distributed Systems"
+  url: https://pdos.csail.mit.edu/6.824/
+- kind: official_doc
+  title: "The Raft Consensus Algorithm"
+  url: https://raft.github.io/
+vocab:
+- en: MapReduce
+  ja: マップリデュース（Map・Shuffle・Reduceの段階で大規模データを並列集計するモデル）
+- en: shuffle phase
+  ja: シャッフル段階（同じキーの中間結果を同一のReducerへ集約し整列する処理）
+- en: partitioner
+  ja: パーティショナー（キーのハッシュ値などから担当Reducer番号を決める関数）
+- en: deterministic hash
+  ja: 決定的ハッシュ（プロセスや再起動が変わっても常に同じ出力を返すハッシュ関数）
+- en: reducer
+  ja: レデューサー（同一キーに集まった値リストを受け取り最終結果を計算する処理）
+- en: RequestVote RPC
+  ja: 投票要求RPC（Raftの候補ノードが他ノードへリーダー選出の投票を求める通信）
+- en: election safety
+  ja: 選出の安全性（同じタームで最大1人のリーダーしか選出されない保証）
+- en: log up-to-date check
+  ja: ログ最新性チェック（末尾ターム・末尾インデックス比較で古い候補への投票を防ぐ規則）
+- en: match index
+  ja: マッチインデックス（各フォロワーに複製確認済みの最大ログインデックス）
+- en: commit index
+  ja: コミットインデックス（ステートマシンに適用して安全と確定した最大ログインデックス）
+- en: Figure 8 rule
+  ja: 図8の安全規則（現タームのエントリのみ過半数で直接コミットするRaftの不変条件）
+- en: pure state transition
+  ja: 純粋な状態遷移（入力辞書を破壊せず新しい状態と結果を返す関数設計）

@@ -1,0 +1,59 @@
+id: s2.m07.u03
+title: "Sequence Dynamic Programming: LCS, Edit Distance, and LIS (MIT 6.006)"
+stage: 2
+module: "Dynamic Programming"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s2.m07.u02
+objectives:
+- Formulate two-sequence dynamic programming states over prefixes `(i, j)` for LCS and Levenshtein edit distance.
+- Distinguish match/mismatch transitions from insert, delete, and replace costs in a 2D DP table.
+- Optimize 2D sequence DP tables from O(m * n) space to O(min(m, n)) rolling arrays when only lengths are needed.
+- Explain why patience-sorting `tails` with `bisect_left` computes strictly increasing LIS length in O(n log n) time.
+- Implement LCS, edit distance, and strictly increasing LIS in Python handling empty inputs and duplicates cleanly.
+skills:
+- algorithms.dynamic-programming
+- algorithms.binary-search
+- computing.complexity
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "MIT 6.006: Introduction to Algorithms (Dynamic Programming)"
+  url: https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/
+- kind: official_doc
+  title: "Python Documentation: bisect — Array bisection algorithm"
+  url: https://docs.python.org/3/library/bisect.html
+vocab:
+- en: subsequence
+  ja: 元の順序を保ったまま一部の要素を削除して得られる列（部分列）
+- en: longest common subsequence
+  ja: 2つの列のどちらにも現れる最長の共通部分列（LCS）
+- en: edit distance
+  ja: 一方の文字列を他方に変換する最小の編集回数（編集距離）
+- en: Levenshtein distance
+  ja: 挿入・削除・置換の3操作を各コスト1で数える編集距離（レーベンシュタイン距離）
+- en: prefix subproblem
+  ja: 先頭から長さ i と j の部分だけを切り出して考える部分問題（接頭辞部分問題）
+- en: recurrence relation
+  ja: 大きな問題の値をより小さな部分問題の値から計算する漸化式
+- en: longest increasing subsequence
+  ja: 元の順序を保ちつつ値が厳密に増加する最長の部分列（LIS）
+- en: strictly increasing
+  ja: 同じ値を許さず、後ろの要素が前の要素より真に大きい状態（狭義単調増加）
+- en: tails array
+  ja: 各長さの増加部分列における最小の末尾要素を並べた配列（tails配列）
+- en: bisect_left
+  ja: 昇順配列に値を挿入できる最も左の位置を二分探索で返す関数
+- en: rolling array
+  ja: 前の行や列だけを再利用してDPのメモリ使用量を削減する配列（ローリング配列）
+- en: sequence alignment
+  ja: 2つの列の要素同士を対応づけて類似度や差分を測る処理（配列アライメント）

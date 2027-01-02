@@ -1,0 +1,59 @@
+id: s3.m02.u12
+title: "Query Execution Engines and WAL Crash Recovery (CMU 15-445)"
+stage: 3
+module: "SQL and Relational Databases"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s3.m02.u05
+objectives:
+- Explain the build phase and probe phase of an inner equi-hash join and how overlapping keys merge.
+- Trace a two-pointer sort-merge join with duplicate keys and produce the full matching Cartesian product per key.
+- Explain why write-ahead logging (WAL) enables ARIES-style Redo then Undo recovery after a crash.
+- Distinguish committed, aborted, and in-flight transactions during crash recovery.
+- Implement `hash_join`, `sort_merge_join`, and `wal_recover` as self-contained Python functions.
+skills:
+- databases.query-execution
+- databases.wal-recovery
+- python.algorithms
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "CMU 15-445/645: Database Systems"
+  url: https://15445.courses.cs.cmu.edu/
+- kind: official_doc
+  title: "Python sqlite3 — DB-API 2.0 interface for SQLite databases"
+  url: https://docs.python.org/3/library/sqlite3.html
+vocab:
+- en: hash join
+  ja: 片方の入力からハッシュ表を作りもう一方で突き合わせる結合方式（ハッシュ結合）
+- en: build phase
+  ja: ハッシュ結合で入力テーブルをキーごとにハッシュ表へ登録する前段処理（ビルドフェーズ）
+- en: probe phase
+  ja: ハッシュ結合でもう一方の入力を使ってハッシュ表を検索・結合する後段処理（プローブフェーズ）
+- en: equi-join
+  ja: キー同士が等しい条件（=）で結合する操作（等価結合）
+- en: sort-merge join
+  ja: 両入力をキー順に整列し2つのポインタを同時に進めて結合する方式（ソートマージ結合）
+- en: duplicate key
+  ja: 同じ結合キーを持つ行が複数存在する状態（重複キー）
+- en: write-ahead log
+  ja: データページより先に変更履歴を永続記録する追記専用ログ（先行書き込みログ）
+- en: redo phase
+  ja: クラッシュ回復時にログの先頭から更新を再生し直して最新状態へ戻す段階（リドゥフェーズ）
+- en: undo phase
+  ja: クラッシュ回復時に未コミットや中断取引の更新を逆順に取り消す段階（アンドゥフェーズ）
+- en: before-image
+  ja: 更新前の値を記録したログ項目（更新前イメージ）
+- en: after-image
+  ja: 更新後の値を記録したログ項目（更新後イメージ）
+- en: active transaction
+  ja: クラッシュ時点でCOMMITされていない実行中または中断済みの取引（アクティブトランザクション）

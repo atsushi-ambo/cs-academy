@@ -175,6 +175,70 @@ INSERT INTO employees VALUES
     (6, 'Natsuki', 3, 1, 155);
 """,
     },
+    "university": {
+        "id": "university",
+        "title": "University CS（名門大学 CS 講義・履修成績）",
+        "description": "courses / students / enrollments の 3 テーブル。加重平均・未履修検出・講座別トップ抽出（ウィンドウ関数）を練習できます。",
+        "tables": [
+            {"name": "courses", "columns": ["id (PK)", "code", "title", "university", "credits"]},
+            {"name": "students", "columns": ["id (PK)", "name", "major", "cohort"]},
+            {"name": "enrollments", "columns": ["id (PK)", "student_id (FK)", "course_id (FK)", "score", "completed"]},
+        ],
+        "starter_sql": (
+            "SELECT c.code, c.university, s.name, e.score, e.completed\n"
+            "FROM enrollments AS e\n"
+            "JOIN courses AS c ON c.id = e.course_id\n"
+            "JOIN students AS s ON s.id = e.student_id\n"
+            "ORDER BY c.id, e.score DESC;"
+        ),
+        "setup_sql": """
+CREATE TABLE courses (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    university TEXT NOT NULL,
+    credits INTEGER NOT NULL
+);
+CREATE TABLE students (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    major TEXT NOT NULL,
+    cohort INTEGER NOT NULL
+);
+CREATE TABLE enrollments (
+    id INTEGER PRIMARY KEY,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    course_id INTEGER NOT NULL REFERENCES courses(id),
+    score INTEGER NOT NULL,
+    completed INTEGER NOT NULL
+);
+
+INSERT INTO courses VALUES
+    (1, 'CS50', 'Intro to CS', 'Harvard', 4),
+    (2, '6.006', 'Intro to Algorithms', 'MIT', 4),
+    (3, 'CS61A', 'SICP in Python', 'UC Berkeley', 4),
+    (4, '15-445', 'Database Systems', 'CMU', 3),
+    (5, 'CS144', 'Computer Networking', 'Stanford', 3);
+
+INSERT INTO students VALUES
+    (1, 'Aoi', 'CS', 2026),
+    (2, 'Ren', 'CS', 2026),
+    (3, 'Mina', 'Data', 2025),
+    (4, 'Ken', 'Systems', 2025),
+    (5, 'Sora', 'AI', 2026);
+
+INSERT INTO enrollments VALUES
+    (1, 1, 1, 95, 1),
+    (2, 1, 2, 88, 1),
+    (3, 1, 4, 92, 1),
+    (4, 2, 1, 82, 1),
+    (5, 2, 3, 91, 1),
+    (6, 3, 2, 96, 1),
+    (7, 3, 4, 84, 1),
+    (8, 4, 4, 90, 1),
+    (9, 4, 2, 75, 0);
+""",
+    },
 }
 
 
@@ -338,6 +402,95 @@ SQL_QUESTS = [
         "expected_rows": [["Platform", "Haru", 180], ["Product", "Rina", 170], ["Security", "Natsuki", 155]],
         "ordered": True,
     },
+    {
+        "id": "uni-course-avg",
+        "dataset": "university",
+        "title": "Q9: 修了済み学生の講義別平均スコア",
+        "difficulty": "basic",
+        "prompt": "completed = 1 の履修だけを対象に、講義ごとの `code` と平均点 `avg_score`（小数第1位で丸め）を `avg_score` 降順・`code` 昇順で返してください。",
+        "hint": "courses と enrollments を JOIN し、WHERE e.completed = 1 と ROUND(AVG(e.score), 1) を使います。",
+        "solution_sql": (
+            "SELECT c.code, ROUND(AVG(e.score), 1) AS avg_score\n"
+            "FROM courses AS c\n"
+            "JOIN enrollments AS e ON e.course_id = c.id\n"
+            "WHERE e.completed = 1\n"
+            "GROUP BY c.id, c.code\n"
+            "ORDER BY avg_score DESC, c.code ASC;"
+        ),
+        "expected_columns": ["code", "avg_score"],
+        "expected_rows": [["6.006", 92.0], ["CS61A", 91.0], ["15-445", 88.7], ["CS50", 88.5]],
+        "ordered": True,
+    },
+    {
+        "id": "uni-unclaimed-courses",
+        "dataset": "university",
+        "title": "Q10: まだ履修者がいない講義",
+        "difficulty": "basic",
+        "prompt": "enrollments に1件も登録がない講義の `code` と `university` を `code` 昇順で返してください。",
+        "hint": "courses LEFT JOIN enrollments ON e.course_id = c.id とし、WHERE e.id IS NULL で絞り込みます。",
+        "solution_sql": (
+            "SELECT c.code, c.university\n"
+            "FROM courses AS c\n"
+            "LEFT JOIN enrollments AS e ON e.course_id = c.id\n"
+            "WHERE e.id IS NULL\n"
+            "ORDER BY c.code ASC;"
+        ),
+        "expected_columns": ["code", "university"],
+        "expected_rows": [["CS144", "Stanford"]],
+        "ordered": True,
+    },
+    {
+        "id": "uni-weighted-score",
+        "dataset": "university",
+        "title": "Q11: 単位加重平均スコア（7単位以上修了者）",
+        "difficulty": "standard",
+        "prompt": "completed = 1 の講義のみを集計し、合計単位数が 7 以上の学生について `name`, `total_credits`, `weighted_avg`（単位加重平均を小数第1位丸め）を `weighted_avg` 降順・`name` 昇順で返してください。",
+        "hint": "1.0 * SUM(e.score * c.credits) / SUM(c.credits) を ROUND(..., 1) で丸め、HAVING SUM(c.credits) >= 7 で絞り込みます。",
+        "solution_sql": (
+            "SELECT s.name, SUM(c.credits) AS total_credits,\n"
+            "       ROUND(1.0 * SUM(e.score * c.credits) / SUM(c.credits), 1) AS weighted_avg\n"
+            "FROM students AS s\n"
+            "JOIN enrollments AS e ON e.student_id = s.id\n"
+            "JOIN courses AS c ON c.id = e.course_id\n"
+            "WHERE e.completed = 1\n"
+            "GROUP BY s.id, s.name\n"
+            "HAVING SUM(c.credits) >= 7\n"
+            "ORDER BY weighted_avg DESC, s.name ASC;"
+        ),
+        "expected_columns": ["name", "total_credits", "weighted_avg"],
+        "expected_rows": [["Aoi", 11, 91.6], ["Mina", 7, 90.9], ["Ren", 8, 86.5]],
+        "ordered": True,
+    },
+    {
+        "id": "uni-top-per-course",
+        "dataset": "university",
+        "title": "Q12: 講義ごとの最高得点者（ウィンドウ関数）",
+        "difficulty": "advanced",
+        "prompt": "completed = 1 の履修について、各講義で最もスコアが高い学生の `code`, `name`, `score`（同点は `name` 昇順）を `code` 昇順で返してください。",
+        "hint": "WITH ranked AS (...) 内で ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY e.score DESC, s.name ASC) AS rn を使います。",
+        "solution_sql": (
+            "WITH ranked AS (\n"
+            "    SELECT c.code, s.name, e.score,\n"
+            "           ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY e.score DESC, s.name ASC) AS rn\n"
+            "    FROM enrollments AS e\n"
+            "    JOIN courses AS c ON c.id = e.course_id\n"
+            "    JOIN students AS s ON s.id = e.student_id\n"
+            "    WHERE e.completed = 1\n"
+            ")\n"
+            "SELECT code, name, score\n"
+            "FROM ranked\n"
+            "WHERE rn = 1\n"
+            "ORDER BY code ASC;"
+        ),
+        "expected_columns": ["code", "name", "score"],
+        "expected_rows": [
+            ["15-445", "Aoi", 92],
+            ["6.006", "Mina", 96],
+            ["CS50", "Aoi", 95],
+            ["CS61A", "Ren", 91],
+        ],
+        "ordered": True,
+    },
 ]
 
 
@@ -436,6 +589,104 @@ PYTHON_PRESETS = [
             "print('order:', seen)\n"
         ),
     },
+    {
+        "id": "cs61a-closure",
+        "title": "CS61A: 高階関数とカリー化（クロージャ）",
+        "source": (
+            "def make_adder(k):\n"
+            "    def adder(n):\n"
+            "        return n + k\n"
+            "    return adder\n"
+            "\n"
+            "def compose(f, g):\n"
+            "    return lambda x: f(g(x))\n"
+            "\n"
+            "double = lambda x: x * 2\n"
+            "pipe = compose(make_adder(10), double)\n"
+            "print('pipe(7):', pipe(7))\n"
+        ),
+    },
+    {
+        "id": "nand-adder",
+        "title": "Nand2Tetris: NAND ゲートから全加算器",
+        "source": (
+            "def nand(a, b):\n"
+            "    return 0 if (a and b) else 1\n"
+            "\n"
+            "def gate_xor(a, b):\n"
+            "    t = nand(a, b)\n"
+            "    return nand(nand(a, t), nand(b, t))\n"
+            "\n"
+            "def gate_and(a, b):\n"
+            "    t = nand(a, b)\n"
+            "    return nand(t, t)\n"
+            "\n"
+            "a, b = 1, 1\n"
+            "print('sum:', gate_xor(a, b), 'carry:', gate_and(a, b))\n"
+        ),
+    },
+    {
+        "id": "mit-edit-distance",
+        "title": "MIT 6.006: Edit Distance（2D DP テーブル）",
+        "source": (
+            "a, b = 'cat', 'cut'\n"
+            "dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]\n"
+            "for i in range(len(a) + 1):\n"
+            "    dp[i][0] = i\n"
+            "for j in range(len(b) + 1):\n"
+            "    dp[0][j] = j\n"
+            "for i in range(1, len(a) + 1):\n"
+            "    for j in range(1, len(b) + 1):\n"
+            "        cost = 0 if a[i - 1] == b[j - 1] else 1\n"
+            "        dp[i][j] = min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)\n"
+            "print('distance:', dp[len(a)][len(b)])\n"
+        ),
+    },
+    {
+        "id": "ostep-round-robin",
+        "title": "OSTEP: CPU Round-Robin スケジューリング",
+        "source": (
+            "from collections import deque\n"
+            "q = deque([('A', 5), ('B', 3), ('C', 2)])\n"
+            "quantum = 2\n"
+            "t = 0\n"
+            "done = []\n"
+            "while q:\n"
+            "    name, left = q.popleft()\n"
+            "    run = min(left, quantum)\n"
+            "    t += run\n"
+            "    left -= run\n"
+            "    if left > 0:\n"
+            "        q.append((name, left))\n"
+            "    else:\n"
+            "        done.append((name, t))\n"
+            "print('done:', done)\n"
+        ),
+    },
+    {
+        "id": "cs188-astar",
+        "title": "Berkeley CS188: A* グリッド最短経路探索",
+        "source": (
+            "import heapq\n"
+            "grid = [[0, 0, 0], [1, 1, 0], [0, 0, 0]]\n"
+            "start, goal = (0, 0), (2, 0)\n"
+            "h = lambda p: abs(p[0] - goal[0]) + abs(p[1] - goal[1])\n"
+            "pq = [(h(start), 0, start)]\n"
+            "dist = {start: 0}\n"
+            "while pq:\n"
+            "    f, g, (r, c) = heapq.heappop(pq)\n"
+            "    if (r, c) == goal:\n"
+            "        print('cost:', g)\n"
+            "        break\n"
+            "    for dr, dc in [(1, 0), (-1, 0), (0, 1), (0, -1)]:\n"
+            "        nr, nc = r + dr, c + dc\n"
+            "        if 0 <= nr < 3 and 0 <= nc < 3 and grid[nr][nc] == 0:\n"
+            "            ng = g + 1\n"
+            "            if ng < dist.get((nr, nc), 999):\n"
+            "                dist[(nr, nc)] = ng\n"
+            "                heapq.heappush(pq, (ng + h((nr, nc)), ng, (nr, nc)))\n"
+        ),
+    },
 ]
 
 
@@ -499,6 +750,17 @@ CAREER_TRACKS = [
             "s7.m03.u02", "s7.m03.u07", "s7.m04.u03", "s7.m04.u08",
             "s7.m04.u18", "s7.m04.u19", "s7.m04.u20",
             "s7.capstone.u01", "s7.capstone.u05",
+        ],
+    },
+    {
+        "id": "university-cs",
+        "title": "🎓 名門大学 CS 名講義セレクト（CS50 / MIT / Berkeley / Stanford / CMU）",
+        "subtitle": "ハーバード・MIT・UCB・スタンフォード・CMU・Nand2Tetris の王道課題をコードで体得",
+        "units": [
+            "s0.m00.u01", "s1.m04.u07", "s2.m07.u03", "s2.m06.u14",
+            "s2.m06.u15", "s3.m02.u11", "s3.m02.u12", "s4.m02.u04",
+            "s4.m02.u05", "s4.m03.u07", "s4.m05.u09", "s7.m02.u15",
+            "s7.m04.u21", "s7.m04.u22",
         ],
     },
 ]
@@ -581,6 +843,32 @@ SYSTEM_DESIGN_PROMPTS = [
             "情報漏洩を防ぐ検索時 ACL 事前フィルタリングの設計がある",
             "ハルシネーション抑制・出典引用・プロンプトインジェクション対策に触れている",
             "Recall@k・Faithfulness など評価指標と継続的 eval ループを定義している",
+        ],
+    },
+    {
+        "id": "sd-mapreduce-batch",
+        "title": "大規模 MapReduce バッチ集計基盤の設計（MIT 6.5840）",
+        "unit_id": "s7.m02.u15",
+        "prompt": "1 日 50 TB の Web アクセスログを集計する分散バッチ処理基盤（MapReduce / Shuffle / Reduce）を設計してください。入力スプリット、パーティション関数、Straggler（遅いワーカー）対策、ワーカー障害時の再実行と冪等出力（atomic rename）を説明しましょう。",
+        "rubric": [
+            "Map / Shuffle / Reduce のデータフローとネットワーク転送量のボトルネックを説明している",
+            "決定的なパーティショニングと Combiner による事前集約を検討している",
+            "ワーカー障害時のハートビート検知・タスク再割り当て・冪等コミットを説明している",
+            "Straggler 対策（backup / speculative execution）やデータスキュー対策に触れている",
+            "ディスク永続化・一時ファイルの atomic rename など障害安全性を考慮している",
+        ],
+    },
+    {
+        "id": "sd-oltp-storage",
+        "title": "OLTP 向けページストレージ & WAL リカバリ基盤の設計（CMU 15-445）",
+        "unit_id": "s3.m02.u11",
+        "prompt": "メモリ容量より大きいデータセットを扱う OLTP リレーショナル DB のストレージエンジンを設計してください。Slotted Page レイアウト、Buffer Pool の置換戦略（LRU-K / CLOCK）、WAL（Write-Ahead Logging）と ARIES 方式クラッシュリカバリ（Analysis / Redo / Undo）を説明しましょう。",
+        "rubric": [
+            "Slotted Page 構造により可変長レコード更新・削除と断片化対策を説明している",
+            "Buffer Pool のページピン管理と逐次スキャン耐性（LRU-K / CLOCK）に触れている",
+            "WAL の原則（データページ書き戻し前にログ永続化）と fsync トレードオフが明確",
+            "クラッシュ後の Redo（History 再現）と Undo（未コミット巻き戻し）の役割が正しい",
+            "チェックポイントによる復旧時間短縮とスループット影響を検討している",
         ],
     },
 ]

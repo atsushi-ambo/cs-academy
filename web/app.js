@@ -405,8 +405,8 @@ async function today(view) {
   if (Array.isArray(data.tracks) && data.tracks.length) {
     const tCard = node("section", undefined, "card compact");
     tCard.append(
-      node("h2", "🗺 キャリアトラック（ゼロ→シニア Phase 0〜5）"),
-      node("p", "完全初学者（CS50流）から始めて、Phase 0 → Phase 5 の順に進めばシニアエンジニア水準まで迷わず到達できます。", "meta"),
+      node("h2", "🗺 キャリアトラック（ゼロ→シニア Phase 0〜5 ＋ 名門大学 CS）"),
+      node("p", "完全初学者（CS50流）から始めて、Phase 0 → Phase 5 と名門大学 CS セレクトを進めばシニアエンジニア水準まで迷わず到達できます。", "meta"),
     );
     const tGrid = node("div", undefined, "track-roadmap-grid");
     for (const tr of data.tracks) {
@@ -472,6 +472,8 @@ async function today(view) {
     ["s7.m03.u07", "🏛 システムデザイン面接", "分散 Rate Limiter を設計する"],
     ["s7.m02.u05", "📚 DDIA 分散データ基盤", "LSM-Tree / SSTable vs B-Tree"],
     ["s7.m04.u08", "🤖 AI Engineering", "Embedding & ハイブリッド検索 RAG"],
+    ["s4.m02.u04", "🎓 名門大学 CS (Nand2Tetris/MIT/CMU)", "NAND→ALU・Buffer Pool・Raft・A* を実装"],
+    ["s7.m04.u21", "🧠 探索 AI & 統計 ML (CS188/CS229)", "A* 最短経路・Minimax α-β・Naive Bayes"],
   ];
   const grid = node("div", undefined, "track-grid");
   for (const [uid, title, desc] of tracks) {
@@ -485,7 +487,7 @@ async function today(view) {
   links.append(
     link("🔤 英単語トレーニング", "vocab", "button secondary"),
     link("🧪 CS ラボ (Python/SQL)", "lab", "button secondary"),
-    link(`📚 全 ${data.playable_units ?? 277} ユニットを見る`, "path", "button secondary"),
+    link(`📚 全 ${data.playable_units ?? 290} ユニットを見る`, "path", "button secondary"),
   );
   explore.append(grid, links);
   mainCol.append(explore);
@@ -2757,7 +2759,7 @@ async function ai(view) {
   const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
   panel.append(node(
     "p",
-    "CS Academy は単体（オフライン）で全 277 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
+    "CS Academy は単体（オフライン）で全 290 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
     "meta",
   ));
 

@@ -1,0 +1,4 @@
+- find: 'triple = make_scaler(2)'
+  replace: 'triple = make_scaler(3)'
+- find: '{"value": 4}'
+  replace: '{"value": 10}'

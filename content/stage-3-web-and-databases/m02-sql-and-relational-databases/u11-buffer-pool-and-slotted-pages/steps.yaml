@@ -1,0 +1,436 @@
+unit: s3.m02.u11
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Fixed-size pages for variable-length rows
+  body: |
+    Relational databases do not store rows one loose line at a time on disk. Instead, they slice storage
+    into fixed-size **pages** (commonly 4 KiB to 16 KiB) and organize each page as a **slotted page**.
+
+    At the front sits a **page header** holding metadata such as slot count and free-space boundaries.
+    Right after the header grows a **slot array** of small fixed-size entries (offset + length), while
+    variable-length **tuple** bytes grow backward from the end of the page.
+
+    When you pack records into a page with `page_size` bytes and `header_size` bytes reserved, the usable
+    budget is `page_size - header_size`. Each record consumes `slot_size + record_length` bytes from the
+    **free space** gap in the middle.
+- id: st02
+  type: predict
+  title: Calculate free bytes after packing two records
+  code: |
+    page_size = 64
+    header_size = 8
+    slot_size = 4
+    free_bytes = page_size - header_size
+    for length in [12, 20]:
+        free_bytes -= slot_size + length
+    print(free_bytes)
+  choices:
+  - text: '24'
+    why: This forgets to subtract the two 4-byte slot entries (8 bytes total).
+  - text: '16'
+    why: 'Usable space is 64 - 8 = 56; subtracting (4 + 12) = 16 and (4 + 20) = 24 leaves 56 - 40 = 16.'
+  - text: '20'
+    why: That leaves off one slot entry of 4 bytes.
+  - text: '32'
+    why: That subtracts header_size twice or drops the second record length.
+  answer: 1
+- id: st03
+  type: try
+  title: Pack a third small record
+  task: Change the records list from [12, 20] to [12, 20, 8] so the printed remaining free bytes is 4.
+  starter: |
+    free_bytes = 64 - 8
+    records = [12, 20]
+    for length in records:
+        free_bytes -= 4 + length
+    print(free_bytes)
+  check:
+    stdout_line: '4'
+- id: st04
+  type: read
+  title: Why the buffer pool needs an eviction policy
+  body: |
+    Disk I/O is orders of magnitude slower than RAM. So a DBMS keeps a **buffer pool**: a fixed array
+    of in-memory **frame** slots that cache pages fetched from disk.
+
+    When a query requests a page already inside a frame, that is a **cache hit**. When the page is
+    missing, a **page fault** (miss) occurs. If every frame is full, the replacer must choose a victim
+    page to evict.
+
+    The **CLOCK** (second-chance) replacer approximates LRU cheaply using a single **reference bit**
+    per frame and a circular **clock hand**:
+    - On a hit, set the frame's reference bit to `1` without moving the hand.
+    - On a miss while full, scan from the hand: if a frame's bit is `1`, clear it to `0` and advance;
+      if it is `0`, evict that page, place the new page with bit `1`, and advance the hand by 1.
+- id: st05
+  type: predict
+  title: Trace the first CLOCK eviction
+  code: |
+    frames = [(1, 1), (2, 1), (3, 1)]
+    hand = 0
+    # Hit page 2
+    for i, (p, ref) in enumerate(frames):
+        if p == 2:
+            frames[i] = (p, 1)
+    # Miss page 4: scan from hand
+    while True:
+        p, ref = frames[hand]
+        if ref == 1:
+            frames[hand] = (p, 0)
+            hand = (hand + 1) % len(frames)
+        else:
+            evicted = p
+            frames[hand] = (4, 1)
+            hand = (hand + 1) % len(frames)
+            break
+    print(evicted, hand, [r for _, r in frames])
+  choices:
+  - text: '1 1 [1, 0, 0]'
+    why: All three bits start at 1, so the hand clears frames 0, 1, 2 to 0, wraps back to 0, evicts page 1, puts (4, 1) there, and leaves hand at 1.
+  - text: '2 2 [0, 1, 0]'
+    why: Page 2 is not evicted first because the hand starts at index 0 (page 1) and wraps back to 0.
+  - text: '3 0 [0, 0, 1]'
+    why: Frame 2 has its bit cleared to 0, then the hand wraps to frame 0 before finding a 0.
+  - text: '1 0 [1, 0, 0]'
+    why: After evicting frame 0 and inserting page 4, the clock hand advances to (0 + 1) % 3 = 1.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Arrange one CLOCK eviction scan
+  task: Order the lines so the loop clears reference bits until it finds a 0, evicts that page, inserts page 9 with ref=1, advances hand, and prints the evicted page.
+  lines:
+  - 'frames = [(10, 1), (20, 0), (30, 1)]'
+  - hand = 0
+  - 'while frames[hand][1] == 1:'
+  - '    frames[hand] = (frames[hand][0], 0)'
+  - '    hand = (hand + 1) % len(frames)'
+  - evicted = frames[hand][0]
+  - 'frames[hand] = (9, 1)'
+  - 'hand = (hand + 1) % len(frames)'
+  - print(evicted)
+  expected_stdout: |
+    20
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+- id: st07
+  type: fix
+  title: Fix the missing slot overhead when packing pages
+  task: 'Pack records sequentially into slotted pages and return a list of {"count": n, "free_bytes": f}. Right now the check forgets slot_size when deciding whether a record fits.'
+  starter: |
+    def pack_pages(page_size, records, header_size=8, slot_size=4):
+        if not records:
+            return []
+        usable = page_size - header_size
+        pages = []
+        count = 0
+        free_bytes = usable
+        for length in records:
+            if length > usable:
+                raise ValueError("Record too large")
+            if length > free_bytes:
+                pages.append({"count": count, "free_bytes": free_bytes})
+                count = 0
+                free_bytes = usable
+            count += 1
+            free_bytes -= slot_size + length
+        pages.append({"count": count, "free_bytes": free_bytes})
+        return pages
+  solution: |
+    def pack_pages(page_size, records, header_size=8, slot_size=4):
+        if not records:
+            return []
+        usable = page_size - header_size
+        pages = []
+        count = 0
+        free_bytes = usable
+        for length in records:
+            cost = slot_size + length
+            if cost > usable:
+                raise ValueError("Record too large")
+            if cost > free_bytes:
+                pages.append({"count": count, "free_bytes": free_bytes})
+                count = 0
+                free_bytes = usable
+            count += 1
+            free_bytes -= cost
+        pages.append({"count": count, "free_bytes": free_bytes})
+        return pages
+  tests: |
+    assert pack_pages(32, [20]) == [{"count": 1, "free_bytes": 0}]
+    assert pack_pages(32, [10, 10]) == [{"count": 1, "free_bytes": 10}, {"count": 1, "free_bytes": 10}]
+    try:
+        pack_pages(32, [21])
+        raise AssertionError("Expected ValueError")
+    except ValueError:
+        pass
+  hint_levels:
+  - Compare how many bytes are checked against `free_bytes` versus how many bytes are subtracted.
+  - A record of length `20` actually needs `slot_size + 20 = 24` bytes on a page with `24` usable bytes.
+  - Define `cost = slot_size + length` and use `cost` in both the `usable` and `free_bytes` checks as well as the subtraction.
+  explanation: Checking only `length` lets a record slip onto a page even when its slot pointer does not fit, producing negative `free_bytes` or missing a `ValueError`. Computing `cost = slot_size + length` fixes both the overflow guard and the page-break check.
+- id: st08
+  type: read
+  title: Sequential flooding and LRU-K
+  body: |
+    Plain LRU (evicting the least recently used page) breaks down during **sequential flooding**.
+    Imagine a hot index page accessed every second, followed by a full table scan that touches 100
+    cold pages exactly once. Plain LRU dutifully kicks out the hot index page to make room for pages
+    that will never be touched again.
+
+    CMU 15-445 uses **LRU-K** to defeat this. Instead of tracking only the last access time, LRU-K
+    measures each page's **backward k-distance**: the elapsed time since its *k*-th most recent access.
+    - A page seen **fewer than k times** has backward k-distance `float("inf")` (evict it first!).
+    - Ties among `inf` pages are broken by the **oldest first access timestamp**.
+    - Ties among pages with at least `k` accesses are broken by the **smallest k-th most recent timestamp**
+      (which corresponds to the largest backward k-distance).
+- id: st09
+  type: predict
+  title: Who does LRU-2 evict first?
+  code: |
+    history = {
+        "A": [1, 10],
+        "B": [2, 3],
+        "C": [5],
+    }
+    k = 2
+    def evict_key(page):
+        ts = history[page]
+        if len(ts) < k:
+            return (0, ts[0])
+        return (1, ts[-k])
+    victim = min(["A", "B", "C"], key=evict_key)
+    print(victim)
+  choices:
+  - text: A
+    why: Page A has 2 accesses and its 2nd most recent timestamp is 1, which is older than B's 2, but C has fewer than k=2 accesses so C has infinite backward 2-distance.
+  - text: B
+    why: Page B has 2 accesses, so its finite backward 2-distance is smaller than C's infinite distance.
+  - text: C
+    why: Page C has only 1 access (< k=2), giving it key (0, 5), which beats both (1, 1) and (1, 2) for eviction.
+  - text: A B
+    why: min returns a single victim key.
+  answer: 2
+- id: st10
+  type: code
+  title: Implement simulate_clock_replacer
+  exercise: exercises/practice.py
+  function: simulate_clock_replacer
+  test_class: SimulateClockReplacer
+  hint_levels:
+  - Return `[]` immediately when `capacity <= 0`. Maintain `frames = [None] * capacity`, `hand = 0`, and `evicted = []`.
+  - On a hit, update that frame's reference bit to `1` without moving `hand`. On a miss, first check if any frame is `None` and place `(page, 1)` there without moving `hand`.
+  - "If all frames are full, loop from `hand`: clear `(p, 1)` to `(p, 0)` and advance `(hand + 1) % capacity`; when `ref == 0`, append `p` to `evicted`, store `(page, 1)`, advance `hand`, and break."
+- id: st11
+  type: read
+  title: Tie-breaking rules inside LRU-K
+  body: |
+    Because our eviction policy must be 100% deterministic, trace two different tie cases carefully:
+
+    Case 1 — **Two cold pages** (both have fewer than `k` accesses):
+    Page `X` was first seen at `t = 4`, page `Y` at `t = 2`. Both have backward k-distance `+inf`,
+    so `Y` (older first access timestamp `2`) is evicted first.
+
+    Case 2 — **Two warm pages** (both have at least `k` accesses):
+    With `k = 2`, page `P` has timestamps `[1, 10]` (2nd-most-recent = `1`) and page `Q` has `[3, 4]`
+    (2nd-most-recent = `3`). Even though `Q` was touched more recently than `P`? Wait—`P`'s **most recent**
+    access was `10` (newer than `Q`'s `4`), yet `P`'s **2nd-most-recent** access was `1` (older than `Q`'s `3`)!
+    So `P` has the **larger backward 2-distance** and gets evicted.
+- id: st12
+  type: predict
+  title: Compare LRU-2 against plain LRU
+  code: |
+    history = {
+        "P": [1, 10],
+        "Q": [3, 4],
+    }
+    k = 2
+    def evict_key(page):
+        ts = history[page]
+        return (0, ts[0]) if len(ts) < k else (1, ts[-k])
+    print(min(history, key=evict_key))
+  choices:
+  - text: P
+    why: For k=2, P's 2nd-most-recent timestamp is 1, while Q's is 3; smaller timestamp means larger backward 2-distance, so P is evicted.
+  - text: Q
+    why: Plain LRU would pick Q (last access 4 < 10), but LRU-2 inspects `ts[-2]`, where 1 < 3.
+  - text: None
+    why: Both pages are in `history` and `min` returns one key.
+  - text: '1'
+    why: '`min(history, ...)` iterates over the dictionary keys ("P" and "Q"), not the timestamps.'
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix the LRU-K eviction key direction
+  task: 'Return the victim page using LRU-K (largest backward k-distance, with < k accesses evicted first by oldest first access). Currently it reads the most recent timestamp instead of the k-th most recent.'
+  starter: |
+    def pick_lru_k_victim(frames, history, k):
+        def key(page):
+            ts = history[page]
+            if len(ts) < k:
+                return (0, ts[0])
+            return (1, ts[-1])
+        return min(frames, key=key)
+  solution: |
+    def pick_lru_k_victim(frames, history, k):
+        def key(page):
+            ts = history[page]
+            if len(ts) < k:
+                return (0, ts[0])
+            return (1, ts[-k])
+        return min(frames, key=key)
+  tests: |
+    hist = {"A": [1, 9], "B": [2, 5], "C": [6]}
+    assert pick_lru_k_victim(["A", "B", "C"], hist, 2) == "C"
+    assert pick_lru_k_victim(["A", "B"], hist, 2) == "A"
+    assert pick_lru_k_victim(["A", "B"], {"A": [1, 9], "B": [2, 5]}, 1) == "B"
+  hint_levels:
+  - Look at the finite-distance branch when `len(ts) >= k`.
+  - '`ts[-1]` is the most recent access (plain LRU-1), not the k-th most recent.'
+  - Change `ts[-1]` to `ts[-k]`.
+  explanation: Using `ts[-1]` turns LRU-K into plain LRU regardless of `k`. Indexing `ts[-k]` retrieves the k-th most recent timestamp, so smaller values correspond to larger backward k-distances.
+- id: st14
+  type: predict
+  title: Second-chance survival after a hit
+  code: |
+    frames = [(1, 1), (2, 1)]
+    hand = 0
+    # Miss 3: clear 0, clear 1, evict 0
+    for _ in range(3):
+        p, ref = frames[hand]
+        if ref == 1:
+            frames[hand] = (p, 0)
+            hand = (hand + 1) % 2
+        else:
+            ev1 = p
+            frames[hand] = (3, 1)
+            hand = (hand + 1) % 2
+            break
+    # Hit 2 -> ref=1
+    frames[1] = (2, 1)
+    # Miss 4
+    while True:
+        p, ref = frames[hand]
+        if ref == 1:
+            frames[hand] = (p, 0)
+            hand = (hand + 1) % 2
+        else:
+            ev2 = p
+            frames[hand] = (4, 1)
+            hand = (hand + 1) % 2
+            break
+    print(ev1, ev2)
+  choices:
+  - text: 1 2
+    why: After miss 3, hand sits at frame 1 (page 2), which got refreshed to ref=1; the hand clears frame 1, clears frame 0 (page 3), wraps back to frame 1, and evicts page 2.
+  - text: 1 3
+    why: Both frames now have ref=1 when miss 4 begins at hand=1, so the hand clears frame 1, then frame 0, then evicts frame 1 (page 2).
+  - text: 2 1
+    why: Miss 3 starts at hand=0, so page 1 is evicted first, not page 2.
+  - text: 2 3
+    why: Neither eviction order matches starting hand=0 with both bits set to 1.
+  answer: 0
+- id: st15
+  type: code
+  title: Implement pack_slotted_page
+  exercise: exercises/practice.py
+  function: pack_slotted_page
+  test_class: PackSlottedPage
+  hint_levels:
+  - If `records` is empty, return `[]`. Compute `usable = page_size - header_size`.
+  - For each `length`, compute `cost = slot_size + length`. Raise `ValueError` if `cost > usable`.
+  - 'If `cost > free_bytes`, flush `{"count": count, "free_bytes": free_bytes}` and start a fresh page before adding the record.'
+- id: st16
+  type: try
+  title: Observe sequential page packing with a tight budget
+  task: Change the record list from [10, 10] to [10, 10, 10] so the output reports 3 pages.
+  starter: |
+    usable = 24
+    cost_each = 4 + 10
+    pages = []
+    free_bytes = usable
+    for length in [10, 10]:
+        if 4 + length > free_bytes:
+            pages.append(free_bytes)
+            free_bytes = usable
+        free_bytes -= 4 + length
+    pages.append(free_bytes)
+    print(len(pages))
+  check:
+    stdout_line: '3'
+- id: st17
+  type: predict
+  title: When does a single record raise ValueError?
+  code: |
+    page_size = 40
+    header_size = 8
+    slot_size = 4
+    usable = page_size - header_size
+    max_record = usable - slot_size
+    print(usable, max_record)
+  choices:
+  - text: 32 32
+    why: Every record also consumes one slot entry of 4 bytes, so the payload cannot fill all 32 usable bytes.
+  - text: 32 28
+    why: '40 - 8 = 32 usable bytes; subtracting one 4-byte slot leaves 28 bytes maximum for a single record payload.'
+  - text: 40 28
+    why: Usable space excludes the 8-byte header (40 - 8 = 32).
+  - text: 28 24
+    why: Header size is subtracted once to get usable (32), then slot_size once to get max_record (28).
+  answer: 1
+- id: st18
+  type: code
+  title: Implement lru_k_evict
+  exercise: exercises/practice.py
+  function: lru_k_evict
+  test_class: LruKEvict
+  hint_levels:
+  - Return `[]` if `capacity <= 0`, and raise `ValueError` if `k <= 0`. Track `frames` (list), `history` (dict of timestamp lists), and `evicted` (list).
+  - On each `(page_id, ts)`, if `page_id` is not in `frames` and `len(frames) == capacity`, pick the victim from `frames` before appending `ts` to `history[page_id]`.
+  - 'Use key `(0, ts[0])` when `len(ts) < k` and `(1, ts[-k])` otherwise; remove the victim, record it in `evicted`, append `page_id` to `frames`, and append `ts` to `history[page_id]`.'
+- id: st19
+  type: explain
+  title: Explain why databases use LRU-K instead of plain LRU
+  prompt: Write 2–4 sentences in English. Explain what sequential flooding is, how LRU-K defines backward k-distance, and why a one-time scan page gets evicted before a frequently accessed index page when k=2.
+  rubric:
+  - Define sequential flooding (a scan of cold pages evicts hot pages).
+  - Define backward k-distance (time since the k-th most recent access, or infinity if fewer than k accesses).
+  - Explain why a cold scan page (only 1 access -> infinity) is evicted before a warm page with at least 2 accesses.
+  model_answer: Sequential flooding happens when a full table scan fills the buffer pool with one-time pages and kicks out hot pages under plain LRU. LRU-K measures backward k-distance, the time elapsed since a page's k-th most recent access, treating pages with fewer than k accesses as distance infinity. With k=2, a newly scanned cold page has only one access (infinite backward 2-distance), so it is evicted before a warm index page that has already been accessed twice.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Experiment with slotted pages, CLOCK, and LRU-K'
+  guide: handson.md
+  check: Verify that your terminal prints the slotted-page packing results, CLOCK eviction order, and LRU-2 vs LRU-1 comparison, and complete the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Buffer Pool and Slotted Pages'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

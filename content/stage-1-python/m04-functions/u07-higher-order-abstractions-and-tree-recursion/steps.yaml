@@ -1,0 +1,358 @@
+unit: s1.m04.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Functions as snap-together building blocks
+  body: |
+    In UC Berkeley's CS 61A, functions are not just named shortcuts for repeated code—they are
+    **first-class values** that you can store in lists, pass into other functions, and return as results.
+    A function that takes or returns another function is called a **higher-order function**.
+
+    Two classic patterns unlock huge expressive power:
+    - **Currying**: turning a two-argument function `f(a, b)` into `curry(a)(b)`. Each call fixes
+      one piece of configuration and returns a specialized function waiting for the remaining input.
+    - **Function composition**: wiring several single-argument functions into a **pipeline** so the
+      output of one stage feeds directly into the next stage.
+
+    When a pipeline has zero functions, the natural default is the **identity function**
+    (`lambda x: x`), which returns its input unchanged—just like adding `0` or multiplying by `1`.
+- id: st02
+  type: predict
+  title: Trace a curried adder
+  code: |
+    def make_adder(k):
+        def add(x):
+            return x + k
+        return add
+
+    add_ten = make_adder(10)
+    print(add_ten(7))
+  choices:
+  - text: '17'
+    why: '`make_adder(10)` returns `add` remembering `k = 10`, so `add_ten(7)` returns `7 + 10 = 17`.'
+  - text: '10'
+    why: The outer value `k = 10` is added to the inner argument `x = 7`.
+  - text: '7'
+    why: '`add_ten` does not discard `k`; it closes over `k = 10`.'
+  - text: '70'
+    why: The body uses `+`, not `*`.
+  answer: 0
+- id: st03
+  type: try
+  title: Specialize a curried scaler to triple values
+  task: Change the factor passed to `make_scaler` from 2 to 3 so the program prints 21.
+  starter: |
+    def make_scaler(factor):
+        return lambda x: x * factor
+
+    triple = make_scaler(2)
+    print(triple(7))
+  check:
+    stdout_line: '21'
+- id: st04
+  type: read
+  title: Left-to-right pipelines vs math notation
+  body: |
+    In mathematics, writing `(g ∘ f)(x)` means "apply `f` first, then `g`." That right-to-left order
+    is handy on chalkboards, yet in software pipelines people almost always read **left-to-right**:
+    first clean the text, then strip spaces, then lowercase it.
+
+    With a list of functions `funcs = [f1, f2, f3]`, left-to-right composition means:
+    `result = f3(f2(f1(x)))`.
+    Looping with `for fn in funcs: value = fn(value)` applies each stage in exact reading order.
+
+    Watch out for order sensitivity: adding 3 then doubling `(5 + 3) * 2 = 16` gives a very
+    different answer from doubling then adding 3 `(5 * 2) + 3 = 13`.
+- id: st05
+  type: predict
+  title: Predict the order of a two-stage pipeline
+  code: |
+    def apply_two(f, g, x):
+        return g(f(x))
+
+    print(apply_two(lambda n: n + 3, lambda n: n * 2, 5))
+  choices:
+  - text: '13'
+    why: '`13` would result from applying `g` first (`5 * 2 + 3`), not `f` first.'
+  - text: '16'
+    why: '`f(5)` computes `5 + 3 = 8`, and then `g(8)` computes `8 * 2 = 16`.'
+  - text: '30'
+    why: '`f` adds 3, it does not multiply 5 by 3.'
+  - text: '10'
+    why: Only applying `g` ignores `f`.
+  answer: 1
+- id: st06
+  type: parsons
+  title: Assemble a left-to-right pipeline loop
+  task: Put the lines in order so `value` starts at 4, runs through `+ 1` then `* 3`, and prints 15.
+  lines:
+  - 'funcs = [lambda x: x + 1, lambda x: x * 3]'
+  - value = 4
+  - 'for fn in funcs:'
+  - '    value = fn(value)'
+  - print(value)
+  expected_stdout: |
+    15
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: Fix the reversed pipeline order
+  task: 'Return a function that applies `f` first and `g` second (left-to-right). Currently `g` runs first.'
+  starter: |
+    def chain_two(f, g):
+        def run(x):
+            return f(g(x))
+        return run
+  solution: |
+    def chain_two(f, g):
+        def run(x):
+            return g(f(x))
+        return run
+  tests: |
+    add_then_double = chain_two(lambda x: x + 2, lambda x: x * 2)
+    assert add_then_double(5) == 14
+    assert add_then_double(0) == 4
+    square_then_sub = chain_two(lambda x: x * x, lambda x: x - 1)
+    assert square_then_sub(4) == 15
+  hint_levels:
+  - 'Test `chain_two(lambda x: x + 2, lambda x: x * 2)(5)` by hand in the starter code.'
+  - Inside `f(g(x))`, Python evaluates the inner call `g(x)` before passing the result to `f`.
+  - Swap the calls so `return g(f(x))` applies `f` first and `g` second.
+  explanation: Python evaluates nested calls from the inside out. To apply `f` first and `g` second, `f(x)` must be the inner expression passed into `g(...)`.
+- id: st08
+  type: read
+  title: Thinking in branches with tree recursion
+  body: |
+    Linear recursion makes a single self-call per invocation—like stepping down one staircase.
+    **Tree recursion** happens when one call splits into **two or more** recursive calls.
+
+    Counting **integer partitions** is the quintessential CS 61A example. To count how many ways
+    to write `total` as a sum of positive integers no larger than `max_part`, every valid partition
+    falls into one of two disjoint groups:
+    1. **Use `max_part` at least once**: solve `(total - max_part, max_part)`.
+    2. **Never use `max_part`**: solve `(total, max_part - 1)`.
+
+    The total count is simply the sum of both branches. Three crisp **base cases** stop the tree:
+    - `total == 0` -> `1` (the empty sum succeeds in exactly one way).
+    - `total < 0` -> `0` (overshot past zero, invalid).
+    - `max_part <= 0` -> `0` (no positive parts left to reach a positive `total`).
+- id: st09
+  type: predict
+  title: Count partitions of 4 using parts at most 2
+  code: |
+    def parts(n, m):
+        if n == 0:
+            return 1
+        if n < 0 or m <= 0:
+            return 0
+        return parts(n - m, m) + parts(n, m - 1)
+
+    print(parts(4, 2))
+  choices:
+  - text: '2'
+    why: You missed one of the three valid combinations (`2+2`, `2+1+1`, `1+1+1+1`).
+  - text: '4'
+    why: Using parts larger than 2 (like `3+1` or `4`) is forbidden here because `m = 2`.
+  - text: '3'
+    why: 'The valid partitions of 4 with parts <= 2 are `2+2`, `2+1+1`, and `1+1+1+1`.'
+  - text: '5'
+    why: '`5` is the total number of partitions of 4 when parts up to 4 are allowed.'
+  answer: 2
+- id: st10
+  type: code
+  title: Implement compose_pipeline
+  exercise: exercises/practice.py
+  function: compose_pipeline
+  test_class: ComposePipeline
+  hint_levels:
+  - "Return a nested function (for example `def run(value): ...`) that accepts a single argument."
+  - Convert `funcs` to a tuple or list inside `compose_pipeline` so later mutations or generators do not break calls.
+  - Loop through the saved functions left-to-right, reassigning `value = fn(value)`, and return `value` (an empty sequence naturally returns the input unchanged).
+- id: st11
+  type: read
+  title: Nested dictionaries and recursive data
+  body: |
+    Real hierarchical data—HTML DOM nodes, JSON configuration trees, folder layouts, and org charts—
+    rarely has a fixed binary shape. A node can have zero, one, or ten children.
+
+    In Python, a general tree is cleanly represented as a nested dictionary:
+    `{"value": 10, "children": [{"value": 4}, {"value": 6}]}`
+    Notice that leaf nodes may omit `"children"` altogether, and an empty tree can be `None`.
+
+    Using the **recursive leap of faith**, assume `tree_map_sum(child, fn)` already computes the
+    correct transformed sum for every child subtree. Then your job at the current node is just two
+    lines: apply `fn` to `node["value"]`, and add the recursive sums of all `node.get("children", ())`.
+- id: st12
+  type: predict
+  title: Trace branching steps on a staircase
+  code: |
+    def ways(n):
+        if n <= 1:
+            return 1
+        return ways(n - 1) + ways(n - 2)
+
+    print(ways(4))
+  choices:
+  - text: '3'
+    why: '`ways(3)` is 3, and `ways(4)` adds `ways(3) + ways(2)`.'
+  - text: '5'
+    why: '`ways(0)=1`, `ways(1)=1`, `ways(2)=2`, `ways(3)=3`, so `ways(4) = 3 + 2 = 5`.'
+  - text: '4'
+    why: Branching by 1 or 2 steps grows like the Fibonacci sequence, not linearly.
+  - text: '8'
+    why: '`8` is `ways(5)`, one step further than `ways(4)`.'
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the zero-total base case
+  task: 'Return the number of ways to make `total` using positive integers up to `max_part`. Currently the base case rejects exact matches.'
+  starter: |
+    def ways_to_sum(total, max_part):
+        if total == 0:
+            return 0
+        if total < 0 or max_part <= 0:
+            return 0
+        return ways_to_sum(total - max_part, max_part) + ways_to_sum(total, max_part - 1)
+  solution: |
+    def ways_to_sum(total, max_part):
+        if total == 0:
+            return 1
+        if total < 0 or max_part <= 0:
+            return 0
+        return ways_to_sum(total - max_part, max_part) + ways_to_sum(total, max_part - 1)
+  tests: |
+    assert ways_to_sum(0, 5) == 1
+    assert ways_to_sum(3, 2) == 2
+    assert ways_to_sum(4, 2) == 3
+    assert ways_to_sum(5, 5) == 7
+  hint_levels:
+  - What does `ways_to_sum(0, 0)` return in the starter code?
+  - Every successful branch eventually subtracts down to `total == 0`, which gets multiplied/added as 0 instead of 1.
+  - Change `return 0` inside `if total == 0:` to `return 1`.
+  explanation: Returning `0` when `total == 0` wipes out every valid partition because every completed sum reaches `0`. Returning `1` counts each exact completion once.
+- id: st14
+  type: predict
+  title: Sum a nested dict tree with omitted children
+  code: |
+    tree = {
+        "value": 3,
+        "children": [
+            {"value": 2},
+            {"value": 5, "children": [{"value": 4}]},
+        ],
+    }
+
+    def total(node):
+        if node is None:
+            return 0
+        return node["value"] + sum(total(c) for c in node.get("children", []))
+
+    print(total(tree))
+  choices:
+  - text: '10'
+    why: 'You skipped the nested grandchild `{"value": 4}`.'
+  - text: '14'
+    why: '`3 + 2 + 5 + 4 = 14`; `node.get("children", [])` safely handles leaf nodes.'
+  - text: '9'
+    why: That leaves out the value `5` on the intermediate branch node.
+  - text: '11'
+    why: All four nodes (`3, 2, 5, 4`) are included in the sum.
+  answer: 1
+- id: st15
+  type: code
+  title: Implement count_partitions
+  exercise: exercises/practice.py
+  function: count_partitions
+  test_class: CountPartitions
+  hint_levels:
+  - 'Check the base cases in order: `total == 0` returns `1`; `total < 0 or max_part <= 0` returns `0`.'
+  - 'Split into two branches: `include = helper(total - max_part, max_part)` and `exclude = helper(total, max_part - 1)`.'
+  - Store computed `(remaining, limit)` pairs in a local `memo = {}` dictionary inside `count_partitions` so larger inputs stay fast.
+- id: st16
+  type: try
+  title: Update a leaf value in a nested tree
+  task: Change the leaf value 4 to 10 so the recursive tree sum prints 15.
+  starter: |
+    def tree_sum(node):
+        if node is None:
+            return 0
+        return node["value"] + sum(tree_sum(c) for c in node.get("children", []))
+
+    t = {"value": 2, "children": [{"value": 3}, {"value": 4}]}
+    print(tree_sum(t))
+  check:
+    stdout_line: '15'
+- id: st17
+  type: predict
+  title: Combine currying with mapping over a list
+  code: |
+    def apply_all(fn, items):
+        return [fn(x) for x in items]
+
+    def clamp_min(low):
+        return lambda x: low if x < low else x
+
+    print(apply_all(clamp_min(5), [2, 5, 8, 1]))
+  choices:
+  - text: '[2, 5, 8, 1]'
+    why: '`clamp_min(5)` replaces any value below `5` with `5`.'
+  - text: '[5, 5, 5, 5]'
+    why: Values greater than `5` (like `8`) stay unchanged.
+  - text: '[5, 5, 8, 5]'
+    why: '`2 -> 5`, `5 -> 5`, `8 -> 8`, and `1 -> 5`.'
+  - text: '[5, 8]'
+    why: The function transforms every element instead of filtering elements out.
+  answer: 2
+- id: st18
+  type: code
+  title: Implement tree_map_sum
+  exercise: exercises/practice.py
+  function: tree_map_sum
+  test_class: TreeMapSum
+  hint_levels:
+  - 'Handle the empty tree case first: `if tree is None: return 0`.'
+  - Compute `fn(tree["value"])` for the current node before visiting its children.
+  - Sum `tree_map_sum(child, fn)` for each `child` in `tree.get("children", ())` and add it to the current node's transformed value.
+- id: st19
+  type: explain
+  title: Explain the two branches of count_partitions
+  prompt: Write 2–4 sentences in English. Why do the two recursive calls `(total - max_part, max_part)` and `(total, max_part - 1)` count every valid partition exactly once, and why must `total == 0` return 1?
+  rubric:
+  - Explain that the two branches split all valid partitions into disjoint sets (using `max_part` at least once vs never using `max_part`).
+  - Note why `max_part` stays the same in the first branch (parts may be reused).
+  - Explain why `total == 0` returns 1 (reaching zero exactly represents one complete valid partition).
+  model_answer: Every valid partition either includes at least one copy of `max_part` or excludes `max_part` completely, so the two branches never overlap and miss nothing. In the first branch `max_part` stays unchanged because the same integer part can be used multiple times. Reaching `total == 0` means the chosen parts add up exactly to the target, so it returns 1 to count that finished partition.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Benchmark memoized partitions and trace pipelines'
+  guide: handson.md
+  check: Verify that your terminal prints the pipeline output, the partition counts with and without memoization, and the tree_map_sum result after the break-and-observe step.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Higher-Order Abstractions and Tree Recursion'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st07
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st07, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

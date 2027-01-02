@@ -1,0 +1,418 @@
+unit: s3.m02.u12
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Two phases of a hash join
+  body: |
+    When a query joins two large tables on equality (`left.k = right.k`), scanning the inner table
+    for every outer row takes `O(N * M)` work. A **hash join** cuts that down to roughly `O(N + M)`
+    in two clear phases:
+
+    1. **Build phase**: Walk `left_rows`, hash each row by `row[left_key]`, and append the row to
+       that key's bucket list.
+    2. **Probe phase**: Walk `right_rows` in order, look up `row[right_key]` in the hash table, and
+       for each matching left row emit `{**left_row, **right_row}`.
+
+    Notice Python's dictionary unpacking order: keys present in both rows take the value from
+    `right_row`, while preserving bucket order for duplicate left keys.
+- id: st02
+  type: predict
+  title: Predict merged dictionary overwrite order
+  code: |
+    left = {"id": 1, "name": "Ada", "role": "student"}
+    right = {"user_id": 1, "role": "TA", "score": 95}
+    merged = {**left, **right}
+    print(merged["role"], merged["name"], merged["score"])
+  choices:
+  - text: student Ada 95
+    why: Later dictionary unpacking (`**right`) overwrites duplicate keys from `**left`.
+  - text: TA Ada 95
+    why: '`right` is unpacked second, so its `"role": "TA"` replaces `"student"` while non-overlapping keys remain.'
+  - text: TA None 95
+    why: Non-overlapping keys from `left` such as `"name"` are kept in `{**left, **right}`.
+  - text: KeyError
+    why: Duplicate keys are allowed in dictionary unpacking; the rightmost value wins.
+  answer: 1
+- id: st03
+  type: try
+  title: Add a matching right probe row
+  task: 'Add a second row {"uid": 2, "grade": "A"} to right_rows so the join outputs 2 rows.'
+  starter: |
+    left_rows = [{"id": 1, "name": "Ken"}, {"id": 2, "name": "Mio"}]
+    right_rows = [{"uid": 1, "grade": "B"}]
+    table = {}
+    for row in left_rows:
+        table.setdefault(row["id"], []).append(row)
+    out = [{**l, **r} for r in right_rows for l in table.get(r["uid"], [])]
+    print(len(out))
+  check:
+    stdout_line: '2'
+- id: st04
+  type: read
+  title: Sort-merge join and duplicate keys
+  body: |
+    A **sort-merge join** avoids building a hash table when data is already sorted—or when the engine
+    wants sorted output directly. It sorts both inputs by key and advances two indices `i` and `j`:
+    - If `left_key < right_key`, advance `i`.
+    - If `left_key > right_key`, advance `j`.
+    - If `left_key == right_key`, collect the entire run of equal keys on the left and the entire
+      run of equal keys on the right, then emit every `(key, left_val, right_val)` pair!
+
+    Forgetting to group runs on a **duplicate key** is the classic bug: if `left` has two rows for
+    key `5` and `right` has two rows for key `5`, the join must emit all `2 * 2 = 4` pairs.
+- id: st05
+  type: predict
+  title: Count duplicate-key matches in sort-merge join
+  code: |
+    left = [(2, "a"), (2, "b"), (3, "c")]
+    right = [(2, 10), (2, 20), (2, 30)]
+    matches = [(lk, lv, rv) for lk, lv in left for rk, rv in right if lk == rk]
+    print(len(matches), matches[0])
+  choices:
+  - text: "3 (2, 'a', 10)"
+    why: Each of the 2 left rows for key 2 pairs with all 3 right rows for key 2, producing 6 tuples.
+  - text: "6 (2, 'a', 10)"
+    why: '2 left rows x 3 right rows for key 2 = 6 matches; key 3 has no match on the right.'
+  - text: "2 (2, 'a', 10)"
+    why: Only advancing both pointers once skips the Cartesian product of duplicate keys.
+  - text: "6 (2, 'b', 30)"
+    why: Index 0 is the first matching pair emitted, `(2, 'a', 10)`.
+  answer: 1
+- id: st06
+  type: parsons
+  title: Order the hash join build and probe loops
+  task: Put the lines in order to build the hash table from left_rows, probe with right_rows, and print the number of matches.
+  lines:
+  - 'left_rows = [{"k": 1, "l": "a"}, {"k": 1, "l": "b"}]'
+  - 'right_rows = [{"k": 1, "r": 10}]'
+  - 'table = {}'
+  - 'for lrow in left_rows:'
+  - '    table.setdefault(lrow["k"], []).append(lrow)'
+  - 'result = []'
+  - 'for rrow in right_rows:'
+  - '    for lrow in table.get(rrow["k"], []):'
+  - '        result.append({**lrow, **rrow})'
+  - print(len(result))
+  expected_stdout: |
+    2
+  accepted_orders:
+  - - 0
+    - 1
+    - 2
+    - 5
+    - 3
+    - 4
+    - 6
+    - 7
+    - 8
+    - 9
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+- id: st07
+  type: fix
+  title: Fix duplicate-key overwriting in the hash table
+  task: 'Return all inner equi-join matches between left_rows and right_rows on key "k". Currently duplicate keys in left_rows overwrite earlier rows.'
+  starter: |
+    def simple_hash_join(left_rows, right_rows):
+        table = {}
+        for row in left_rows:
+            table[row["k"]] = row
+        out = []
+        for rrow in right_rows:
+            if rrow["k"] in table:
+                out.append({**table[rrow["k"]], **rrow})
+        return out
+  solution: |
+    def simple_hash_join(left_rows, right_rows):
+        table = {}
+        for row in left_rows:
+            table.setdefault(row["k"], []).append(row)
+        out = []
+        for rrow in right_rows:
+            for lrow in table.get(rrow["k"], []):
+                out.append({**lrow, **rrow})
+        return out
+  tests: |
+    left = [{"k": 1, "l": "a"}, {"k": 1, "l": "b"}]
+    right = [{"k": 1, "r": 9}]
+    assert simple_hash_join(left, right) == [
+        {"k": 1, "l": "a", "r": 9},
+        {"k": 1, "l": "b", "r": 9},
+    ]
+    assert simple_hash_join(left, [{"k": 2, "r": 1}]) == []
+  hint_levels:
+  - Think about what `table[row["k"]] = row` does when two left rows share the same key.
+  - Store a list (bucket) of rows per key instead of a single row dict.
+  - Use `table.setdefault(row["k"], []).append(row)` during build and loop over `table.get(rrow["k"], [])` during probe.
+  explanation: Mapping a key directly to one dict drops earlier left rows on collisions or duplicate join keys. Storing a list of rows per key preserves every matching row in bucket order.
+- id: st08
+  type: read
+  title: Crash recovery with Write-Ahead Logging (WAL)
+  body: |
+    Databases buffer dirty pages in memory, so a sudden power loss can leave some uncommitted changes
+    on disk and some committed changes missing from disk. **Write-Ahead Logging (WAL)** guarantees
+    every modification is written to a sequential log *before* the corresponding data page hits disk.
+
+    In our simplified ARIES-inspired model, each log record is a dict with `"type"` in
+    `("BEGIN", "UPDATE", "COMMIT", "ABORT")` and `"tx"`. An `"UPDATE"` record also carries `"key"`,
+    `"before"` (**before-image**), and `"after"` (**after-image**).
+
+    Recovery runs two passes:
+    1. **Redo phase** (forward): replay every `"UPDATE"` record in log order, setting `state[key]`
+       to `"after"` (or deleting `key` if `"after"` is `None`).
+    2. **Undo phase** (backward): find every **active transaction** (any `tx` without a `"COMMIT"`
+       record, including aborted ones) and walk the log in **reverse** order, restoring each of its
+       `"UPDATE"` records to `"before"` (deleting `key` if `"before"` is `None`).
+- id: st09
+  type: predict
+  title: Trace Redo then Undo for an uncommitted transaction
+  code: |
+    log = [
+        {"type": "BEGIN", "tx": 1},
+        {"type": "UPDATE", "tx": 1, "key": "bal", "before": None, "after": 100},
+        {"type": "COMMIT", "tx": 1},
+        {"type": "BEGIN", "tx": 2},
+        {"type": "UPDATE", "tx": 2, "key": "bal", "before": 100, "after": 250},
+    ]
+    committed = {r["tx"] for r in log if r["type"] == "COMMIT"}
+    state = {}
+    for r in log:
+        if r["type"] == "UPDATE":
+            if r["after"] is None:
+                state.pop(r["key"], None)
+            else:
+                state[r["key"]] = r["after"]
+    for r in reversed(log):
+        if r["type"] == "UPDATE" and r["tx"] not in committed:
+            if r["before"] is None:
+                state.pop(r["key"], None)
+            else:
+                state[r["key"]] = r["before"]
+    print(state)
+  choices:
+  - text: "{'bal': 250}"
+    why: Transaction 2 never committed, so the Undo phase reverts its update back to 100.
+  - text: "{'bal': 100}"
+    why: Redo sets bal to 100 then 250; Undo reverses uncommitted tx 2 back to its before-image 100.
+  - text: '{}'
+    why: Transaction 1 committed, so its update to 100 survives Undo.
+  - text: "{'bal': None}"
+    why: Transaction 2's before-image is 100, not None.
+  answer: 1
+- id: st10
+  type: code
+  title: Implement hash_join
+  exercise: exercises/practice.py
+  function: hash_join
+  test_class: HashJoin
+  hint_levels:
+  - Create an empty dict `buckets = {}` to group `left_rows` by `row[left_key]`.
+  - Append each left row using `buckets.setdefault(row[left_key], []).append(row)` so bucket order is preserved.
+  - Loop through `right_rows` in order, then through `buckets.get(rrow[right_key], [])`, appending `{**lrow, **rrow}` to the result list.
+- id: st11
+  type: read
+  title: Why Undo must run in reverse log order
+  body: |
+    Suppose uncommitted transaction `T2` updates key `"x"` twice before crashing:
+    1. `"x"`: `10 -> 20` (first record)
+    2. `"x"`: `20 -> 30` (second record)
+
+    If you walked the log **forward** during Undo, you would restore `10` first and then overwrite it
+    with `20`—leaving a corrupted intermediate value! Walking in **reverse** order applies `30 -> 20`
+    first, then `20 -> 10`, returning `"x"` cleanly to its true original state `10`.
+
+    Also notice the **`None` deletion rule**: if a row did not exist before the update, its
+    `"before"` is `None`. When Undo restores `"before": None`, the key must be removed with
+    `state.pop(key, None)` rather than stored as `{"k": None}`.
+- id: st12
+  type: predict
+  title: Reverse vs forward Undo on two updates
+  code: |
+    updates = [("x", 10, 20), ("x", 20, 30)]
+    state_rev = {"x": 30}
+    for k, before, after in reversed(updates):
+        state_rev[k] = before
+    state_fwd = {"x": 30}
+    for k, before, after in updates:
+        state_fwd[k] = before
+    print(state_rev["x"], state_fwd["x"])
+  choices:
+  - text: 10 20
+    why: Reverse Undo ends on the earliest before-image (10); buggy forward Undo ends on the later before-image (20).
+  - text: 20 10
+    why: Reverse order visits ("x", 20, 30) first and ("x", 10, 20) last, ending at 10.
+  - text: 10 10
+    why: Forward order overwrites 10 with 20 on the second step.
+  - text: 30 10
+    why: Reverse order updates the dict to 20 then to 10.
+  answer: 0
+- id: st13
+  type: fix
+  title: Fix WAL Undo direction and None deletion
+  task: 'Undo uncommitted updates in reverse log order and remove keys whose before-image is None. Right now Undo runs forward and leaves None in the state dict.'
+  starter: |
+    def undo_updates(state, records, committed):
+        result = dict(state)
+        for rec in records:
+            if rec["type"] == "UPDATE" and rec["tx"] not in committed:
+                result[rec["key"]] = rec["before"]
+        return result
+  solution: |
+    def undo_updates(state, records, committed):
+        result = dict(state)
+        for rec in reversed(records):
+            if rec["type"] == "UPDATE" and rec["tx"] not in committed:
+                if rec["before"] is None:
+                    result.pop(rec["key"], None)
+                else:
+                    result[rec["key"]] = rec["before"]
+        return result
+  tests: |
+    recs = [
+        {"type": "UPDATE", "tx": 2, "key": "k", "before": None, "after": 5},
+        {"type": "UPDATE", "tx": 2, "key": "k", "before": 5, "after": 9},
+    ]
+    assert undo_updates({"k": 9}, recs, set()) == {}
+  hint_levels:
+  - Check both the loop order over `records` and what happens when `rec["before"] is None`.
+  - "Iterating forward ends on `before=5`, and assigning `None` leaves `\"k\": None` instead of deleting `\"k\"`."
+  - Loop over `reversed(records)` and call `result.pop(rec["key"], None)` whenever `rec["before"] is None`.
+  explanation: Undo must replay loser updates backward so the oldest before-image wins. Removing keys restored to `None` prevents phantom keys from remaining in the recovered dictionary.
+- id: st14
+  type: predict
+  title: Aborted transactions in WAL recovery
+  code: |
+    log = [
+        {"type": "BEGIN", "tx": 7},
+        {"type": "UPDATE", "tx": 7, "key": "tmp", "before": None, "after": "draft"},
+        {"type": "ABORT", "tx": 7},
+    ]
+    committed = {r["tx"] for r in log if r["type"] == "COMMIT"}
+    state = {}
+    for r in log:
+        if r["type"] == "UPDATE":
+            state[r["key"]] = r["after"]
+    for r in reversed(log):
+        if r["type"] == "UPDATE" and r["tx"] not in committed:
+            if r["before"] is None:
+                state.pop(r["key"], None)
+            else:
+                state[r["key"]] = r["before"]
+    print(state, 7 in committed)
+  choices:
+  - text: "{} False"
+    why: Tx 7 ended with ABORT rather than COMMIT, so it is not in `committed`, and Undo pops "tmp" when restoring None.
+  - text: "{'tmp': None} False"
+    why: When before is None, `state.pop(key, None)` removes the key instead of storing None.
+  - text: "{'tmp': 'draft'} True"
+    why: Only "COMMIT" records add a transaction to `committed`.
+  - text: "{'tmp': 'draft'} False"
+    why: Because 7 is not in `committed`, the Undo pass reverts tx 7's update.
+  answer: 0
+- id: st15
+  type: code
+  title: Implement sort_merge_join
+  exercise: exercises/practice.py
+  function: sort_merge_join
+  test_class: SortMergeJoin
+  hint_levels:
+  - "Stably sort both inputs by key (`sorted(left_pairs, key=lambda pair: pair[0])` and the same for right)."
+  - "Use two pointers `i` and `j`: advance the smaller key pointer, and when keys match gather the full slice of equal keys on both sides (`i_end` and `j_end`)."
+  - Append `(key, lv, rv)` for every combination in the two equal-key slices, then return `sorted(out)` so results are sorted by `(key, left_val, right_val)`.
+- id: st16
+  type: try
+  title: Observe sort-merge pointer skips
+  task: Change right_pairs from [(2, 20), (4, 40)] to [(2, 20), (3, 30), (4, 40)] so the printed match count is 3.
+  starter: |
+    left_pairs = [(1, 10), (2, 11), (3, 12), (4, 13)]
+    right_pairs = [(2, 20), (4, 40)]
+    i = j = 0
+    matches = []
+    while i < len(left_pairs) and j < len(right_pairs):
+        if left_pairs[i][0] < right_pairs[j][0]:
+            i += 1
+        elif left_pairs[i][0] > right_pairs[j][0]:
+            j += 1
+        else:
+            matches.append((left_pairs[i][0], left_pairs[i][1], right_pairs[j][1]))
+            i += 1
+            j += 1
+    print(len(matches))
+  check:
+    stdout_line: '3'
+- id: st17
+  type: predict
+  title: Key order in sort_merge_join with unsorted input
+  code: |
+    left = [(3, "z"), (1, "b"), (1, "a")]
+    right = [(1, 2), (3, 1)]
+    ls = sorted(left, key=lambda x: x[0])
+    rs = sorted(right, key=lambda x: x[0])
+    out = sorted((lk, lv, rv) for lk, lv in ls for rk, rv in rs if lk == rk)
+    print(out)
+  choices:
+  - text: "[(1, 'a', 2), (1, 'b', 2), (3, 'z', 1)]"
+    why: Sorting the output tuples orders by key first (1 before 3) and then by left_val ('a' before 'b').
+  - text: "[(1, 'b', 2), (1, 'a', 2), (3, 'z', 1)]"
+    why: The final `sorted(...)` orders matching tuples by `(key, left_val, right_val)`.
+  - text: "[(3, 'z', 1), (1, 'a', 2), (1, 'b', 2)]"
+    why: Key 1 precedes key 3 after sorting.
+  - text: "[(1, 'a', 2), (3, 'z', 1)]"
+    why: Both `(1, 'a')` and `(1, 'b')` match `(1, 2)`.
+  answer: 0
+- id: st18
+  type: code
+  title: Implement wal_recover
+  exercise: exercises/practice.py
+  function: wal_recover
+  test_class: WalRecover
+  hint_levels:
+  - Collect `committed = {r["tx"] for r in records if r["type"] == "COMMIT"}` and start with `state = {}`.
+  - "Redo pass: iterate forward over `records`; on `\"UPDATE\"`, pop `key` if `after is None`, otherwise set `state[key] = after`."
+  - "Undo pass: iterate over `reversed(records)`; on `\"UPDATE\"` with `tx not in committed`, pop `key` if `before is None`, otherwise set `state[key] = before`. Return `state`."
+- id: st19
+  type: explain
+  title: Explain why WAL recovery runs Redo before Undo
+  prompt: Write 2–4 sentences in English. Explain why a WAL recovery engine replays updates forward (Redo) before reverting uncommitted and aborted transactions backward (Undo), and why Undo must proceed in reverse log order.
+  rubric:
+  - State that Redo replays logged updates forward to reconstruct the state up to the crash.
+  - State that Undo reverts uncommitted/aborted transactions (including ABORTed ones).
+  - Explain why Undo walks backward (so multiple updates by the same loser transaction restore the earliest before-image).
+  model_answer: During crash recovery, Redo first replays every logged UPDATE in forward order so the database reflects the exact state up to the moment of the crash, including committed updates that may not have been flushed to disk. Next, Undo walks the log in reverse order and reverts every UPDATE belonging to transactions without a COMMIT record (both in-flight and aborted transactions). Reversing the order ensures that if a loser transaction modified the same key multiple times, its earliest before-image is restored last rather than being overwritten by an intermediate value.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Run hash join, sort-merge join, and WAL recovery'
+  guide: handson.md
+  check: Verify that your terminal prints the join matches and WAL recovery dictionary and that you complete both break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Query Execution and WAL Recovery'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

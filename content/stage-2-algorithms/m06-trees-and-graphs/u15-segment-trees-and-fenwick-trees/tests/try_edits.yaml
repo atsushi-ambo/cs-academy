@@ -1,0 +1,4 @@
+- find: 'i = 6'
+  replace: 'i = 7'
+- find: 'values = [7, 4, 6, 3]'
+  replace: 'values = [7, 1, 6, 3]'
