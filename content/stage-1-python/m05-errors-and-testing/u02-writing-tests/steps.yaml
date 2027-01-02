@@ -5,10 +5,16 @@ steps:
   type: read
   title: Test the rules that a server depends on
   body: |
-    A server limits the number of jobs it accepts.
-    An error at the limit can block work or accept too much.
-    A **unit test** checks one small part of a program.
-    You will write tests that accept a correct function and find faults in several versions.
+    Before shipping a bridge, engineers test its exact load limit—not just one light car.
+    A server enforcing a job limit fails in the exact same way: off-by-one bugs sit right at the boundary,
+    either blocking valid work or letting too much traffic through.
+
+    In this unit you will learn:
+    - What a **unit test** is and how the **Arrange → Act → Assert** rhythm keeps every test readable.
+    - How to use Python's `unittest` (`assertEqual`, `assertRaises`) and recognize pytest style checks.
+    - How to design boundary and edge-case tests that pass on good code and catch subtle bugs.
+
+    First we read the testing workflow, then practice spotting gaps and writing real test cases.
 - id: st02
   type: read
   title: Arrange, act, assert

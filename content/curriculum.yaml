@@ -413,6 +413,7 @@ stages:
       - id: s6.m05
         title: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
         units:
+          - {id: s6.m05.u00, title: "How GPUs Actually Work: Parallelism, CUDA, Memory Hierarchy, and LLMs"}
           - {id: s6.m05.u01, title: "GPU Datacenter Foundations: Racks, Liquid Cooling, BMC/Redfish, and PXE Provisioning"}
           - {id: s6.m05.u02, title: "Linux GPU Node Setup: PCIe, NUMA, NVIDIA Driver, CUDA, and Container Toolkit"}
           - {id: s6.m05.u03, title: "GPU on Kubernetes: Device Plugin, NVIDIA GPU Operator, MIG, and DRA"}

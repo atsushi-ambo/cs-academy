@@ -5,9 +5,15 @@ steps:
   type: read
   title: Keep one report from changing another
   body: |
-    A server collects warning labels for each report.
-    A label from yesterday should not appear in today's list by accident.
-    You will trace how functions use names and how changes can reach the caller.
+    Imagine two engineers writing notes on separate whiteboards versus editing the same shared wall board.
+    When a server collects warning labels for today's report, yesterday's labels should never leak into it by accident.
+
+    In this unit you will learn:
+    - How **scope** decides which variable names a function can read or shadow (**local** vs **global**).
+    - Why reassigning a name inside a function usually stays local, while mutating a passed-in list changes the caller's data (**side effect**).
+    - How to trace nested functions and avoid sneaky shared-state bugs before they reach production.
+
+    First we build the scope picture, then test your intuition with short trace quizzes and fixes.
 - id: st02
   type: read
   title: Follow a name to its scope

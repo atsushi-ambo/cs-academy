@@ -971,6 +971,23 @@ PYTHON_PRESETS = [
             "print('ticks:', tick, 'done:', done)\n"
         ),
     },
+    {
+        "id": "gpu-warp-tiling",
+        "title": "GPU基礎: タイル化によるメモリ参照削減（ぼかし処理）",
+        "source": (
+            "w, h, tile_w, tile_h, radius = 16, 16, 4, 4, 1\n"
+            "kernel = (2 * radius + 1) ** 2\n"
+            "naive = w * h * kernel\n"
+            "tiled = 0\n"
+            "for y0 in range(0, h, tile_h):\n"
+            "    for x0 in range(0, w, tile_w):\n"
+            "        x1, y1 = min(w, x0 + tile_w), min(h, y0 + tile_h)\n"
+            "        lw = min(w, x1 + radius) - max(0, x0 - radius)\n"
+            "        lh = min(h, y1 + radius) - max(0, y0 - radius)\n"
+            "        tiled += lw * lh\n"
+            "print('naive:', naive, 'tiled:', tiled, 'saving:', round(naive / tiled, 2), 'x')\n"
+        ),
+    },
 ]
 
 
@@ -1053,7 +1070,7 @@ CAREER_TRACKS = [
         "subtitle": "K8s 基礎・ノード段階更新・ベアメタル構築・CUDA/GPU Operator・NVLink/RDMA・自動化・監視運用",
         "units": [
             "s6.m01.u01", "s6.m02.u01", "s6.m03.u00", "s6.m03.u01",
-            "s6.m03.u06", "s6.m03.u08", "s6.m04.u02", "s6.m05.u01",
+            "s6.m03.u06", "s6.m03.u08", "s6.m04.u02", "s6.m05.u00", "s6.m05.u01",
             "s6.m05.u02", "s6.m05.u03", "s6.m05.u04", "s6.m05.u05",
             "s6.m05.u06", "s6.m04.u04", "s6.m01.u09", "s6.m04.u05", "s6.m04.u06",
         ],

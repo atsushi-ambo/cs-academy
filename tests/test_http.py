@@ -479,7 +479,7 @@ class MultiUnitHTTPTest(AcademyCase):
         lab = self.api.get("/api/lab")
         self.assertEqual(len(lab["datasets"]), 5)
         self.assertEqual(len(lab["quests"]), 16)
-        self.assertEqual(len(lab["python_presets"]), 18)
+        self.assertEqual(len(lab["python_presets"]), 19)
         self.assertEqual(self.api.post("/api/lab/python", {"source": "print('hi')"})["execution"]["stdout"], "hi\n")
         self.assertEqual(self.api.post("/api/lab/trace", {"source": "x = 1"})["status"], "passed")
         sql_res = self.api.post("/api/lab/sql", {
@@ -488,3 +488,14 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertTrue(sql_res["quest_passed"])
         self.assertEqual(self.api.request("/api/lab/sql", method="POST", body={"dataset": "nope", "sql": "SELECT 1"})[0], 400)
         self.assertEqual(self.api.request("/api/lab/sql")[0], 405)
+
+        # Play endpoint exposes unit intro metadata for lecture-first onboarding
+        self.api.post("/api/play", {"unit": "s6.m05.u00", "action": "unlock"})
+        gpu_intro = self.api.get("/api/play?unit=s6.m05.u00")
+        self.assertEqual(gpu_intro["stage"], 6)
+        self.assertIn("GPU", gpu_intro["stage_title"])
+        self.assertTrue(gpu_intro["module"])
+        self.assertTrue(gpu_intro["resources"]["objectives"])
+        self.assertGreater(gpu_intro["resources"]["estimated_minutes"], 0)
+        self.assertTrue(gpu_intro["resources"]["skills"])
+        self.assertTrue(gpu_intro["resources"]["references"])

@@ -6,6 +6,17 @@ const main = document.querySelector("#main");
 const xp = document.querySelector("#xp");
 const kinds = {read: "Read", predict: "Predict", try: "Try it", parsons: "Parsons",
   fix: "Fix the bug", code: "Code", terminal: "Terminal", explain: "Explain", boss: "Boss"};
+const kindJa = {
+  read: "座学",
+  predict: "クイズ（予測）",
+  try: "ミニ演習",
+  parsons: "並べ替えゲーム",
+  fix: "バグ修正",
+  code: "コード実装",
+  terminal: "ハンズオン",
+  explain: "説明アウトプット",
+  boss: "確認ボス戦",
+};
 const questNames = {step: "ステップを進める", code: "コード課題に合格", review: "今日の復習"};
 let busy = false;
 let vocabCache = null;
@@ -450,7 +461,7 @@ async function today(view) {
     ["s4.m02.u04", "🧩 コンピュータ内部構造", "NAND 論理ゲート→ALU・DB 内部・Raft を実装"],
     ["s7.m04.u21", "🧠 探索 AI & 機械学習基礎", "A* 最短経路・Minimax α-β・Naive Bayes"],
     ["s6.m03.u00", "☸️ Kubernetes 入門と運用", "Control Plane・Taint/Drain・無停止更新"],
-    ["s6.m05.u01", "🚀 GPU クラスター基盤運用", "ベアメタル構築・CUDA・DCGM/Xid 自動検収"],
+    ["s6.m05.u00", "🚀 GPU の仕組み & クラスター運用", "並列計算・CUDA・メモリ・LLM から本番構築まで"],
   ];
   const grid = node("div", undefined, "track-grid");
   for (const [uid, title, desc] of tracks) {
@@ -1336,9 +1347,15 @@ async function play(view, uid, selected, open) {
       else throw error;
     }
   }
-  const {step, unit, index, total, completed_steps: completed, steps, resources} = await api(
-    selected ? `${url}&step=${encodeURIComponent(selected)}` : url);
+  const {
+    step, unit, stage, stage_title: stageTitle, module: moduleTitle,
+    index, total, completed_steps: completed, steps, resources,
+  } = await api(selected ? `${url}&step=${encodeURIComponent(selected)}` : url);
   const resume = () => load("play", uid);
+  const hasIntroData = Array.isArray(resources?.objectives) && resources.objectives.length > 0;
+  const introKey = `academy-intro-${uid}`;
+  const introSeen = sessionStorage.getItem(introKey) === "1";
+  let showingIntro = hasIntroData && completed.length === 0 && !selected && !introSeen;
   const topbar = node("div", undefined, "play-topbar");
   topbar.append(
     link("← Path", "path", "topbar-link"),
@@ -1414,6 +1431,24 @@ async function play(view, uid, selected, open) {
   slideSlot.addEventListener("click", (event) => {
     if (event.target === slideSlot) closeSlides();
   });
+  if (hasIntroData) {
+    const introBtn = node("a", "📋 導入", "topbar-link");
+    introBtn.href = `#play/${uid}`;
+    introBtn.setAttribute("role", "button");
+    introBtn.setAttribute("title", "この単元で学ぶこと・座学ガイドを表示");
+    introBtn.addEventListener("click", (event) => {
+      event?.preventDefault?.();
+      if (showingIntro) {
+        sessionStorage.setItem(introKey, "1");
+        resume();
+      } else {
+        sessionStorage.setItem(introKey, "0");
+        showingIntro = true;
+        renderIntroView();
+      }
+    });
+    topbar.append(introBtn);
+  }
   if (resources?.lesson) {
     const slideBtn = node("a", "📖 スライド", "topbar-link");
     slideBtn.href = `#play/${uid}`;
@@ -1441,7 +1476,7 @@ async function play(view, uid, selected, open) {
       if (item.complete) cls.push("done");
       else if (item.current) cls.push("current");
       if (item.id === step?.id) cls.push("active");
-      const kind = kinds[item.type] ?? item.type;
+      const kind = kindJa[item.type] ?? kinds[item.type] ?? item.type;
       const dot = node("a", "", cls.join(" "));
       dot.setAttribute("title", `${item.index}. [${kind}] ${item.title}`);
       dot.setAttribute("aria-label", `ステップ ${item.index}: ${item.title}`);
@@ -1455,7 +1490,149 @@ async function play(view, uid, selected, open) {
       stepRail.append(dot);
     }
   }
-  view.append(topbar, ...(stepRail ? [stepRail] : []), aiSlot, slideSlot);
+  const contentSlot = node("div", undefined, "play-content-slot");
+  view.append(topbar, ...(stepRail ? [stepRail] : []), aiSlot, slideSlot, contentSlot);
+
+  function renderIntroView() {
+    view._wide = false;
+    view._macWide = true;
+    const intro = node("section", undefined, "card unit-intro-card");
+    const crumbParts = [];
+    if (typeof stage === "number") crumbParts.push(stageTitle ? `Stage ${stage} · ${stageTitle}` : `Stage ${stage}`);
+    if (moduleTitle) crumbParts.push(moduleTitle);
+    const metaRow = node("div", undefined, "unit-intro-meta");
+    if (crumbParts.length) metaRow.append(node("span", crumbParts.join(" / "), "kind"));
+    const badges = node("div", undefined, "unit-intro-badges");
+    if (resources?.estimated_minutes) badges.append(node("span", `⏱ 約 ${resources.estimated_minutes} 分`, "intro-pill"));
+    badges.append(node("span", `全 ${total} ステップ`, "intro-pill"));
+    const allSteps = Array.isArray(steps) ? steps : [];
+    const readCount = allSteps.filter((s) => s.type === "read").length;
+    const quizCount = allSteps.filter((s) => s.type === "predict" || s.type === "parsons").length;
+    const codeCount = allSteps.filter((s) => s.type === "try" || s.type === "fix" || s.type === "code").length;
+    const finishCount = allSteps.filter((s) => s.type === "explain" || s.type === "terminal" || s.type === "boss").length;
+
+    const head = node("div", undefined, "unit-intro-head");
+    head.append(
+      metaRow,
+      node("h1", unit),
+      node("p", "まずはこの単元で「何を学ぶのか・どう仕組みが動くのか」を座学で掴みましょう。そのあとにクイズ・並べ替えゲーム・コード演習へ進みます。", "intro-lead"),
+      badges,
+    );
+
+    const startNow = () => {
+      sessionStorage.setItem(introKey, "1");
+      showingIntro = false;
+      return resume();
+    };
+    const startBtnTop = button(
+      completed.length ? "▶️ 学習に戻る" : "▶️ 理解できた！ステップ 1（座学）から始める",
+      startNow,
+      "button button-mobile-full",
+    );
+    const ctaTop = node("div", undefined, "unit-intro-actions");
+    ctaTop.append(startBtnTop);
+    if (resources?.lesson) {
+      ctaTop.append(button("📖 スライドで全体をざっと見る", openSlides, "button secondary"));
+    }
+    ctaTop.append(link("📄 教材ページを開く", `reference/${uid}`, "button secondary"));
+    head.append(ctaTop);
+    intro.append(head);
+
+    const grid = node("div", undefined, "unit-intro-grid");
+
+    // 1. Objectives
+    const objBox = node("section", undefined, "intro-box");
+    objBox.append(node("h2", "🎯 この単元で学ぶこと"));
+    const objList = node("ul", undefined, "intro-objectives");
+    for (const obj of resources.objectives) objList.append(node("li", obj));
+    objBox.append(objList);
+    grid.append(objBox);
+
+    // 2. 4-Phase Roadmap
+    const flowBox = node("section", undefined, "intro-box");
+    flowBox.append(node("h2", "🗺 学習の流れ（座学 → クイズ → 実装 → 仕上げ）"));
+    const phaseGrid = node("div", undefined, "intro-phases");
+    for (const [icon, title, count, desc] of [
+      ["📖", "1. 座学（インプット）", `${readCount} ステップ`, "身近な例や図で仕組みを理解"],
+      ["🧠", "2. クイズ・並べ替え", `${quizCount} 問`, "出力予測やコード並べ替えで確認"],
+      ["💻", "3. 手を動かす演習", `${codeCount} 問`, "修正・実装して自動テスト合格"],
+      ["🏁", "4. 仕上げ・定着", `${finishCount} ステップ`, "説明・ハンズオン・確認ボス戦"],
+    ]) {
+      const pCard = node("div", undefined, "intro-phase");
+      const pHead = node("div", undefined, "intro-phase-head");
+      pHead.append(node("strong", `${icon} ${title}`), node("span", count, "meta"));
+      pCard.append(pHead, node("span", desc, "meta"));
+      phaseGrid.append(pCard);
+    }
+    flowBox.append(phaseGrid);
+    if (allSteps.length) {
+      const details = node("details", undefined, "intro-step-preview");
+      details.append(node("summary", `全 ${allSteps.length} ステップの内容を先に見る`));
+      const ol = node("ol", undefined, "intro-step-list");
+      for (const s of allSteps) {
+        const li = node("li");
+        li.append(
+          node("span", kindJa[s.type] ?? kinds[s.type] ?? s.type, `intro-step-badge type-${s.type}`),
+          node("span", s.title),
+        );
+        ol.append(li);
+      }
+      details.append(ol);
+      flowBox.append(details);
+    }
+    grid.append(flowBox);
+    intro.append(grid);
+
+    // 3. Vocabulary preview
+    if (Array.isArray(resources?.vocab) && resources.vocab.length) {
+      const vocabBox = node("section", undefined, "intro-box");
+      vocabBox.append(node("h2", `🔤 先に知っておきたい重要キーワード（${resources.vocab.length} 語）`));
+      const vGrid = node("div", undefined, "intro-vocab-grid");
+      for (const item of resources.vocab.slice(0, 12)) {
+        const chip = node("div", undefined, "intro-vocab-chip");
+        const vHead = node("div", undefined, "vocab-head-row");
+        vHead.append(node("strong", item.en));
+        if (canSpeak()) vHead.append(makeSpeakButton(item.en));
+        chip.append(vHead, node("span", item.ja, "meta"));
+        vGrid.append(chip);
+      }
+      vocabBox.append(vGrid);
+      intro.append(vocabBox);
+    }
+
+    // 4. Embedded Lesson Overview (first 1-2 slides)
+    if (resources?.lesson) {
+      const slides = splitLessonSlides(resources.lesson);
+      if (slides.length) {
+        const preview = node("section", undefined, "intro-box intro-lesson-preview");
+        preview.append(node("h2", "📖 まず座学から読む（概要プレビュー）"));
+        const firstSlide = slides[0];
+        const cleanBody = (firstSlide.body ?? "").replace(/(?:\r?\n\s*---+\s*)+$/, "").trim();
+        if (cleanBody) preview.append(markdown(cleanBody));
+        if (slides.length > 1) {
+          const second = slides[1];
+          const secDetails = node("details");
+          secDetails.append(node("summary", `続きもここで読む：${second.heading}`), markdown(second.body));
+          preview.append(secDetails);
+        }
+        const actions = node("div", undefined, "unit-intro-actions");
+        actions.append(
+          button("▶️ ステップ 1 から始める", startNow, "button button-mobile-full"),
+          button(`📖 全 ${slides.length} 枚のスライドを開く`, openSlides, "button secondary"),
+        );
+        preview.append(actions);
+        intro.append(preview);
+      }
+    }
+
+    activeNextAction = startNow;
+    contentSlot.replaceChildren(intro);
+  }
+
+  if (showingIntro) {
+    renderIntroView();
+    return;
+  }
 
   if (!step) {
     const done = card(`🎉 ${unit}`, "Unit 修了！");
@@ -1469,18 +1646,20 @@ async function play(view, uid, selected, open) {
       link("教材を読み返す", `reference/${uid}`, "button secondary"),
       link("Path で次の単元へ", "path", "button secondary"),
     );
-    view.append(done);
+    contentSlot.append(done);
     return;
   }
   const send = (action, data = {}) => api("play", {unit: uid, step: step.id, action, ...data});
   const message = status();
   if (!step.complete && (step.type === "code" || step.type === "fix" || step.type === "try")) {
-    codingWorkspace(view, step, resources, send, message, resume);
+    codingWorkspace(contentSlot, step, resources, send, message, resume);
+    if (contentSlot._wide) view._wide = true;
+    if (contentSlot._getAiContext) view._getAiContext = contentSlot._getAiContext;
     return;
   }
-  const panel = card(step.title, kinds[step.type]);
+  const panel = card(step.title, kindJa[step.type] ?? kinds[step.type]);
   panel.append(message);
-  view.append(panel);
+  contentSlot.append(panel);
   if (step.body) panel.append(markdown(step.body));
   if (step.task) panel.append(node("p", step.task));
   if (step.code) panel.append(codeBlock(step.code));
@@ -1500,6 +1679,11 @@ async function play(view, uid, selected, open) {
     }
     if (step.can_open_solution) solutionButton(panel, step, send, message, () => shownCode);
   } else if (step.type === "read") {
+    const nextMeta = Array.isArray(steps) ? steps.find((item) => item.index === index + 1) : null;
+    if (nextMeta && nextMeta.type !== "read") {
+      const nextLabel = kindJa[nextMeta.type] ?? kinds[nextMeta.type] ?? nextMeta.type;
+      panel.append(node("p", `次のステップは「${nextLabel}：${nextMeta.title}」です。仕組みが分かったら進みましょう。`, "intro-next-hint"));
+    }
     const proceed = () => act(next, message, async () => {
       await send("continue");
       await resume();
