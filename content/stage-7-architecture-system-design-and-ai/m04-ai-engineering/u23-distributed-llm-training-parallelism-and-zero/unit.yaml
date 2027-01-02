@@ -1,0 +1,60 @@
+id: s7.m04.u23
+title: "Distributed LLM Training: Data, Tensor, Pipeline Parallelism, and ZeRO Memory Math"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s7.m04.u16
+- s6.m05.u04
+objectives:
+- Calculate mixed-precision AdamW model state memory per GPU across ZeRO stages 0, 1, 2, and 3.
+- Explain how data, tensor, and pipeline parallelism partition work, memory, and communication across GPUs.
+- Compute GPipe and 1F1B pipeline bubble fractions and reason about how microbatching reduces idle time.
+- Design a valid 3D parallelism plan (TP, PP, DP) that satisfies GPU cluster divisibility constraints.
+- Diagnose common distributed training bugs including wrong ZeRO sharding divisors, pipeline off-by-one formulas, and indivisible mesh layouts.
+skills:
+- ai.distributed-training
+- ai.zero-memory-math
+- ai.parallelism-planning
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "The Ultra-Scale Playbook: Training LLMs on GPU Clusters"
+  url: https://huggingface.co/spaces/nanotron/ultrascale-playbook
+- kind: textbook
+  title: "How to Scale Your Model"
+  url: https://jax-ml.github.io/scaling-book/
+vocab:
+- en: data parallelism
+  ja: 同じモデルを複数GPUに複製しミニバッチを分割して並列学習する手法（データ並列 / DP）
+- en: tensor parallelism
+  ja: 1層の行列積を複数GPUに分割し高帯域リンク上で同期実行する手法（テンソル並列 / TP）
+- en: pipeline parallelism
+  ja: モデルの層をステージ単位で複数GPUに分けマイクロバッチを流す手法（パイプライン並列 / PP）
+- en: zero redundancy optimizer
+  ja: オプティマイザ状態・勾配・重みをDPランク間で分割し重複メモリを削る手法（ZeRO）
+- en: model state
+  ja: 学習時に保持する重み・勾配・オプティマイザ状態の合計メモリ（モデル状態）
+- en: master weights
+  ja: 混合精度学習で微小な更新の丸め誤差を防ぐためFP32で保持する重みの写し（マスター重み）
+- en: microbatch
+  ja: パイプラインの空き時間を減らすためミニバッチをさらに細かく割った単位（マイクロバッチ）
+- en: pipeline bubble
+  ja: パイプラインの立ち上げと排出の間にGPUが待機して計算できない時間（パイプラインバブル）
+- en: all-reduce
+  ja: 全GPUの勾配やテンソルを集計して同じ結果を全員へ配る集合通信（AllReduce）
+- en: all-gather
+  ja: 各GPUが持つ分割データを全員に集めて元の全体テンソルを復元する集合通信（AllGather）
+- en: reduce-scatter
+  ja: 全GPUのテンソルを集計しつつ各GPUが担当する一部分だけを受け取る集合通信（ReduceScatter）
+- en: activation checkpointing
+  ja: 中間アクティベーションを捨てて逆伝播時に再計算しメモリを節約する手法（再計算チェックポインティング）

@@ -1,0 +1,4 @@
+- find: 'resources = {"subnet": ["vpc"]}'
+  replace: 'resources = {"subnet": ["vpc"], "vpc": []}'
+- find: '"action": "update"'
+  replace: '"action": "replace"'

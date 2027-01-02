@@ -215,7 +215,12 @@ function buildPythonLab(presets, deps) {
   presetSel.append(blankOpt);
 
   const initialSource = presets[0]?.source ?? "print('hello')\n";
-  const [edBox, source, edHead, syncLines] = numberedEditor("Python 3 Playground (Docker)", initialSource, 13);
+  let runBtn = null;
+  let traceBtn = null;
+  const [edBox, source, edHead, syncLines] = numberedEditor(
+    "Python 3 Playground (Docker)", initialSource, 13,
+    {lang: "python", onRun: () => runBtn?.click(), onTest: () => traceBtn?.click()},
+  );
   const [, stdin] = textarea("標準入力（任意）", "", 2);
   const stdinDrawer = node("details", undefined, "stdin-drawer");
   stdinDrawer.append(node("summary", "標準入力（任意）"), stdin);
@@ -228,13 +233,13 @@ function buildPythonLab(presets, deps) {
     "meta lab-placeholder",
   ));
   const headActions = node("div", undefined, "ide-head-actions");
-  const runBtn = button("▶ Run", () => act(runBtn, msg, async () => {
+  runBtn = button("▶ Run", () => act(runBtn, msg, async () => {
     msg.textContent = "Docker で実行中…";
     const res = await api("lab/python", {source: source.value, stdin: stdin.value});
     outBox.replaceChildren(output(res.execution, {stepType: "code", complete: false}));
     msg.textContent = "";
   }), "button button-sm secondary");
-  const traceBtn = button("🔍 ステップ実行 (Trace)", () => act(traceBtn, msg, async () => {
+  traceBtn = button("🔍 ステップ実行 (Trace)", () => act(traceBtn, msg, async () => {
     msg.textContent = "Docker でステップ実行をトレース中…";
     const res = await api("lab/trace", {source: source.value, stdin: stdin.value});
     outBox.replaceChildren(renderTraceViewer(res, source.value, deps));
@@ -252,13 +257,6 @@ function buildPythonLab(presets, deps) {
       "「▶ Run」または「🔍 ステップ実行 (Trace)」を押すと、ここに実行結果・変数・コールスタックが表示されます。",
       "meta lab-placeholder",
     ));
-  });
-  source.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      if (event.shiftKey) traceBtn.click();
-      else runBtn.click();
-    }
   });
   topBar.append(node("span", "サンプル:", "meta"), presetSel);
   const split = node("div", undefined, "lab-split");
@@ -294,8 +292,10 @@ function buildSqlLab(datasets, quests, deps) {
   const schemaBox = node("details", undefined, "sql-schema");
   schemaBox.open = true;
   const questBox = node("div", undefined, "sql-quest-card");
+  let runBtn = null;
   const [edBox, sqlArea, edHead, syncLines] = numberedEditor(
     "SQLite 3 Sandbox (Docker --network none)", datasets[0]?.starter_sql ?? "SELECT 1;", 8,
+    {lang: "sql", onRun: () => runBtn?.click()},
   );
   const msg = status();
   const outBox = node("div");
@@ -365,7 +365,7 @@ function buildSqlLab(datasets, quests, deps) {
     sqlArea.value = currentDataset()?.starter_sql ?? "SELECT 1;";
     syncLines();
   }, "filter-btn");
-  const runBtn = button("▶ SQL 実行 (Docker)", () => act(runBtn, msg, async () => {
+  runBtn = button("▶ SQL 実行 (Docker)", () => act(runBtn, msg, async () => {
     msg.textContent = "Docker の SQLite で実行中…";
     const payload = {dataset: dsSel.value, sql: sqlArea.value, explain: explainChk.checked};
     const q = currentQuest();
@@ -392,12 +392,6 @@ function buildSqlLab(datasets, quests, deps) {
     outBox.replaceChildren();
   });
   questSel.addEventListener("change", renderQuest);
-  sqlArea.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      runBtn.click();
-    }
-  });
 
   renderSchema();
   populateQuests();

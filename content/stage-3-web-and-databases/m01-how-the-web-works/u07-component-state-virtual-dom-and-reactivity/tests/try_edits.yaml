@@ -1,0 +1,4 @@
+- find: 'new_node = {"tag": "button", "props": {"id": "go"}, "text": "Save"}'
+  replace: 'new_node = {"tag": "div", "props": {"id": "go"}, "text": "Save"}'
+- find: 'changed = ["a"]'
+  replace: 'changed = ["a", "b"]'

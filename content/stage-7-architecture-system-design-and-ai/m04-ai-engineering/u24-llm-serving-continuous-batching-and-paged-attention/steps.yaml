@@ -1,0 +1,314 @@
+unit: s7.m04.u24
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Why contiguous KV caches waste GPU memory"
+  body: |
+    During autoregressive serving, each request grows its KV cache token by token up to an unknown final length.
+    Traditional allocators reserve one large contiguous chunk per request for the maximum possible length—causing severe internal and external fragmentation.
+
+    **PagedAttention** borrows virtual memory paging from operating systems:
+    it splits each sequence's KV cache into fixed-size logical blocks (for example, `16` tokens per block) and maps them through a **block table** to non-contiguous physical blocks in GPU memory.
+    Only the very last block of a sequence can hold unused token slots (**internal fragmentation**).
+- id: st02
+  type: predict
+  title: "Count blocks and wasted slots for 33 tokens"
+  code: |
+    seq_len = 33
+    block_size = 16
+    blocks = (seq_len + block_size - 1) // block_size
+    print(blocks, blocks * block_size - seq_len)
+  choices:
+  - text: "2 1"
+    why: "2 blocks only hold 32 tokens, which cannot fit the 33rd token."
+  - text: "3 15"
+    why: "ceil(33 / 16) = 3 blocks (48 total slots), leaving 48 - 33 = 15 wasted slots in the last block."
+  - text: "3 1"
+    why: "The 3rd block holds 1 used token and 15 unused slots, not 1 unused slot."
+  - text: "2 15"
+    why: "33 tokens require 3 full blocks of size 16, not 2."
+  answer: 1
+- id: st03
+  type: try
+  title: "Cross a block boundary by one token"
+  task: "Change seq_len from 32 to 33 so the output line is 3 15."
+  starter: |
+    seq_len = 32
+    block_size = 16
+    blocks = (seq_len + block_size - 1) // block_size
+    print(blocks, blocks * block_size - seq_len)
+  check:
+    stdout_line: "3 15"
+- id: st04
+  type: read
+  title: "Block tables unlock prefix caching and copy-on-write"
+  body: |
+    Because sequences reference physical KV blocks indirectly through a **block table**, multiple requests can point to the exact same physical blocks when they share a common prompt prefix—such as a long system instruction or few-shot examples (**prefix caching**).
+
+    When two requests diverge or when beam search forks a sequence, serving engines rely on **copy-on-write**:
+    the shared block is copied only at the moment a request modifies its last partially filled block.
+    Read-only completed blocks stay shared with zero duplication!
+- id: st05
+  type: predict
+  title: "Trace block counts across the 0 and 16 boundaries"
+  code: |
+    block_size = 16
+    for s in [0, 16, 17]:
+        b = 0 if s == 0 else (s + block_size - 1) // block_size
+        print(b, end=" ")
+  choices:
+  - text: "0 1 1"
+    why: "17 tokens exceed one 16-token block and spill into a second block."
+  - text: "1 1 2"
+    why: "An empty sequence (seq_len == 0) allocates 0 blocks, not 1."
+  - text: "0 1 2"
+    why: "0 tokens need 0 blocks, 16 tokens fit exactly in 1 block, and 17 tokens need 2 blocks."
+  - text: "0 2 2"
+    why: "16 tokens fill 1 block with 0 wasted slots."
+  answer: 2
+- id: st06
+  type: parsons
+  title: "Compute nearest-rank p95 latency"
+  task: "Arrange the lines so the script calculates the nearest-rank p95 of a sorted 10-element latency list and prints 100."
+  lines:
+  - import math
+  - vals = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+  - idx = math.ceil(0.95 * len(vals)) - 1
+  - p95 = vals[idx]
+  - print(p95)
+  expected_stdout: |
+    100
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: "Fix the truncated KV cache block count"
+  task: "Fix `blocks_needed(seq_len, block_size)` so partial final blocks are rounded up instead of dropped."
+  starter: |
+    def blocks_needed(seq_len, block_size):
+        if seq_len == 0:
+            return 0
+        return seq_len // block_size
+  solution: |
+    def blocks_needed(seq_len, block_size):
+        if seq_len == 0:
+            return 0
+        return (seq_len + block_size - 1) // block_size
+  tests: |
+    assert blocks_needed(0, 16) == 0
+    assert blocks_needed(16, 16) == 1
+    assert blocks_needed(17, 16) == 2
+    assert blocks_needed(33, 16) == 3
+  hint_levels:
+  - "Test `seq_len = 17, block_size = 16` by hand: floor division drops the 17th token."
+  - "Add `block_size - 1` before integer division by `block_size` to compute ceiling division."
+  - "Replace `seq_len // block_size` with `(seq_len + block_size - 1) // block_size`."
+  explanation: "Floor division under-allocates whenever `seq_len` is not an exact multiple of `block_size`. Integer ceiling division `(seq_len + block_size - 1) // block_size` allocates an extra block for any partial tail without floating-point inaccuracy."
+- id: st08
+  type: read
+  title: "Static batching vs iteration-level continuous batching"
+  body: |
+    With **static batching**, a GPU waits for the longest sequence in a batch to finish before accepting any new request.
+    If request A needs 2 decode steps and request B needs 4, slot A sits idle for 2 whole ticks even when request C is already waiting in the queue.
+
+    **Continuous batching** switches to **iteration-level scheduling**:
+    at the end of every decode tick, completed requests leave the batch and waiting requests backfill those freed slots on the very next tick.
+    In that example (A=2, B=4, C=1, `max_batch_size=2`), static batching takes `4 + 1 = 5` ticks, while continuous batching finishes everything in **4 ticks**.
+- id: st09
+  type: predict
+  title: "Trace when backfilled request c finishes"
+  code: |
+    active = [["a", 2], ["b", 4]]
+    queue = [["c", 1]]
+    tick = 0
+    done = {}
+    while active or queue:
+        while len(active) < 2 and queue:
+            active.append(queue.pop(0))
+        tick += 1
+        active = [[i, r - 1] for i, r in active if not (r - 1 == 0 and done.setdefault(i, tick))]
+    print(tick, done["c"])
+  choices:
+  - text: "5 5"
+    why: "5 ticks is static batching, where c cannot enter until b finishes at tick 4."
+  - text: "4 2"
+    why: "a finishes at tick 2, so c only enters active slots at the start of tick 3."
+  - text: "4 3"
+    why: "a completes at tick 2; c backfills on tick 3 and completes at tick 3; b completes at tick 4."
+  - text: "3 3"
+    why: "b requires 4 decode steps, so total ticks must be at least 4."
+  answer: 2
+- id: st10
+  type: code
+  title: "Implement kv_cache_blocks_needed"
+  exercise: exercises/practice.py
+  function: kv_cache_blocks_needed
+  test_class: KvCacheBlocksNeeded
+  hint_levels:
+  - "Validate `seq_len` (int >= 0, not bool) and `block_size` (int > 0, not bool); raise `ValueError` otherwise."
+  - "Return `{\"blocks\": 0, \"wasted_slots\": 0}` immediately when `seq_len == 0`."
+  - "Compute `blocks = (seq_len + block_size - 1) // block_size` and `wasted_slots = blocks * block_size - seq_len`."
+- id: st11
+  type: read
+  title: "Serving SLOs (TTFT, TPOT) and disaggregated prefill"
+  body: |
+    LLM serving engines balance two distinct user-facing latency targets:
+
+    - **Time to first token (TTFT)**: end-to-end delay until the first output token arrives. Dominated by queueing and compute-bound prompt **prefill**.
+    - **Time per output token (TPOT)**: time between consecutive generated tokens. Dominated by memory-bandwidth-bound **decode**.
+
+    Operators track tail latencies such as p95 using the **nearest-rank percentile** (`sorted_vals[math.ceil(0.95 * n) - 1]`).
+    Because mixing heavy prefill chunks onto a decode batch spikes TPOT for every co-scheduled user, large clusters use **disaggregated prefill**: dedicated prefill workers process prompts and transfer KV blocks to dedicated decode workers.
+- id: st12
+  type: predict
+  title: "Pick the nearest-rank p95 element"
+  code: |
+    import math
+    vals = [100, 120, 140, 160, 180, 200, 220, 240, 260, 500]
+    idx = math.ceil(0.95 * len(vals)) - 1
+    print(idx, vals[idx])
+  choices:
+  - text: "8 260"
+    why: "0.95 * 10 = 9.5, and math.ceil(9.5) is 10, so idx is 10 - 1 = 9, not 8."
+  - text: "9 500"
+    why: "math.ceil(9.5) - 1 = 9, selecting the maximum outlier 500 in a 10-element sample."
+  - text: "9 260"
+    why: "Index 9 is the 10th (last) element of the sorted list, which is 500."
+  - text: "10 500"
+    why: "Because Python lists are 0-indexed, subtracting 1 gives index 9, not 10."
+  answer: 1
+- id: st13
+  type: fix
+  title: "Fix the nearest-rank p95 index formula"
+  task: "Fix `nearest_rank_p95(values)` so it uses `math.ceil(0.95 * n) - 1` instead of truncating with `int()`."
+  starter: |
+    def nearest_rank_p95(values):
+        s = sorted(values)
+        idx = int(0.95 * len(s))
+        return float(s[idx])
+  solution: |
+    def nearest_rank_p95(values):
+        import math
+        s = sorted(values)
+        idx = math.ceil(0.95 * len(s)) - 1
+        return float(s[idx])
+  tests: |
+    assert nearest_rank_p95(list(range(1, 21))) == 19.0
+    assert nearest_rank_p95(list(range(1, 101))) == 95.0
+    assert nearest_rank_p95([50]) == 50.0
+  hint_levels:
+  - "Try `len(s) == 20`: the 95th percentile of `1..20` is `19.0`, not `20.0`."
+  - "`int(0.95 * 20)` gives `19`, which is 0-indexed position 20 (`s[19] == 20`)!"
+  - "Import `math` inside the function and change `idx` to `math.ceil(0.95 * len(s)) - 1`."
+  explanation: "Nearest-rank uses 1-based rank `ceil(0.95 * n)` converted to a 0-based index by subtracting 1. Using `int(0.95 * n)` without subtracting 1 shifts exact multiples like `n=20` and `n=100` up by one slot."
+- id: st14
+  type: predict
+  title: "Check an SLO with one passing and one failing metric"
+  code: |
+    ttft_p95 = 200.0
+    tpot_p95 = 25.0
+    print(ttft_p95 <= 200 and tpot_p95 <= 20)
+  choices:
+  - text: "True"
+    why: "Although TTFT meets its exact 200 ms boundary, TPOT (25 ms) exceeds the 20 ms SLO."
+  - text: "False"
+    why: "`and` requires both TTFT and TPOT to be within their SLO targets simultaneously."
+  - text: "200.0"
+    why: "The expression evaluates to a boolean, not a latency number."
+  - text: "25.0"
+    why: "Comparing with `<=` and combining with `and` returns `False`."
+  answer: 1
+- id: st15
+  type: code
+  title: "Implement simulate_continuous_batching"
+  exercise: exercises/practice.py
+  function: simulate_continuous_batching
+  test_class: SimulateContinuousBatching
+  hint_levels:
+  - "Validate `max_batch_size > 0` and every request's `decode_steps > 0` (excluding `bool`), and copy `[req[\"id\"], steps]` so caller input is untouched."
+  - "Loop while `active` or `next_idx < len(pending)`. Refill `active` up to `max_batch_size` at the top of each tick before incrementing `tick`."
+  - "Decrement every active request by 1, record `completion_tick[req_id] = tick` when it hits 0, and keep only unfinished requests in `active`."
+- id: st16
+  type: try
+  title: "Relax the TTFT SLO budget to pass"
+  task: "Change ttft_slo_ms from 200 to 500 so the output line is True."
+  starter: |
+    p95_ttft = 320.0
+    p95_tpot = 18.0
+    ttft_slo_ms = 200
+    tpot_slo_ms = 25
+    print(p95_ttft <= ttft_slo_ms and p95_tpot <= tpot_slo_ms)
+  check:
+    stdout_line: "True"
+- id: st17
+  type: predict
+  title: "Compare last-block waste percentage as sequences grow"
+  code: |
+    def wasted_pct(seq_len, block_size):
+        blocks = (seq_len + block_size - 1) // block_size
+        wasted = blocks * block_size - seq_len
+        return round(wasted / (blocks * block_size) * 100, 1)
+
+    print(wasted_pct(17, 16), wasted_pct(65, 16))
+  choices:
+  - text: "46.9 46.9"
+    why: "Both sequences waste 15 raw slots, but 15 is a much smaller fraction of 80 allocated slots than of 32."
+  - text: "18.8 46.9"
+    why: "The shorter sequence (17 tokens) has the higher waste percentage."
+  - text: "46.9 18.8"
+    why: "15/32 = 46.9% waste for 17 tokens, while 15/80 = 18.8% waste for 65 tokens."
+  - text: "6.2 1.5"
+    why: "The last block holds 15 wasted slots, not 1 wasted slot."
+  answer: 2
+- id: st18
+  type: code
+  title: "Implement estimate_serving_slo"
+  exercise: exercises/practice.py
+  function: estimate_serving_slo
+  test_class: EstimateServingSlo
+  hint_levels:
+  - "Import `math` inside the function and raise `ValueError` if `ttft_ms_list` or `tpot_ms_list` is empty."
+  - "Sort both lists and pick index `math.ceil(0.95 * len(sorted_vals)) - 1` as a `float`."
+  - "Return `{\"p95_ttft_ms\": p95_ttft, \"p95_tpot_ms\": p95_tpot, \"meets_slo\": p95_ttft <= ttft_slo_ms and p95_tpot <= tpot_slo_ms}`."
+- id: st19
+  type: explain
+  title: "Explain PagedAttention and disaggregated prefill"
+  prompt: "Write 3-5 sentences in English. Explain how PagedAttention reduces KV cache memory waste compared with contiguous pre-allocation, and why disaggregated prefill separates prompt processing from token decoding."
+  rubric:
+  - "Explain that PagedAttention stores KV cache in fixed-size non-contiguous blocks mapped via a block table so only the last block can have unused slots."
+  - "Mention that block sharing enables prefix caching or copy-on-write."
+  - "Explain that prefill is compute-bound (driving TTFT) while decode is memory-bandwidth-bound (driving TPOT), so separating them prevents prefill spikes from stalling decode tokens."
+  model_answer: "PagedAttention divides each sequence's KV cache into fixed-size blocks and maps logical blocks to non-contiguous physical GPU blocks via a block table, avoiding large contiguous reservations. Because blocks are allocated on demand, internal fragmentation is bounded to less than one block per sequence, and identical prompt prefixes can be shared with prefix caching and copy-on-write. In serving clusters, prompt prefill is compute-bound and determines TTFT, while autoregressive decode is memory-bandwidth-bound and determines TPOT. Disaggregated prefill runs them on separate worker pools so long incoming prompts do not interrupt active decode iterations and blow up TPOT SLOs."
+- id: st20
+  type: terminal
+  title: "Hands-on: Simulate continuous batching and check p95 SLOs"
+  guide: handson.md
+  check: "Verify that your terminal prints the PagedAttention block waste table, the continuous vs static batching tick comparison, and the SLO check, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: LLM Inference Serving Systems"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

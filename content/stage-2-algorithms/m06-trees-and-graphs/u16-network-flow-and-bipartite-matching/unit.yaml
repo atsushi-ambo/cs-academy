@@ -1,0 +1,59 @@
+id: s2.m06.u16
+title: "Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut (MIT 6.046)"
+stage: 2
+module: "Trees and Graphs"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s2.m06.u03
+objectives:
+- "Model flow networks with directed capacities, residual graphs, and reverse edges to allow flow cancellation."
+- "Implement the Edmonds-Karp algorithm using BFS shortest augmenting paths and explain why it terminates in polynomial time."
+- "Apply the Max-Flow Min-Cut theorem to extract the exact set of original directed edges crossing the minimum S-T cut."
+- "Reduce maximum cardinality bipartite matching to unit-capacity max flow with a super-source and super-sink."
+- "Handle real-world edge cases cleanly, including parallel directed edges, self-loops, duplicate pairs, and disconnected sinks."
+skills:
+- algorithms.graphs
+- algorithms.network-flow
+- computing.complexity
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "MIT 6.046J: Design and Analysis of Algorithms (Spring 2015)"
+  url: https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/
+- kind: textbook
+  title: "Algorithms, 4th Edition (Robert Sedgewick and Kevin Wayne)"
+  url: https://algs4.cs.princeton.edu/home/
+vocab:
+- en: flow network
+  ja: "各辺に方向と最大容量が設定された有向グラフ（フローネットワーク）"
+- en: capacity
+  ja: "有向辺に流すことができる最大の上限量（容量）"
+- en: residual graph
+  ja: "追加で流せる残り容量と取り消せる逆向き容量を表す補助グラフ（残余グラフ）"
+- en: augmenting path
+  ja: "残余グラフ上で始点から終点へ正の容量だけ残っている経路（増加道）"
+- en: bottleneck capacity
+  ja: "増加道に含まれる辺の中で最も小さい残り容量（ボトルネック容量）"
+- en: reverse edge
+  ja: "すでに流したフローを後から取り消して再配分するための逆向き辺（逆辺）"
+- en: max-flow min-cut theorem
+  ja: "最大フローの値が最小S-Tカットの容量と常に等しくなる基本定理（最大流最小カット定理）"
+- en: minimum cut
+  ja: "始点側の集合Sから終点側の集合Tへ横切る辺の容量合計が最小になる分割（最小カット）"
+- en: bipartite graph
+  ja: "頂点を左右の2集合に分け、辺が常に集合間だけを結ぶグラフ（二部グラフ）"
+- en: maximum matching
+  ja: "同じ頂点を共有せずに同時に選べる辺の本数の最大値（最大マッチング）"
+- en: source and sink
+  ja: "フローの出発点となる始点（source）と到着点となる終点（sink）"
+- en: edmonds-karp algorithm
+  ja: "BFSで辺数の最も少ない増加道を選び続ける最大フロー解法（エドモンズ-カープ法）"

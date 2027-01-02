@@ -1,0 +1,60 @@
+id: s3.m03.u10
+title: "Real-Time APIs: WebSockets, Server-Sent Events (SSE), and Backpressure"
+stage: 3
+module: "Building a Web API in Python"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m03.u02
+- s3.m03.u06
+objectives:
+- "Compare polling, long polling, Server-Sent Events (SSE), and WebSockets across directionality, transport, and reconnection behavior."
+- "Parse Server-Sent Events wire-format streams including CRLF normalization, comment lines, multi-line `data:` fields, and default metadata."
+- "Apply bounded-queue backpressure policies (`drop_newest`, `drop_oldest`, and `reject`) without mutating caller-owned queues."
+- "Route publish/subscribe events to subscribed clients in event order while deduplicating repeated topic subscriptions."
+- "Implement and test three self-contained Python functions for SSE parsing, backpressure control, and pub/sub routing."
+skills:
+- api.realtime-protocols
+- api.sse-streaming
+- api.backpressure
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Using server-sent events - MDN Web Docs"
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+- kind: official_doc
+  title: "The WebSocket API - MDN Web Docs"
+  url: https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API
+vocab:
+- en: websocket
+  ja: "双方向・全二重のリアルタイム通信を提供するプロトコル（WebSocket）"
+- en: server-sent events
+  ja: "サーバーからクライアントへHTTP上でテキストイベントを片方向配信する仕組み（SSE）"
+- en: full-duplex
+  ja: "送信と受信を同時に独立して行える通信方式（全二重）"
+- en: backpressure
+  ja: "処理が追いつかないときに流入速度や待ち行列を制御する仕組み（バックプレッシャー）"
+- en: bounded queue
+  ja: "保持できる要素数に上限を設けた待ち行列（有界キュー）"
+- en: drop oldest
+  ja: "キュー満杯時に最も古い要素を捨てて新しい要素を受け入れる方針"
+- en: drop newest
+  ja: "キュー満杯時に新しく到着した要素を破棄する方針"
+- en: publish-subscribe
+  ja: "送信者と受信者をトピックで疎結合につなぐ配信モデル（Pub/Sub）"
+- en: event stream
+  ja: "改行区切りのメッセージが連続して流れるテキストストリーム"
+- en: last-event-id
+  ja: "SSE再接続時に最後に受信したイベント位置をサーバーへ伝える識別子"
+- en: heartbeat
+  ja: "接続が生きていることを確認するために定期送信する空コメントやping"
+- en: fan-out
+  ja: "1つのイベントを複数の購読者へ同時に複製して配信すること（ファンアウト）"

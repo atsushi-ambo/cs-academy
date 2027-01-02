@@ -1,0 +1,526 @@
+unit: s2.m06.u16
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Pipes, capacities, and the flow network model"
+  body: |
+    Imagine routing water from a reservoir (**source** `s`) to a city plant (**sink** `t`) through
+    one-way pipes, where every directed edge `(u, v)` carries a non-negative integer **capacity** `c(u, v)`.
+    This directed graph is a **flow network**.
+
+    Every valid flow satisfies two rules:
+    1. **Capacity constraint**: for every edge, `0 <= flow(u, v) <= c(u, v)`.
+    2. **Flow conservation**: for every intermediate vertex `v` (not `s` and not `t`), total incoming
+       flow equals total outgoing flow.
+
+    The goal of **maximum flow** is to send as much total flow as possible from `s` to `t`.
+    If there are parallel edges from `u` to `v`, their capacities add together; self-loops `(u, u)`
+    never help reach `t` and can be ignored.
+- id: st02
+  type: predict
+  title: "Find the bottleneck of a single augmenting path"
+  code: |
+    edges = [(0, 1, 10), (1, 2, 4), (2, 3, 7)]
+    path = [(0, 1), (1, 2), (2, 3)]
+    rem = {(u, v): c for u, v, c in edges}
+    bottleneck = min(rem[e] for e in path)
+    print(bottleneck)
+  choices:
+  - text: "10"
+    why: "10 is the first pipe's capacity, but the middle pipe (1, 2) can only carry 4."
+  - text: "4"
+    why: "The bottleneck capacity along a path is the minimum remaining capacity across its edges: min(10, 4, 7) = 4."
+  - text: "7"
+    why: "7 is smaller than 10, yet still larger than the tightest edge (1, 2) with capacity 4."
+  - text: "21"
+    why: "Capacities along a sequential path take the minimum, not the sum."
+  answer: 1
+- id: st03
+  type: try
+  title: "Increase the bottleneck edge capacity"
+  task: "Change cap[0][1] from 3 to 6 so the path bottleneck prints 5."
+  starter: |
+    cap = {0: {1: 0, 2: 0}, 1: {2: 5}, 2: {}}
+    cap[0][1] = 3
+    bottleneck = min(cap[0][1], cap[1][2])
+    print(bottleneck)
+  check:
+    stdout_line: "5"
+- id: st04
+  type: read
+  title: "Residual graphs and reverse edges unlock flow cancellation"
+  body: |
+    A naive greedy algorithm sends flow along the first path it sees and never changes its mind.
+    In a network with a middle bridge `1 -> 2` of capacity `1`, sending `1` unit along `0 -> 1 -> 2 -> 3`
+    blocks both `1` and `2` if you never undo your choice—leaving total flow stuck at `1` instead of `2`.
+
+    The fix is the **residual graph**. Whenever we push `b` units of flow along `(u, v)`:
+    - Subtract `b` from the forward residual capacity: `cap[u][v] -= b`.
+    - Add `b` to the **reverse edge** residual capacity: `cap[v][u] += b`.
+
+    A positive reverse edge `cap[v][u] > 0` does not mean water flows backward physically; it means
+    we are allowed to *cancel* up to `cap[v][u]` units of previously sent flow and redirect it elsewhere.
+    Any path from `s` to `t` using only edges with remaining capacity `> 0` is an **augmenting path**.
+- id: st05
+  type: predict
+  title: "Trace residual capacities after one augmentation"
+  code: |
+    cap = {0: {1: 5, 2: 0}, 1: {0: 0, 2: 3}, 2: {1: 0}}
+    b = 3
+    for u, v in [(0, 1), (1, 2)]:
+        cap[u][v] -= b
+        cap[v][u] += b
+    print(cap[0][1], cap[1][0], cap[1][2], cap[2][1])
+  choices:
+  - text: "2 3 0 3"
+    why: "Forward capacities drop by 3 (5->2, 3->0) while reverse edges gain 3 (0->3, 0->3)."
+  - text: "2 0 0 0"
+    why: "You must also credit the reverse edges cap[v][u] += b so later paths can cancel flow."
+  - text: "5 3 3 3"
+    why: "Forward residual capacities decrease by the pushed bottleneck b."
+  - text: "2 -3 0 -3"
+    why: "Reverse residual capacities are incremented (+b), never decremented (-b)."
+  answer: 0
+- id: st06
+  type: parsons
+  title: "Order the augmentation update loop"
+  task: "Arrange the lines so pushing b=4 along 0->1->2 updates forward and reverse capacities and prints 6 4 0 4."
+  lines:
+  - "cap = [[0, 10, 0], [0, 0, 4], [0, 0, 0]]"
+  - "parent = [0, 0, 1]"
+  - "v, b = 2, 4"
+  - "while v != 0:"
+  - "    u = parent[v]"
+  - "    cap[u][v] -= b"
+  - "    cap[v][u] += b"
+  - "    v = u"
+  - "print(cap[0][1], cap[1][0], cap[1][2], cap[2][1])"
+  expected_stdout: |
+    6 4 0 4
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 6
+    - 5
+    - 7
+    - 8
+- id: st07
+  type: fix
+  title: "Fix the missing reverse edge update in Edmonds-Karp"
+  task: "This function should return the maximum flow from source to sink, but it fails on networks requiring flow cancellation. Fix the augmentation update."
+  starter: |
+    def max_flow_fix(n, edges, source, sink):
+        from collections import deque
+        cap = [{} for _ in range(n)]
+        for u, v, c in edges:
+            if u == v or c <= 0:
+                continue
+            cap[u][v] = cap[u].get(v, 0) + c
+            cap[v].setdefault(u, 0)
+        flow = 0
+        while True:
+            parent = [-1] * n
+            parent[source] = source
+            q = deque([source])
+            while q and parent[sink] == -1:
+                u = q.popleft()
+                for v, rem in cap[u].items():
+                    if rem > 0 and parent[v] == -1:
+                        parent[v] = u
+                        q.append(v)
+            if parent[sink] == -1:
+                break
+            b = None
+            v = sink
+            while v != source:
+                u = parent[v]
+                b = cap[u][v] if b is None else min(b, cap[u][v])
+                v = u
+            v = sink
+            while v != source:
+                u = parent[v]
+                cap[u][v] -= b
+                v = u
+            flow += b
+        return flow
+  solution: |
+    def max_flow_fix(n, edges, source, sink):
+        from collections import deque
+        cap = [{} for _ in range(n)]
+        for u, v, c in edges:
+            if u == v or c <= 0:
+                continue
+            cap[u][v] = cap[u].get(v, 0) + c
+            cap[v].setdefault(u, 0)
+        flow = 0
+        while True:
+            parent = [-1] * n
+            parent[source] = source
+            q = deque([source])
+            while q and parent[sink] == -1:
+                u = q.popleft()
+                for v, rem in cap[u].items():
+                    if rem > 0 and parent[v] == -1:
+                        parent[v] = u
+                        q.append(v)
+            if parent[sink] == -1:
+                break
+            b = None
+            v = sink
+            while v != source:
+                u = parent[v]
+                b = cap[u][v] if b is None else min(b, cap[u][v])
+                v = u
+            v = sink
+            while v != source:
+                u = parent[v]
+                cap[u][v] -= b
+                cap[v][u] += b
+                v = u
+            flow += b
+        return flow
+  tests: |
+    assert max_flow_fix(8, [(0, 1, 1), (1, 2, 1), (2, 5, 1), (0, 3, 1), (3, 7, 1), (7, 2, 1), (1, 4, 1), (4, 6, 1), (6, 5, 1)], 0, 5) == 2
+    assert max_flow_fix(4, [(0, 1, 100), (0, 2, 100), (1, 2, 1), (1, 3, 100), (2, 3, 100)], 0, 3) == 200
+    assert max_flow_fix(3, [(0, 1, 4), (0, 1, 6), (1, 2, 7)], 0, 2) == 7
+  hint_levels:
+  - "Look at the second `while v != source:` loop where flow is pushed along the augmenting path."
+  - "Forward capacity `cap[u][v]` is reduced by `b`, so what happens to the reverse residual capacity `cap[v][u]`?"
+  - "Add `cap[v][u] += b` right after `cap[u][v] -= b`."
+  explanation: "Without updating `cap[v][u] += b`, the residual graph cannot cancel previously pushed flow. When BFS first saturates the unique shortest path `0 -> 1 -> 2 -> 5`, rerouting through the reverse edge `2 -> 1` becomes impossible without updating reverse capacity."
+- id: st08
+  type: read
+  title: "Edmonds-Karp: BFS guarantees O(V E^2) runtime"
+  body: |
+    General Ford-Fulkerson allows *any* augmenting path. If you pick poorly on large capacities
+    (like bouncing back and forth across a capacity-1 bridge between two 1,000,000-capacity pipes),
+    it can take millions of iterations.
+
+    **Edmonds-Karp** fixes that with one simple rule: always pick an augmenting path with the
+    **fewest edges** using **BFS** (`collections.deque`).
+    In MIT 6.046 / CLRS, this guarantees that shortest-path distances from `s` in the residual graph
+    never decrease, each edge can be the bottleneck at most `O(V)` times, and the total runtime is
+    strictly polynomial: **O(V * E^2)**—completely independent of the capacity values!
+- id: st09
+  type: predict
+  title: "Check how parallel edges combine in the residual table"
+  code: |
+    n = 3
+    edges = [(0, 1, 4), (0, 1, 6), (1, 1, 99), (1, 2, 7)]
+    cap = [{} for _ in range(n)]
+    for u, v, c in edges:
+        if u == v or c <= 0:
+            continue
+        cap[u][v] = cap[u].get(v, 0) + c
+        cap[v].setdefault(u, 0)
+    print(cap[0][1], 1 in cap[1], cap[1][2])
+  choices:
+  - text: "6 False 7"
+    why: "Overwriting cap[u][v] = c drops the first parallel edge of capacity 4."
+  - text: "10 False 7"
+    why: "Parallel edges (0,1,4) and (0,1,6) sum to 10, self-loop (1,1) is ignored so 1 is not in cap[1], and cap[1][2] is 7."
+  - text: "10 True 7"
+    why: "The self-loop guard `if u == v: continue` prevents vertex 1 from entering cap[1]."
+  - text: "4 False 7"
+    why: "Using .get(v, 0) + c accumulates both parallel edges rather than keeping only the first."
+  answer: 1
+- id: st10
+  type: code
+  title: "Implement edmonds_karp_max_flow"
+  exercise: exercises/practice.py
+  function: edmonds_karp_max_flow
+  test_class: EdmondsKarpMaxFlow
+  hint_levels:
+  - "Import `deque` inside the function. Guard `n <= 0`, `source == sink`, and out-of-range `source`/`sink` by returning `0`."
+  - "Build `cap = [{} for _ in range(n)]`, ignore `u == v` or `c <= 0`, sum parallel edges with `cap[u][v] = cap[u].get(v, 0) + c`, and call `cap[v].setdefault(u, 0)`."
+  - "Loop BFS from `source` over edges with `rem > 0` until `parent[sink] == -1`. Compute `bottleneck` along `parent`, then update `cap[u][v] -= bottleneck`, `cap[v][u] += bottleneck`, and `max_flow += bottleneck`."
+- id: st11
+  type: read
+  title: "The Max-Flow Min-Cut Theorem and Bipartite Matching"
+  body: |
+    When Edmonds-Karp finishes, no path from `s` to `t` remains in the residual graph.
+    Run one last BFS from `s` along edges with remaining capacity `> 0`:
+    - `S` = all vertices reachable from `s`.
+    - `T` = all vertices NOT reachable from `s` (`t` is guaranteed to be in `T`).
+
+    By the **Max-Flow Min-Cut Theorem**, every original directed edge `(u, v)` crossing from
+    `S` (`u in S`) to `T` (`v in T`) is completely saturated, and the sum of their capacities equals
+    the **maximum flow**! Edges going backward from `T` to `S` do NOT count in the cut.
+
+    The exact same engine solves **maximum bipartite matching**: add a super-source `s` wired to every
+    left vertex with capacity `1`, wire every right vertex to a super-sink `t` with capacity `1`, and
+    wire each deduplicated pair `(u, v)` from left `u` to right `v` with capacity `1`.
+- id: st12
+  type: predict
+  title: "Identify which original edges cross the S-T cut"
+  code: |
+    reachable = [True, True, False, False]
+    original = {(0, 1), (0, 2), (1, 3), (2, 1), (2, 3)}
+    cut = sorted((u, v) for u, v in original if reachable[u] and not reachable[v])
+    print(cut)
+  choices:
+  - text: "[(0, 2), (1, 3), (2, 1)]"
+    why: "Edge (2, 1) goes from T to S, not from S to T, so it is excluded."
+  - text: "[(0, 2), (1, 3)]"
+    why: "Only edges starting in S (reachable True) and ending in T (reachable False) belong to the S-T cut."
+  - text: "[(0, 1), (2, 3)]"
+    why: "Both (0, 1) and (2, 3) stay inside S or inside T rather than crossing the cut."
+  - text: "[(2, 1)]"
+    why: "That checks `not reachable[u] and reachable[v]`, the opposite direction."
+  answer: 1
+- id: st13
+  type: fix
+  title: "Fix the duplicate-pair bug in bipartite matching reduction"
+  task: "Count the unique matched pairs between left and right nodes using max flow. Right now parallel duplicate pairs inflate the edge count and matching concept when capacities are summed."
+  starter: |
+    def bipartite_fix(left_count, right_count, pairs):
+        from collections import deque
+        source = 0
+        offset = 1 + left_count
+        sink = offset + right_count
+        total = sink + 1
+        cap = [{} for _ in range(total)]
+        def add(u, v, c):
+            cap[u][v] = cap[u].get(v, 0) + c
+            cap[v].setdefault(u, 0)
+        for u in range(left_count):
+            add(source, 1 + u, 1)
+        for v in range(right_count):
+            add(offset + v, sink, 1)
+        for u, v in pairs:
+            if 0 <= u < left_count and 0 <= v < right_count:
+                add(1 + u, offset + v, 1)
+        flow = 0
+        while True:
+            parent = [-1] * total
+            parent[source] = source
+            q = deque([source])
+            while q and parent[sink] == -1:
+                u = q.popleft()
+                for v, rem in cap[u].items():
+                    if rem > 0 and parent[v] == -1:
+                        parent[v] = u
+                        q.append(v)
+            if parent[sink] == -1:
+                break
+            b = min_cap = None
+            v = sink
+            while v != source:
+                u = parent[v]
+                rem = cap[u][v]
+                b = rem if b is None else min(b, rem)
+                v = u
+            v = sink
+            while v != source:
+                u = parent[v]
+                cap[u][v] -= b
+                cap[v][u] += b
+                v = u
+            flow += b
+        return flow, sum(cap[1 + u].get(offset + v, 0) for u in range(left_count) for v in range(right_count))
+  solution: |
+    def bipartite_fix(left_count, right_count, pairs):
+        from collections import deque
+        source = 0
+        offset = 1 + left_count
+        sink = offset + right_count
+        total = sink + 1
+        cap = [{} for _ in range(total)]
+        def add(u, v, c):
+            cap[u][v] = cap[u].get(v, 0) + c
+            cap[v].setdefault(u, 0)
+        for u in range(left_count):
+            add(source, 1 + u, 1)
+        for v in range(right_count):
+            add(offset + v, sink, 1)
+        seen = set()
+        for u, v in pairs:
+            if 0 <= u < left_count and 0 <= v < right_count and (u, v) not in seen:
+                seen.add((u, v))
+                add(1 + u, offset + v, 1)
+        flow = 0
+        while True:
+            parent = [-1] * total
+            parent[source] = source
+            q = deque([source])
+            while q and parent[sink] == -1:
+                u = q.popleft()
+                for v, rem in cap[u].items():
+                    if rem > 0 and parent[v] == -1:
+                        parent[v] = u
+                        q.append(v)
+            if parent[sink] == -1:
+                break
+            b = None
+            v = sink
+            while v != source:
+                u = parent[v]
+                rem = cap[u][v]
+                b = rem if b is None else min(b, rem)
+                v = u
+            v = sink
+            while v != source:
+                u = parent[v]
+                cap[u][v] -= b
+                cap[v][u] += b
+                v = u
+            flow += b
+        return flow, sum(cap[1 + u].get(offset + v, 0) for u in range(left_count) for v in range(right_count))
+  tests: |
+    assert bipartite_fix(2, 2, [(0, 0), (0, 0), (0, 0)]) == (1, 0)
+    assert bipartite_fix(2, 2, [(0, 0), (0, 1), (1, 1)]) == (2, 1)
+    assert bipartite_fix(1, 2, [(0, 0), (0, 0), (0, 1)]) == (1, 1)
+  hint_levels:
+  - "Look at what happens when `(0, 0)` appears three times in `pairs`."
+  - "Because `add` sums capacities, duplicate `(0, 0)` edges give that middle edge capacity 3 instead of 1."
+  - "Track a `seen = set()` and skip any `(u, v)` that has already been added before calling `add(1 + u, offset + v, 1)`."
+  explanation: "Deduplicating `(u, v)` with a `seen` set guarantees every bipartite edge receives unit capacity `1`. Without it, parallel duplicate pairs accumulate residual capacity above `1` and leave phantom unused capacity even after matching."
+- id: st14
+  type: predict
+  title: "Count nodes in a bipartite-to-flow reduction"
+  code: |
+    left_count = 3
+    right_count = 4
+    source = 0
+    right_offset = 1 + left_count
+    sink = right_offset + right_count
+    print(source, right_offset, sink, sink + 1)
+  choices:
+  - text: "0 3 7 8"
+    why: "Vertex 0 is reserved for source, so left nodes occupy 1..3 and right nodes start at 4."
+  - text: "0 4 8 9"
+    why: "Source is 0, left nodes are 1..3, right nodes start at 4 (4..7), sink is 8, so there are 9 vertices total."
+  - text: "0 4 7 8"
+    why: "Four right nodes starting at index 4 occupy 4, 5, 6, 7, putting sink at index 8."
+  - text: "1 4 8 8"
+    why: "With indices 0 through 8 inclusive, total vertex count is sink + 1 = 9."
+  answer: 1
+- id: st15
+  type: code
+  title: "Implement max_bipartite_matching"
+  exercise: exercises/practice.py
+  function: max_bipartite_matching
+  test_class: MaxBipartiteMatching
+  hint_levels:
+  - "Import `deque` inside the function. If `left_count <= 0` or `right_count <= 0`, return `0`."
+  - "Assign `source = 0`, left nodes `1..left_count`, right nodes starting at `right_offset = 1 + left_count`, and `sink = right_offset + right_count`."
+  - "Add unit-capacity edges from `source` to left nodes, right nodes to `sink`, and deduplicated valid `(u, v)` pairs from `1 + u` to `right_offset + v`, then run Edmonds-Karp BFS augmentation."
+- id: st16
+  type: try
+  title: "Give both applicants distinct jobs"
+  task: "Change `pairs = [(0, 0), (1, 0)]` to `pairs = [(0, 0), (1, 1)]` so the maximum matching size prints 2."
+  starter: |
+    from collections import deque
+
+    def match(left_n, right_n, pairs):
+        s, ro, t = 0, 1 + left_n, 1 + left_n + right_n
+        cap = [{} for _ in range(t + 1)]
+        def add(u, v, c):
+            cap[u][v] = cap[u].get(v, 0) + c
+            cap[v].setdefault(u, 0)
+        for u in range(left_n): add(s, 1 + u, 1)
+        for v in range(right_n): add(ro + v, t, 1)
+        for u, v in set(pairs): add(1 + u, ro + v, 1)
+        total = 0
+        while True:
+            parent = [-1] * (t + 1)
+            parent[s] = s
+            q = deque([s])
+            while q and parent[t] == -1:
+                u = q.popleft()
+                for v, r in cap[u].items():
+                    if r > 0 and parent[v] == -1:
+                        parent[v] = u
+                        q.append(v)
+            if parent[t] == -1:
+                return total
+            v = t
+            while v != s:
+                u = parent[v]
+                cap[u][v] -= 1
+                cap[v][u] += 1
+                v = u
+            total += 1
+
+    pairs = [(0, 0), (1, 0)]
+    print(match(2, 2, pairs))
+  check:
+    stdout_line: "2"
+- id: st17
+  type: predict
+  title: "Verify the min-cut capacity matches max flow"
+  code: |
+    edges = [(0, 1, 10), (0, 2, 5), (1, 3, 4), (2, 3, 8)]
+    cut = [(0, 2), (1, 3)]
+    cut_cap = sum(c for u, v, c in edges if (u, v) in cut)
+    print(cut_cap)
+  choices:
+  - text: "15"
+    why: "15 is the capacity of edges leaving vertex 0, which is not minimal."
+  - text: "12"
+    why: "12 is the capacity of edges entering vertex 3, also not minimal."
+  - text: "9"
+    why: "Edges (0, 2) with capacity 5 and (1, 3) with capacity 4 sum to 9, matching the max flow."
+  - text: "4"
+    why: "4 counts only (1, 3), ignoring the parallel branch through vertex 2."
+  answer: 2
+- id: st18
+  type: code
+  title: "Implement min_cut_edges"
+  exercise: exercises/practice.py
+  function: min_cut_edges
+  test_class: MinCutEdges
+  hint_levels:
+  - "Import `deque` inside the function. Return `[]` if `n <= 0`, `source == sink`, or `source`/`sink` is out of range."
+  - "Record every valid positive-capacity directed edge `(u, v)` (`u != v`) in an `original` set while building the residual graph `cap` (summing parallel edges)."
+  - "Run Edmonds-Karp to saturation, then run one final BFS from `source` following edges with `rem > 0` to mark `reachable`. Return `sorted((u, v) for u, v in original if reachable[u] and not reachable[v])`."
+- id: st19
+  type: explain
+  title: "Explain reverse edges and the Max-Flow Min-Cut theorem"
+  prompt: "Write 2-4 sentences in English. Why does Edmonds-Karp need reverse edges in the residual graph, and how do we extract the minimum S-T cut edges once the algorithm stops?"
+  rubric:
+  - "Explain that reverse edges allow previously pushed flow to be canceled and rerouted when a better global assignment exists."
+  - "Mention that Edmonds-Karp stops when no augmenting path from source to sink remains in the residual graph."
+  - "State that the minimum cut consists of original directed edges crossing from the source-reachable set S to the unreachable set T."
+  model_answer: "Reverse edges let the residual graph cancel and redirect flow sent along an earlier sub-optimal augmenting path, which is essential for reaching the true maximum flow. Edmonds-Karp terminates when BFS can no longer reach the sink using edges with positive remaining capacity. At that point, one final BFS from the source identifies the reachable set S, and the original directed edges (u, v) with u in S and v not in S form a minimum S-T cut whose capacity equals the maximum flow."
+- id: st20
+  type: terminal
+  title: "Hands-on: Trace Edmonds-Karp, Min-Cut, and Bipartite Matching"
+  guide: handson.md
+  check: "Verify that your terminal prints the augmenting paths, max flow 23 and min-cut edges on the 6-node network, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: Network Flow and Bipartite Matching"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

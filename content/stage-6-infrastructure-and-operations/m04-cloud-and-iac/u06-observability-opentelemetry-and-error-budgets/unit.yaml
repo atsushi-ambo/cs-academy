@@ -1,0 +1,59 @@
+id: s6.m04.u06
+title: "Observability Engineering: OpenTelemetry Traces, SLI/SLOs, and Error Budgets"
+stage: 6
+module: "Cloud and Infrastructure as Code"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m04.u03
+objectives:
+- "Summarize OpenTelemetry distributed traces by finding the root span, error count, and slowest service with deterministic tie-breaking."
+- "Distinguish traces, spans, and parent-child context when diagnosing tail latency across microservices."
+- "Compute SLI percentage, allowed error budget, consumed percentage, remaining errors, and exhaustion status from request counts and SLO targets."
+- "Evaluate multi-window burn-rate alerts so paging fires only when both short and long windows breach the threshold."
+- "Implement three self-contained Python functions for trace summarization, error budget math, and burn-rate alerting."
+skills:
+- ops.observability
+- ops.sre-slo
+- python.data-processing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "OpenTelemetry Traces Concept"
+  url: https://opentelemetry.io/docs/concepts/signals/traces/
+- kind: official_doc
+  title: "Google SRE Workbook: Alerting on SLOs"
+  url: https://sre.google/workbook/alerting-on-slos/
+vocab:
+- en: observability
+  ja: 出力されたテレメトリからシステム内部状態を推測できる性質（可観測性）
+- en: distributed trace
+  ja: 複数サービスをまたぐ1リクエストの処理経路全体を追跡する記録
+- en: span
+  ja: 分散トレースを構成する個別の処理単位と所要時間・属性の記録
+- en: root span
+  ja: 親スパンを持たずリクエスト全体の起点となる最上位スパン
+- en: span context
+  ja: トレースIDやスパンIDなどサービス間で伝播される相関識別情報
+- en: opentelemetry
+  ja: トレース・メトリクス・ログをベンダー中立に計測・収集する標準フレームワーク
+- en: service level indicator
+  ja: ユーザー体験に近い品質を数値で測る指標（SLI）
+- en: service level objective
+  ja: SLIに対してチームが合意する達成目標値（SLO）
+- en: error budget
+  ja: SLOを満たしつつ許容できる失敗リクエスト数やエラー率の余力
+- en: burn rate
+  ja: エラーバジェットを基準ペースの何倍の速さで消費しているかを示す倍率
+- en: multi-window alert
+  ja: 短期と長期の複数ウィンドウで同時に超過したときだけ発報する高精度アラート
+- en: budget exhaustion
+  ja: 許容されたエラー数やエラー率を超過してエラーバジェットが枯渇した状態

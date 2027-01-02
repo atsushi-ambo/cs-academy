@@ -7,12 +7,14 @@ class Element {
   children = [];
   events = {};
   textContent = "";
+  attrs = {};
 
   constructor(tag) { this.tag = tag; }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   addEventListener(name, callback) { this.events[name] = callback; }
-  setAttribute() {}
+  setAttribute(name, value) { this.attrs[name] = String(value); }
+  getAttribute(name) { return this.attrs[name] ?? null; }
   remove() {}
 
   all(tag) {
@@ -55,10 +57,12 @@ async function boot(responses) {
     },
   });
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const editor = await readFile(new URL("../web/editor.js", import.meta.url), "utf8");
   const markdown = await readFile(new URL("../web/markdown.js", import.meta.url), "utf8");
   const lab = await readFile(new URL("../web/lab.js", import.meta.url), "utf8");
   const app = new vm.SourceTextModule(source + "\nexport {load};", {context});
   const modules = {
+    "/editor.js": new vm.SourceTextModule(editor, {context}),
     "/markdown.js": new vm.SourceTextModule(markdown, {context}),
     "/lab.js": new vm.SourceTextModule(lab, {context}),
   };
@@ -809,4 +813,78 @@ test("Review runs mistake drill mode and coding/system-design mock interview sim
   assert.ok(main.all("h3").some((h) => h.textContent.includes("Q1. Last")));
   await main.all("button").find((b) => b.textContent === "✓ Docker でテスト").events.click();
   assert.ok(main.all("strong").some((s) => s.textContent.includes("test_ok")));
+});
+
+test("Syntax editor disables Grammarly, highlights Python/SQL, handles IDE keys, and Parsons removes placed lines", async () => {
+  const editorSrc = await readFile(new URL("../web/editor.js", import.meta.url), "utf8");
+  const ctx = vm.createContext({
+    document: {createTextNode: (t) => Object.assign(new Element("#text"), {textContent: t})},
+    Object, Set, RegExp, Math, Array, String,
+  });
+  const mod = new vm.SourceTextModule(editorSrc, {context: ctx});
+  await mod.link(() => { throw new Error("unexpected import"); });
+  await mod.evaluate();
+  const {highlightTokens, handleEditorKeydown, createCodeEditor} = mod.namespace;
+
+  const pyToks = highlightTokens("def f(x): # note\n    return x + 42", "python");
+  assert.ok(pyToks[0].some(([c, t]) => c === "tok-kw" && t === "def"));
+  assert.ok(pyToks[0].some(([c, t]) => c === "tok-com" && t === "# note"));
+  assert.ok(pyToks[1].some(([c, t]) => c === "tok-num" && t === "42"));
+
+  const sqlToks = highlightTokens("SELECT COUNT(*) FROM users -- all", "sql");
+  assert.ok(sqlToks[0].some(([c, t]) => c === "tok-kw" && t === "SELECT"));
+  assert.ok(sqlToks[0].some(([c, t]) => c === "tok-bi" && t === "COUNT"));
+  assert.ok(sqlToks[0].some(([c, t]) => c === "tok-com" && t === "-- all"));
+
+  const makeNode = (tag, text, cls) => {
+    const el = new Element(tag);
+    if (text !== undefined) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  };
+  const makeBtn = (text, fn, cls) => {
+    const b = makeNode("button", text, cls);
+    b.addEventListener("click", fn);
+    return b;
+  };
+  const [box, area] = createCodeEditor({
+    label: "Python 3", value: "a = 1\nb = 2", rows: 5, lang: "python",
+    node: makeNode, button: makeBtn,
+  });
+  assert.equal(area.getAttribute("data-gramm"), "false");
+  assert.equal(area.getAttribute("data-enable-grammarly"), "false");
+  assert.ok(box.all("span").some((s) => s.textContent === "PY"));
+
+  // Multi-line Tab indent + Cmd+/ comment toggle
+  area.selectionStart = 0;
+  area.selectionEnd = area.value.length;
+  handleEditorKeydown({key: "Tab", preventDefault() {}}, area, {lang: "python"});
+  assert.equal(area.value, "    a = 1\n    b = 2");
+  area.selectionStart = 0;
+  area.selectionEnd = area.value.length;
+  handleEditorKeydown({key: "/", metaKey: true, preventDefault() {}}, area, {lang: "python"});
+  assert.equal(area.value, "    # a = 1\n    # b = 2");
+  handleEditorKeydown({key: "/", metaKey: true, preventDefault() {}}, area, {lang: "python"});
+  assert.equal(area.value, "    a = 1\n    b = 2");
+
+  // Auto-pair bracket wrapping selection
+  area.value = "abc";
+  area.selectionStart = 0;
+  area.selectionEnd = 3;
+  handleEditorKeydown({key: "(", preventDefault() {}}, area, {lang: "python"});
+  assert.equal(area.value, "(abc)");
+
+  // Parsons click-to-remove placed line
+  const step = {id: uid + "/st06", type: "parsons", title: "Order", lines: ["x = 1", "print(x)"]};
+  const {main, load} = await boot((_, path) => path === "/api/today" ? summary : {
+    unit: "Lists", index: 1, total: 1, completed_steps: [], step,
+  });
+  await load("play", uid);
+  const firstPool = main.all("button").find((b) => b.textContent === "x = 1");
+  firstPool.events.click();
+  assert.equal(firstPool.disabled, true);
+  const placedBtn = main.all("button").find((b) => b.className === "placed-code");
+  assert.ok(placedBtn);
+  placedBtn.events.click();
+  assert.equal(firstPool.disabled, false);
 });

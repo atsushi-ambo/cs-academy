@@ -1,0 +1,59 @@
+id: s7.m04.u24
+title: "LLM Inference Serving Systems: Continuous Batching, PagedAttention, and Disaggregated Prefill"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s7.m04.u16
+objectives:
+- Calculate PagedAttention KV cache block allocations and last-block internal fragmentation waste.
+- Trace iteration-level continuous batching schedules and compare completion ticks against static batching.
+- Explain how block tables, prefix caching, and copy-on-write eliminate contiguous KV memory waste.
+- Compute nearest-rank p95 TTFT and TPOT metrics and evaluate serving SLO compliance.
+- Describe why disaggregated prefill separates compute-bound prompt processing from memory-bandwidth-bound decode workers.
+skills:
+- ai.llm-serving
+- ai.paged-attention
+- ai.continuous-batching
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "vLLM Documentation"
+  url: https://docs.vllm.ai/en/latest/
+- kind: paper
+  title: "Efficient Memory Management for Large Language Model Serving with PagedAttention"
+  url: https://arxiv.org/abs/2309.06180
+vocab:
+- en: paged attention
+  ja: KVキャッシュを固定サイズの非連続ブロックに分割して管理する手法（PagedAttention）
+- en: block table
+  ja: 論理ブロック番号をGPUメモリ上の物理ブロックへ対応付ける変換表（ブロックテーブル）
+- en: internal fragmentation
+  ja: 割り当てた最終ブロック内で未使用のまま残るトークン枠の無駄（内部断片化）
+- en: prefix caching
+  ja: 共通システムプロンプトなどのKVブロックを複数リクエスト間で再利用する最適化（プレフィックスキャッシュ）
+- en: copy-on-write
+  ja: 共有中のブロックへ書き込みが起きたときだけ複製を作る省メモリ戦略（コピーオンライト）
+- en: continuous batching
+  ja: 1トークン生成ごとに完了リクエストを入れ替えGPUの空きを減らす方式（連続バッチング）
+- en: iteration-level scheduling
+  ja: バッチ全体の終了を待たずデコード1ステップごとに実行集合を再構成するスケジューリング
+- en: static batching
+  ja: バッチ内の全リクエストが完了するまで新規投入できない従来型バッチ処理（静的バッチング）
+- en: disaggregated prefill
+  ja: 計算律速のプリフィルと帯域律速のデコードを別ワーカー群へ分離する配信構成（分離プリフィル）
+- en: time to first token
+  ja: リクエスト送信から最初の1トークンが出力されるまでの遅延（TTFT）
+- en: time per output token
+  ja: 出力トークン1個を生成するのにかかる平均・分位遅延（TPOT）
+- en: nearest-rank percentile
+  ja: 昇順ソート列の ceil(p * n) - 1 番目を選ぶパーセンタイル算出法（最近傍順位法）

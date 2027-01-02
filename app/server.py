@@ -21,6 +21,7 @@ STATIC = {
     "/": ("index.html", "text/html"),
     "/app.css": ("app.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
+    "/editor.js": ("editor.js", "text/javascript"),
     "/lab.js": ("lab.js", "text/javascript"),
     "/markdown.js": ("markdown.js", "text/javascript"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),

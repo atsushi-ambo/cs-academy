@@ -1,0 +1,494 @@
+unit: s3.m01.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Why modern UI frameworks keep a Virtual DOM"
+  body: |
+    Directly rebuilding large sections of the browser's real DOM on every state change is slow and
+    wipes out focus, scroll positions, and input values. Modern frameworks separate **component state**
+    from browser **DOM mutations**.
+
+    When state changes, the framework renders a lightweight tree description in memory—a **Virtual DOM**.
+    It then runs **diffing** (comparing the old and new virtual trees) to emit a tiny **patch**:
+    - `CREATE` when a node did not exist before (`old_node is None`).
+    - `REMOVE` when a node disappeared (`new_node is None`).
+    - `REPLACE` when the element `tag` changed (for example, `div` to `section`).
+    - `UPDATE` when the `tag` matches, recording only changed/added/removed props and `text_changed`.
+    - `NONE` when nothing changed (or both nodes are `None`).
+- id: st02
+  type: predict
+  title: "Classify the structural patch type"
+  code: |
+    def patch_type(old_node, new_node):
+        if old_node is None and new_node is None:
+            return "NONE"
+        if old_node is None:
+            return "CREATE"
+        if new_node is None:
+            return "REMOVE"
+        if old_node["tag"] != new_node["tag"]:
+            return "REPLACE"
+        return "SAME_TAG"
+
+    print(
+        patch_type(None, {"tag": "p"}),
+        patch_type({"tag": "div"}, {"tag": "span"}),
+        patch_type({"tag": "p"}, None),
+    )
+  choices:
+  - text: "CREATE REPLACE REMOVE"
+    why: "old=None produces CREATE, differing tags div vs span produce REPLACE, and new=None produces REMOVE."
+  - text: "CREATE SAME_TAG REMOVE"
+    why: "The second pair has different tags (div vs span), so it returns REPLACE."
+  - text: "REPLACE CREATE REMOVE"
+    why: "The first call has old_node=None, which matches CREATE before the tag check."
+  - text: "NONE REPLACE REMOVE"
+    why: "NONE is only returned when both old_node and new_node are None (or identical)."
+  answer: 0
+- id: st03
+  type: try
+  title: "Trigger a REPLACE patch by changing the tag"
+  task: "Change the tag of `new_node` from `\"button\"` to `\"div\"` so the patch prints REPLACE."
+  starter: |
+    old_node = {"tag": "button", "props": {"id": "go"}, "text": "Save"}
+    new_node = {"tag": "button", "props": {"id": "go"}, "text": "Save"}
+    if old_node["tag"] != new_node["tag"]:
+        print("REPLACE")
+    else:
+        print("NONE")
+  check:
+    stdout_line: "REPLACE"
+- id: st04
+  type: read
+  title: "Computing minimal prop diffs and text_changed"
+  body: |
+    When `old_node` and `new_node` share the same `tag`, we want the smallest possible **patch** so
+    the browser only touches attributes that actually changed.
+
+    Our prop-diff rule maps:
+    - Added or modified keys in `new_props` -> their new value.
+    - Removed keys present only in `old_props` -> `None` (a signal to delete the attribute).
+    - Unchanged keys -> omitted completely.
+
+    Text defaults to `""` via `node.get("text", "")`. If `props_diff` is empty **and** `text_changed`
+    is `False`, return `{"type": "NONE"}` instead of emitting a useless no-op `UPDATE`.
+- id: st05
+  type: predict
+  title: "Trace a prop diff with add, change, and remove"
+  code: |
+    old_props = {"id": "card", "role": "note", "hidden": True}
+    new_props = {"id": "card", "hidden": False, "class": "active"}
+    diff = {}
+    for k, v in new_props.items():
+        if k not in old_props or old_props[k] != v:
+            diff[k] = v
+    for k in old_props:
+        if k not in new_props:
+            diff[k] = None
+    print(sorted(diff.items()))
+  choices:
+  - text: "[('class', 'active'), ('hidden', False), ('id', 'card'), ('role', None)]"
+    why: "`id` stayed 'card' in both dicts, so it is omitted from the diff."
+  - text: "[('class', 'active'), ('hidden', False), ('role', None)]"
+    why: "`class` was added, `hidden` changed to False, `role` was removed (mapped to None), and unchanged `id` is omitted."
+  - text: "[('class', 'active'), ('hidden', False)]"
+    why: "Removed keys from old_props must be recorded with value None so the real DOM removes them."
+  - text: "[('hidden', False), ('role', None)]"
+    why: "Newly added keys like `class` must also appear in the diff."
+  answer: 1
+- id: st06
+  type: parsons
+  title: "Order the prop-diff and patch check"
+  task: "Arrange the lines so `diff_one` builds props_diff, checks text_changed, and prints {'class': 'on'} False."
+  lines:
+  - "old_n = {'tag': 'p', 'props': {'class': 'off'}, 'text': 'hi'}"
+  - "new_n = {'tag': 'p', 'props': {'class': 'on'}, 'text': 'hi'}"
+  - "diff = {k: v for k, v in new_n['props'].items() if old_n['props'].get(k) != v}"
+  - "for k in old_n['props']:"
+  - "    if k not in new_n['props']:"
+  - "        diff[k] = None"
+  - "text_changed = old_n.get('text', '') != new_n.get('text', '')"
+  - "print(diff, text_changed)"
+  expected_stdout: |
+    {'class': 'on'} False
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 1
+    - 6
+    - 2
+    - 3
+    - 4
+    - 5
+    - 7
+- id: st07
+  type: fix
+  title: "Fix the missing removed-props check in diff_vdom"
+  task: "When a prop exists in old_node but is removed in new_node, the patch must map that key to None. Right now removed attributes are silently ignored."
+  starter: |
+    def diff_props_fix(old_node, new_node):
+        if old_node is None and new_node is None:
+            return {"type": "NONE"}
+        if old_node is None:
+            return {"type": "CREATE", "node": new_node}
+        if new_node is None:
+            return {"type": "REMOVE"}
+        if old_node.get("tag") != new_node.get("tag"):
+            return {"type": "REPLACE", "node": new_node}
+        old_p = old_node.get("props") or {}
+        new_p = new_node.get("props") or {}
+        diff = {}
+        for k, v in new_p.items():
+            if k not in old_p or old_p[k] != v:
+                diff[k] = v
+        text_changed = old_node.get("text", "") != new_node.get("text", "")
+        if not diff and not text_changed:
+            return {"type": "NONE"}
+        return {"type": "UPDATE", "props": diff, "text_changed": text_changed}
+  solution: |
+    def diff_props_fix(old_node, new_node):
+        if old_node is None and new_node is None:
+            return {"type": "NONE"}
+        if old_node is None:
+            return {"type": "CREATE", "node": new_node}
+        if new_node is None:
+            return {"type": "REMOVE"}
+        if old_node.get("tag") != new_node.get("tag"):
+            return {"type": "REPLACE", "node": new_node}
+        old_p = old_node.get("props") or {}
+        new_p = new_node.get("props") or {}
+        diff = {}
+        for k, v in new_p.items():
+            if k not in old_p or old_p[k] != v:
+                diff[k] = v
+        for k in old_p:
+            if k not in new_p:
+                diff[k] = None
+        text_changed = old_node.get("text", "") != new_node.get("text", "")
+        if not diff and not text_changed:
+            return {"type": "NONE"}
+        return {"type": "UPDATE", "props": diff, "text_changed": text_changed}
+  tests: |
+    assert diff_props_fix({"tag": "a", "props": {"href": "/x", "title": "hi"}}, {"tag": "a", "props": {"href": "/x"}}) == {"type": "UPDATE", "props": {"title": None}, "text_changed": False}
+    assert diff_props_fix({"tag": "a", "props": {"href": "/x"}}, {"tag": "a", "props": {"href": "/x"}}) == {"type": "NONE"}
+    assert diff_props_fix({"tag": "div", "props": {"a": 1}, "text": "x"}, {"tag": "div", "props": {"b": 2}, "text": "y"}) == {"type": "UPDATE", "props": {"b": 2, "a": None}, "text_changed": True}
+  hint_levels:
+  - "Test what happens when `old_p` contains `'title': 'hi'` and `new_p` drops `'title'`."
+  - "The loop only iterates over `new_p.items()`, so deleted keys are never inspected."
+  - "Add a second loop: `for k in old_p:` -> `if k not in new_p: diff[k] = None`."
+  explanation: "Comparing only `new_p` catches added and changed attributes, but completely misses removed ones. Looping over `old_p` and setting missing keys to `None` tells the renderer to remove those attributes from the real DOM."
+- id: st08
+  type: read
+  title: "Keyed list reconciliation preserves component state"
+  body: |
+    Suppose a todo list renders `["a", "b", "c"]`, and the user inserts `"z"` at the front so the new
+    list is `["z", "a", "b", "c"]`. Without stable keys, a framework compares by array index:
+    it thinks item 0 mutated from `"a"` to `"z"`, item 1 from `"b"` to `"a"`, and so on—destroying
+    or misaligning input focus and **component state**!
+
+    With a **keyed list**, each item carries a stable identity key. During **reconciliation**, we
+    compute three disjoint lists:
+    - `added`: keys in `new_keys` not in `old_keys` (**in `new_keys` order**).
+    - `removed`: keys in `old_keys` not in `new_keys` (**in `old_keys` order**).
+    - `reused`: keys present in both (**in `new_keys` order**).
+- id: st09
+  type: predict
+  title: "Check output order for keyed list reconciliation"
+  code: |
+    old_keys = ["a", "b", "c", "d"]
+    new_keys = ["c", "e", "a"]
+    old_set, new_set = set(old_keys), set(new_keys)
+    added = [k for k in new_keys if k not in old_set]
+    removed = [k for k in old_keys if k not in new_set]
+    reused = [k for k in new_keys if k in old_set]
+    print(added, removed, reused)
+  choices:
+  - text: "['e'] ['b', 'd'] ['a', 'c']"
+    why: "`reused` follows `new_keys` order (['c', 'a']), not `old_keys` order."
+  - text: "['e'] ['b', 'd'] ['c', 'a']"
+    why: "`added` and `reused` preserve `new_keys` order (['e'] and ['c', 'a']), while `removed` preserves `old_keys` order (['b', 'd'])."
+  - text: "['e'] ['d', 'b'] ['c', 'a']"
+    why: "`removed` preserves the original left-to-right `old_keys` order: 'b' before 'd'."
+  - text: "['b', 'd'] ['e'] ['c', 'a']"
+    why: "First list printed is `added`, second is `removed`."
+  answer: 1
+- id: st10
+  type: code
+  title: "Implement diff_vdom"
+  exercise: exercises/practice.py
+  function: diff_vdom
+  test_class: DiffVdom
+  hint_levels:
+  - "Handle `None` cases first: both `None` -> `{\"type\": \"NONE\"}`, `old_node is None` -> `CREATE`, `new_node is None` -> `REMOVE`, differing `tag` -> `REPLACE`."
+  - "Read `old_props = old_node.get(\"props\") or {}` and `new_props = new_node.get(\"props\") or {}`. Record added/changed keys from `new_props` and removed keys from `old_props` mapped to `None`."
+  - "Compute `text_changed = old_node.get(\"text\", \"\") != new_node.get(\"text\", \"\")`. If `not props_diff and not text_changed`, return `{\"type\": \"NONE\"}`; else return `{\"type\": \"UPDATE\", \"props\": props_diff, \"text_changed\": text_changed}`."
+- id: st11
+  type: read
+  title: "Reactive graphs and glitch-free topological updates"
+  body: |
+    Virtual DOM diffing updates the screen efficiently, while a **reactive graph** decides *which*
+    computed values need to recalculate when a **signal** changes.
+
+    Consider the classic **diamond dependency**:
+    `price` feeds both `subtotal` and `tax`, and both feed `total`.
+    If you updated naively with DFS:
+    1. `price` changes -> `subtotal` updates -> `total` recomputes using **stale `tax`** (a **glitch**!).
+    2. `tax` updates -> `total` recomputes a *second* time.
+
+    To guarantee a **glitch-free update** where every affected node runs **once** after all its inputs
+    are fresh, collect the reachable subgraph from `changed` and sort it in **topological order** using
+    Kahn's algorithm with a min-heap (`heapq`) for deterministic lexicographic tie-breaking. If the
+    subgraph contains a cycle, raise `ValueError`.
+- id: st12
+  type: predict
+  title: "Trace lexicographic tie-breaking in Kahn's algorithm"
+  code: |
+    import heapq
+    dependents = {"a": ["z", "b"], "b": ["c"], "z": ["c"], "c": []}
+    indegree = {"a": 0, "b": 1, "z": 1, "c": 2}
+    heap = ["a"]
+    order = []
+    while heap:
+        u = heapq.heappop(heap)
+        order.append(u)
+        for v in dependents[u]:
+            indegree[v] -= 1
+            if indegree[v] == 0:
+                heapq.heappush(heap, v)
+    print(order)
+  choices:
+  - text: "['a', 'z', 'b', 'c']"
+    why: "A min-heap always pops the lexicographically smallest ready node, so 'b' comes before 'z'."
+  - text: "['a', 'b', 'c', 'z']"
+    why: "After popping 'b', 'c' still has indegree 1 because 'z' has not been processed yet."
+  - text: "['a', 'b', 'z', 'c']"
+    why: "Min-heap pops 'a', pushes 'b' and 'z', pops 'b' first, then 'z', and only then does 'c' reach indegree 0."
+  - text: "['a', 'c', 'b', 'z']"
+    why: "'c' starts with indegree 2 and cannot be popped until both 'b' and 'z' finish."
+  answer: 2
+- id: st13
+  type: fix
+  title: "Fix duplicate edges skewing indegree in reactive ordering"
+  task: "This reactive scheduler must handle duplicate dependency edges and raise ValueError on reachable cycles. Right now duplicate edges inflate indegree and trigger a false cycle error."
+  starter: |
+    def reactive_order_fix(dependents, changed):
+        import heapq
+        from collections import deque
+        reachable = set()
+        q = deque()
+        for node in changed:
+            if node not in reachable:
+                reachable.add(node)
+                q.append(node)
+        indegree = {}
+        while q:
+            u = q.popleft()
+            indegree.setdefault(u, 0)
+            for v in dependents.get(u, ()):
+                indegree[v] = indegree.get(v, 0) + 1
+                if v not in reachable:
+                    reachable.add(v)
+                    q.append(v)
+        heap = [n for n in reachable if indegree[n] == 0]
+        heapq.heapify(heap)
+        order = []
+        while heap:
+            u = heapq.heappop(heap)
+            order.append(u)
+            for v in set(dependents.get(u, ())):
+                indegree[v] -= 1
+                if indegree[v] == 0:
+                    heapq.heappush(heap, v)
+        if len(order) != len(reachable):
+            raise ValueError("Cycle detected")
+        return order
+  solution: |
+    def reactive_order_fix(dependents, changed):
+        import heapq
+        from collections import deque
+        reachable = set()
+        q = deque()
+        for node in changed:
+            if node not in reachable:
+                reachable.add(node)
+                q.append(node)
+        graph = {}
+        while q:
+            u = q.popleft()
+            downstream = set(dependents.get(u, ()))
+            graph[u] = downstream
+            for v in downstream:
+                if v not in reachable:
+                    reachable.add(v)
+                    q.append(v)
+        indegree = {n: 0 for n in reachable}
+        for u in reachable:
+            for v in graph[u]:
+                indegree[v] += 1
+        heap = [n for n in reachable if indegree[n] == 0]
+        heapq.heapify(heap)
+        order = []
+        while heap:
+            u = heapq.heappop(heap)
+            order.append(u)
+            for v in graph[u]:
+                indegree[v] -= 1
+                if indegree[v] == 0:
+                    heapq.heappush(heap, v)
+        if len(order) != len(reachable):
+            raise ValueError("Cycle detected")
+        return order
+  tests: |
+    assert reactive_order_fix({"a": ["b", "b"], "b": ["c"]}, ["a"]) == ["a", "b", "c"]
+    assert reactive_order_fix({"a": ["b", "c"], "b": ["d"], "c": ["d"]}, ["a"]) == ["a", "b", "c", "d"]
+    try:
+        reactive_order_fix({"a": ["b"], "b": ["a"]}, ["a"])
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
+  hint_levels:
+  - "Compare how `indegree` is incremented during BFS versus decremented during Kahn's loop."
+  - "During BFS it iterates over raw `dependents.get(u, ())` (counting duplicates), while Kahn's loop iterates over `set(...)` (decrementing once)."
+  - "Store deduplicated edges in `graph[u] = set(dependents.get(u, ()))` and use `graph[u]` for both counting and decrementing `indegree`."
+  explanation: "When `dependents['a']` lists `'b'` twice, counting raw edges sets `indegree['b'] = 2` while subtracting over a `set` only drops it to `1`. `'b'` never reaches `0`, leaving `len(order) < len(reachable)` and raising a false cycle error."
+- id: st14
+  type: predict
+  title: "Count reachable nodes when only one signal changes"
+  code: |
+    from collections import deque
+    dependents = {"a": ["c"], "b": ["c"], "c": ["d"], "x": ["y"], "y": ["x"]}
+    seen = set(["a"])
+    q = deque(["a"])
+    while q:
+        u = q.popleft()
+        for v in dependents.get(u, ()):
+            if v not in seen:
+                seen.add(v)
+                q.append(v)
+    print(sorted(seen))
+  choices:
+  - text: "['a', 'b', 'c', 'd']"
+    why: "'b' is an upstream sibling of 'c' and is not reachable going downstream from 'a'."
+  - text: "['a', 'c', 'd']"
+    why: "Only 'a', 'c', and 'd' are reachable downstream from 'a'; the unreachable cycle x<->y is ignored."
+  - text: "['a', 'c', 'd', 'x', 'y']"
+    why: "No edge connects {'a', 'c', 'd'} to {'x', 'y'}."
+  - text: "['a', 'c']"
+    why: "BFS continues from 'c' to discover 'd' as well."
+  answer: 1
+- id: st15
+  type: code
+  title: "Implement reconcile_keyed_list"
+  exercise: exercises/practice.py
+  function: reconcile_keyed_list
+  test_class: ReconcileKeyedList
+  hint_levels:
+  - "Convert `old_keys` and `new_keys` to sets (`old_set`, `new_set`) for fast membership checks."
+  - "Use list comprehensions: `added` and `reused` iterate over `new_keys`; `removed` iterates over `old_keys`."
+  - "Return `{\"added\": added, \"removed\": removed, \"reused\": reused}`."
+- id: st16
+  type: try
+  title: "Mark two root signals as dirty"
+  task: "Change `changed = [\"a\"]` to `changed = [\"a\", \"b\"]` so the sorted reachable set prints ['a', 'b', 'c']."
+  starter: |
+    from collections import deque
+    dependents = {"a": ["c"], "b": ["c"], "c": []}
+    changed = ["a"]
+    seen = set(changed)
+    q = deque(changed)
+    while q:
+        u = q.popleft()
+        for v in dependents.get(u, ()):
+            if v not in seen:
+                seen.add(v)
+                q.append(v)
+    print(sorted(seen))
+  check:
+    stdout_line: "['a', 'b', 'c']"
+- id: st17
+  type: predict
+  title: "Detect a cycle using processed node count"
+  code: |
+    import heapq
+    reachable = {"a", "b", "c"}
+    graph = {"a": {"b"}, "b": {"c"}, "c": {"b"}}
+    indegree = {n: 0 for n in reachable}
+    for u in reachable:
+        for v in graph[u]:
+            indegree[v] += 1
+    heap = [n for n in reachable if indegree[n] == 0]
+    heapq.heapify(heap)
+    order = []
+    while heap:
+        u = heapq.heappop(heap)
+        order.append(u)
+        for v in graph[u]:
+            indegree[v] -= 1
+            if indegree[v] == 0:
+                heapq.heappush(heap, v)
+    print(len(order), len(reachable), order)
+  choices:
+  - text: "3 3 ['a', 'b', 'c']"
+    why: "Neither 'b' nor 'c' ever drops to indegree 0 because each depends on the other."
+  - text: "0 3 []"
+    why: "'a' starts with indegree 0, so it is popped into order before the loop stops."
+  - text: "1 3 ['a']"
+    why: "'a' is popped (order=['a']), decrementing 'b' from 2 to 1; with no zero-indegree nodes left, Kahn's loop stops at length 1 < 3."
+  - text: "2 3 ['a', 'b']"
+    why: "Because 'b' depends on both 'a' and 'c', removing 'a' still leaves indegree['b'] == 1."
+  answer: 2
+- id: st18
+  type: code
+  title: "Implement compute_reactive_order"
+  exercise: exercises/practice.py
+  function: compute_reactive_order
+  test_class: ComputeReactiveOrder
+  hint_levels:
+  - "Import `heapq` and `deque` inside the function. First run BFS from `changed` to build `reachable` and deduplicated `graph[u] = set(dependents.get(u, ()))`."
+  - "Compute `indegree` only over `reachable`, initialize a min-heap with all nodes having `indegree == 0`, and pop lexicographically smallest nodes while decrementing downstream indegrees."
+  - "If `len(order) != len(reachable)`, raise `ValueError(\"Cycle detected in reactive dependency graph\")`; otherwise return `order`."
+- id: st19
+  type: explain
+  title: "Explain Virtual DOM diffing and glitch-free reactivity"
+  prompt: "Write 2-4 sentences in English. Why do keyed lists preserve component state during updates, and how does topological sorting prevent glitches in a diamond reactive dependency graph?"
+  rubric:
+  - "Explain that keys match items by identity instead of list index, allowing frameworks to reuse existing DOM/state across insertions and reorders."
+  - "Describe a diamond dependency where naive updates evaluate a downstream node with stale input (a glitch)."
+  - "State that Kahn's topological sort updates every upstream dependency before its downstream computed nodes, evaluating each affected node exactly once."
+  model_answer: "Keyed lists track items by a stable identity key rather than array position, so when items are inserted or reordered the framework reuses existing instances and preserves their component state instead of overwriting neighbors. In a diamond reactive graph, naive propagation can recompute a downstream node twice—first with one updated branch and one stale branch, causing a glitch. Running Kahn's topological sort ensures every upstream node finishes updating before its dependents run, guaranteeing each affected node evaluates exactly once with consistent values."
+- id: st20
+  type: terminal
+  title: "Hands-on: Diff Virtual DOM trees and schedule reactive updates"
+  guide: handson.md
+  check: "Verify that your terminal prints the VDOM patch sequence, keyed list reconciliation result, and deterministic reactive order, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: Modern Frontend Architecture"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

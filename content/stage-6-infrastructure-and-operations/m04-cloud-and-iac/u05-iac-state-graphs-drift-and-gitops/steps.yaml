@@ -1,0 +1,416 @@
+unit: s6.m04.u05
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Why IaC tools plan with a dependency graph"
+  body: |
+    In cloud infrastructure, creation order matters. A subnet needs a VPC before it can exist,
+    and an application server needs both a subnet and a security group. Infrastructure as Code
+    (IaC) tools represent these relationships as a **directed acyclic graph (DAG)**.
+
+    Each resource tracks its **in-degree**—the number of dependencies that must be created first.
+    With **Kahn's algorithm**, any resource whose in-degree reaches `0` is ready to apply.
+    When multiple resources are ready at the same time, using a min-heap (`heapq`) guarantees
+    a deterministic, lexicographical apply order every time you run a plan.
+
+    If a dependency does not exist in the resource map, or if a **dependency cycle** leaves
+    nodes stuck with non-zero in-degree, planning must fail immediately with `ValueError`.
+- id: st02
+  type: predict
+  title: "Trace lexicographical Kahn order"
+  code: |
+    import heapq
+
+    ready = ["subnet", "dns"]
+    heapq.heapify(ready)
+    first = heapq.heappop(ready)
+    heapq.heappush(ready, "app")
+    print(first, heapq.heappop(ready), heapq.heappop(ready))
+  choices:
+  - text: "subnet dns app"
+    why: "The min-heap pops alphabetically smallest items, so dns comes before subnet."
+  - text: "dns app subnet"
+    why: "First dns is popped, then app is pushed and is smaller than subnet, so app pops before subnet."
+  - text: "dns subnet app"
+    why: "After pushing app, the heap contains app and subnet, so app pops before subnet."
+  - text: "app dns subnet"
+    why: "app is pushed only after the first heappop already returned dns."
+  answer: 1
+- id: st03
+  type: try
+  title: "Include the missing dependency in the plan"
+  task: "Add \"vpc\": [] to resources so the missing-dependency check prints True."
+  starter: |
+    resources = {"subnet": ["vpc"]}
+    all_present = all(dep in resources for deps in resources.values() for dep in deps)
+    print(all_present)
+  check:
+    stdout_line: "True"
+- id: st04
+  type: read
+  title: "State, live, and desired: three-way drift classification"
+  body: |
+    In GitOps and state-backed IaC, comparing only two maps is not enough. You need **three**
+    views of every resource key:
+
+    - **`state`**: what the IaC tool recorded on the last successful apply.
+    - **`live`**: what currently exists in the cloud environment.
+    - **`desired`**: what the Git repository declares right now.
+
+    Checking `live` against `state` first separates manual changes from planned work:
+    - **`external_drift`**: `live` differs from `state` (someone changed or deleted a resource
+      outside IaC, or created one that is not in `state`).
+    - **`pending_apply`**: `live` matches `state`, and `desired` differs from `state`.
+    - **`in_sync`**: all three match.
+
+    Never use `None` as the default for `.get(k)` when distinguishing "missing key" from a
+    resource whose value is literally `None`. Use a unique sentinel `missing = object()` instead.
+- id: st05
+  type: predict
+  title: "Distinguish None from a missing key"
+  code: |
+    missing = object()
+    state = {"tag": None}
+    live = {}
+    s = state.get("tag", missing)
+    l = live.get("tag", missing)
+    print(s == l, l is missing)
+  choices:
+  - text: "True False"
+    why: "live does not contain tag, so live.get returns the unique sentinel object, not None."
+  - text: "True True"
+    why: "None is never equal to a fresh object() sentinel, so s == l is False."
+  - text: "False True"
+    why: "state holds None while live returns the missing sentinel, so s == l is False and l is missing is True."
+  - text: "False False"
+    why: "Because tag is absent from live, l is literally the missing sentinel object."
+  answer: 2
+- id: st06
+  type: parsons
+  title: "Assemble a single-key drift classifier"
+  task: "Arrange the lines so the script classifies a pending change and prints pending_apply."
+  lines:
+  - "missing = object()"
+  - "s, l, d = \"v1\", \"v1\", \"v2\""
+  - "if l != s:"
+  - "    status = \"external_drift\""
+  - "elif d != s:"
+  - "    status = \"pending_apply\""
+  - "else:"
+  - "    status = \"in_sync\""
+  - "print(status)"
+  expected_stdout: |
+    pending_apply
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+- id: st07
+  type: fix
+  title: "Fix cycle detection in Kahn topological sort"
+  task: "topo_order must raise ValueError when the resource graph contains a cycle or missing dependency. Currently cycles silently return a partial list."
+  starter: |
+    def topo_order(resources):
+        import heapq
+        for res, deps in resources.items():
+            for dep in deps:
+                if dep not in resources:
+                    raise ValueError(f"missing dependency: {dep}")
+        in_degree = {res: len(set(deps)) for res, deps in resources.items()}
+        dependents = {res: [] for res in resources}
+        for res, deps in resources.items():
+            for dep in set(deps):
+                dependents[dep].append(res)
+        heap = [res for res, deg in in_degree.items() if deg == 0]
+        heapq.heapify(heap)
+        order = []
+        while heap:
+            node = heapq.heappop(heap)
+            order.append(node)
+            for nxt in dependents[node]:
+                in_degree[nxt] -= 1
+                if in_degree[nxt] == 0:
+                    heapq.heappush(heap, nxt)
+        return order
+  solution: |
+    def topo_order(resources):
+        import heapq
+        for res, deps in resources.items():
+            for dep in deps:
+                if dep not in resources:
+                    raise ValueError(f"missing dependency: {dep}")
+        in_degree = {res: len(set(deps)) for res, deps in resources.items()}
+        dependents = {res: [] for res in resources}
+        for res, deps in resources.items():
+            for dep in set(deps):
+                dependents[dep].append(res)
+        heap = [res for res, deg in in_degree.items() if deg == 0]
+        heapq.heapify(heap)
+        order = []
+        while heap:
+            node = heapq.heappop(heap)
+            order.append(node)
+            for nxt in dependents[node]:
+                in_degree[nxt] -= 1
+                if in_degree[nxt] == 0:
+                    heapq.heappush(heap, nxt)
+        if len(order) != len(resources):
+            raise ValueError("dependency cycle detected")
+        return order
+  tests: |
+    assert topo_order({"vpc": [], "subnet": ["vpc"]}) == ["vpc", "subnet"]
+    assert topo_order({}) == []
+    try:
+        topo_order({"a": ["b"], "b": ["a"]})
+        raise AssertionError("expected ValueError for cycle")
+    except ValueError:
+        pass
+    try:
+        topo_order({"subnet": ["missing_vpc"]})
+        raise AssertionError("expected ValueError for missing dep")
+    except ValueError:
+        pass
+  hint_levels:
+  - "Trace what happens to `heap` when resource `a` depends on `b` and `b` depends on `a`."
+  - "Both nodes keep `in_degree == 1`, so the loop finishes with `len(order) == 0` while `len(resources) == 2`."
+  - "Before `return order`, check `if len(order) != len(resources):` and raise `ValueError(\"dependency cycle detected\")`."
+  explanation: "In Kahn's algorithm, nodes inside a cycle (or downstream of a cycle) never reach in-degree 0, so the resulting list is shorter than `resources`. Checking `len(order) != len(resources)` catches every cycle."
+- id: st08
+  type: read
+  title: "Policy guards prevent destructive GitOps applies"
+  body: |
+    Even a valid, drift-free plan can cause an outage if a refactor accidentally deletes or
+    replaces a stateful database or VPC. **GitOps policy guards** inspect planned actions
+    *before* `apply` runs and enforce hard rules automatically.
+
+    Each plan action record carries:
+    - `address`: unique identifier such as `"db.primary"`
+    - `type`: resource type such as `"rds_instance"`
+    - `action`: one of `"create"`, `"update"`, `"delete"`, or `"replace"`
+
+    Safe changes (`"create"` and `"update"`) on protected types are allowed. Any `"delete"`
+    or `"replace"` targeting a type in `protected_types` is **blocked**, preserving input order
+    in the `blocked` list and setting `allowed` to `False`.
+- id: st09
+  type: predict
+  title: "Check which actions trigger a policy guard"
+  code: |
+    protected = {"db", "vpc"}
+    actions = [
+        {"address": "vpc.main", "type": "vpc", "action": "update"},
+        {"address": "db.primary", "type": "db", "action": "replace"},
+        {"address": "app.web", "type": "vm", "action": "delete"},
+    ]
+    blocked = [
+        a["address"]
+        for a in actions
+        if a["action"] in ("delete", "replace") and a["type"] in protected
+    ]
+    print(blocked)
+  choices:
+  - text: "['vpc.main', 'db.primary']"
+    why: "vpc.main uses update, which is allowed even on a protected resource type."
+  - text: "['db.primary', 'app.web']"
+    why: "app.web has type vm, which is not inside protected."
+  - text: "['db.primary']"
+    why: "Only db.primary combines a destructive action (replace) with a protected type (db)."
+  - text: "[]"
+    why: "replace is treated as destructive because it destroys and recreates the resource."
+  answer: 2
+- id: st10
+  type: code
+  title: "Implement topo_apply_order"
+  exercise: exercises/practice.py
+  function: topo_apply_order
+  test_class: TopoApplyOrder
+  hint_levels:
+  - "Validate every dependency exists in `resources` first; raise `ValueError` if any dependency is missing."
+  - "Deduplicate each resource's dependency list with `set(deps)` when computing `in_degree` and building the `dependents` adjacency list."
+  - "Use `heapq` to pop the lexicographically smallest ready resource, decrement dependents' in-degrees, and raise `ValueError` if `len(order) != len(resources)`."
+- id: st11
+  type: read
+  title: "Handling duplicate edges and empty plans cleanly"
+  body: |
+    Real-world IaC configs often produce subtle edge cases:
+    - **Duplicate dependencies**: If `"app": ["vpc", "vpc"]` is passed, counting raw list length
+      gives `in_degree = 2`, while iterating edges once only decrements it once—falsely reporting
+      a cycle! Always deduplicate dependencies with `set(deps)` before counting edges.
+    - **Empty resource graph**: `{}` has zero missing edges and zero cycles, so it should return `[]`.
+    - **External drift priority**: When a resource differs between `live` and `state` *and* also
+      differs from `desired`, report it as `external_drift` first so operators resolve unexpected
+      out-of-band changes before applying Git changes on top of them.
+- id: st12
+  type: predict
+  title: "Predict duplicate dependency in-degree"
+  code: |
+    deps = ["vpc", "vpc", "subnet"]
+    raw_len = len(deps)
+    unique_len = len(set(deps))
+    print(raw_len, unique_len)
+  choices:
+  - text: "3 3"
+    why: "set(deps) removes the duplicate vpc entry, leaving only two unique dependencies."
+  - text: "2 2"
+    why: "The raw list contains three elements before deduplication."
+  - text: "3 2"
+    why: "The list has 3 items, while the deduplicated set has 2 unique dependencies."
+  - text: "2 3"
+    why: "Sets never contain more elements than the list they were built from."
+  answer: 2
+- id: st13
+  type: fix
+  title: "Fix drift priority when live differs from both state and desired"
+  task: "classify_one must return \"external_drift\" whenever live != state, \"pending_apply\" when live == state and desired != state, and \"in_sync\" otherwise. Right now it checks desired before live."
+  starter: |
+    def classify_one(state, live, desired, key):
+        missing = object()
+        s = state.get(key, missing)
+        l = live.get(key, missing)
+        d = desired.get(key, missing)
+        if d != s:
+            return "pending_apply"
+        if l != s:
+            return "external_drift"
+        return "in_sync"
+  solution: |
+    def classify_one(state, live, desired, key):
+        missing = object()
+        s = state.get(key, missing)
+        l = live.get(key, missing)
+        d = desired.get(key, missing)
+        if l != s:
+            return "external_drift"
+        if d != s:
+            return "pending_apply"
+        return "in_sync"
+  tests: |
+    assert classify_one({"a": 1}, {"a": 2}, {"a": 3}, "a") == "external_drift"
+    assert classify_one({"a": 1}, {"a": 1}, {"a": 2}, "a") == "pending_apply"
+    assert classify_one({"a": 1}, {"a": 1}, {"a": 1}, "a") == "in_sync"
+    assert classify_one({"a": None}, {}, {}, "a") == "external_drift"
+  hint_levels:
+  - "Test the input `state={\"a\": 1}`, `live={\"a\": 2}`, `desired={\"a\": 3}` by hand."
+  - "Because `d != s` runs first, an out-of-band live change gets masked as `pending_apply`."
+  - "Swap the two `if` blocks so `if l != s: return \"external_drift\"` runs before `if d != s:`."
+  explanation: "External drift (`live != state`) takes precedence over planned changes (`desired != state`). Checking `live` against `state` first ensures operators never miss unexpected out-of-band changes."
+- id: st14
+  type: predict
+  title: "Trace an unmanaged live resource"
+  code: |
+    missing = object()
+    state = {}
+    live = {"bucket.tmp": "public"}
+    desired = {}
+    s, l, d = state.get("bucket.tmp", missing), live.get("bucket.tmp", missing), desired.get("bucket.tmp", missing)
+    if l != s:
+        print("external_drift")
+    elif d != s:
+        print("pending_apply")
+    else:
+        print("in_sync")
+  choices:
+  - text: "in_sync"
+    why: "bucket.tmp exists in live but not in state, so l != s is True."
+  - text: "pending_apply"
+    why: "The live-vs-state check runs first and detects the unmanaged resource immediately."
+  - text: "external_drift"
+    why: "state returns the missing sentinel while live returns public, so l != s triggers external_drift."
+  - text: "None"
+    why: "The if/elif/else statement always prints one of the three status strings."
+  answer: 2
+- id: st15
+  type: code
+  title: "Implement detect_iac_drift"
+  exercise: exercises/practice.py
+  function: detect_iac_drift
+  test_class: DetectIacDrift
+  hint_levels:
+  - "Create `missing = object()` inside the function and iterate over `sorted(set(state) | set(live) | set(desired))`."
+  - "Read `s = state.get(k, missing)`, `l = live.get(k, missing)`, and `d = desired.get(k, missing)` for each key."
+  - "Classify `l != s` as `external_drift`, `elif d != s` as `pending_apply`, and `else` as `in_sync`; return the dict of three lists."
+- id: st16
+  type: try
+  title: "Block a destructive replace action"
+  task: "Change action from \"update\" to \"replace\" so the guard blocks the plan and prints False."
+  starter: |
+    protected = {"db"}
+    item = {"address": "db.main", "type": "db", "action": "update"}
+    allowed = not (item["action"] in ("delete", "replace") and item["type"] in protected)
+    print(allowed)
+  check:
+    stdout_line: "False"
+- id: st17
+  type: predict
+  title: "Check allowed when blocked list is empty"
+  code: |
+    plan = [
+        {"address": "db.main", "type": "db", "action": "create"},
+        {"address": "cache.edge", "type": "redis", "action": "delete"},
+    ]
+    protected = {"db"}
+    blocked = [a["address"] for a in plan if a["action"] in ("delete", "replace") and a["type"] in protected]
+    print({"allowed": len(blocked) == 0, "blocked": blocked})
+  choices:
+  - text: "{'allowed': True, 'blocked': []}"
+    why: "Creating a db is allowed and redis is not protected, so blocked is empty and allowed is True."
+  - text: "{'allowed': False, 'blocked': ['cache.edge']}"
+    why: "redis is not in protected, so deleting cache.edge is not blocked."
+  - text: "{'allowed': False, 'blocked': ['db.main']}"
+    why: "create is a non-destructive action and is allowed even on protected types."
+  - text: "{'allowed': True, 'blocked': ['db.main']}"
+    why: "allowed is always True if and only if blocked is empty."
+  answer: 0
+- id: st18
+  type: code
+  title: "Implement evaluate_plan_guards"
+  exercise: exercises/practice.py
+  function: evaluate_plan_guards
+  test_class: EvaluatePlanGuards
+  hint_levels:
+  - "Convert `protected_types` into a `set` for fast membership checks."
+  - "Loop through `plan_actions` in input order and collect `address` whenever `action` is `\"delete\"` or `\"replace\"` and `type` is in the protected set."
+  - "Return `{\"allowed\": len(blocked) == 0, \"blocked\": blocked}` preserving the original input order."
+- id: st19
+  type: explain
+  title: "Explain three-way drift detection and policy guards"
+  prompt: "Write 2–4 sentences in English. Why do IaC tools compare state, live, and desired instead of only live and desired, and why do policy guards block replace in addition to delete?"
+  rubric:
+  - "Explain that comparing live with state identifies unexpected external changes made outside IaC."
+  - "Explain that comparing desired with state identifies planned changes waiting to be applied."
+  - "State that replace destroys and recreates the resource, carrying the same data-loss risk as delete."
+  model_answer: "Comparing live against state separates external drift (manual out-of-band changes) from pending applies (intended changes in desired that have not yet run). If you only compared live and desired, you would hide who changed what and risk silently overwriting an emergency fix. Policy guards block replace alongside delete because a replace action destroys the existing resource before creating a new one, which can cause downtime or permanent data loss on stateful resources."
+- id: st20
+  type: terminal
+  title: "Hands-on: Plan a VPC DAG, detect drift, and test policy guards"
+  guide: handson.md
+  check: "Verify that your terminal prints the apply order, drift buckets, policy guard result, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: IaC State Graphs, Drift, and GitOps"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

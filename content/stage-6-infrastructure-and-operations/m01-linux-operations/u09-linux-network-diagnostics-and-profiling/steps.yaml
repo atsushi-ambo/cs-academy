@@ -1,0 +1,352 @@
+unit: s6.m01.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Why counter deltas beat raw NIC totals"
+  body: |
+    Network counters reported by `ethtool -S` or `/sys/class/net/<if>/statistics/` are **cumulative**
+    since the interface booted or reset. Seeing `rx_dropped: 1420` alone does not tell you whether
+    packets are dropping *right now* or whether a single spike happened three weeks ago.
+
+    To catch active **packet drops**, take two snapshots (`before` and `after`) and subtract:
+    - A positive delta (`after - before > 0`) on keys ending in `dropped` or `errors` proves active loss.
+    - A zero delta means the counter stayed flat during the window.
+    - A **negative** delta (`after < before`) means the interface reset or counters rolled back—your
+      tool should raise `ValueError` instead of silently reporting nonsense.
+- id: st02
+  type: predict
+  title: "Spot active drops from two snapshots"
+  code: |
+    before = {"rx_packets": 100, "rx_dropped": 5, "tx_dropped": 2}
+    after = {"rx_packets": 250, "rx_dropped": 5, "tx_dropped": 9}
+    deltas = {
+        k: after.get(k, 0) - before.get(k, 0)
+        for k in set(before) | set(after)
+        if k.endswith(("dropped", "errors")) and after.get(k, 0) - before.get(k, 0) > 0
+    }
+    print(dict(sorted(deltas.items())))
+  choices:
+  - text: "{'rx_packets': 150, 'tx_dropped': 7}"
+    why: "`rx_packets` does not end with `dropped` or `errors`, so it is ignored."
+  - text: "{'rx_dropped': 0, 'tx_dropped': 7}"
+    why: "Only positive deltas (`> 0`) are included; `rx_dropped` did not change."
+  - text: "{'tx_dropped': 7}"
+    why: "Only `tx_dropped` both ends with `dropped`/`errors` and increased (`9 - 2 = 7`)."
+  - text: "{'tx_dropped': 9}"
+    why: "The delta is `after - before` (`9 - 2 = 7`), not the raw `after` value."
+  answer: 2
+- id: st03
+  type: try
+  title: "Include a new error counter in the after snapshot"
+  task: "Change `rx_crc_errors` in `after` from `0` to `3` so the output line is `delta=3`."
+  starter: |
+    before = {}
+    after = {"rx_crc_errors": 0}
+    print(f"delta={after.get('rx_crc_errors', 0) - before.get('rx_crc_errors', 0)}")
+  check:
+    stdout_line: "delta=3"
+- id: st04
+  type: read
+  title: "Reading Linux socket states and queues with ss"
+  body: |
+    The `ss` utility replaces legacy `netstat` by reading TCP state directly from the kernel.
+    Two numbers per socket often reveal bottlenecks immediately:
+    - **`Recv-Q`**: unread bytes queued for the application (or pending connections for `LISTEN`).
+      Sustained high `Recv-Q` points to a slow or blocked process.
+    - **`Send-Q`**: bytes queued for transmission or waiting on remote ACK. High `Send-Q` signals
+      network congestion or a slow peer.
+
+    State counts tell another story: many **`CLOSE-WAIT`** sockets usually mean your own app forgot
+    to close connections after the peer sent FIN; many **`TIME-WAIT`** sockets reflect rapid short-lived
+    connections waiting out the kernel cleanup window.
+- id: st05
+  type: predict
+  title: "Count socket states and congested queues"
+  code: |
+    sockets = [
+        {"state": "ESTAB", "recv_q": 0, "send_q": 128},
+        {"state": "ESTAB", "recv_q": 0, "send_q": 0},
+        {"state": "CLOSE-WAIT", "recv_q": 64, "send_q": 0},
+    ]
+    congested = sum(1 for s in sockets if s["recv_q"] > 0 or s["send_q"] > 0)
+    print(f"total={len(sockets)} congested={congested}")
+  choices:
+  - text: "total=3 congested=1"
+    why: "A socket is congested if `recv_q > 0` OR `send_q > 0`, so both socket 0 and socket 2 count."
+  - text: "total=3 congested=2"
+    why: "Socket 0 has `send_q=128` and socket 2 has `recv_q=64`; socket 1 has both queues at 0."
+  - text: "total=3 congested=3"
+    why: "Socket 1 has `recv_q=0` and `send_q=0`, so it is healthy."
+  - text: "total=2 congested=2"
+    why: "There are 3 socket entries in the list."
+  answer: 1
+- id: st06
+  type: parsons
+  title: "Order the socket state summarizer"
+  task: "Put the lines in order so the snippet counts socket states and prints `{'CLOSE-WAIT': 1, 'ESTAB': 1}`."
+  lines:
+  - "sockets = [{'state': 'ESTAB'}, {'state': 'CLOSE-WAIT'}]"
+  - "counts = {}"
+  - "for s in sockets:"
+  - "    st = s['state']"
+  - "    counts[st] = counts.get(st, 0) + 1"
+  - "print(dict(sorted(counts.items())))"
+  expected_stdout: |
+    {'CLOSE-WAIT': 1, 'ESTAB': 1}
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+- id: st07
+  type: fix
+  title: "Fix the NIC drop detector that ignores counter resets"
+  task: "Raise `ValueError` whenever any `dropped` or `errors` counter decreases between snapshots. Currently negative deltas are silently dropped."
+  starter: |
+    def check_drops(before_stats, after_stats):
+        positive = {}
+        for key in set(before_stats) | set(after_stats):
+            if key.endswith("dropped") or key.endswith("errors"):
+                delta = after_stats.get(key, 0) - before_stats.get(key, 0)
+                if delta > 0:
+                    positive[key] = delta
+        return {"has_drops": bool(positive), "deltas": dict(sorted(positive.items()))}
+  solution: |
+    def check_drops(before_stats, after_stats):
+        positive = {}
+        for key in set(before_stats) | set(after_stats):
+            if key.endswith("dropped") or key.endswith("errors"):
+                delta = after_stats.get(key, 0) - before_stats.get(key, 0)
+                if delta < 0:
+                    raise ValueError(f"Counter decreased for {key}: {delta}")
+                if delta > 0:
+                    positive[key] = delta
+        return {"has_drops": bool(positive), "deltas": dict(sorted(positive.items()))}
+  tests: |
+    assert check_drops({"rx_dropped": 2}, {"rx_dropped": 5}) == {"has_drops": True, "deltas": {"rx_dropped": 3}}
+    assert check_drops({"rx_dropped": 5}, {"rx_dropped": 5}) == {"has_drops": False, "deltas": {}}
+    try:
+        check_drops({"rx_dropped": 10}, {"rx_dropped": 3})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected ValueError on counter reset")
+  hint_levels:
+  - "Trace what happens when `before_stats={'rx_dropped': 10}` and `after_stats={'rx_dropped': 3}`."
+  - "`delta` becomes `-7`, so `if delta > 0:` is False and the reset passes silently."
+  - "Add `if delta < 0: raise ValueError(...)` right after computing `delta`."
+  explanation: "A decreasing NIC counter indicates a counter reset or wraparound. Checking `if delta < 0:` explicitly fails loudly instead of masking missing drops."
+- id: st08
+  type: read
+  title: "Reading folded stack samples for CPU profiling"
+  body: |
+    Sampling profilers capture call stacks periodically and write them in **folded stack** format—one
+    semicolon-separated line per sample:
+
+    ```text
+    main;handle_request;parse_json;decode_utf8
+    ```
+
+    The rightmost non-empty entry (`decode_utf8`) is the **leaf frame**: the function executing on-CPU
+    at the instant the sample fired. Sorting leaf frames by frequency shows where CPU time is burned
+    directly, and feeding folded stacks into a **flame graph** turns thousands of lines into a visual map
+    of both leaf hotspots and their callers.
+- id: st09
+  type: predict
+  title: "Extract the leaf frame from folded stacks"
+  code: |
+    samples = ["main;serve;parse", "main;serve;hash", "  ", "main;serve;parse;"]
+    leaves = []
+    for s in samples:
+        parts = [p.strip() for p in s.split(";") if p.strip()]
+        if parts:
+            leaves.append(parts[-1])
+    print(leaves)
+  choices:
+  - text: "['main', 'main', 'main']"
+    why: "`parts[-1]` grabs the rightmost (leaf) frame, not the root frame `parts[0]`."
+  - text: "['parse', 'hash', 'parse']"
+    why: "Empty entries from `'  '` and the trailing semicolon are filtered out, leaving `parse`, `hash`, `parse`."
+  - text: "['parse', 'hash', '', 'parse']"
+    why: "`if p.strip()` removes blank frames and `if parts:` skips completely empty samples."
+  - text: "['parse', 'hash', '']"
+    why: "The trailing `;` produces an empty string that is stripped out before picking `parts[-1]`."
+  answer: 1
+- id: st10
+  type: code
+  title: "Implement detect_nic_drops"
+  exercise: exercises/practice.py
+  function: detect_nic_drops
+  test_class: DetectNicDrops
+  hint_levels:
+  - "Take the union of keys with `set(before_stats) | set(after_stats)` and filter to keys ending in `'dropped'` or `'errors'`."
+  - "Compute `delta = after_stats.get(key, 0) - before_stats.get(key, 0)` and raise `ValueError` if `delta < 0`."
+  - "Keep only `delta > 0`, sort the dict by key, and return `{'has_drops': bool(positive), 'deltas': dict(sorted(positive.items()))}`."
+- id: st11
+  type: read
+  title: "Linking drops, queues, and CPU hotspots"
+  body: |
+    Real Linux incidents rarely live in a single metric. Connect the three signals into one workflow:
+    1. **`ethtool -S` deltas** rise on `rx_missed_errors` or `rx_dropped` -> packets are lost before or
+       at the **ring buffer**, often because **softirq** CPU processing cannot keep up.
+    2. **`ss -tinp`** shows rising `Recv-Q` or many `CLOSE-WAIT` sockets -> the kernel delivered data,
+       but user space is stalled or leaking descriptors.
+    3. **Folded CPU stacks** reveal the exact **leaf frame** keeping cores busy (compression, TLS,
+       regex, JSON decoding) so you fix the true bottleneck instead of guessing.
+- id: st12
+  type: predict
+  title: "Tie-break hot frames by count desc then name asc"
+  code: |
+    counts = {"zlib": 2, "json": 2, "crc": 4}
+    total = sum(counts.values())
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    print([(f, round(100.0 * c / total, 1)) for f, c in ranked[:2]])
+  choices:
+  - text: "[('crc', 50.0), ('zlib', 25.0)]"
+    why: "On a tie at count 2, `'json' < 'zlib'` alphabetically, so `'json'` comes before `'zlib'`."
+  - text: "[('crc', 50.0), ('json', 25.0)]"
+    why: "`-kv[1]` puts `crc` (4/8 = 50.0%) first; `kv[0]` breaks the tie between `json` and `zlib` alphabetically."
+  - text: "[('json', 25.0), ('zlib', 25.0)]"
+    why: "`-kv[1]` sorts descending by count, so `crc` (4) is first."
+  - text: "[('crc', 50.0), ('json', 25.0), ('zlib', 25.0)]"
+    why: "`ranked[:2]` keeps only the top 2 entries."
+  answer: 1
+- id: st13
+  type: fix
+  title: "Fix socket congestion check to inspect both queues"
+  task: "Count a socket as congested whenever `recv_q > 0` OR `send_q > 0`. Currently the check uses `and`, missing one-sided backlogs."
+  starter: |
+    def count_congested(sockets):
+        congested = 0
+        for s in sockets:
+            if s["recv_q"] > 0 and s["send_q"] > 0:
+                congested += 1
+        return congested
+  solution: |
+    def count_congested(sockets):
+        congested = 0
+        for s in sockets:
+            if s["recv_q"] > 0 or s["send_q"] > 0:
+                congested += 1
+        return congested
+  tests: |
+    assert count_congested([{"recv_q": 10, "send_q": 0}]) == 1
+    assert count_congested([{"recv_q": 0, "send_q": 50}]) == 1
+    assert count_congested([{"recv_q": 0, "send_q": 0}]) == 0
+  hint_levels:
+  - "Test what happens when a socket has `recv_q=10` and `send_q=0`."
+  - "With `and`, both queues must be non-zero at the same time, which misses typical receive-only or send-only stalls."
+  - "Change `and` to `or` in `if s['recv_q'] > 0 or s['send_q'] > 0:`."
+  explanation: "Receive backlogs (slow reader) and send backlogs (slow peer or congested link) usually occur independently. Using `or` flags either condition accurately."
+- id: st14
+  type: predict
+  title: "Handle non-zero deltas for keys missing from before_stats"
+  code: |
+    before = {"rx_dropped": 0}
+    after = {"rx_dropped": 0, "rx_fifo_errors": 4}
+    key = "rx_fifo_errors"
+    delta = after.get(key, 0) - before.get(key, 0)
+    print(f"{key}:{delta}")
+  choices:
+  - text: "rx_fifo_errors:0"
+    why: "`after.get(key, 0)` returns 4 and `before.get(key, 0)` returns 0, so the difference is 4."
+  - text: "rx_fifo_errors:-4"
+    why: "The formula subtracts `before` from `after`, not the reverse."
+  - text: "rx_fifo_errors:4"
+    why: "Using `.get(key, 0)` treats a counter absent from `before` as starting at 0, yielding `4 - 0 = 4`."
+  - text: "KeyError"
+    why: "`.get(key, 0)` avoids `KeyError` when a key appears in only one snapshot."
+  answer: 2
+- id: st15
+  type: code
+  title: "Implement summarize_socket_states"
+  exercise: exercises/practice.py
+  function: summarize_socket_states
+  test_class: SummarizeSocketStates
+  hint_levels:
+  - "Initialize `counts = {}` and `congested = 0`, then iterate through each socket dictionary."
+  - "Update `counts[state] = counts.get(state, 0) + 1` and increment `congested` when `sock['recv_q'] > 0 or sock['send_q'] > 0`."
+  - "Return `{'counts': dict(sorted(counts.items())), 'congested': congested}`."
+- id: st16
+  type: try
+  title: "Guard top_k before slicing hot frames"
+  task: "Change `top_k` from `0` to `2` so the output line is `valid:2`."
+  starter: |
+    top_k = 0
+    print(f"valid:{top_k}" if top_k >= 1 else "invalid")
+  check:
+    stdout_line: "valid:2"
+- id: st17
+  type: predict
+  title: "Skip empty samples when computing percentages"
+  code: |
+    samples = ["main;a", "", "main;b", "   ;  "]
+    counts = {}
+    total = 0
+    for s in samples:
+        frames = [p.strip() for p in s.split(";") if p.strip()]
+        if not frames:
+            continue
+        counts[frames[-1]] = counts.get(frames[-1], 0) + 1
+        total += 1
+    print(total, round(100.0 * counts["a"] / total, 1))
+  choices:
+  - text: "4 25.0"
+    why: "Empty samples are skipped before incrementing `total`, so `total` is 2, not 4."
+  - text: "2 50.0"
+    why: "Only `'main;a'` and `'main;b'` contribute, so `a` accounts for 1 of 2 samples (50.0%)."
+  - text: "2 100.0"
+    why: "There are two valid samples (`a` and `b`), so `a` is 50.0%."
+  - text: "3 33.3"
+    why: "`'   ;  '` splits into whitespace-only items that are all discarded."
+  answer: 1
+- id: st18
+  type: code
+  title: "Implement find_hot_frames"
+  exercise: exercises/practice.py
+  function: find_hot_frames
+  test_class: FindHotFrames
+  hint_levels:
+  - "Raise `ValueError` immediately if `top_k < 1`."
+  - "Split each sample on `';'`, drop blank segments, skip empty samples, and count the rightmost frame (`frames[-1]`) while tracking `total`."
+  - "If `total == 0`, return `[]`; otherwise sort by `(-count, frame)` and return `[(frame, round(100.0 * count / total, 1)) for frame, count in ranked[:top_k]]`."
+- id: st19
+  type: explain
+  title: "Explain triage from NIC drops to CPU flame graphs"
+  prompt: "Write 2–4 sentences in English. Why should you compare two `ethtool -S` snapshots instead of inspecting one total, and how do `ss` queue depths and folded CPU stacks complement NIC drop counters during an incident?"
+  rubric:
+  - "Explain that NIC counters are cumulative, so positive deltas show active drops during the window."
+  - "Explain that `Recv-Q`/`Send-Q` and socket states like `CLOSE-WAIT` distinguish kernel/network issues from slow or leaking applications."
+  - "Explain that leaf frames in folded CPU stacks pinpoint which function is consuming CPU time."
+  model_answer: "NIC counters from `ethtool -S` are cumulative since boot, so only a positive delta between two snapshots confirms that packets are dropping right now. Checking `ss` socket states and `Recv-Q`/`Send-Q` depths shows whether packets are stalling because user space is slow to read, leaking `CLOSE-WAIT` sockets, or facing remote congestion. Finally, counting leaf frames in folded CPU stack samples points straight to the on-CPU function driving the bottleneck."
+- id: st20
+  type: terminal
+  title: "Hands-on: Analyze NIC deltas, socket queues, and folded stacks"
+  guide: handson.md
+  check: "Verify that your terminal prints NIC drop deltas, socket state summaries, and top hot frames, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: Linux Network & Performance Diagnostics"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

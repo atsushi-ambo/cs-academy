@@ -189,6 +189,7 @@ stages:
           - {id: s2.m06.u13, title: "String matching (Rolling hash and KMP)"}
           - {id: s2.m06.u14, title: "Negative-Weight Shortest Paths: Bellman-Ford and Floyd-Warshall (MIT 6.006)"}
           - {id: s2.m06.u15, title: "Range Queries at Scale: Fenwick Trees and Segment Trees (Princeton COS 226 / MIT 6.046)"}
+          - {id: s2.m06.u16, title: "Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut (MIT 6.046)"}
       - id: s2.m07
         title: Dynamic Programming
         units:
@@ -222,6 +223,7 @@ stages:
           - {id: s3.m01.u04, title: "JavaScript in the browser: DOM and fetch"}
           - {id: s3.m01.u05, title: "JSON, browser storage, and single-page apps"}
           - {id: s3.m01.u06, title: "TypeScript types, unions, and generics"}
+          - {id: s3.m01.u07, title: "Modern Frontend Architecture: Component State, Virtual DOM Diffing, and Reactivity"}
       - id: s3.m02
         title: SQL and Relational Databases
         units:
@@ -249,6 +251,7 @@ stages:
           - {id: s3.m03.u07, title: "Data access layer: DAO and ORM, and when to use each"}
           - {id: s3.m03.u08, title: "Background jobs: sending email and cron schedules"}
           - {id: s3.m03.u09, title: "API architecture: REST, gRPC, GraphQL, gateways, and pagination", read: [Mastering API Architecture (C)]}
+          - {id: s3.m03.u10, title: "Real-Time APIs: WebSockets, Server-Sent Events (SSE), and Backpressure"}
       - id: s3.m04
         title: Web Security
         units:
@@ -378,6 +381,7 @@ stages:
           - {id: s6.m01.u06, title: "Moving files safely: scp and SFTP"}
           - {id: s6.m01.u07, title: "Caching servers: memcached and Redis"}
           - {id: s6.m01.u08, title: "Systems performance methodologies: USE, RED, and tail latency", read: [Systems Performance (C)]}
+          - {id: s6.m01.u09, title: "Linux Network & Performance Diagnostics: Sockets, ethtool Drops, and Profiling"}
       - id: s6.m02
         title: Containers
         units:
@@ -404,6 +408,8 @@ stages:
           - {id: s6.m04.u02, title: "Infrastructure as code: the idea", read: [Ansible Up and Running (C)]}
           - {id: s6.m04.u03, title: "Monitoring, metrics, and alerts"}
           - {id: s6.m04.u04, title: "Incident drill: find and fix a broken deployment"}
+          - {id: s6.m04.u05, title: "Infrastructure as Code & GitOps: DAG Planning, Drift Detection, and Policy Guards"}
+          - {id: s6.m04.u06, title: "Observability Engineering: OpenTelemetry Traces, SLI/SLOs, and Error Budgets"}
       - id: s6.m05
         title: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
         units:
@@ -492,6 +498,8 @@ stages:
           - {id: s7.m04.u20, title: "AI-assisted engineering and coding agent harnesses"}
           - {id: s7.m04.u21, title: "Classical AI Search: A* Pathfinding and Minimax Alpha-Beta (Berkeley CS 188 / CS50 AI)"}
           - {id: s7.m04.u22, title: "Statistical ML from Scratch: Naive Bayes and Gradient Descent (Stanford CS229 / CS50 AI)"}
+          - {id: s7.m04.u23, title: "Distributed LLM Training: Data, Tensor, Pipeline Parallelism, and ZeRO Memory Math"}
+          - {id: s7.m04.u24, title: "LLM Inference Serving Systems: Continuous Batching, PagedAttention, and Disaggregated Prefill"}
       - id: s7.capstone
         title: Capstone
         units:

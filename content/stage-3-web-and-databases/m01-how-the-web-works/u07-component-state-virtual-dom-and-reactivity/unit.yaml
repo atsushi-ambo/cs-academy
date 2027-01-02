@@ -1,0 +1,59 @@
+id: s3.m01.u07
+title: "Modern Frontend Architecture: Component State, Virtual DOM Diffing, and Reactivity"
+stage: 3
+module: "How the Web Works"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s3.m01.u04
+objectives:
+- "Explain why frameworks keep component state in memory and diff a Virtual DOM tree to minimize costly real DOM mutations."
+- "Implement `diff_vdom(old_node, new_node)` to produce CREATE, REMOVE, REPLACE, UPDATE, and NONE patches."
+- "Reconcile keyed lists in order to identify added, removed, and reused items without losing component state."
+- "Compute deterministic, glitch-free topological update orders over reactive dependency graphs using Kahn's algorithm and `heapq`."
+- "Detect and reject cyclic dependencies in reactive graphs with `ValueError` while ignoring unreachable cycles."
+skills:
+- web.frontend.architecture
+- algorithms.graphs
+- data-structures.trees
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "React Documentation: Preserving and Resetting State"
+  url: https://react.dev/learn/preserving-and-resetting-state
+- kind: official_doc
+  title: "MDN Web Docs: Document Object Model (DOM)"
+  url: https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model
+vocab:
+- en: virtual dom
+  ja: "メモリ上に保持する軽量なUIツリー表現（仮想DOM）"
+- en: reconciliation
+  ja: "新旧のUIツリーを比較して実DOMへの変更点を特定する調整処理（リコンシリエーション）"
+- en: diffing
+  ja: "変更前後のノードや属性の差分を抽出する処理（差分検出）"
+- en: patch
+  ja: "実DOMに適用するCREATE・REMOVE・REPLACE・UPDATEなどの最小変更命令（パッチ）"
+- en: component state
+  ja: "UIコンポーネントが保持し、更新のたびに再描画のきっかけとなる状態データ（コンポーネント状態）"
+- en: keyed list
+  ja: "各要素に一意なキーを割り当てて順序変更や再利用を追跡するリスト（キー付きリスト）"
+- en: dom mutation
+  ja: "ブラウザ上の実DOMノードの生成・削除・属性変更などの操作（DOM操作）"
+- en: reactive graph
+  ja: "値の変化が依存する計算ノードへ伝播する有向非巡回グラフ（リアクティブグラフ）"
+- en: signal
+  ja: "直接変更されることで下流の再計算を引き起こす元データ（シグナル）"
+- en: computed value
+  ja: "他のシグナルや計算値から自動的に導出される派生値（算出値）"
+- en: glitch-free update
+  ja: "中間状態の不整合な値を観測させずに各ノードを一度だけ更新する仕組み（グリッチなし更新）"
+- en: topological order
+  ja: "すべての依存元が依存先より先に現れるグラフの並び順（トポロジカル順序）"
