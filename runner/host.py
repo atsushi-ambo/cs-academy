@@ -11,11 +11,12 @@ from uuid import uuid4
 
 from app.content import SOURCE_LIMIT, STDIN_LIMIT, load_catalog
 
-from .sandbox import START, TESTS_PASSED, TIMED_OUT
+from .sandbox import RESULTS_MARKER, START, TESTS_PASSED, TIMED_OUT
 
 IMAGE = "cs-academy-runner:p0"
 WALL_TIMEOUT = 10
 OUTPUT_LIMIT = 16 * 1024
+JSON_OUTPUT_LIMIT = 256 * 1024
 
 
 def command(name):
@@ -33,10 +34,11 @@ def unavailable(message):
     return {"status": "unavailable", "stdout": "", "stderr": message, "truncated": False}
 
 
-def collect(process, data, deadline):
+def collect(process, data, deadline, stdout_limit=OUTPUT_LIMIT):
     output = {"stdout": bytearray(), "stderr": bytearray()}
     truncated = False
     pending = memoryview(data)
+    limits = {"stdout": stdout_limit, "stderr": OUTPUT_LIMIT}
     with selectors.DefaultSelector() as selector:
         for name in ("stdin", "stdout", "stderr"):
             stream = getattr(process, name)
@@ -66,7 +68,7 @@ def collect(process, data, deadline):
                 except BlockingIOError:
                     continue
                 if chunk:
-                    room = OUTPUT_LIMIT - len(output[name])
+                    room = limits[name] - len(output[name])
                     truncated |= len(chunk) > room
                     output[name].extend(chunk[:room])
                 else:
@@ -101,9 +103,32 @@ def cleanup(name, environment):
         pass
 
 
+def strip_test_results(stderr_after):
+    idx = stderr_after.rfind(RESULTS_MARKER)
+    if idx < 0:
+        return stderr_after, None
+    line_start = idx - 1 if idx > 0 and stderr_after[idx - 1] == "\n" else idx
+    raw_json = stderr_after[idx + len(RESULTS_MARKER):].strip()
+    tail_nl = raw_json.find("\n")
+    after_marker = ""
+    if tail_nl >= 0:
+        after_marker = raw_json[tail_nl:]
+        raw_json = raw_json[:tail_nl].strip()
+    try:
+        parsed = json.loads(raw_json)
+    except ValueError:
+        return stderr_after, None
+    if not isinstance(parsed, list):
+        return stderr_after, None
+    cleaned = stderr_after[:line_start] + after_marker
+    return cleaned, parsed
+
+
 def run_container(payload, environment):
     name = f"cs-academy-{uuid4().hex}"
-    deadline = time.monotonic() + WALL_TIMEOUT
+    started = time.monotonic()
+    deadline = started + WALL_TIMEOUT
+    stdout_limit = JSON_OUTPUT_LIMIT if payload.get("mode") in ("trace", "sql") else OUTPUT_LIMIT
     try:
         process = subprocess.Popen(command(name), env=environment, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -115,6 +140,7 @@ def run_container(payload, environment):
         try:
             output, truncated, timed_out = collect(
                 process, json.dumps(payload, ensure_ascii=False).encode("utf-8"), deadline,
+                stdout_limit=stdout_limit,
             )
         except OSError:
             return unavailable("Docker I/O failed. Check that the Docker engine is ready.")
@@ -124,6 +150,7 @@ def run_container(payload, environment):
                     process.kill()
                 cleanup(name, environment)
 
+    elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
     stdout = output["stdout"].decode("utf-8", "replace")
     stderr = output["stderr"].decode("utf-8", "replace")
     startup, marker, stderr_after = stderr.partition(START + "\n")
@@ -132,13 +159,22 @@ def run_container(payload, environment):
             return unavailable("Runner image is missing. Run make runner-image.")
         return unavailable("Docker did not start the runner. Check the engine and make runner-image.")
 
+    clean_after, test_cases = strip_test_results(stderr_after)
     if timed_out or process.returncode == TIMED_OUT:
         status = "timeout"
     else:
         success = TESTS_PASSED if payload.get("test_body") else 0
         status = "passed" if process.returncode == success else "failed"
-    return {"status": status, "stdout": stdout, "stderr": startup + stderr_after,
-            "truncated": truncated}
+    result = {
+        "status": status,
+        "stdout": stdout,
+        "stderr": startup + clean_after,
+        "truncated": truncated,
+        "elapsed_ms": elapsed_ms,
+    }
+    if test_cases is not None:
+        result["test_cases"] = test_cases
+    return result
 
 
 def with_setup(source, setup):
@@ -203,6 +239,68 @@ def execute_inline(source, test_body=None, stdin=None):
     return run_payload({"source": source, "stdin": raw_stdin})
 
 
+def execute_trace(source, stdin=""):
+    if not isinstance(source, str) or len(source.encode("utf-8")) > SOURCE_LIMIT:
+        raise ValueError("Invalid source")
+    raw_stdin = "" if stdin is None else stdin
+    if not isinstance(raw_stdin, str) or len(raw_stdin.encode("utf-8")) > STDIN_LIMIT:
+        raise ValueError("Invalid stdin")
+    res = run_payload({"mode": "trace", "source": source, "stdin": raw_stdin})
+    if res["status"] in ("unavailable", "timeout"):
+        return {
+            "status": res["status"], "steps": [], "truncated": False,
+            "stdout": "", "error": res.get("stderr") or "Trace failed.",
+            "elapsed_ms": res.get("elapsed_ms", 0),
+        }
+    try:
+        parsed = json.loads(res["stdout"])
+    except ValueError:
+        return {
+            "status": "failed", "steps": [], "truncated": res.get("truncated", False),
+            "stdout": "", "error": (res.get("stderr") or "Trace output was invalid.")[:400],
+            "elapsed_ms": res.get("elapsed_ms", 0),
+        }
+    return {
+        "status": "passed",
+        "steps": parsed.get("steps", []),
+        "truncated": bool(parsed.get("truncated")),
+        "stdout": parsed.get("stdout", ""),
+        "error": parsed.get("error"),
+        "elapsed_ms": res.get("elapsed_ms", 0),
+    }
+
+
+def execute_sql(sql_source, setup_sql="", explain=False):
+    if not isinstance(sql_source, str) or len(sql_source.encode("utf-8")) > SOURCE_LIMIT:
+        raise ValueError("Invalid SQL")
+    if not isinstance(setup_sql, str) or len(setup_sql.encode("utf-8")) > 4 * SOURCE_LIMIT:
+        raise ValueError("Invalid SQL setup")
+    res = run_payload({
+        "mode": "sql", "sql": sql_source, "setup_sql": setup_sql, "explain": bool(explain),
+    })
+    if res["status"] in ("unavailable", "timeout"):
+        return {
+            "status": res["status"], "results": [],
+            "error": res.get("stderr") or "SQL execution failed.",
+            "elapsed_ms": res.get("elapsed_ms", 0),
+        }
+    try:
+        parsed = json.loads(res["stdout"])
+    except ValueError:
+        return {
+            "status": "failed", "results": [],
+            "error": (res.get("stderr") or "SQL output was invalid.")[:400],
+            "elapsed_ms": res.get("elapsed_ms", 0),
+        }
+    ok = bool(parsed.get("ok"))
+    return {
+        "status": "passed" if ok else "failed",
+        "results": parsed.get("results", []),
+        "error": parsed.get("error"),
+        "elapsed_ms": res.get("elapsed_ms", 0),
+    }
+
+
 def payload_for(problem, source, stdin=None):
     tests = stdin is None
     if tests and not problem.test_body:
@@ -236,6 +334,28 @@ def main():
     request = json.loads(sys.stdin.buffer.read(6 * (SOURCE_LIMIT + STDIN_LIMIT) + 1024))
     if not isinstance(request, dict):
         raise ValueError("Invalid runner request")
+    if request.get("trace") is True:
+        if set(request) not in ({"trace", "source"}, {"trace", "source", "stdin"}):
+            raise ValueError("Invalid trace runner request")
+        result = execute_trace(request["source"], stdin=request.get("stdin", ""))
+        print(json.dumps(result, ensure_ascii=True))
+        return
+    if request.get("sql") is True:
+        allowed = (
+            {"sql", "sql_source"},
+            {"sql", "sql_source", "setup_sql"},
+            {"sql", "sql_source", "explain"},
+            {"sql", "sql_source", "setup_sql", "explain"},
+        )
+        if set(request) not in allowed:
+            raise ValueError("Invalid sql runner request")
+        result = execute_sql(
+            request["sql_source"],
+            setup_sql=request.get("setup_sql", ""),
+            explain=bool(request.get("explain", False)),
+        )
+        print(json.dumps(result, ensure_ascii=True))
+        return
     if request.get("inline") is True:
         allowed = ({"inline", "source"}, {"inline", "source", "test_body"}, {"inline", "source", "stdin"})
         if set(request) not in allowed:

@@ -4,16 +4,30 @@ function element(tag, value) {
   return node;
 }
 
-function inline(node, text) {
-  const token = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+export function inline(node, text) {
+  const token = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let end = 0;
-  for (const match of text.matchAll(token)) {
+  for (const match of (text ?? "").matchAll(token)) {
     node.append(document.createTextNode(text.slice(end, match.index)));
-    const [, code, strong, emphasis] = match;
-    node.append(element(code ? "code" : strong ? "strong" : "em", code ?? strong ?? emphasis));
+    const [, code, strong, emphasis, label, url] = match;
+    if (code !== undefined) {
+      node.append(element("code", code));
+    } else if (strong !== undefined) {
+      node.append(element("strong", strong));
+    } else if (emphasis !== undefined) {
+      node.append(element("em", emphasis));
+    } else if (label !== undefined && url !== undefined && /^https?:\/\//i.test(url)) {
+      const a = element("a", label);
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      node.append(a);
+    } else {
+      node.append(document.createTextNode(match[0]));
+    }
     end = match.index + match[0].length;
   }
-  node.append(document.createTextNode(text.slice(end)));
+  node.append(document.createTextNode((text ?? "").slice(end)));
   return node;
 }
 
@@ -24,7 +38,7 @@ function cells(line) {
 export function markdown(source) {
   const root = element("div");
   root.className = "markdown";
-  const lines = source.split(/\r?\n/);
+  const lines = (source ?? "").split(/\r?\n/);
   const startsBlock = /^(?:```|#{1,6} |[-*] |\d+\. |> |\|)/;
   while (lines.length) {
     const line = lines.shift();
@@ -72,7 +86,21 @@ export function markdown(source) {
       continue;
     }
     if (line.startsWith("> ")) {
-      root.append(inline(element("blockquote"), line.slice(2)));
+      const quoteLines = [line.slice(2)];
+      while ((lines[0] ?? "").startsWith("> ")) quoteLines.push(lines.shift().slice(2));
+      const callout = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*(.*)$/.exec(quoteLines[0]);
+      const bq = element("blockquote");
+      if (callout) {
+        const kind = callout[1].toLowerCase();
+        bq.className = `callout callout-${kind === "important" ? "note" : kind === "caution" ? "warning" : kind}`;
+        const labels = {note: "📝 NOTE", tip: "💡 TIP", warning: "⚠️ WARNING", important: "📌 IMPORTANT", caution: "🛑 CAUTION"};
+        bq.append(element("strong", labels[kind] ?? kind));
+        const rest = [callout[2], ...quoteLines.slice(1)].filter(Boolean).join(" ");
+        if (rest) bq.append(inline(element("p"), rest));
+      } else {
+        inline(bq, quoteLines.join(" "));
+      }
+      root.append(bq);
       continue;
     }
     const paragraph = [line];

@@ -56,8 +56,17 @@ async function boot(responses) {
   });
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
   const markdown = await readFile(new URL("../web/markdown.js", import.meta.url), "utf8");
+  const lab = await readFile(new URL("../web/lab.js", import.meta.url), "utf8");
   const app = new vm.SourceTextModule(source + "\nexport {load};", {context});
-  await app.link(() => new vm.SourceTextModule(markdown, {context}));
+  const modules = {
+    "/markdown.js": new vm.SourceTextModule(markdown, {context}),
+    "/lab.js": new vm.SourceTextModule(lab, {context}),
+  };
+  await app.link((specifier) => {
+    const mod = modules[specifier];
+    assert.ok(mod, `Unexpected module import: ${specifier}`);
+    return mod;
+  });
   await app.evaluate();
   return {main, session, load: app.namespace.load};
 }
@@ -591,7 +600,7 @@ test("Play opens slide modal, Reference toggles slides, and Solution shows diff"
   assert.ok(main.all("span").some((s) => s.textContent === "スライド 1 / 3"));
   const nextSlide = main.all("button").find((b) => b.textContent === "次へ →");
   nextSlide.events.click();
-  assert.ok(main.all("h2").some((h) => h.textContent === "Indexing"));
+  assert.ok(main.all("h2").some((h) => (h.textContent + h.all("#text").map((t) => t.textContent).join("")) === "Indexing"));
 
   const openSol = main.all("button").find((b) => b.textContent === "模範解答を開く");
   await openSol.events.click();
@@ -605,4 +614,199 @@ test("Play opens slide modal, Reference toggles slides, and Solution shows diff"
   assert.ok(toggleBtn);
   toggleBtn.events.click();
   assert.ok(main.all("span").some((s) => s.textContent === "スライド 1 / 3"));
+});
+
+test("Play renders structured test cases, try comparison, trace viewer, and submitted code diff", async () => {
+  const tryStep = {
+    id: uid + "/st02", type: "try", title: "Try", starter: "print(3)",
+    check: {stdout_line: "4"},
+  };
+  const codeStep = {
+    id: uid + "/st14", type: "code", title: "Last", starter: "def f(x):\n    pass\n",
+    tests: true, can_open_solution: true,
+  };
+  const doneStep = {
+    ...codeStep, complete: true, submitted_source: "def f(x):\n    return x[-1] # mine\n",
+  };
+  let phase = "try";
+  const {main, load} = await boot((method, path) => {
+    if (path === "/api/today") return summary;
+    if (path.startsWith("/api/play?") && method === "GET") {
+      const step = phase === "try" ? tryStep : phase === "code" ? codeStep : doneStep;
+      return {unit: "Lists", index: 1, total: 1, completed_steps: [], step, resources: {vocab: []}};
+    }
+    if (path === "/api/lab/trace" && method === "POST") {
+      return {
+        status: "passed", elapsed_ms: 85, truncated: false, stdout: "3\n", error: null,
+        steps: [
+          {
+            line: 1, event: "line", func: "<module>", stdout: "3\n", error: null,
+            stack: [{func: "<module>", line: 1, vars: [
+              {name: "a", type: "list", value: "[1, 2]", id: 1},
+              {name: "b", type: "list", value: "[1, 2]", id: 1},
+            ]}],
+          },
+        ],
+      };
+    }
+    if (path === "/api/play" && method === "POST") {
+      if (phase === "try") return {status: "passed", stdout: "3\n", stderr: "", truncated: false, complete: false, elapsed_ms: 40};
+      if (phase === "code") {
+        return {
+          status: "failed", stdout: "", stderr: "trace details", truncated: false, complete: false,
+          failures: 1, can_open_solution: true, elapsed_ms: 120,
+          test_cases: [
+            {name: "test_basic", status: "passed", message: ""},
+            {name: "test_empty", status: "failed", message: "AssertionError: [] != None"},
+          ],
+        };
+      }
+      return {solution: "def f(x):\n    return x[-1]\n", explanation: "Model"};
+    }
+    return {};
+  });
+
+  await load("play", uid);
+  await main.all("button").find((b) => b.textContent === "▶ Run").events.click();
+  assert.ok(main.all("span").some((s) => s.textContent.includes("期待される出力条件")));
+  assert.ok(main.all("code").some((c) => c.textContent.includes("行が完全一致: 4")));
+
+  await main.all("button").find((b) => b.textContent === "🔍 Trace").events.click();
+  assert.ok(main.all("strong").some((s) => s.textContent.includes("Python ステップ実行ビジュアライザ")));
+  assert.ok(main.all("span").some((s) => s.textContent.includes("🔗 #1 (alias)")));
+
+  phase = "code";
+  await load("play", uid);
+  await main.all("button").find((b) => b.textContent === "✓ Run tests").events.click();
+  assert.ok(main.all("p").some((p) => p.textContent === "テストケース結果: 1 / 2 合格"));
+  assert.ok(main.all("span").some((s) => s.textContent.includes("AssertionError: [] != None")));
+  assert.ok(main.all("span").some((s) => s.textContent === "⏱ 120 ms"));
+
+  phase = "done";
+  await load("play", uid);
+  assert.ok(main.all("p").some((p) => p.textContent === "あなたの合格コード"));
+  assert.ok(main.all("code").some((c) => c.textContent.includes("# mine")));
+  await main.all("button").find((b) => b.textContent === "模範解答を開く").events.click();
+  main.all("button").find((b) => b.textContent.includes("差分 (Diff)")).events.click();
+  assert.ok(main.all("div").some((d) => d.textContent.includes("-     return x[-1] # mine")));
+});
+
+test("Reference shows objectives, estimated time, references, and formatted slide headings", async () => {
+  const {main, load} = await boot((_, path) => {
+    if (path.startsWith("/api/reference")) {
+      return {
+        title: "Lists",
+        estimated_minutes: 90,
+        skills: ["python.lists.basic"],
+        objectives: ["Explain indexes"],
+        references: [{kind: "official_doc", title: "Python Lists Docs", url: "https://docs.python.org/3/tutorial/"}],
+        lesson: "# Overview\nIntro\n\n## Using `enumerate` and `zip`\nLoop cleanly",
+        vocab: [], supplements: [], drills: [],
+      };
+    }
+    return {};
+  });
+  await load("reference", uid);
+  assert.ok(main.all("span").some((s) => s.textContent.includes("約90分")));
+  assert.ok(main.all("li").some((li) => li.textContent === "Explain indexes"));
+  const refsTab = main.all("button").find((b) => b.textContent.includes("公式資料・練習 (1)"));
+  assert.ok(refsTab);
+  const slideBtn = main.all("button").find((b) => b.textContent.includes("スライド表示"));
+  slideBtn.events.click();
+  main.all("button").find((b) => b.textContent === "次へ →").events.click();
+  assert.ok(main.all("code").some((c) => c.textContent === "enumerate"));
+  refsTab.events.click();
+  assert.ok(main.all("a").some((a) => a.href === "https://docs.python.org/3/tutorial/"));
+});
+
+test("Today renders career tracks, mastery KPIs, and weak spots", async () => {
+  const data = {
+    ...summary,
+    mastery: {
+      completed_steps: 10, total_steps: 100, completed_minutes: 120, total_minutes: 600,
+      predict_accuracy: 80, predict_attempts: 5,
+      code_pass_rate: 60, code_attempts: 5,
+      review_retention: 90, review_attempts: 10,
+    },
+    tracks: [{id: "python-pro", title: "Python 実務マスター", subtitle: "Basics to CLI", completed: 2, total: 10, percent: 20, next_unit_id: uid}],
+    weak_spots: [{unit_id: uid, unit_title: "Lists", stage: 1, failures: 2, wrong_answers: 1, reason: "テスト失敗 2回 · 四択/復習ミス 1回"}],
+  };
+  const {main, load} = await boot((_, path) => path === "/api/today" ? data : {});
+  await load("today");
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("キャリアトラック")));
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("学習分析 & 苦手克服")));
+  assert.ok(main.all("strong").some((s) => s.textContent === "80%"));
+  assert.ok(main.all("span").some((s) => s.textContent.includes("テスト失敗 2回")));
+});
+
+test("Lab renders Python Playground, SQL Lab tables/quest grading, and CS Visualizers", async () => {
+  const {main, load} = await boot((method, path) => {
+    if (path === "/api/lab") {
+      return {
+        python_presets: [{id: "aliasing", title: "Aliasing", source: "a = [1]\nb = a\n"}],
+        datasets: [{
+          id: "ecommerce", title: "E-Commerce", description: "Orders",
+          tables: [{name: "users", columns: ["id", "name"]}],
+          starter_sql: "SELECT name FROM users;",
+        }],
+        quests: [{
+          id: "q1", dataset: "ecommerce", title: "Q1 Users", difficulty: "basic",
+          prompt: "List names", hint: "SELECT name", solution_sql: "SELECT name FROM users;",
+          expected_columns: ["name"],
+        }],
+      };
+    }
+    if (path === "/api/lab/sql" && method === "POST") {
+      return {
+        status: "passed", elapsed_ms: 95, quest_passed: true, quest_feedback: "✓ クエストクリア！",
+        results: [{columns: ["name"], rows: [["Aoi"]], rowcount: -1, truncated: false, plan: []}],
+      };
+    }
+    return {};
+  });
+  await load("lab");
+  assert.ok(main.all("h1").some((h) => h.textContent.includes("インタラクティブ CS ラボ")));
+  main.all("button").find((b) => b.textContent.includes("SQLite SQL ラボ")).events.click();
+  const qSel = main.all("select").find((s) => s.children.some((o) => o.value === "q1"));
+  qSel.value = "q1";
+  qSel.events.change();
+  await main.all("button").find((b) => b.textContent.includes("SQL 実行 (Docker)")).events.click();
+  assert.ok(main.all("strong").some((s) => s.textContent.includes("クエストクリア")));
+  assert.ok(main.all("td").some((td) => td.textContent === "Aoi"));
+
+  main.all("button").find((b) => b.textContent.includes("CS ビジュアライザ")).events.click();
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("二分探索")));
+  main.all("button").find((b) => b.textContent.includes("ハッシュ表")).events.click();
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("ハッシュテーブル")));
+});
+
+test("Review runs mistake drill mode and coding/system-design mock interview simulator", async () => {
+  const calls = [];
+  const {main, load} = await boot((method, path) => {
+    calls.push(`${method} ${path}`);
+    if (path === "/api/reviews") return {due: [], retries: []};
+    if (path.startsWith("/api/mock?")) {
+      return {questions: []};
+    }
+    if (path.startsWith("/api/mock/interview?kind=coding")) {
+      return {
+        kind: "coding", time_limit_minutes: 30,
+        problems: [{id: uid + "/st14", unit_id: uid, unit_title: "Lists", stage: 1, title: "Last", task: "Return last", starter: "def f(x):\n    pass\n"}],
+      };
+    }
+    if (path === "/api/mock/run" && method === "POST") {
+      return {complete: true, execution: {status: "passed", stdout: "", stderr: "", elapsed_ms: 88, test_cases: [{name: "test_ok", status: "passed", message: ""}]}};
+    }
+    return {};
+  });
+  await load("review");
+  main.all("select")[1].value = "mistakes";
+  await main.all("button").find((b) => b.textContent === "5問スタート").events.click();
+  assert.ok(calls.some((c) => c.includes("mode=mistakes")));
+  assert.ok(main.all("p").some((p) => p.textContent.includes("まだ間違えた問題はありません")));
+
+  await main.all("button").find((b) => b.textContent === "模擬面接を開始").events.click();
+  assert.ok(main.all("h3").some((h) => h.textContent.includes("Q1. Last")));
+  await main.all("button").find((b) => b.textContent === "✓ Docker でテスト").events.click();
+  assert.ok(main.all("strong").some((s) => s.textContent.includes("test_ok")));
 });

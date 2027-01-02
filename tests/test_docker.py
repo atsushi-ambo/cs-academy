@@ -3,7 +3,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 from unittest import SkipTest
 
-from app.execution import run_inline, run_problem
+from app.execution import run_inline, run_problem, run_sql, run_trace
+from app.lab import SQL_DATASETS, SQL_QUESTS, grade_sql_quest
 from runner.host import IMAGE, OUTPUT_LIMIT, docker_endpoint, run_container
 
 from .content_runs import (
@@ -222,3 +223,42 @@ else:
         self.assertEqual(failed["status"], "failed", failed)
         net = run_inline("import socket\nsocket.create_connection(('192.0.2.1', 80), timeout=1)\n", stdin="")
         self.assertEqual(net["status"], "failed", net)
+
+    def test_trace_and_sql_sandbox_in_docker(self):
+        # Structured test_cases + elapsed_ms from Docker run_problem
+        key = f"{LISTS}/st14"
+        accepted = run_problem(key, SOLUTIONS)
+        self.assertEqual(accepted["status"], "passed")
+        self.assertIsInstance(accepted.get("elapsed_ms"), int)
+        self.assertTrue(accepted.get("test_cases"))
+        self.assertTrue(all(tc["status"] == "passed" for tc in accepted["test_cases"]))
+        self.assertNotIn("CS_ACADEMY_TEST_RESULTS", accepted["stderr"])
+
+        rejected = run_problem(key, self.store.catalog.problems[key].starter)
+        self.assertEqual(rejected["status"], "failed")
+        self.assertTrue(any(tc["status"] in ("failed", "error") for tc in rejected["test_cases"]))
+
+        # Trace mode in Docker: aliasing + network isolation + step cap
+        traced = run_trace("a = [1, 2]\nb = a\nb.append(3)\nprint(a)\n")
+        self.assertEqual(traced["status"], "passed", traced)
+        self.assertEqual(traced["stdout"], "[1, 2, 3]\n")
+        last_vars = {v["name"]: v for v in traced["steps"][-1]["stack"][0]["vars"]}
+        self.assertEqual(last_vars["a"]["id"], last_vars["b"]["id"])
+
+        net_trace = run_trace("import socket\nsocket.create_connection(('192.0.2.1', 80), timeout=1)\n")
+        self.assertEqual(net_trace["status"], "passed")
+        self.assertIsNotNone(net_trace["error"])
+
+        capped = run_trace("x = 0\nfor i in range(250):\n    x += i\n")
+        self.assertTrue(capped["truncated"])
+        self.assertEqual(len(capped["steps"]), 160)
+
+        # SQL mode in Docker: all 3 datasets + EXPLAIN + all 8 quests pass!
+        for quest in SQL_QUESTS:
+            with self.subTest(sql_quest=quest["id"]):
+                ds = SQL_DATASETS[quest["dataset"]]
+                res = run_sql(quest["solution_sql"], setup_sql=ds["setup_sql"], explain=True)
+                self.assertEqual(res["status"], "passed", res)
+                self.assertTrue(res["results"][0]["plan"])
+                ok, msg = grade_sql_quest(quest, res["results"])
+                self.assertTrue(ok, msg)

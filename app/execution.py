@@ -32,3 +32,13 @@ def run_inline(source, test_body=None, stdin=None):
     elif stdin is not None:
         request["stdin"] = stdin
     return _run_host(request)
+
+
+def run_trace(source, stdin=""):
+    return _run_host({"trace": True, "source": source, "stdin": stdin})
+
+
+def run_sql(sql_source, setup_sql="", explain=False):
+    return _run_host({
+        "sql": True, "sql_source": sql_source, "setup_sql": setup_sql, "explain": bool(explain),
+    })

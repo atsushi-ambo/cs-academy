@@ -398,3 +398,90 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertTrue(all(s["stage"] == 2 for s in slides_s2["slides"]))
         self.assertEqual(self.api.request("/api/slides?q=x&stage=99")[0], 400)
         self.assertEqual(self.api.request("/api/slides", method="POST", body={})[0], 405)
+
+    def test_submissions_metadata_analytics_interviews_and_lab(self):
+        # Reference metadata exposed from unit.yaml
+        ref = self.api.get(f"/api/reference?unit={LISTS}")
+        self.assertGreater(ref["estimated_minutes"], 0)
+        self.assertTrue(ref["objectives"])
+        self.assertTrue(ref["skills"])
+        self.assertTrue(ref["references"])
+        self.assertTrue(all(r["url"].startswith(("https://", "http://")) for r in ref["references"]))
+
+        # Passing submission persisted and restored via backup
+        self.learning.trace_runner = lambda src, stdin="": {
+            "status": "passed", "steps": [{"line": 1, "event": "line", "func": "<module>", "stack": [], "stdout": "", "error": None}],
+            "truncated": False, "stdout": "", "error": None, "elapsed_ms": 12,
+        }
+        self.learning.sql_runner = lambda sql, setup_sql="", explain=False: {
+            "status": "passed", "elapsed_ms": 18, "error": None,
+            "results": [{"sql": sql, "columns": ["name"], "rows": [["Ken"]], "rowcount": -1, "truncated": False, "plan": []}],
+        }
+        self.learning.inline_runner = lambda src, test_body=None, stdin=None: result("passed", stdout="hi\n")
+
+        self.api.post("/api/play", {"unit": LISTS, "action": "unlock"})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st01", "action": "continue"})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st02", "action": "run", "source": "print(4)", "stdin": ""})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st03", "action": "continue"})
+        wrong = (self.store.catalog.steps[f"{LISTS}/st04"]["answer"] + 1) % 4
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st04", "action": "answer", "choice": wrong})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st05", "action": "answer",
+                                    "choice": self.store.catalog.steps[f"{LISTS}/st05"]["answer"]})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st06", "action": "continue"})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st07", "action": "order", "order": [2, 1, 0]})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st08", "action": "continue"})
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st09", "action": "answer",
+                                    "choice": self.store.catalog.steps[f"{LISTS}/st09"]["answer"]})
+        fix_src = "def add_server(servers, name):\n    servers.append(name)\n    return servers  # saved\n"
+        self.api.post("/api/play", {"unit": LISTS, "step": f"{LISTS}/st10", "action": "tests", "source": fix_src})
+        reopened = self.api.get(f"/api/play?unit={LISTS}&step={LISTS}/st10")["step"]
+        self.assertEqual(reopened["submitted_source"], fix_src)
+
+        snap = self.api.post("/api/backup", {})["backup"]
+        self.assertIsNotNone(self.api.post("/api/restore", {"backup": snap, "confirm": True})["saved_previous"])
+        self.assertEqual(self.api.get(f"/api/play?unit={LISTS}&step={LISTS}/st10")["step"]["submitted_source"], fix_src)
+
+        # Analytics & Today mastery/tracks/weak_spots
+        analytics = self.api.get("/api/analytics")
+        today = self.api.get("/api/today")
+        self.assertEqual(analytics["mastery"]["predict_accuracy"], 67)
+        self.assertEqual(today["mastery"]["code_pass_rate"], 100)
+        self.assertEqual(len(today["tracks"]), 4)
+        self.assertTrue(any(w["unit_id"] == LISTS for w in today["weak_spots"]))
+
+        # Mistake drill picks st04
+        mistakes = self.api.get("/api/mock?stage=all&count=5&mode=mistakes")
+        self.assertEqual([q["id"] for q in mistakes["questions"]], [f"{LISTS}/st04"])
+        self.assertEqual(self.api.request("/api/mock?mode=invalid")[0], 400)
+
+        # Mock interview endpoints & non-mutating mock/run
+        coding = self.api.get("/api/mock/interview?kind=coding&stage=1")
+        self.assertEqual(coding["time_limit_minutes"], 30)
+        self.assertTrue(coding["problems"])
+        sd = self.api.get("/api/mock/interview?kind=system_design")
+        self.assertEqual(sd["time_limit_minutes"], 45)
+        self.assertEqual(len(sd["scenarios"]), 6)
+        exp = self.api.get("/api/mock/interview?kind=explain&stage=1")
+        self.assertTrue(exp["prompts"])
+        mock_pid = coding["problems"][0]["id"]
+        with self.store.transaction() as db:
+            before_prog = db.execute("SELECT COUNT(*) FROM step_progress").fetchone()[0]
+        mrun = self.api.post("/api/mock/run", {"problem_id": mock_pid, "action": "tests", "source": "def x(): return 1"})
+        self.assertTrue(mrun["complete"])
+        with self.store.transaction() as db:
+            after_prog = db.execute("SELECT COUNT(*) FROM step_progress").fetchone()[0]
+        self.assertEqual(before_prog, after_prog)
+
+        # Lab endpoints & validation
+        lab = self.api.get("/api/lab")
+        self.assertEqual(len(lab["datasets"]), 3)
+        self.assertEqual(len(lab["quests"]), 8)
+        self.assertEqual(len(lab["python_presets"]), 6)
+        self.assertEqual(self.api.post("/api/lab/python", {"source": "print('hi')"})["execution"]["stdout"], "hi\n")
+        self.assertEqual(self.api.post("/api/lab/trace", {"source": "x = 1"})["status"], "passed")
+        sql_res = self.api.post("/api/lab/sql", {
+            "dataset": "ecommerce", "sql": "SELECT name FROM users;", "quest_id": "ec-no-orders",
+        })
+        self.assertTrue(sql_res["quest_passed"])
+        self.assertEqual(self.api.request("/api/lab/sql", method="POST", body={"dataset": "nope", "sql": "SELECT 1"})[0], 400)
+        self.assertEqual(self.api.request("/api/lab/sql")[0], 405)
