@@ -221,7 +221,12 @@ function buildPythonLab(presets, deps) {
   stdinDrawer.append(node("summary", "標準入力（任意）"), stdin);
 
   const msg = status();
-  const outBox = node("div");
+  const outBox = node("div", undefined, "lab-output-col");
+  outBox.append(node(
+    "p",
+    "「▶ Run」または「🔍 ステップ実行 (Trace)」を押すと、ここに実行結果・変数・コールスタックが表示されます（⌘Enter: Run / ⌘⇧Enter: Trace）。",
+    "meta lab-placeholder",
+  ));
   const headActions = node("div", undefined, "ide-head-actions");
   const runBtn = button("▶ Run", () => act(runBtn, msg, async () => {
     msg.textContent = "Docker で実行中…";
@@ -242,7 +247,11 @@ function buildPythonLab(presets, deps) {
     const found = presets.find((p) => p.id === presetSel.value);
     source.value = found ? found.source : "";
     syncLines();
-    outBox.replaceChildren();
+    outBox.replaceChildren(node(
+      "p",
+      "「▶ Run」または「🔍 ステップ実行 (Trace)」を押すと、ここに実行結果・変数・コールスタックが表示されます。",
+      "meta lab-placeholder",
+    ));
   });
   source.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -252,7 +261,11 @@ function buildPythonLab(presets, deps) {
     }
   });
   topBar.append(node("span", "サンプル:", "meta"), presetSel);
-  wrap.append(topBar, msg, edBox, stdinDrawer, outBox);
+  const split = node("div", undefined, "lab-split");
+  const editorCol = node("div", undefined, "lab-editor-col");
+  editorCol.append(edBox, stdinDrawer);
+  split.append(editorCol, outBox);
+  wrap.append(topBar, msg, split);
   return wrap;
 }
 
@@ -389,7 +402,13 @@ function buildSqlLab(datasets, quests, deps) {
   renderSchema();
   populateQuests();
   renderQuest();
-  wrap.append(bar, schemaBox, questBox, msg, edBox, outBox);
+  const sqlSplit = node("div", undefined, "lab-sql-split");
+  const leftMeta = node("div", undefined, "lab-schema-col");
+  leftMeta.append(schemaBox, questBox);
+  const rightQuery = node("div", undefined, "lab-query-col");
+  rightQuery.append(msg, edBox, outBox);
+  sqlSplit.append(leftMeta, rightQuery);
+  wrap.append(bar, sqlSplit);
   return wrap;
 }
 

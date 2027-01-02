@@ -210,8 +210,13 @@ async function act(control, message, callback) {
 }
 
 async function today(view) {
+  view._macWide = true;
   const data = await hud();
   const unit = data.unit;
+  const gridRoot = node("div", undefined, "today-grid");
+  const mainCol = node("div", undefined, "today-main");
+  const sideCol = node("div", undefined, "today-side");
+
   const panel = card(unit?.title ?? "学習パス", "Today");
   if (unit) {
     const percent = Math.round(100 * unit.completed / unit.total);
@@ -240,6 +245,7 @@ async function today(view) {
   }
   const arena = link("Review Arena を開く", "review", "button secondary");
   stats.append(arena);
+  mainCol.append(panel, stats);
 
   const quests = node("section", undefined, "card compact");
   quests.append(node("h2", "Daily quest"));
@@ -269,28 +275,6 @@ async function today(view) {
   compact.addEventListener("change", draw);
   draw();
   quests.append(label, list);
-  view.append(panel, stats, quests);
-
-  if (Array.isArray(data.calendar) && data.calendar.length) {
-    const cal = node("section", undefined, "card compact");
-    const activeDays = data.calendar.filter((day) => day.xp > 0).length;
-    const recentWeek = data.calendar.slice(-7).filter((day) => day.xp > 0).length;
-    const head = node("div", undefined, "calendar-legend");
-    head.append(
-      node("h2", "学習カレンダー（直近35日）"),
-      node("span", `今週 ${recentWeek} 日 · 合計 ${activeDays} 日学習`, "meta"),
-    );
-    const grid = node("div", undefined, "calendar-grid");
-    grid.setAttribute("aria-label", `直近35日の学習記録: ${activeDays}日学習`);
-    for (const day of data.calendar) {
-      const cell = node("span", "", "calendar-cell");
-      cell.setAttribute("data-level", String(day.level));
-      cell.setAttribute("title", `${day.date}: ${day.xp} XP`);
-      grid.append(cell);
-    }
-    cal.append(head, grid);
-    view.append(cal);
-  }
 
   if (Array.isArray(data.week_days) && data.week_days.length) {
     const levelCard = node("section", undefined, "card compact");
@@ -328,7 +312,30 @@ async function today(view) {
     });
     goalRow.append(goalLabel, goalSelect);
     levelCard.append(lvHead, lvBar, strip, goalRow);
-    view.append(levelCard);
+    sideCol.append(levelCard);
+  }
+
+  sideCol.append(quests);
+
+  if (Array.isArray(data.calendar) && data.calendar.length) {
+    const cal = node("section", undefined, "card compact");
+    const activeDays = data.calendar.filter((day) => day.xp > 0).length;
+    const recentWeek = data.calendar.slice(-7).filter((day) => day.xp > 0).length;
+    const head = node("div", undefined, "calendar-legend");
+    head.append(
+      node("h2", "学習カレンダー（直近35日）"),
+      node("span", `今週 ${recentWeek} 日 · 合計 ${activeDays} 日学習`, "meta"),
+    );
+    const grid = node("div", undefined, "calendar-grid");
+    grid.setAttribute("aria-label", `直近35日の学習記録: ${activeDays}日学習`);
+    for (const day of data.calendar) {
+      const cell = node("span", "", "calendar-cell");
+      cell.setAttribute("data-level", String(day.level));
+      cell.setAttribute("title", `${day.date}: ${day.xp} XP`);
+      grid.append(cell);
+    }
+    cal.append(head, grid);
+    sideCol.append(cal);
   }
 
   if (Array.isArray(data.in_progress) && data.in_progress.length) {
@@ -348,7 +355,7 @@ async function today(view) {
       ipList.append(row);
     }
     ipCard.append(ipList);
-    view.append(ipCard);
+    mainCol.append(ipCard);
   }
 
   if (Array.isArray(data.bookmarks) && data.bookmarks.length) {
@@ -366,7 +373,7 @@ async function today(view) {
       grid.append(btn);
     }
     bm.append(grid);
-    view.append(bm);
+    sideCol.append(bm);
   }
 
   if (Array.isArray(data.stage_progress) && data.stage_progress.length) {
@@ -392,7 +399,7 @@ async function today(view) {
       sgrid.append(row);
     }
     prog.append(sgrid);
-    view.append(prog);
+    mainCol.append(prog);
   }
 
   if (Array.isArray(data.tracks) && data.tracks.length) {
@@ -412,7 +419,7 @@ async function today(view) {
       tGrid.append(row);
     }
     tCard.append(tGrid);
-    view.append(tCard);
+    mainCol.append(tCard);
   }
 
   if (data.mastery || (Array.isArray(data.weak_spots) && data.weak_spots.length)) {
@@ -452,7 +459,7 @@ async function today(view) {
       }
       mCard.append(wList);
     }
-    view.append(mCard);
+    sideCol.append(mCard);
   }
 
   const explore = node("section", undefined, "card compact");
@@ -477,13 +484,18 @@ async function today(view) {
   const links = node("div", undefined, "track-actions");
   links.append(
     link("🔤 英単語トレーニング", "vocab", "button secondary"),
+    link("🧪 CS ラボ (Python/SQL)", "lab", "button secondary"),
     link("📚 全 273 ユニットを見る", "path", "button secondary"),
   );
   explore.append(grid, links);
-  view.append(explore);
+  mainCol.append(explore);
+
+  gridRoot.append(mainCol, sideCol);
+  view.append(gridRoot);
 }
 
 async function path(view) {
+  view._macWide = true;
   const {stages} = await api("path");
   const panel = card("Path");
   const labels = {outline: "目次のみ", draft: "下書き", published: "公開済み", completed: "修了"};
@@ -1044,7 +1056,7 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   fields.append(editorBox, stdinDrawer);
   right.append(
     fields,
-    node("span", step.tests ? "⌘/Ctrl+Enter: Run · Shift: Tests" : "⌘/Ctrl+Enter: Run", "shortcut-hint"),
+    node("span", step.tests ? "⌘Enter: Run · ⌘⇧Enter: Tests · ⌥S: スライド · ⌘K: 検索" : "⌘Enter: Run · ⌥S: スライド · ⌘K: 検索", "shortcut-hint"),
     resultBox,
   );
   split.append(left, right);
@@ -1579,12 +1591,18 @@ function boss(panel, step, send, message, resume) {
 }
 
 async function review(view) {
+  view._macWide = true;
   let queue = await api("reviews");
+  const layout = node("div", undefined, "review-grid");
+  const leftCol = node("div", undefined, "review-col");
+  const rightCol = node("div", undefined, "review-col");
   const round = card("Review Arena");
   const progress = node("p", "", "meta");
   const questionBox = node("div");
   round.append(progress, questionBox);
-  view.append(round);
+  leftCol.append(round);
+  layout.append(leftCol, rightCol);
+  view.append(layout);
   let combo = 0;
   let answered = 0;
   const start = Date.now();
@@ -1682,7 +1700,7 @@ async function review(view) {
   }));
   mockControls.append(mockStage, mockMode, startMockBtn);
   mockCard.append(mockControls, mockMsg, mockBody);
-  view.append(mockCard);
+  rightCol.append(mockCard);
 
   // Timed Mock Interview Simulator
   const intCard = card("🎯 模擬面接シミュレーター", "Mock Interview");
@@ -1716,7 +1734,7 @@ async function review(view) {
     renderMockInterview(intBody, data);
   }));
   intCard.append(intTabs, startIntBtn, intMsg, intBody);
-  view.append(intCard);
+  rightCol.append(intCard);
 }
 
 function renderMockInterview(container, data) {
@@ -2358,6 +2376,7 @@ function buildPlayAiDrawer(uid, unitTitle, getContext) {
 }
 
 async function reference(view, uid) {
+  view._macWide = true;
   const data = await api(`reference?unit=${encodeURIComponent(uid)}`);
   const panel = card(data.title, "Study Guide");
   if (data.estimated_minutes || (Array.isArray(data.skills) && data.skills.length)) {
@@ -2602,6 +2621,7 @@ async function reference(view, uid) {
 }
 
 async function vocab(view) {
+  view._macWide = true;
   const data = vocabCache ?? (vocabCache = await api("vocab"));
   const panel = card("技術英単語トレーニング", "Vocab Trainer");
   panel.append(node("p", `全 ${data.terms.length} 語の技術英語をフラッシュカード・4択クイズ・一覧で練習できます。`, "meta"));
@@ -2732,6 +2752,7 @@ async function vocab(view) {
 }
 
 async function ai(view) {
+  view._macWide = true;
   const [st, library] = await Promise.all([api("ai/status"), api("ai/library")]);
   const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
   panel.append(node(
@@ -2923,12 +2944,14 @@ async function load(page, uid, selectedStep, open = false) {
   try {
     await pages[selected](view, uid, selectedStep, open);
     main.classList?.toggle("ide-wide", Boolean(view._wide));
+    main.classList?.toggle("mac-wide", Boolean(view._macWide && !view._wide));
     main.replaceChildren(view);
   } catch (error) {
     const err = status();
     err.textContent = error.message;
     view.replaceChildren(err);
     main.classList?.remove("ide-wide");
+    main.classList?.remove("mac-wide");
     main.replaceChildren(view);
   } finally {
     main.classList?.remove("is-loading");
