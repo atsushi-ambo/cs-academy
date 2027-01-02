@@ -171,6 +171,22 @@ class ContentTest(unittest.TestCase):
         offenders = [title for title in titles if forbidden.search(title)]
         self.assertEqual(offenders, [])
 
+    def test_career_tracks_have_valid_groups_units_and_links(self):
+        catalog = load_catalog()
+        track_ids = [track["id"] for track in CAREER_TRACKS]
+        self.assertEqual(len(track_ids), len(set(track_ids)))
+        valid_groups = {"foundation_path", "specialist", "interview"}
+        for track in CAREER_TRACKS:
+            with self.subTest(track=track["id"]):
+                self.assertIn(track.get("group"), valid_groups)
+                self.assertTrue(track.get("badge"))
+                self.assertTrue(track.get("prereq_note"))
+                next_id = track.get("next_track_id")
+                if next_id is not None:
+                    self.assertIn(next_id, track_ids)
+                for uid in track["units"]:
+                    self.assertIn(uid, catalog.play)
+
     def test_all_sql_quests_pass_with_authored_solutions(self):
         for quest in SQL_QUESTS:
             with self.subTest(quest=quest["id"]):

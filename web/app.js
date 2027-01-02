@@ -391,20 +391,76 @@ async function today(view) {
   if (Array.isArray(data.tracks) && data.tracks.length) {
     const tCard = node("section", undefined, "card compact");
     tCard.append(
-      node("h2", "🗺 学習コース一覧（初級 → 上級・専門）"),
-      node("p", "完全未経験からの入門コースから、Python・アルゴリズム・Web・OS・システム設計・CS 深掘り・GPU/Kubernetes 運用まで目的に合わせて学べます。", "meta"),
+      node("h2", "🗺 学習コース一覧（基礎から順を追う ／ 独立・専門 ／ 面接・試験対策）"),
+      node("p", "基礎を順を追って固めるステップアップ型、GPU・K8s・AI など単体で学べる独立専門コース、コーディング／システムデザイン面接対策の 3 軸から目的に合わせて選べます。", "meta"),
     );
-    const tGrid = node("div", undefined, "track-roadmap-grid");
-    for (const tr of data.tracks) {
-      const row = node("div", undefined, "track-roadmap");
-      const rHead = node("div", undefined, "progress-row-head");
-      const info = node("div");
-      info.append(node("strong", tr.title), node("span", ` · ${tr.completed}/${tr.total} (${tr.percent}%)`, "meta"));
-      rHead.append(info, ...(tr.next_unit_id ? [link("続きから学ぶ", `play/${tr.next_unit_id}`, "button button-sm secondary")] : []));
-      row.append(rHead, node("p", tr.subtitle, "meta"), meter(tr.completed, Math.max(1, tr.total), tr.title));
-      tGrid.append(row);
+    const groupDefs = [
+      ["foundation_path", "🛤 基礎から順を追う（ステップアップ型）", "迷ったらここから。STEP 1 → 5 の順に基礎から大規模設計まで積み上げます。"],
+      ["specialist", "🧭 独立・専門分野（単体で今すぐOK）", "GPU・Kubernetes・AI/LLM・CS 内部構造など、順番を待たず目的の分野から始められます。"],
+      ["interview", "🎯 面接・試験対策（実戦仕上げ）", "コーディング試験やシステムデザイン面接で頻出の型を短期間で集中演習します。"],
+    ];
+    let activeTrackGroup = "all";
+    const filterTabs = node("div", undefined, "course-filter-tabs");
+    filterTabs.setAttribute("role", "group");
+    filterTabs.setAttribute("aria-label", "コース種別で絞り込む");
+    const groupSlot = node("div", undefined, "track-groups-slot");
+    const filterDefs = [
+      ["all", `すべて (${data.tracks.length})`],
+      ...groupDefs.map(([gid, label]) => {
+        const cnt = data.tracks.filter((t) => (t.group ?? "specialist") === gid).length;
+        return [gid, `${label.split("（")[0]} (${cnt})`];
+      }),
+    ];
+    const filterBtns = filterDefs.map(([gid, text]) => {
+      const btn = button(text, () => {
+        activeTrackGroup = gid;
+        for (const [k, el] of filterBtns) el.setAttribute("aria-pressed", k === activeTrackGroup ? "true" : "false");
+        renderTrackGroups();
+      }, "filter-btn");
+      btn.setAttribute("aria-pressed", gid === activeTrackGroup ? "true" : "false");
+      filterTabs.append(btn);
+      return [gid, btn];
+    });
+    function renderTrackGroups() {
+      const sections = [];
+      for (const [gid, gTitle, gDesc] of groupDefs) {
+        if (activeTrackGroup !== "all" && activeTrackGroup !== gid) continue;
+        const items = data.tracks.filter((t) => (t.group ?? "specialist") === gid);
+        if (!items.length) continue;
+        const grp = node("div", undefined, "track-group");
+        const gHead = node("div", undefined, "track-group-head");
+        gHead.append(node("h3", gTitle), node("span", gDesc, "meta"));
+        const tGrid = node("div", undefined, "track-roadmap-grid");
+        for (const tr of items) {
+          const row = node("div", undefined, `track-roadmap track-group-${gid}`);
+          const rHead = node("div", undefined, "progress-row-head");
+          const info = node("div", undefined, "track-title-wrap");
+          if (tr.badge) info.append(node("span", tr.badge, `track-badge badge-${gid}`));
+          info.append(node("strong", tr.title), node("span", ` · ${tr.completed}/${tr.total} (${tr.percent}%)`, "meta"));
+          rHead.append(info, ...(tr.next_unit_id ? [link("学ぶ", `play/${tr.next_unit_id}`, "button button-sm secondary")] : []));
+          row.append(rHead, node("p", tr.subtitle, "meta"));
+          if (tr.prereq_note) row.append(node("p", tr.prereq_note, "track-prereq"));
+          row.append(meter(tr.completed, Math.max(1, tr.total), tr.title));
+          if (tr.next_track_title && tr.next_track_id) {
+            const nextTrackObj = data.tracks.find((x) => x.id === tr.next_track_id);
+            const nextRow = node("div", undefined, "track-next-row");
+            nextRow.append(node("span", "次のコース → ", "meta"));
+            if (nextTrackObj?.next_unit_id) {
+              nextRow.append(link(tr.next_track_title, `play/${nextTrackObj.next_unit_id}`, "track-next-link"));
+            } else {
+              nextRow.append(node("span", tr.next_track_title, "meta"));
+            }
+            row.append(nextRow);
+          }
+          tGrid.append(row);
+        }
+        grp.append(gHead, tGrid);
+        sections.push(grp);
+      }
+      groupSlot.replaceChildren(...sections);
     }
-    tCard.append(tGrid);
+    renderTrackGroups();
+    tCard.append(filterTabs, groupSlot);
     mainCol.append(tCard);
   }
 

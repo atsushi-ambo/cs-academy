@@ -2023,3 +2023,92 @@ th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; fon
 }
 .play-content-slot { display: grid; gap: 14px; min-width: 0; }
 
+/* Grouped Program & Course Architecture */
+.course-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.track-groups-slot {
+  display: grid;
+  gap: 18px;
+  margin-top: 8px;
+}
+.track-group {
+  display: grid;
+  gap: 10px;
+}
+.track-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.track-group-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+.track-roadmap .progress-row-head {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.track-roadmap .progress-row-head .button { flex-shrink: 0; white-space: nowrap; }
+.track-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.track-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 700 0.7rem / 1.2 var(--font-mono);
+  letter-spacing: 0.02em;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.track-badge.badge-foundation_path {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.track-badge.badge-specialist {
+  color: #8ad3ff;
+  border-color: rgba(138, 211, 255, 0.55);
+}
+:root[data-theme="light"] .track-badge.badge-specialist {
+  color: #0d6e99;
+  border-color: rgba(13, 110, 153, 0.55);
+}
+.track-badge.badge-interview {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.track-prereq {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.track-next-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  padding-top: 2px;
+}
+.track-next-link {
+  font-weight: 600;
+  text-decoration: none;
+}
+.track-next-link:hover { text-decoration: underline; }
+

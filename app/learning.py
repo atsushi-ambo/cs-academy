@@ -563,14 +563,22 @@ class Learning:
                 "wrong_answers": counts["wrong"],
                 "reason": " · ".join(reasons),
             })
+        tracks_by_id = {track["id"]: track for track in CAREER_TRACKS}
         tracks = []
         for track in CAREER_TRACKS:
             valid = [u for u in track["units"] if u in units]
             done_count = sum(1 for u in valid if units[u]["status"] == "completed")
             next_uid = next((u for u in valid if units[u]["status"] != "completed"),
                             valid[0] if valid else None)
+            next_tid = track.get("next_track_id")
+            next_track = tracks_by_id.get(next_tid) if next_tid else None
             tracks.append({
                 "id": track["id"],
+                "group": track.get("group", "specialist"),
+                "badge": track.get("badge", ""),
+                "prereq_note": track.get("prereq_note", ""),
+                "next_track_id": next_tid,
+                "next_track_title": next_track["title"] if next_track else None,
                 "title": track["title"],
                 "subtitle": track["subtitle"],
                 "completed": done_count,
