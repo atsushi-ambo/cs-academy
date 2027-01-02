@@ -1,0 +1,59 @@
+id: s3.m02.u11
+title: "Database Storage Internals: Slotted Pages and Buffer Pool Eviction (CMU 15-445)"
+stage: 3
+module: "SQL and Relational Databases"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s3.m02.u04
+objectives:
+- Explain how a slotted page organizes a header, slot array, and variable-length tuple data inside a fixed-size disk page.
+- Calculate usable space, slot overhead, and remaining free bytes when packing variable-length records sequentially into pages.
+- Trace CLOCK (second-chance) frame scanning and reference bit clearing on both buffer hits and eviction misses.
+- Compare LRU-K backward k-distance against plain LRU to explain how sequential scans avoid evicting hot index pages.
+- Implement `simulate_clock_replacer`, `pack_slotted_page`, and `lru_k_evict` with self-contained Python and boundary checks.
+skills:
+- databases.storage-internals
+- databases.buffer-pool
+- python.algorithms
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "CMU 15-445/645: Database Systems"
+  url: https://15445.courses.cs.cmu.edu/
+- kind: official_doc
+  title: "Python collections — Container datatypes"
+  url: https://docs.python.org/3/library/collections.html
+vocab:
+- en: slotted page
+  ja: ヘッダー・スロット配列・実データ領域で可変長レコードを管理する固定長ページ（スロットページ）
+- en: page header
+  ja: ページ先頭に置かれ、スロット数や空き領域の位置などを記録する管理領域（ページヘッダー）
+- en: slot array
+  ja: 各レコードの開始オフセットと長さを保持するポインタ配列（スロット配列）
+- en: tuple
+  ja: リレーショナルデータベースの1行分のデータ（タプル）
+- en: free space
+  ja: スロット配列の末尾とデータ領域の先頭の間に残っている未使用バイト数（空き領域）
+- en: buffer pool
+  ja: ディスク上のページをメモリ上のフレームに保持して読み書きを高速化する領域（バッファプール）
+- en: frame
+  ja: バッファプール内で1ページ分を格納する固定サイズのメモリ枠（フレーム）
+- en: page fault
+  ja: 要求されたページがバッファプールに存在せずディスクから読み込む必要がある状態（ページフォルト）
+- en: reference bit
+  ja: 最近アクセスされたことを示す1ビットの使用フラグ（参照ビット）
+- en: clock hand
+  ja: CLOCK置換アルゴリズムでフレームを巡回しながら走査する現在位置ポインタ（クロック針）
+- en: backward k-distance
+  ja: 現在時刻と過去k回目のアクセス時刻との差（後方k距離）
+- en: sequential flooding
+  ja: 全件走査のページ群が頻繁に使うページをキャッシュから追い出してしまう現象（シーケンシャルフラッディング）

@@ -1,0 +1,59 @@
+id: s7.m04.u21
+title: "Classical AI Search: A* Pathfinding and Minimax Alpha-Beta (Berkeley CS 188 / CS50 AI)"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+  - s2.m06.u04
+objectives:
+  - Model 2D grid pathfinding with 4-neighbor moves and evaluate f(n) = g(n) + h(n) using an admissible, consistent Manhattan heuristic.
+  - Implement A* search with a priority queue, best-cost tracking, and parent reconstruction to return a shortest path or an empty list when unreachable.
+  - Compute optimal adversarial game values with Minimax on nested game trees from both maximizing and minimizing perspectives.
+  - Apply left-to-right Alpha-Beta pruning to skip provably irrelevant subtrees without changing the optimal root value.
+  - Measure how pruning and heuristic guidance reduce explored states and leaf evaluations compared to uninformed or unpruned search.
+skills:
+  - ai.heuristic-search
+  - ai.adversarial-search
+  - algorithms.priority-queue
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: course_overview
+    title: "UC Berkeley CS 188: Introduction to Artificial Intelligence"
+    url: https://inst.eecs.berkeley.edu/~cs188/
+  - kind: course_overview
+    title: "Harvard CS50's Introduction to Artificial Intelligence with Python"
+    url: https://cs50.harvard.edu/ai/
+vocab:
+  - en: state space
+    ja: 問題で到達し得るすべての状態と遷移の集合（状態空間）
+  - en: path cost
+    ja: 開始状態から現在状態までに累積した移動コスト g(n)（経路コスト）
+  - en: heuristic function
+    ja: ゴールまでの残りコストを見積もる評価関数 h(n)（ヒューリスティック関数）
+  - en: admissible heuristic
+    ja: 真の最短残りコストを決して過大評価しないヒューリスティック（許容的ヒューリスティック）
+  - en: consistent heuristic
+    ja: 各遷移で三角不等式を満たし再展開を不要にする性質（一貫性ヒューリスティック）
+  - en: manhattan distance
+    ja: 格子上で縦と横の差の絶対値を足した距離（マンハッタン距離）
+  - en: priority queue
+    ja: 最も小さい優先度の要素を先に取り出すデータ構造（優先度付きキュー）
+  - en: minimax
+    ja: 相手も最善手を指す前提で自分の最善値を選ぶ探索法（ミニマックス法）
+  - en: game tree
+    ja: 局面を節点・着手を枝として展開した探索木（ゲーム木）
+  - en: alpha-beta pruning
+    ja: 最終値に影響しない部分木を枝刈りして探索を省く手法（アルファ・ベータ枝刈り）
+  - en: alpha bound
+    ja: 最大化プレイヤーがこれまでに確保した下限値 α（アルファ境界）
+  - en: beta bound
+    ja: 最小化プレイヤーがこれまでに確保した上限値 β（ベータ境界）

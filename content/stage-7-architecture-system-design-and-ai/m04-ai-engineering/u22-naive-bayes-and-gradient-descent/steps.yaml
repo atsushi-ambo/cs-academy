@@ -1,0 +1,371 @@
+unit: s7.m04.u22
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Bayes' theorem and the Naive Bayes assumption
+  body: |
+    In Stanford CS229 and Harvard CS50 AI, **Naive Bayes** is the classic generative classifier:
+    instead of drawing a boundary directly, it models how each class generates words.
+
+    Given a document of tokens `x = [t1, t2, ..., tk]`, Bayes' theorem says the **posterior
+    probability** `P(y | x)` is proportional to:
+
+    `P(y) * P(x | y)`
+
+    where `P(y)` is the **prior probability** of class `y` and `P(x | y)` is the **likelihood**.
+    Assuming **conditional independence** given the class lets us factor the likelihood into a
+    product over individual tokens: `P(y) * P(t1 | y) * P(t2 | y) * ... * P(tk | y)`.
+- id: st02
+  type: predict
+  title: Compare class priors when tokens give equal evidence
+  code: |
+    import math
+
+    spam_prior = 3 / 4
+    ham_prior = 1 / 4
+    print(round(math.log(spam_prior) - math.log(ham_prior), 2))
+  choices:
+  - text: '1.1'
+    why: 'log(0.75) - log(0.25) = log(0.75 / 0.25) = log(3) = 1.0986..., which rounds to 1.1.'
+  - text: '3.0'
+    why: That is the raw odds ratio 0.75 / 0.25 before taking the natural logarithm.
+  - text: '0.5'
+    why: The difference of probabilities is 0.5, not the difference of log-probabilities.
+  - text: '-1.1'
+    why: spam_prior (0.75) is larger than ham_prior (0.25), so log(0.75) - log(0.25) is positive.
+  answer: 0
+- id: st03
+  type: try
+  title: Add Laplace smoothing to eliminate a zero probability
+  task: Change alpha from 0.0 to 1.0 so an unseen word gets a non-zero smoothed probability (0.25).
+  starter: |
+    count = 0
+    total_tokens = 2
+    vocab_size = 2
+    alpha = 0.0
+    print((count + alpha) / (total_tokens + alpha * vocab_size))
+  check:
+    stdout_line: '0.25'
+- id: st04
+  type: read
+  title: Why real Naive Bayes works in log-space with Laplace smoothing
+  body: |
+    Multiplying raw probabilities breaks in two ways on real text:
+    1. **Zero-count wipeout**: one unseen word (`count = 0`) turns the whole product into `0`.
+       **Laplace smoothing** fixes this by adding a pseudo-count `alpha` (usually `1.0`) to every
+       vocabulary token:
+       `P(t | y) = (count(t, y) + alpha) / (total_tokens(y) + alpha * vocab_size)`
+    2. **Floating-point underflow**: multiplying 200 tiny probabilities like `0.001` shrinks to
+       `0.0` in float64. Taking `math.log` turns multiplication into **log-space** addition:
+       `score(y) = log P(y) + sum(log P(t | y))`
+
+    Because `log` is strictly increasing, the class with the highest log-score is the exact same
+    winner as the highest posterior probability.
+- id: st05
+  type: predict
+  title: Calculate a Laplace-smoothed token probability
+  code: |
+    count = 1
+    total_tokens = 4
+    vocab_size = 4
+    alpha = 1.0
+    print((count + alpha) / (total_tokens + alpha * vocab_size))
+  choices:
+  - text: '0.25'
+    why: '(1 + 1.0) / (4 + 1.0 * 4) = 2.0 / 8.0 = 0.25.'
+  - text: '0.5'
+    why: That adds alpha only to the numerator without adding alpha * vocab_size to the denominator.
+  - text: '0.2'
+    why: The denominator is 4 + 4 = 8, not 5.
+  - text: '0.125'
+    why: The numerator is count + alpha = 1 + 1 = 2, not 1.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Score two classes in log-space and pick the winner
+  task: Put the lines in order so log_scores accumulate prior + likelihood and print spam.
+  lines:
+  - import math
+  - "priors = {'ham': 0.5, 'spam': 0.5}"
+  - "likes = {'ham': [0.1, 0.2], 'spam': [0.6, 0.5]}"
+  - "scores = {}"
+  - "for label in sorted(priors):"
+  - "    scores[label] = math.log(priors[label]) + sum(math.log(p) for p in likes[label])"
+  - "print(max(sorted(scores), key=lambda k: scores[k]))"
+  expected_stdout: |
+    spam
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 3
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix the missing Laplace smoothing crash
+  task: 'The scorer below multiplies/logs raw unsmoothed token probabilities, raising ValueError on math.log(0.0) when a query token never appeared in a class. Add Laplace smoothing with alpha.'
+  starter: |
+    def nb_score(token_count, total_tokens, vocab_size, alpha=1.0):
+        import math
+        return math.log(token_count / total_tokens)
+  solution: |
+    def nb_score(token_count, total_tokens, vocab_size, alpha=1.0):
+        import math
+        return math.log((token_count + alpha) / (total_tokens + alpha * vocab_size))
+  tests: |
+    import math
+    assert abs(nb_score(0, 4, 4, alpha=1.0) - math.log(1 / 8)) < 1e-9
+    assert abs(nb_score(2, 4, 4, alpha=1.0) - math.log(3 / 8)) < 1e-9
+    assert abs(nb_score(0, 3, 5, alpha=0.5) - math.log(0.5 / 5.5)) < 1e-9
+  hint_levels:
+  - 'Calling `math.log(0.0)` raises a `ValueError: math domain error`.'
+  - Add `alpha` to the numerator and `alpha * vocab_size` to the denominator so the smoothed probabilities still sum to 1.
+  - Return `math.log((token_count + alpha) / (total_tokens + alpha * vocab_size))`.
+  explanation: Without Laplace smoothing, any token with zero occurrences in a class produces `math.log(0.0)` and crashes. Adding `alpha` to each count and `alpha * vocab_size` to the class total keeps every probability strictly positive and properly normalized.
+- id: st08
+  type: predict
+  title: Deterministic alphabetical tie-breaking
+  code: |
+    scores = {"spam": -2.5, "ham": -2.5, "alert": -3.1}
+    best_label = None
+    best_score = float("-inf")
+    for label in sorted(scores):
+        if scores[label] > best_score:
+            best_score = scores[label]
+            best_label = label
+    print(best_label)
+  choices:
+  - text: spam
+    why: Iterating in sorted order visits 'ham' before 'spam', and strict `>` does not overwrite a tie.
+  - text: ham
+    why: "'ham' and 'spam' tie at -2.5, and iterating sorted(scores) with strict `>` keeps 'ham', the alphabetically first winner."
+  - text: alert
+    why: -3.1 is smaller (worse) than -2.5.
+  - text: None
+    why: Both -2.5 and -3.1 are greater than -inf, so best_label is updated.
+  answer: 1
+- id: st09
+  type: code
+  title: Implement naive_bayes_predict
+  exercise: exercises/practice.py
+  function: naive_bayes_predict
+  test_class: NaiveBayesPredict
+  hint_levels:
+  - Raise `ValueError` if `train_docs` is empty. Import `math` inside the function and build the training vocabulary set plus per-class document counts, token counts, and total tokens.
+  - For each `label` in `sorted(doc_counts)`, start with `score = math.log(doc_counts[label] / len(train_docs))` and add `math.log((count + alpha) / (total_tokens[label] + alpha * len(vocab)))` for each query token in `vocab`.
+  - Update `best_label` only when `score > best_score` (strictly greater) so ties break alphabetically by label.
+- id: st10
+  type: read
+  title: Batch gradient descent for linear regression MSE
+  body: |
+    While Naive Bayes learns by counting frequencies, linear regression learns by minimizing a
+    smooth loss surface with **batch gradient descent**.
+
+    For predictions `y_hat = w * x + b`, the mean squared error (MSE) over `n` examples is:
+    `L(w, b) = (1 / n) * sum((w * x_i + b - y_i) ** 2)`
+
+    Taking **partial derivatives** gives the exact uphill direction:
+    - `dw = (2 / n) * sum((w * x_i + b - y_i) * x_i)`
+    - `db = (2 / n) * sum((w * x_i + b - y_i))`
+
+    Each step moves downhill simultaneously:
+    `w = w - lr * dw`, `b = b - lr * db`.
+- id: st11
+  type: predict
+  title: Trace one batch gradient descent step from (0, 0)
+  code: |
+    xs = [1.0, 2.0]
+    ys = [2.0, 4.0]
+    w, b = 0.0, 0.0
+    lr = 0.1
+    n = len(xs)
+    dw = (2 / n) * sum((w * x + b - y) * x for x, y in zip(xs, ys))
+    db = (2 / n) * sum((w * x + b - y) for x, y in zip(xs, ys))
+    w -= lr * dw
+    b -= lr * db
+    print(round(w, 2), round(b, 2))
+  choices:
+  - text: 1.0 0.6
+    why: 'Errors are -2 and -4. dw = (2/2)*(-2*1 + -4*2) = -10, db = (2/2)*(-2 + -4) = -6. Updating w = 0 - 0.1*(-10) = 1.0, b = 0.6.'
+  - text: -1.0 -0.6
+    why: Subtracting a negative gradient increases w and b toward the positive target slope y = 2x.
+  - text: 0.5 0.3
+    why: That forgets the factor of 2 from differentiating the squared error `(error ** 2)`.
+  - text: 2.0 0.0
+    why: A single step with lr = 0.1 does not jump immediately to the exact optimum w = 2.0.
+  answer: 0
+- id: st12
+  type: predict
+  title: Spot learning-rate divergence
+  code: |
+    xs = [2.0]
+    ys = [4.0]
+    w = 0.0
+    lr = 0.5
+    for _ in range(2):
+        err = w * 2.0 - 4.0
+        dw = 2 * err * 2.0
+        w -= lr * dw
+    print(round(w, 1))
+  choices:
+  - text: '2.0'
+    why: Because lr = 0.5 is far too large here (dw = 4*(2w - 4) = 8w - 16), each step jumps wildly past 2.0.
+  - text: '6.0'
+    why: 'After step 1, w becomes 8.0 (0 - 0.5 * -16). After step 2, w swings all the way to -16.0.'
+  - text: '-16.0'
+    why: 'Step 1: err = -4, dw = -16, w = 8.0. Step 2: err = 12, dw = 48, w = 8 - 0.5*48 = -16.0. Classic divergence!'
+  - text: '0.0'
+    why: The update overshoots and doubles in magnitude on the opposite side instead of returning to 0.0.
+  answer: 2
+- id: st13
+  type: fix
+  title: Fix gradient ascent (wrong update sign)
+  task: 'The function below climbs the loss hill instead of descending it because it adds the gradient instead of subtracting it. Fix the update sign so w and b converge to y = 2x + 1.'
+  starter: |
+    def fit_line(xs, ys, lr, steps):
+        n = len(xs)
+        w, b = 0.0, 0.0
+        for _ in range(steps):
+            dw = (2 / n) * sum((w * x + b - y) * x for x, y in zip(xs, ys))
+            db = (2 / n) * sum((w * x + b - y) for x, y in zip(xs, ys))
+            w += lr * dw
+            b += lr * db
+        return (round(w, 3), round(b, 3))
+  solution: |
+    def fit_line(xs, ys, lr, steps):
+        n = len(xs)
+        w, b = 0.0, 0.0
+        for _ in range(steps):
+            dw = (2 / n) * sum((w * x + b - y) * x for x, y in zip(xs, ys))
+            db = (2 / n) * sum((w * x + b - y) for x, y in zip(xs, ys))
+            w -= lr * dw
+            b -= lr * db
+        return (round(w, 3), round(b, 3))
+  tests: |
+    w, b = fit_line([0, 1, 2, 3], [1, 3, 5, 7], 0.05, 500)
+    assert abs(w - 2.0) < 0.01
+    assert abs(b - 1.0) < 0.01
+  hint_levels:
+  - The gradient `(dw, db)` points in the direction where MSE *increases*.
+  - To minimize MSE, parameters must move in the *opposite* direction of the gradient.
+  - Change `w += lr * dw` and `b += lr * db` to `w -= lr * dw` and `b -= lr * db`.
+  explanation: Adding the gradient performs gradient ascent and rapidly diverges MSE toward infinity. Subtracting `lr * gradient` descends the convex MSE bowl smoothly toward the true parameters `(2.0, 1.0)`.
+- id: st14
+  type: code
+  title: Implement linear_regression_gd
+  exercise: exercises/practice.py
+  function: linear_regression_gd
+  test_class: LinearRegressionGd
+  hint_levels:
+  - Validate that `xs` and `ys` are non-empty and have the same length; raise `ValueError` otherwise. Start at `w = 0.0, b = 0.0`.
+  - Compute both `dw = (2 / n) * sum((w * x + b - y) * x for x, y in zip(xs, ys))` and `db = (2 / n) * sum((w * x + b - y) for x, y in zip(xs, ys))` before updating `w` and `b`.
+  - Subtract `lr * dw` and `lr * db` each step for `steps` iterations, then return `(round(w, 6), round(b, 6))`.
+- id: st15
+  type: read
+  title: Binary cross-entropy and clamping near 0 and 1
+  body: |
+    When predicting probabilities `p` for binary labels `y in {0, 1}`, MSE creates flat plateaus.
+    Instead, logistic regression and neural classifiers minimize **binary cross-entropy (BCE)**:
+
+    `BCE(y, p) = -(y * log(p) + (1 - y) * log(1 - p))`
+
+    A confident *wrong* prediction (`y = 1, p = 0.01`) pays a huge penalty (`-log(0.01) = 4.605`),
+    while a confident *right* prediction (`y = 1, p = 0.99`) pays almost nothing (`0.01`).
+
+    To avoid `math.log(0.0)` crashing with `ValueError`, we apply **probability clamping**:
+    `p = min(max(p, eps), 1.0 - eps)` with `eps = 1e-12`.
+- id: st16
+  type: try
+  title: Clamp a boundary probability so log() succeeds
+  task: Change eps from 0.0 to 1e-12 so clamping prevents a math domain error and prints 27.631021.
+  starter: |
+    import math
+    eps = 0.0
+    p = 0.0
+    p_c = min(max(p, eps), 1.0 - eps)
+    print(round(-math.log(p_c), 6))
+  check:
+    stdout_line: '27.631021'
+- id: st17
+  type: predict
+  title: Compare BCE loss for a right vs wrong confident prediction
+  code: |
+    import math
+
+    loss_right = -math.log(0.9)
+    loss_wrong = -math.log(0.1)
+    print(round(loss_right, 2), round(loss_wrong, 2))
+  choices:
+  - text: 0.11 2.3
+    why: '-log(0.9) = 0.10536 -> 0.11, and -log(0.1) = 2.30258 -> 2.3. Confident mistakes cost over 20x more.'
+  - text: 0.1 0.9
+    why: Cross-entropy uses the natural log `-log(p)`, not linear distance `1 - p`.
+  - text: 2.3 0.11
+    why: 0.9 is confident and right (small loss 0.11); 0.1 is confident and wrong (large loss 2.3).
+  - text: -0.11 -2.3
+    why: The leading minus sign makes binary cross-entropy loss non-negative.
+  answer: 0
+- id: st18
+  type: code
+  title: Implement binary_cross_entropy
+  exercise: exercises/practice.py
+  function: binary_cross_entropy
+  test_class: BinaryCrossEntropy
+  hint_levels:
+  - Raise `ValueError` if `y_true` is empty or differs in length from `y_prob`. Import `math` inside the function.
+  - For each `(y, p)`, clamp `p` with `eps = 1e-12` using `p = min(max(p, eps), 1.0 - eps)`.
+  - Sum `-(y * math.log(p) + (1.0 - y) * math.log(1.0 - p))`, divide by `len(y_true)`, and return `round(loss, 6)`.
+- id: st19
+  type: explain
+  title: Explain log-space smoothing and probability clamping
+  prompt: Write 2–4 sentences in English explaining (1) why Naive Bayes uses both Laplace smoothing and log-space addition, and (2) why binary cross-entropy clamps predicted probabilities to [eps, 1 - eps] before calling log().
+  rubric:
+  - Mention that Laplace smoothing avoids zero probabilities when a token is unseen in a class.
+  - Mention that log-space addition prevents floating-point underflow from multiplying many small probabilities.
+  - Explain that clamping probabilities prevents math.log(0) domain errors while keeping finite large penalties for confident wrong predictions.
+  model_answer: Naive Bayes uses Laplace smoothing so a single unseen word never turns a class's probability into zero, and adds log-probabilities instead of multiplying raw probabilities to prevent floating-point underflow on long documents. Similarly, binary cross-entropy clamps probabilities to [1e-12, 1 - 1e-12] so exact predictions of 0.0 or 1.0 never trigger a log(0) math domain error while still imposing a huge finite penalty on confident mistakes.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Trigger underflow and gradient divergence'
+  guide: handson.md
+  check: Run the terminal script to observe float underflow, Naive Bayes predictions, and gradient descent convergence vs divergence, then complete the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Naive Bayes and Gradient Descent'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st08
+  - st11
+  - st12
+  - st17
+  - st13
+  - st14
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st14.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st08
+  - st11
+  - st12
+  - st17
+  vocab: true

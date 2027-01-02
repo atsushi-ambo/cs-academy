@@ -1,0 +1,59 @@
+id: s2.m06.u15
+title: "Range Queries at Scale: Fenwick Trees and Segment Trees (Princeton COS 226 / MIT 6.046)"
+stage: 2
+module: "Trees and Graphs"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s2.m06.u01
+objectives:
+- Explain why static prefix sums degrade to O(n) per update and how tree-based structures achieve O(log n) for both queries and updates.
+- Use the lowest-set-bit trick (`i & -i`) to navigate a 1-based Fenwick tree (Binary Indexed Tree) for prefix sums and point updates.
+- Build and query an iterative bottom-up segment tree for dynamic range minimum queries.
+- Apply coordinate compression with a Fenwick tree to count array inversions in O(n log n) time.
+- Choose between prefix sums, Fenwick trees, and segment trees based on query invertibility and operation type.
+skills:
+- algorithms.data-structures
+- algorithms.range-queries
+- computing.complexity
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "Princeton COS 226: Algorithms and Data Structures"
+  url: https://algs4.cs.princeton.edu/home/
+- kind: course_overview
+  title: "MIT 6.046J: Design and Analysis of Algorithms"
+  url: https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/
+vocab:
+- en: range query
+  ja: 配列の指定区間 [left, right] に対する集計値を求めるクエリ（区間クエリ）
+- en: point update
+  ja: 配列の1要素だけを更新（加算または代入）する操作（一点更新）
+- en: Fenwick tree
+  ja: ビット演算で区間和と一点加算を O(log n) で行うデータ構造（フェニック木 / BIT）
+- en: Binary Indexed Tree
+  ja: 各添字が最下位ビット長の区間和を保持する1始まりの木配列（バイナリインデックス木）
+- en: lowest set bit
+  ja: 2進表現で最も右側にある 1 のビット（`i & -i`）
+- en: segment tree
+  ja: 任意の結合的区間演算（min/max/sum等）を O(log n) で扱う二分木構造（セグメント木）
+- en: iterative segment tree
+  ja: 配列サイズ 2n で再帰を使わずにボトムアップ実装したセグメント木
+- en: invertible operation
+  ja: 引き算のように逆操作が存在して区間値を差分復元できる演算（可逆演算）
+- en: coordinate compression
+  ja: 値の範囲が広い要素を大小関係を保ったまま 1..m の順位に写像する前処理（座標圧縮）
+- en: inversion count
+  ja: i < j かつ nums[i] > nums[j] を満たすペアの総数（転倒数）
+- en: prefix sum
+  ja: 先頭からある位置までの累積和
+- en: range minimum query
+  ja: 指定区間内の最小値を求めるクエリ（RMQ）

@@ -1,0 +1,59 @@
+id: s4.m02.u04
+title: "From NAND to ALU: Boolean Logic Gates and Binary Adders (Nand2Tetris / Berkeley CS 61C)"
+stage: 4
+module: "Inside the Machine"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s4.m02.u01
+objectives:
+- Explain why NAND is functionally complete and derive NOT, AND, OR, and XOR strictly from NAND gates.
+- Build a half adder and a full adder and explain how carry bits ripple from LSB to MSB in multi-bit addition.
+- Trace 8-bit wraparound arithmetic and bitwise operations inside a simple ALU.
+- Interpret the `zero` and `negative` (sign-bit) status flags produced by an 8-bit ALU.
+- Implement `nand_gate_suite`, `ripple_carry_add`, and `alu_compute` as self-contained Python functions.
+skills:
+- architecture.boolean-logic
+- architecture.binary-arithmetic
+- python.bitwise
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "Nand2Tetris: From Nand to Tetris"
+  url: https://www.nand2tetris.org/
+- kind: course_overview
+  title: "UC Berkeley CS 61C: Great Ideas in Computer Architecture"
+  url: https://cs61c.org/
+vocab:
+- en: NAND gate
+  ja: 両方の入力が1のときだけ0を返す万能論理ゲート（NANDゲート）
+- en: functional completeness
+  ja: 1種類のゲートだけで任意のブール関数を構成できる性質（機能的完全性）
+- en: truth table
+  ja: すべての入力組み合わせに対する出力値を並べた一覧表（真理値表）
+- en: half adder
+  ja: 2つの1ビット入力を足して和と桁上がりを出す回路（半加算器）
+- en: full adder
+  ja: 前の桁からの桁上がり入力も含めて3ビットを足す回路（全加算器）
+- en: carry bit
+  ja: 足し算の結果が次の位へあふれた1ビットの繰り上がり（キャリービット）
+- en: ripple-carry adder
+  ja: 全加算器を並べて下位桁から上位桁へ桁上がりを伝播させる加算器（リップルキャリー加算器）
+- en: MSB-first
+  ja: 最上位ビットを先頭（左端）に並べるビット表記順（MSBファースト）
+- en: bitmask
+  ja: 特定のビット幅だけを取り出すためにAND演算で使う定数（ビットマスク）
+- en: ALU
+  ja: 加減算や論理演算を実行しフラグを更新する中核ユニット（算術論理演算装置）
+- en: zero flag
+  ja: 演算結果の全ビットが0になったときに立つ状態フラグ（ゼロフラグ）
+- en: negative flag
+  ja: 演算結果の最上位ビット（符号ビット）が1のときに立つ状態フラグ（ネガティブフラグ）

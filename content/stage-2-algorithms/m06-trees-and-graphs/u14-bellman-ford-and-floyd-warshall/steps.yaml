@@ -1,0 +1,381 @@
+unit: s2.m06.u14
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: When Dijkstra's greedy promise breaks
+  body: |
+    Dijkstra's algorithm locks in the closest unsettled vertex permanently, trusting that adding
+    more edges can only *increase* path length. The moment a graph contains a **negative-weight edge**
+    (think financial arbitrage, energy rebates, or time-offset constraints), a longer path discovered
+    later can suddenly beat an already-settled vertex!
+
+    The **Bellman-Ford algorithm** replaces greedy commitment with patient **edge relaxation**:
+    repeat relaxing every edge `(u, v, w)` across `V - 1` rounds. Because any simple shortest path
+    has at most `V - 1` edges, round `i` guarantees correctness for all shortest paths using at most
+    `i` edges.
+- id: st02
+  type: predict
+  title: Watch a negative edge beat a direct path
+  code: |
+    edges = [(0, 1, 4), (0, 2, 5), (2, 1, -3)]
+    dist = [0, float("inf"), float("inf")]
+    for _ in range(2):
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    print(dist)
+  choices:
+  - text: '[0, 4, 5]'
+    why: Path `0 -> 2 -> 1` has total weight `5 + (-3) = 2`, beating the direct edge `4`.
+  - text: '[0, 2, 5]'
+    why: '`0 -> 2` costs `5` and `2 -> 1` costs `-3`, updating `dist[1]` to `2`.'
+  - text: '[0, 1, 5]'
+    why: '`5 - 3 = 2`, not `1`.'
+  - text: '[0, 4, 1]'
+    why: Edges are directed, so `2 -> 1` does not lower `dist[2]` from `dist[1]`.'
+  answer: 1
+- id: st03
+  type: try
+  title: Lower the negative edge to reduce dist[1] to 1
+  task: Change the weight of edge `(2, 1, -3)` to `(2, 1, -4)` so `dist[1]` prints 1.
+  starter: |
+    edges = [(0, 1, 4), (0, 2, 5), (2, 1, -3)]
+    dist = [0, float("inf"), float("inf")]
+    for _ in range(2):
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    print(dist[1])
+  check:
+    stdout_line: '1'
+- id: st04
+  type: read
+  title: Why V - 1 rounds—and what round V tells us
+  body: |
+    Suppose a graph has `n = 4` vertices connected in a chain `0 -> 1 -> 2 -> 3`, and the edges are
+    listed backwards: `[(2, 3, 2), (1, 2, 2), (0, 1, 2)]`.
+    - Round 1 only discovers `0 -> 1`.
+    - Round 2 extends to `0 -> 1 -> 2`.
+    - Round 3 (`n - 1`) finally discovers `0 -> 1 -> 2 -> 3`.
+
+    If you run one extra check (**round `V`**) and *any* edge `(u, v, w)` can still strictly lower
+    `dist[v]` (with `dist[u] != float("inf")`), then a path with `V` edges beat every shorter path—
+    which by the pigeonhole principle proves a **negative cycle** is reachable from `start`!
+- id: st05
+  type: predict
+  title: Trace reverse-ordered edges after 2 rounds
+  code: |
+    inf = float("inf")
+    edges = [(2, 3, 2), (1, 2, 2), (0, 1, 2)]
+    dist = [0, inf, inf, inf]
+    for _ in range(2):
+        for u, v, w in edges:
+            if dist[u] != inf and dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    print(dist)
+  choices:
+  - text: '[0, 2, 4, 6]'
+    why: With edges listed backwards, 2 rounds can only propagate distances 2 edges from node 0.
+  - text: '[0, 2, inf, inf]'
+    why: Round 2 relaxes `(1, 2, 2)` after round 1 relaxed `(0, 1, 2)`, so `dist[2]` becomes `4`.
+  - text: '[0, 2, 4, inf]'
+    why: Round 1 settles node 1 (`2`), round 2 settles node 2 (`4`), and node 3 still waits for round 3.
+  - text: '[0, inf, inf, inf]'
+    why: Edge `(0, 1, 2)` relaxes on the very first round.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Assemble a Bellman-Ford relaxation loop
+  task: Arrange the lines to relax edges for 2 rounds and print `[0, 3, 1]`.
+  lines:
+  - 'edges = [(0, 1, 3), (1, 2, -2)]'
+  - 'dist = [0, float("inf"), float("inf")]'
+  - 'for _ in range(2):'
+  - '    for u, v, w in edges:'
+  - '        if dist[u] + w < dist[v]:'
+  - '            dist[v] = dist[u] + w'
+  - print(dist)
+  expected_stdout: |
+    [0, 3, 1]
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix the insufficient relaxation count
+  task: 'Run Bellman-Ford so shortest paths up to `n - 1` edges are always discovered even when edges are ordered backwards.'
+  starter: |
+    def shortest(n, edges, start):
+        inf = float("inf")
+        dist = [inf] * n
+        dist[start] = 0
+        for _ in range(max(0, n - 2)):
+            for u, v, w in edges:
+                if dist[u] != inf and dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+        return dist
+  solution: |
+    def shortest(n, edges, start):
+        inf = float("inf")
+        dist = [inf] * n
+        dist[start] = 0
+        for _ in range(max(0, n - 1)):
+            for u, v, w in edges:
+                if dist[u] != inf and dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+        return dist
+  tests: |
+    assert shortest(4, [(2, 3, 5), (1, 2, 4), (0, 1, 3)], 0) == [0, 3, 7, 12]
+    assert shortest(3, [(1, 2, -2), (0, 1, 5)], 0) == [0, 5, 3]
+    assert shortest(1, [], 0) == [0]
+  hint_levels:
+  - Trace `shortest(4, [(2, 3, 5), (1, 2, 4), (0, 1, 3)], 0)` on the starter code.
+  - A simple path across `n` vertices can contain up to `n - 1` edges, not `n - 2`.
+  - Change `range(max(0, n - 2))` to `range(max(0, n - 1))`.
+  explanation: In the worst edge ordering, each pass extends settled shortest paths by just one edge. Running `n - 2` passes leaves the last edge of an `(n - 1)`-edge path unrelaxed.
+- id: st08
+  type: read
+  title: Finding negative cycles anywhere with a super-source
+  body: |
+    Bellman-Ford started from node `0` only detects negative cycles **reachable from `0`**. What
+    if nodes `2` and `3` form a disconnected negative cycle `2 -> 3 (-1), 3 -> 2 (-1)`? If you
+    initialize `dist = [inf] * n; dist[0] = 0`, those edges are forever skipped because
+    `dist[2] == inf`.
+
+    The clean fix is the **super-source** trick: imagine adding a virtual node connected to *every*
+    real node with a `0`-weight edge. After relaxing from the super-source once, every node simply
+    starts at `dist = [0] * n`! Now relax all edges `n - 1` times—if round `n` can still lower any
+    edge `dist[u] + w < dist[v]`, the graph definitely contains a negative cycle somewhere.
+- id: st09
+  type: predict
+  title: Check whether round V flags a negative cycle
+  code: |
+    edges = [(0, 1, 1), (1, 2, -2), (2, 1, -1)]
+    dist = [0, float("inf"), float("inf")]
+    for _ in range(2):
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    has_cycle = any(dist[u] + w < dist[v] for u, v, w in edges)
+    print(has_cycle)
+  choices:
+  - text: 'False'
+    why: The cycle `1 -> 2 -> 1` has total weight `-2 + (-1) = -3 < 0`, so relaxation continues forever.
+  - text: 'True'
+    why: Cycle `1 -> 2 -> 1` lowers `dist[1]` again on round 3, so `any(...)` evaluates to `True`.
+  - text: 'None'
+    why: '`any(...)` always returns a boolean (`True` or `False`).'
+  - text: '[0, -2, -1]'
+    why: The print statement prints the boolean `has_cycle`, not `dist`.
+  answer: 1
+- id: st10
+  type: code
+  title: Implement bellman_ford
+  exercise: exercises/practice.py
+  function: bellman_ford
+  test_class: BellmanFord
+  hint_levels:
+  - Initialize `dist = [float("inf")] * n` and `dist[start] = 0`.
+  - Relax all `(u, v, w)` edges `n - 1` times (only when `dist[u] != float("inf")`), stopping early if a pass makes no updates.
+  - Perform one final scan over `edges`; if any reachable edge satisfies `dist[u] + w < dist[v]`, raise `ValueError("Negative cycle reachable from start")`.
+- id: st11
+  type: read
+  title: All-pairs shortest paths with Floyd-Warshall
+  body: |
+    When you need the shortest path between **every** pair `(i, j)`—such as routing tables in a
+    small network—the **Floyd-Warshall algorithm** solves the whole **adjacency matrix** in three
+    tiny loops and O(V³) time.
+
+    The DP idea is wonderfully clean: allow **intermediate vertices** one at a time, from `0` up to
+    `n - 1`. At step `k`, compare the best known path `i -> j` with going through `k`:
+    `dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])`.
+
+    **Two must-remember rules:**
+    1. **`k` must be the outermost loop**, so every pair `(i, j)` finishes upgrading through `k`
+       before `k + 1` is unlocked.
+    2. A graph has a negative cycle if and only if some diagonal entry ends up negative:
+       `dist[i][i] < 0`!
+- id: st12
+  type: predict
+  title: Detect a disconnected negative cycle with super-source
+  code: |
+    n = 4
+    edges = [(0, 1, 5), (2, 3, -2), (3, 2, 1)]
+    dist = [0] * n
+    for _ in range(n - 1):
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    print(any(dist[u] + w < dist[v] for u, v, w in edges))
+  choices:
+  - text: 'False'
+    why: Even though component `{2, 3}` is disconnected from `0`, `dist = [0] * n` reaches it immediately.
+  - text: 'True'
+    why: Cycle `2 -> 3 -> 2` has total weight `-2 + 1 = -1 < 0`, so pass `n` still relaxes an edge.
+  - text: '0'
+    why: '`any(...)` returns a boolean rather than an integer.'
+  - text: '-1'
+    why: The print statement checks `any(...)` and prints `True` or `False`.
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix negative-cycle detection for disconnected graphs
+  task: 'Return `True` if any directed negative cycle exists anywhere in the `n`-node graph (including disconnected components).'
+  starter: |
+    def find_neg_cycle(n, edges):
+        if n <= 0:
+            return False
+        inf = float("inf")
+        dist = [inf] * n
+        dist[0] = 0
+        for _ in range(n - 1):
+            for u, v, w in edges:
+                if dist[u] != inf and dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+        return any(dist[u] != inf and dist[u] + w < dist[v] for u, v, w in edges)
+  solution: |
+    def find_neg_cycle(n, edges):
+        if n <= 0:
+            return False
+        dist = [0] * n
+        for _ in range(n - 1):
+            for u, v, w in edges:
+                if dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+        return any(dist[u] + w < dist[v] for u, v, w in edges)
+  tests: |
+    assert find_neg_cycle(4, [(0, 1, 2), (2, 3, -2), (3, 2, 1)]) is True
+    assert find_neg_cycle(3, [(0, 1, 2), (1, 2, -1), (2, 0, 1)]) is False
+    assert find_neg_cycle(1, [(0, 0, -1)]) is True
+    assert find_neg_cycle(0, []) is False
+  hint_levels:
+  - What happens in the starter code when node `2` cannot be reached from node `0`?
+  - Setting `dist = [inf] * n; dist[0] = 0` leaves disconnected vertices stuck at `inf` forever.
+  - Initialize `dist = [0] * n` (the virtual super-source trick) and remove the `dist[u] != inf` guards.
+  explanation: Using `dist = [0] * n` behaves like connecting a virtual super-source to every node with weight 0, ensuring edges in every disconnected component participate in relaxation and negative-cycle detection.
+- id: st14
+  type: predict
+  title: Read the diagonal of Floyd-Warshall on a negative cycle
+  code: |
+    inf = float("inf")
+    dist = [[0, -2], [-1, 0]]
+    for k in range(2):
+        for i in range(2):
+            for j in range(2):
+                if dist[i][k] + dist[k][j] < dist[i][j]:
+                    dist[i][j] = dist[i][k] + dist[k][j]
+    print(dist[0][0])
+  choices:
+  - text: '0'
+    why: When `k = 1`, `dist[0][1] + dist[1][0] = -2 + (-1) = -3`, which beats `0`.
+  - text: '-2'
+    why: That is only the one-way edge `0 -> 1`, not the round trip `0 -> 1 -> 0`.
+  - text: '-3'
+    why: Going `0 -> 1 -> 0` lowers the diagonal `dist[0][0]` from `0` to `-3`, proving a negative cycle.
+  - text: '-1'
+    why: That is only the return edge `1 -> 0`.
+  answer: 2
+- id: st15
+  type: code
+  title: Implement has_negative_cycle
+  exercise: exercises/practice.py
+  function: has_negative_cycle
+  test_class: HasNegativeCycle
+  hint_levels:
+  - If `n <= 0`, return `False`.
+  - Initialize `dist = [0] * n` so every component starts at distance `0` (super-source).
+  - Run `n - 1` relaxation passes (breaking early if unchanged); then return `True` if any edge `(u, v, w)` still satisfies `dist[u] + w < dist[v]`.
+- id: st16
+  type: try
+  title: Add a shortcut edge to lower dist[0][2] to 2
+  task: Change the edge weight in `(1, 2, 4)` to `(1, 2, 1)` so `dist[0][2]` prints 2.
+  starter: |
+    inf = float("inf")
+    dist = [[0, 1, 10], [inf, 0, 4], [inf, inf, 0]]
+    for k in range(3):
+        for i in range(3):
+            for j in range(3):
+                if dist[i][k] + dist[k][j] < dist[i][j]:
+                    dist[i][j] = dist[i][k] + dist[k][j]
+    print(dist[0][2])
+  check:
+    stdout_line: '2'
+- id: st17
+  type: predict
+  title: Trace Floyd-Warshall across one intermediate vertex
+  code: |
+    inf = float("inf")
+    dist = [
+        [0, 3, inf],
+        [inf, 0, -2],
+        [4, inf, 0],
+    ]
+    for k in range(3):
+        for i in range(3):
+            for j in range(3):
+                if dist[i][k] + dist[k][j] < dist[i][j]:
+                    dist[i][j] = dist[i][k] + dist[k][j]
+    print(dist[0][2], dist[2][1])
+  choices:
+  - text: 1 7
+    why: '`0 -> 1 -> 2` gives `3 + (-2) = 1`, and `2 -> 0 -> 1` gives `4 + 3 = 7`.'
+  - text: 1 inf
+    why: With `k = 0`, path `2 -> 0 -> 1` updates `dist[2][1]` to `4 + 3 = 7`.
+  - text: inf 7
+    why: With `k = 1`, path `0 -> 1 -> 2` updates `dist[0][2]` to `3 + (-2) = 1`.
+  - text: 5 7
+    why: Edge `(1, 2)` is `-2`, not `+2`, so `3 + (-2) = 1`.
+  answer: 0
+- id: st18
+  type: code
+  title: Implement floyd_warshall
+  exercise: exercises/practice.py
+  function: floyd_warshall
+  test_class: FloydWarshall
+  hint_levels:
+  - "Build an `n x n` matrix filled with `float(\"inf\")`, set diagonal `dist[i][i] = 0`, and handle parallel edges/self-loops with `if w < dist[u][v]: dist[u][v] = w`."
+  - Run the triple loop with `k` outermost, `i` middle, `j` inner; skip `dist[i][k] == inf` or `dist[k][j] == inf` for speed.
+  - After the loops, if any `dist[i][i] < 0`, raise `ValueError("Negative cycle detected")`; otherwise return `dist`.
+- id: st19
+  type: explain
+  title: Explain why super-source initialization catches disconnected cycles
+  prompt: Write 2–4 sentences in English. Why does initializing `dist = [0] * n` find negative cycles in disconnected components, whereas `dist = [inf] * n; dist[start] = 0` can miss them?
+  rubric:
+  - Explain that unreachable vertices stay at `float("inf")` when starting from a single source, skipping their edges.
+  - Explain that `dist = [0] * n` models a virtual super-source connected to every vertex with weight 0.
+  - Conclude that any negative cycle anywhere in the graph must then trigger a strict relaxation on round `n`.
+  model_answer: When starting from a single node with `dist[start] = 0` and all other nodes at `inf`, edges in disconnected components are never relaxed because `dist[u]` stays infinite. Setting `dist = [0] * n` simulates adding a virtual super-source with a zero-weight edge to every vertex in the graph. Because every cycle now starts with finite values, any negative-weight cycle anywhere guarantees that at least one edge still relaxes on the `n`-th pass.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Trace Bellman-Ford passes and Floyd-Warshall matrices'
+  guide: handson.md
+  check: Verify that your terminal prints each Bellman-Ford round, detects a disconnected negative cycle, and runs the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Negative-Weight Shortest Paths'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st18
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st18.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

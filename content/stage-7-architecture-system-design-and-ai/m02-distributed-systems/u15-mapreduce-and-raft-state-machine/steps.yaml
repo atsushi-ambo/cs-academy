@@ -1,0 +1,366 @@
+unit: s7.m02.u15
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: From raw documents to grouped keys in MapReduce
+  body: |
+    In MIT 6.5840 Lab 1, **MapReduce** splits a big computation into three clean stages:
+    1. **Map**: turn each document into intermediate `(key, value)` pairs.
+    2. **Partition & Shuffle**: send every pair for the same key to the same **reducer** bucket using a **deterministic hash** (`sum(ord(c) for c in str(k)) % num_reducers` — never Python's salted `hash()`, which changes on every process start!).
+    3. **Sort & Reduce**: sort keys within each bucket, group values into a list per key, and run `reduce_fn(key, values)`.
+- id: st02
+  type: predict
+  title: Compute a deterministic MapReduce bucket
+  code: |
+    keys = ["cat", "dog", "ant"]
+    num_reducers = 3
+    buckets = {k: sum(ord(c) for c in str(k)) % num_reducers for k in keys}
+    print(buckets)
+  choices:
+  - text: "{'cat': 0, 'dog': 2, 'ant': 1}"
+    why: "ord sums: 'cat'=99+97+116=312 (312%3=0), 'dog'=100+111+103=314 (314%3=2), 'ant'=97+110+116=323 (323%3=2)."
+  - text: "{'cat': 0, 'dog': 2, 'ant': 2}"
+    why: "312 % 3 == 0, 314 % 3 == 2, and 323 % 3 == 2."
+  - text: "{'cat': 1, 'dog': 2, 'ant': 0}"
+    why: "Check 'cat': 99 + 97 + 116 = 312, which is divisible by 3."
+  - text: "{'cat': 0, 'dog': 1, 'ant': 2}"
+    why: "Both 'dog' (314) and 'ant' (323) leave remainder 2 modulo 3."
+  answer: 1
+- id: st03
+  type: try
+  title: Switch reducer count to group keys differently
+  task: Change num_reducers from 2 to 4 so the printed sorted bucket list is [1, 3, 2, 0].
+  starter: |
+    num_reducers = 2
+    keys = ["a", "c", "f", "h"]
+    print([sum(ord(c) for c in k) % num_reducers for k in keys])
+  check:
+    stdout_line: '[1, 3, 2, 0]'
+- id: st04
+  type: read
+  title: Raft RequestVote RPC and single-vote safety
+  body: |
+    In MIT 6.5840 Lab 3, Raft achieves **election safety** (at most one leader per term) by modeling **RequestVote RPC** as a **pure state transition** `(state, req) -> (new_state, granted)`:
+    - If `req["term"] < state["term"]`: reject immediately without changing state.
+    - If `req["term"] > state["term"]`: adopt the newer term and reset `voted_for = None`.
+    - Grant the vote ONLY if `voted_for in (None, req["candidate_id"])` **AND** the candidate's log is at least as up to date as ours.
+- id: st05
+  type: predict
+  title: Trace Raft term step-down and vote grant
+  code: |
+    state = {"term": 2, "voted_for": "A", "last_log_term": 2, "last_log_index": 5}
+    req = {"term": 3, "candidate_id": "B", "last_log_term": 2, "last_log_index": 5}
+    new_state = dict(state)
+    if req["term"] > new_state["term"]:
+        new_state["term"] = req["term"]
+        new_state["voted_for"] = None
+    granted = (
+        new_state["voted_for"] in (None, req["candidate_id"])
+        and (req["last_log_term"], req["last_log_index"])
+        >= (new_state["last_log_term"], new_state["last_log_index"])
+    )
+    if granted:
+        new_state["voted_for"] = req["candidate_id"]
+    print(new_state["term"], new_state["voted_for"], granted)
+  choices:
+  - text: 3 A False
+    why: "Stepping up to term 3 resets voted_for to None before checking whether B can receive the vote."
+  - text: 3 B True
+    why: "Term 3 > 2 clears voted_for from 'A' to None; B's log (2,5) matches (2,5), so B gets the vote."
+  - text: 2 A False
+    why: "A higher request term always updates the follower's term."
+  - text: 3 None False
+    why: "The candidate's log tuple (2, 5) is equal to ours, and >= allows ties."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Assemble a Shuffle/Group reducer step
+  task: "Put the lines in order so intermediate pairs are grouped by key, reduced in sorted order, and print {'a': 3, 'b': 1}."
+  lines:
+  - 'pairs = [("b", 1), ("a", 2), ("a", 1)]'
+  - grouped = {}
+  - 'for k, v in pairs:'
+  - '    grouped.setdefault(k, []).append(v)'
+  - 'out = {k: sum(grouped[k]) for k in sorted(grouped)}'
+  - print(out)
+  expected_stdout: |
+    {'a': 3, 'b': 1}
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+- id: st07
+  type: fix
+  title: Keep term bump even when a stale candidate is denied
+  task: Return `(new_state, granted)` for RequestVote without mutating `state`. Currently a candidate with a higher term but stale log leaves the follower stuck on the old term.
+  starter: |
+    def handle_vote(state, req):
+        new_state = dict(state)
+        if req["term"] < new_state["term"]:
+            return new_state, False
+        cand_log = (req["last_log_term"], req["last_log_index"])
+        my_log = (new_state["last_log_term"], new_state["last_log_index"])
+        if req["term"] > new_state["term"] and cand_log >= my_log:
+            new_state["term"] = req["term"]
+            new_state["voted_for"] = None
+        if new_state["voted_for"] in (None, req["candidate_id"]) and cand_log >= my_log:
+            new_state["voted_for"] = req["candidate_id"]
+            return new_state, True
+        return new_state, False
+  solution: |
+    def handle_vote(state, req):
+        new_state = dict(state)
+        if req["term"] < new_state["term"]:
+            return new_state, False
+        if req["term"] > new_state["term"]:
+            new_state["term"] = req["term"]
+            new_state["voted_for"] = None
+        cand_log = (req["last_log_term"], req["last_log_index"])
+        my_log = (new_state["last_log_term"], new_state["last_log_index"])
+        if new_state["voted_for"] in (None, req["candidate_id"]) and cand_log >= my_log:
+            new_state["voted_for"] = req["candidate_id"]
+            return new_state, True
+        return new_state, False
+  tests: |
+    st = {"term": 2, "voted_for": "A", "last_log_term": 2, "last_log_index": 5}
+    req = {"term": 4, "candidate_id": "C", "last_log_term": 1, "last_log_index": 9}
+    ns, ok = handle_vote(st, req)
+    assert ok is False
+    assert ns["term"] == 4 and ns["voted_for"] is None
+    assert st["term"] == 2 and st["voted_for"] == "A"
+  hint_levels:
+  - What must happen whenever ANY RPC carries `req["term"] > state["term"]`?
+  - Raft updates `term` and clears `voted_for` unconditionally before checking log freshness.
+  - Move `if req["term"] > new_state["term"]:` outside the `cand_log >= my_log` condition.
+  explanation: In Raft, discovering a higher term always advances the server's term and clears its previous vote — even if the vote request itself is rejected because the candidate's log is stale.
+- id: st08
+  type: read
+  title: Raft's log up-to-date check (term beats length!)
+  body: |
+    A classic Raft pitfall is comparing log *length* first. That breaks election safety!
+    Instead, Raft compares the tuple **`(last_log_term, last_log_index)`** lexicographically:
+    - A candidate with a higher `last_log_term` always wins, even if its log is shorter.
+    - Only when `last_log_term` ties do we compare `last_log_index`.
+
+    In Python, `(cand_term, cand_idx) >= (my_term, my_idx)` captures the entire Raft §5.4.1 rule in a single line.
+- id: st09
+  type: predict
+  title: Term beats index in log comparison
+  code: |
+    my_log = (2, 10)
+    cand_a = (3, 1)
+    cand_b = (2, 9)
+    print(cand_a >= my_log, cand_b >= my_log)
+  choices:
+  - text: False False
+    why: "Tuple comparison checks the first element (term) before the second (index), and 3 > 2."
+  - text: True False
+    why: "cand_a wins because term 3 > 2 despite shorter index 1; cand_b ties on term 2 and loses on 9 < 10."
+  - text: True True
+    why: "cand_b has the same term 2, so its smaller index 9 makes it older than (2, 10)."
+  - text: False True
+    why: "Length (index) is only used as a tie-breaker when both logs share the same last term."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement run_mapreduce
+  exercise: exercises/practice.py
+  function: run_mapreduce
+  test_class: RunMapreduce
+  hint_levels:
+  - Raise `ValueError` if `num_reducers <= 0`.
+  - Partition keys with `sum(ord(c) for c in str(key)) % num_reducers` into `num_reducers` bucket dicts mapping `key -> list_of_values`.
+  - For each bucket iterate keys in `sorted(bucket)`, compute `reduce_fn(key, bucket[key])`, and return a final dict sorted by key.
+- id: st11
+  type: read
+  title: Advancing commitIndex and the Figure 8 rule
+  body: |
+    A Raft leader tracks **`match_indices`**: the highest 0-based log index replicated on each server (including itself).
+    To advance **`commit_index`**, it looks for the highest index `N > current_commit` such that:
+    1. Strictly more than half the cluster has `match_index >= N` (`count >= len(match_indices) // 2 + 1`).
+    2. **`log_terms[N] == current_term`** (Raft's **Figure 8 rule**!).
+
+    Why rule 2? An entry from an *older* term on a majority could still be overwritten by a future leader. Only once a **current-term** entry reaches a majority are both it and all earlier entries permanently committed.
+- id: st12
+  type: predict
+  title: Apply the Figure 8 commit rule
+  code: |
+    match_indices = [3, 3, 2, 0, 0]
+    current_commit = 0
+    log_terms = [1, 1, 2, 3]
+    current_term = 3
+    quorum = len(match_indices) // 2 + 1
+    new_commit = current_commit
+    for n in range(len(log_terms) - 1, current_commit, -1):
+        if log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum:
+            new_commit = n
+            break
+    print(new_commit)
+  choices:
+  - text: '3'
+    why: "Index 3 has term 3, but only 2 of 5 servers (indices 0 and 1) have m >= 3, short of quorum 3."
+  - text: '2'
+    why: "Index 2 is on 3 of 5 servers, but its term is 2 != current_term 3, so it cannot be directly committed."
+  - text: '0'
+    why: "Index 3 lacks a majority, and index 2 is from an older term, so commit_index stays at 0."
+  - text: '1'
+    why: "Index 1 also has term 1 != current_term 3."
+  answer: 2
+- id: st13
+  type: fix
+  title: Enforce the current-term rule before committing
+  task: Return the new Raft commit index. Currently the leader commits old-term entries as soon as they reach a majority, violating Figure 8 safety.
+  starter: |
+    def commit_index(match_indices, current_commit, log_terms, current_term):
+        if not match_indices:
+            return current_commit
+        quorum = len(match_indices) // 2 + 1
+        for n in range(len(log_terms) - 1, current_commit, -1):
+            if n < 0:
+                break
+            if sum(1 for m in match_indices if m >= n) >= quorum:
+                return n
+        return current_commit
+  solution: |
+    def commit_index(match_indices, current_commit, log_terms, current_term):
+        if not match_indices:
+            return current_commit
+        quorum = len(match_indices) // 2 + 1
+        for n in range(len(log_terms) - 1, current_commit, -1):
+            if n < 0:
+                break
+            if log_terms[n] == current_term and sum(1 for m in match_indices if m >= n) >= quorum:
+                return n
+        return current_commit
+  tests: |
+    assert commit_index([2, 2, 2, 0, 0], 0, [1, 1, 2], 3) == 0
+    assert commit_index([3, 3, 3, 0, 0], 0, [1, 1, 2, 3], 3) == 3
+    assert commit_index([1, 1, 0], -1, [1, 1], 1) == 1
+  hint_levels:
+  - Trace `commit_index([2, 2, 2, 0, 0], 0, [1, 1, 2], 3)`. What term is entry 2?
+  - Even though 3 of 5 servers hold index 2, its term is `2`, not `current_term` (`3`).
+  - Add `log_terms[n] == current_term and` to the `if` condition before returning `n`.
+  explanation: Raft forbids directly committing log entries from previous terms by counting replicas. Requiring `log_terms[n] == current_term` prevents the Figure 8 anomaly where a committed entry gets overwritten.
+- id: st14
+  type: predict
+  title: Indirectly commit older entries via a current-term quorum
+  code: |
+    match_indices = [3, 3, 3, 1, 0]
+    current_commit = -1
+    log_terms = [1, 1, 2, 3]
+    current_term = 3
+    quorum = len(match_indices) // 2 + 1
+    new_commit = current_commit
+    for n in range(len(log_terms) - 1, current_commit, -1):
+        if log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum:
+            new_commit = n
+            break
+    print(new_commit)
+  choices:
+  - text: '-1'
+    why: "Index 3 has term 3 and is replicated on 3 of 5 servers, meeting quorum 3."
+  - text: '2'
+    why: "Index 3 itself qualifies directly, so commit jumps straight to 3."
+  - text: '3'
+    why: "Quorum is 3; servers [3, 3, 3] all have index 3 with term 3 == current_term 3."
+  - text: '4'
+    why: "log_terms has indices 0..3, so index 4 does not exist."
+  answer: 2
+- id: st15
+  type: code
+  title: Implement raft_handle_request_vote
+  exercise: exercises/practice.py
+  function: raft_handle_request_vote
+  test_class: RaftHandleRequestVote
+  hint_levels:
+  - Start with `new_state = dict(state)` so the caller's dictionary is never mutated.
+  - Reject immediately if `req["term"] < new_state["term"]`; if `req["term"] > new_state["term"]`, update `term` and reset `voted_for = None`.
+  - Grant only if `new_state["voted_for"] in (None, req["candidate_id"])` and `(req["last_log_term"], req["last_log_index"]) >= (new_state["last_log_term"], new_state["last_log_index"])`.
+- id: st16
+  type: try
+  title: Replicate to one more follower to reach quorum
+  task: Change match_indices from [2, 2, 1, 0, 0] to [2, 2, 2, 0, 0] so commit_index advances from 1 to 2.
+  starter: |
+    match_indices = [2, 2, 1, 0, 0]
+    current_commit = -1
+    log_terms = [1, 2, 2]
+    current_term = 2
+    quorum = len(match_indices) // 2 + 1
+    result = current_commit
+    for n in range(len(log_terms) - 1, current_commit, -1):
+        if log_terms[n] == current_term and sum(m >= n for m in match_indices) >= quorum:
+            result = n
+            break
+    print(result)
+  check:
+    stdout_line: '2'
+- id: st17
+  type: predict
+  title: Check duplicate RequestVote RPC idempotency
+  code: |
+    state = {"term": 5, "voted_for": "n2", "last_log_term": 4, "last_log_index": 7}
+    req = {"term": 5, "candidate_id": "n2", "last_log_term": 4, "last_log_index": 7}
+    same_cand = state["voted_for"] in (None, req["candidate_id"])
+    up_to_date = (req["last_log_term"], req["last_log_index"]) >= (state["last_log_term"], state["last_log_index"])
+    print(same_cand and up_to_date)
+  choices:
+  - text: 'False'
+    why: "Because voted_for already equals 'n2', retrying the RPC from the same candidate is allowed."
+  - text: 'True'
+    why: "If the first vote reply was dropped, Raft must re-grant the vote to the same candidate in the same term."
+  - text: None
+    why: "The expression evaluates to a boolean."
+  - text: 'n2'
+    why: "same_cand and up_to_date produces True, not the candidate ID string."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement raft_commit_index
+  exercise: exercises/practice.py
+  function: raft_commit_index
+  test_class: RaftCommitIndex
+  hint_levels:
+  - Return `current_commit` immediately if `match_indices` is empty.
+  - Compute `quorum = len(match_indices) // 2 + 1` and loop `n` downward from `len(log_terms) - 1` to `current_commit + 1` (breaking if `n < 0`).
+  - Return the first `n` where `log_terms[n] == current_term` and `sum(1 for m in match_indices if m >= n) >= quorum`.
+- id: st19
+  type: explain
+  title: Explain deterministic hashing and Raft's Figure 8 rule
+  prompt: Write 2–4 sentences in English. Why must MapReduce use a deterministic partition hash instead of Python's built-in hash(), and why does Raft refuse to directly commit majority-replicated entries from older terms?
+  rubric:
+  - Explain that Python's built-in hash() is randomized per process, so different workers would route the same key to different reducers.
+  - Explain that a deterministic hash ensures identical key-to-reducer routing across runs and workers.
+  - Explain that Raft's Figure 8 rule forbids directly committing older-term entries because a future leader could overwrite them until a current-term entry reaches a majority.
+  model_answer: Python's built-in hash() is randomized on every process startup, so distributed workers using it would route the same intermediate key to different reducers and break grouping. A deterministic hash guarantees consistent partitioning across workers and reruns. In Raft, a majority-replicated entry from an older term can still be overwritten under the Figure 8 scenario, so the leader only directly commits entries from its current term (which then indirectly commits all earlier entries).
+- id: st20
+  type: terminal
+  title: 'Hands-on: Run MapReduce word count and test Raft election edge cases'
+  guide: handson.md
+  check: Verify that your terminal prints sorted MapReduce word counts, Raft RequestVote transitions, and Figure 8 commit safety, and complete the break-and-observe step.
+- id: st21
+  type: boss
+  title: 'Unit challenge: MapReduce Shuffle and Raft Elections'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

@@ -1,0 +1,4 @@
+- find: 'b = "car"'
+  replace: 'b = "cats"'
+- find: 'nums = [10, 5, 6, 3, 7]'
+  replace: 'nums = [10, 5, 6, 3, 7, 9]'

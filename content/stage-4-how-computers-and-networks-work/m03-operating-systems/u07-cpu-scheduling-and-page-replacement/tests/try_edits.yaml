@@ -1,0 +1,4 @@
+- find: 'quantum = 5'
+  replace: 'quantum = 2'
+- find: 'policy = "fifo"'
+  replace: 'policy = "lru"'

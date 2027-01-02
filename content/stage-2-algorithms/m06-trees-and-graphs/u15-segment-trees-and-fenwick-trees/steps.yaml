@@ -1,0 +1,369 @@
+unit: s2.m06.u15
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Why plain prefix sums hit a wall on updates
+  body: |
+    A static prefix-sum array answers any range sum `[l, r]` in **O(1)** time—until a single element
+    changes! Updating one value forces you to rebuild up to `n` prefix entries (**O(n)** per update).
+    With 100,000 interleaved updates and queries, that turns into 10 billion operations.
+
+    **Fenwick trees (Binary Indexed Trees)** and **segment trees** split the array into overlapping
+    power-of-two blocks so *both* **point updates** and **range queries** finish in **O(log n)** time.
+    - Fenwick trees excel at **invertible** operations like sums (tiny code, `n + 1` array).
+    - Segment trees handle **non-invertible** operations like `min` and `max` (`2n` array).
+- id: st02
+  type: predict
+  title: Compute the lowest set bit with i & -i
+  code: |
+    print([i & -i for i in [1, 2, 4, 6, 8, 12]])
+  choices:
+  - text: '[1, 2, 4, 2, 8, 4]'
+    why: In two's complement, `i & -i` isolates the lowest `1` bit (`6=110₂ -> 2`, `12=1100₂ -> 4`).
+  - text: '[1, 2, 4, 6, 8, 12]'
+    why: '`6` has two set bits (`4 + 2`); `i & -i` keeps only the lowest one (`2`).'
+  - text: '[1, 1, 1, 1, 1, 1]'
+    why: '`i & 1` checks parity, whereas `i & -i` finds the lowest power-of-two factor.'
+  - text: '[0, 0, 0, 0, 0, 0]'
+    why: Negating in two's complement flips bits and adds 1, leaving the lowest `1` aligned.
+  answer: 0
+- id: st03
+  type: try
+  title: Trace the Fenwick tree query jump sequence
+  task: Change `i = 6` to `i = 7` so the loop prints the indices visited while querying prefix 7 (`[7, 6, 4]`).
+  starter: |
+    i = 6
+    visited = []
+    while i > 0:
+        visited.append(i)
+        i -= i & -i
+    print(visited)
+  check:
+    stdout_line: '[7, 6, 4]'
+- id: st04
+  type: read
+  title: Climbing up to update, stepping down to query
+  body: |
+    A Fenwick tree uses **1-based indexing** (`bit[1..n]`) because `0 & -0 == 0` would loop forever!
+    Every slot `bit[i]` stores the sum of a block of length `i & -i` ending at `i`.
+
+    Two opposite walks take at most `⌈log₂ n⌉` steps:
+    - **Point add** (`add(idx, delta)`): start at `i = idx + 1`, add `delta` to `bit[i]`, then
+      jump **up** to parent covering `i`: `i += i & -i`.
+    - **Prefix sum** (`prefix(k)`): start at `k`, add `bit[k]` to `total`, then strip the lowest
+      bit to step **down**: `k -= k & -k`.
+
+    An inclusive range sum `[left, right]` is simply `prefix(right + 1) - prefix(left)`.
+- id: st05
+  type: predict
+  title: Trace which Fenwick slots an update touches
+  code: |
+    n = 8
+    i = 3
+    touched = []
+    while i <= n:
+        touched.append(i)
+        i += i & -i
+    print(touched)
+  choices:
+  - text: '[3, 4, 8]'
+    why: '`3 + 1 = 4`, then `4 + 4 = 8`, stopping after `8` because `8 + 8 = 16 > n`.'
+  - text: '[3, 5, 7]'
+    why: Adding `i & -i` always jumps to the next covering power-of-two boundary, not by +2.
+  - text: '[3, 6, 8]'
+    why: The lowest set bit of `3` (`011₂`) is `1`, so the next index is `3 + 1 = 4`.
+  - text: '[3, 4, 6, 8]'
+    why: From `4` (`100₂`), `4 & -4` is `4`, so it jumps straight to `8`, skipping `6`.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Assemble a Fenwick prefix sum loop
+  task: Put the lines in order to sum the first 3 elements `[5, 2, 4]` from `bit` and print 11.
+  lines:
+  - 'bit = [0, 5, 7, 4, 11]'
+  - k = 3
+  - total = 0
+  - 'while k > 0:'
+  - '    total += bit[k]'
+  - '    k -= k & -k'
+  - print(total)
+  expected_stdout: |
+    11
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix the 0-based vs 1-based Fenwick bug
+  task: 'Convert 0-based `left` and `right` (inclusive) into the right Fenwick prefix difference. Currently `left` is off by one.'
+  starter: |
+    def range_sum(prefix, left, right):
+        return prefix(right + 1) - prefix(left + 1)
+  solution: |
+    def range_sum(prefix, left, right):
+        return prefix(right + 1) - prefix(left)
+  tests: |
+    arr = [3, 1, 4, 1, 5]
+    pref = lambda k: sum(arr[:k])
+    assert range_sum(pref, 0, 0) == 3
+    assert range_sum(pref, 0, 2) == 8
+    assert range_sum(pref, 2, 4) == 10
+    assert range_sum(pref, 1, 3) == 6
+  hint_levels:
+  - Check what `range_sum(pref, 0, 0)` returns in the starter code.
+  - '`prefix(k)` returns the sum of the first `k` elements (`arr[0..k-1]`).'
+  - Subtract `prefix(left)` instead of `prefix(left + 1)` so `arr[left]` stays included.
+  explanation: Subtracting `prefix(left + 1)` removes `arr[left]` itself. Because `prefix(left)` sums `arr[0..left-1]`, `prefix(right + 1) - prefix(left)` gives the exact inclusive sum `arr[left..right]`.
+- id: st08
+  type: read
+  title: Iterative bottom-up segment trees for range minimum
+  body: |
+    You cannot compute `min(arr[l..r])` by subtracting two prefix minimums because `min` is **not
+    invertible**. Enter the **iterative segment tree** stored in a flat array `tree` of size `2n`:
+    - Leaves live at indices `n .. 2n - 1` (`tree[n + i] = values[i]`).
+    - Internal nodes live at `1 .. n - 1`, where `tree[p] = min(tree[2*p], tree[2*p + 1])`.
+
+    To query inclusive `[left, right]`, set half-open pointers `lo = left + n` and `hi = right + n + 1`:
+    - If `lo` is odd (`lo & 1`), `tree[lo]` is a right child outside its parent's safe span—absorb it and `lo += 1`.
+    - If `hi` is odd (`hi & 1`), decrement `hi -= 1` first, then absorb `tree[hi]`.
+    - Halve both pointers (`lo >>= 1; hi >>= 1`) and repeat while `lo < hi`.
+- id: st09
+  type: predict
+  title: Inspect the internal nodes of a 2n segment tree
+  code: |
+    values = [5, 2, 8, 1]
+    n = len(values)
+    tree = [0] * (2 * n)
+    tree[n:] = values
+    for i in range(n - 1, 0, -1):
+        tree[i] = min(tree[i << 1], tree[i << 1 | 1])
+    print(tree[1:])
+  choices:
+  - text: '[1, 2, 1, 5, 2, 8, 1]'
+    why: '`min(5,2)=2` at node 2, `min(8,1)=1` at node 3, and `min(2,1)=1` at root node 1.'
+  - text: '[1, 5, 2, 8, 1]'
+    why: A 4-leaf complete binary tree has 3 internal nodes plus 4 leaves (7 entries in `tree[1:]`).'
+  - text: '[1, 2, 8, 5, 2, 8, 1]'
+    why: Node 3 covers leaves `8` and `1`, whose minimum is `1`, not `8`.
+  - text: '[2, 2, 1, 5, 2, 8, 1]'
+    why: Root node 1 takes `min(tree[2], tree[3]) = min(2, 1) = 1`.
+  answer: 0
+- id: st10
+  type: code
+  title: Implement fenwick_range_sums
+  exercise: exercises/practice.py
+  function: fenwick_range_sums
+  test_class: FenwickRangeSums
+  hint_levels:
+  - Build a 1-based Fenwick array `bit = [0] * (len(values) + 1)` in O(n) by propagating each `bit[i]` to `i + (i & -i)`.
+  - For `("add", idx, delta)`, start at `i = idx + 1` and add `delta` while `i <= n`, stepping `i += i & -i`.
+  - For `("sum", left, right)`, append `prefix(right + 1) - prefix(left)` to the output list.
+- id: st11
+  type: read
+  title: Counting inversions with coordinate compression
+  body: |
+    An **inversion** is a pair `(i, j)` with `i < j` and `nums[i] > nums[j]`—a classic measure of how
+    "out of order" a list is (used in collaborative filtering and Kendall tau distance).
+
+    Naive double loops take O(n²). With a Fenwick tree and **coordinate compression**:
+    1. Map every distinct value in `sorted(set(nums))` to a compact 1-based rank `1..m`.
+    2. Scan `nums` from left to right. Before inserting `rank(x)`, ask the Fenwick tree how many
+       previously seen numbers have rank `<= rank(x)`.
+    3. Every other previously seen number must be **strictly greater** than `x`, so add
+       `seen - query(rank(x))` to `inversions`, then update `add(rank(x), 1)`.
+
+    Even negative numbers, duplicates, and huge values like `10**18` work seamlessly in **O(n log n)**!
+- id: st12
+  type: predict
+  title: Predict the inversion count of [3, 1, 2]
+  code: |
+    nums = [3, 1, 2]
+    count = 0
+    for i in range(len(nums)):
+        for j in range(i + 1, len(nums)):
+            if nums[i] > nums[j]:
+                count += 1
+    print(count)
+  choices:
+  - text: '1'
+    why: Both `(3, 1)` and `(3, 2)` have the earlier value greater than the later value.
+  - text: '2'
+    why: The two inversions are `(3, 1)` and `(3, 2)`; `(1, 2)` is already in order.
+  - text: '3'
+    why: A 3-element list has only 3 inversions when completely reversed (`[3, 2, 1]`).
+  - text: '0'
+    why: '`[3, 1, 2]` is not sorted, so it has inversions.'
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the inclusive upper boundary in segment tree query
+  task: 'Compute inclusive range minimum over `values[left..right]`. Currently `hi` excludes `values[right]`.'
+  starter: |
+    def range_min(tree, n, left, right):
+        lo = left + n
+        hi = right + n
+        ans = float("inf")
+        while lo < hi:
+            if lo & 1:
+                ans = min(ans, tree[lo])
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                ans = min(ans, tree[hi])
+            lo >>= 1
+            hi >>= 1
+        return ans
+  solution: |
+    def range_min(tree, n, left, right):
+        lo = left + n
+        hi = right + n + 1
+        ans = float("inf")
+        while lo < hi:
+            if lo & 1:
+                ans = min(ans, tree[lo])
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                ans = min(ans, tree[hi])
+            lo >>= 1
+            hi >>= 1
+        return ans
+  tests: |
+    vals = [5, 2, 8, 1, 4]
+    n = len(vals)
+    tree = [0] * (2 * n)
+    tree[n:] = vals
+    for i in range(n - 1, 0, -1):
+        tree[i] = min(tree[i << 1], tree[i << 1 | 1])
+    assert range_min(tree, n, 0, 0) == 5
+    assert range_min(tree, n, 0, 1) == 2
+    assert range_min(tree, n, 2, 3) == 1
+    assert range_min(tree, n, 3, 4) == 1
+  hint_levels:
+  - Test `range_min(tree, n, 0, 0)` on the starter code—it returns `inf`!
+  - The `while lo < hi:` loop treats `[lo, hi)` as half-open (excluding `hi`).
+  - Initialize `hi = right + n + 1` so index `right` is included inside the half-open interval.
+  explanation: The iterative segment tree loop processes the half-open interval `[lo, hi)`. Setting `hi = right + n + 1` converts the inclusive query `[left, right]` into `[left + n, right + n + 1)`.
+- id: st14
+  type: predict
+  title: Coordinate-compress values with duplicates
+  code: |
+    nums = [100, -5, 100, 42]
+    ranks = {v: i + 1 for i, v in enumerate(sorted(set(nums)))}
+    print([ranks[x] for x in nums])
+  choices:
+  - text: '[3, 1, 3, 2]'
+    why: '`sorted(set(nums))` is `[-5, 42, 100]`, mapping to ranks `1, 2, 3` while preserving duplicates.'
+  - text: '[4, 1, 3, 2]'
+    why: '`set(nums)` deduplicates `100` so both occurrences share rank `3`.'
+  - text: '[3, 1, 2, 4]'
+    why: '`42` is smaller than `100`, so `42` gets rank `2` and `100` gets rank `3`.'
+  - text: '[2, 0, 2, 1]'
+    why: '`i + 1` makes the compressed ranks 1-based for a Fenwick tree.'
+  answer: 0
+- id: st15
+  type: code
+  title: Implement segment_tree_range_min
+  exercise: exercises/practice.py
+  function: segment_tree_range_min
+  test_class: SegmentTreeRangeMin
+  hint_levels:
+  - "Build `tree = [float(\"inf\")] * (2 * n)` with leaves at `tree[n:] = values` and fill internal nodes `for i in range(n - 1, 0, -1): tree[i] = min(tree[2*i], tree[2*i + 1])`."
+  - For `("set", idx, val)`, set `pos = idx + n; tree[pos] = val` and walk `pos >>= 1` updating parents until `pos == 0`.
+  - For `("min", left, right)`, use half-open `[left + n, right + n + 1)` and track the minimum across boundary odd nodes.
+- id: st16
+  type: try
+  title: Change a leaf to drop the range minimum to 1
+  task: Change `values = [7, 4, 6, 3]` to `values = [7, 1, 6, 3]` so the root minimum prints 1.
+  starter: |
+    values = [7, 4, 6, 3]
+    n = len(values)
+    tree = [0] * (2 * n)
+    tree[n:] = values
+    for i in range(n - 1, 0, -1):
+        tree[i] = min(tree[i << 1], tree[i << 1 | 1])
+    print(tree[1])
+  check:
+    stdout_line: '1'
+- id: st17
+  type: predict
+  title: Check duplicate values in inversion counting
+  code: |
+    nums = [2, 2, 1, 2]
+    invs = sum(
+        1
+        for i in range(len(nums))
+        for j in range(i + 1, len(nums))
+        if nums[i] > nums[j]
+    )
+    print(invs)
+  choices:
+  - text: '2'
+    why: Both `2`s before index 2 are strictly greater than `1`, giving `(2, 1)` twice.
+  - text: '3'
+    why: Equal pairs `(2, 2)` are NOT inversions because inversions require strict `>`.
+  - text: '1'
+    why: Index 0 (`2`) and index 1 (`2`) each form a separate inversion with index 2 (`1`).
+  - text: '4'
+    why: Index 3 (`2`) has nothing smaller after it.
+  answer: 0
+- id: st18
+  type: code
+  title: Implement count_inversions
+  exercise: exercises/practice.py
+  function: count_inversions
+  test_class: CountInversions
+  hint_levels:
+  - "Coordinate-compress `nums` with `ranks = {v: i + 1 for i, v in enumerate(sorted(set(nums)))}`."
+  - Keep a Fenwick tree `bit` of size `len(ranks) + 1` counting frequencies of previously seen ranks.
+  - For each element at step `seen`, add `seen - query(r)` (strictly greater elements seen earlier) before incrementing `bit` at rank `r`.
+- id: st19
+  type: explain
+  title: Compare when to pick Fenwick tree vs segment tree
+  prompt: Write 2–4 sentences in English. Why can a Fenwick tree answer dynamic range sum queries efficiently, why does it not directly support dynamic range minimum queries, and how does a segment tree solve range minimum?
+  rubric:
+  - Mention that Fenwick trees answer range sums by subtracting two prefix sums (`prefix(r + 1) - prefix(l)`).
+  - Explain that `min` is not invertible (you cannot subtract a prefix minimum to isolate `[l, r]`).
+  - Note that a segment tree explicitly stores disjoint subtree minimums and merges only O(log n) segments covering `[l, r]`.
+  model_answer: A Fenwick tree maintains partial sums over power-of-two blocks so it can compute any range sum as `prefix(right + 1) - prefix(left)` in O(log n) time. It cannot directly answer arbitrary range minimum queries because `min` is not invertible—knowing the minimum of `[0, right]` and `[0, left - 1]` cannot recover the minimum of `[left, right]`. A segment tree solves range minimum by storing minimums of disjoint binary segments and combining the O(log n) nodes that exactly partition `[left, right]`.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Inspect BIT blocks, segment trees, and inversion counts'
+  guide: handson.md
+  check: Verify that your terminal prints the Fenwick jump map, segment tree internal nodes, and inversion count benchmark after the break-and-observe edits.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Fenwick Trees and Segment Trees'
+  time_limit_minutes: 25
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st18
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st18.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

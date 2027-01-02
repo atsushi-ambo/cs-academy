@@ -1,0 +1,59 @@
+id: s4.m02.u05
+title: "Two's Complement, Endianness, and a Tiny Stack VM (CMU 15-213 / CS 61C)"
+stage: 4
+module: "Inside the Machine"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s4.m02.u01
+objectives:
+- Determine the representable signed range for any `bits`-wide two's complement integer and encode values as fixed-width bit strings.
+- Decode multi-byte unsigned integers in both big-endian (network order) and little-endian (x86/ARM memory order).
+- Trace a stack-based virtual machine across PUSH, ADD, SUB, MUL, DUP, SWAP, and POP instructions.
+- Catch operand-order bugs in non-commutative stack operations such as SUB (`second_top - top`) and guard against stack underflow.
+- Implement `encode_twos_complement`, `decode_endian_uint`, and `run_stack_vm` as self-contained Python functions.
+skills:
+- architecture.data-representation
+- architecture.stack-vm
+- python.bitwise
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: textbook
+  title: "Computer Systems: A Programmer's Perspective (CMU 15-213)"
+  url: https://csapp.cs.cmu.edu/
+- kind: course_overview
+  title: "UC Berkeley CS 61C: Great Ideas in Computer Architecture"
+  url: https://cs61c.org/
+vocab:
+- en: two's complement
+  ja: 負の数を反転＋1で表現する符号付き整数形式（2の補数）
+- en: sign bit
+  ja: 符号付き整数の正負を示す最上位ビット（符号ビット）
+- en: asymmetric range
+  ja: 最小値が最大値より絶対値で1大きい2の補数の表現範囲（非対称な範囲）
+- en: endianness
+  ja: 複数バイトの値をメモリに並べるバイト順の規則（エンディアン）
+- en: big-endian
+  ja: 最上位バイトを先頭アドレスに置くバイト順（ビッグエンディアン）
+- en: little-endian
+  ja: 最下位バイトを先頭アドレスに置くバイト順（リトルエンディアン）
+- en: network byte order
+  ja: TCP/IPプロトコルヘッダーで標準採用されているビッグエンディアン（ネットワークバイトオーダー）
+- en: stack machine
+  ja: レジスタではなくスタック頂上を使って演算する計算モデル（スタックマシン）
+- en: LIFO
+  ja: 最後に入れた要素が最初に取り出される規則（後入れ先出し）
+- en: operand order
+  ja: 引き算など順序に意味がある演算でスタックから取り出す値の適用順（オペランド順序）
+- en: stack underflow
+  ja: 必要な要素数がないのにスタックから取り出そうとするエラー（スタックアンダーフロー）
+- en: opcode
+  ja: 仮想マシンやCPUに実行させる操作の種類を表す命令名（オペコード）

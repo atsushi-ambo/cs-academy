@@ -1,0 +1,4 @@
+- find: 'value = -1'
+  replace: 'value = -128'
+- find: 'order = "big"'
+  replace: 'order = "little"'

@@ -19,6 +19,11 @@
 | Think Python 3rd ed. | Python 入門の教科書（無料公開） | CC BY-NC-SA 4.0（greenteapress.com） | B | Stage 1 の解説の参考・下敷き |
 | Composing Programs | SICP系のPython教科書 | CC BY-SA 3.0（GitHub のREADME） | A（同じライセンスの継承が必要） | Stage 1〜2 の発展 |
 | CS50（x、P、SQL、AI など） | 講義・課題 | CC BY-NC-SA 4.0 | B | 講義動画へのリンク、課題の構成を参考にする |
+| UC Berkeley CS 61A / 61C / 162 / 188 | 抽象化・計算機構造・OS・探索 AI のシラバスと公開教材 | 各コース規定（参照のみ） | C | カリキュラム範囲・概念順序・演習テーマの参考のみ。本文・問題・コード・テストは完全オリジナル |
+| MIT 6.006 / 6.046 / 6.1810 / 6.5840（6.824） | アルゴリズム・OS・分散システム（MapReduce / Raft）のシラバス | CC BY-NC-SA 4.0（OCW 範囲） / コース規定 | C | カリキュラム範囲・概念順序・演習テーマの参考のみ。本文・問題・コード・テストは完全オリジナル |
+| CMU 15-213 / 15-445 | 2の補数・エンディアン・DB ストレージ/Buffer Pool・WAL 復旧 | 各コース規定（参照のみ） | C | カリキュラム範囲・概念順序・演習テーマの参考のみ。本文・問題・コード・テストは完全オリジナル |
+| Stanford CS144 / CS229 | 信頼性トランスポート・TCP 再組立・Naive Bayes・勾配降下法 | 各コース規定（参照のみ） | C | カリキュラム範囲・概念順序・演習テーマの参考のみ。本文・問題・コード・テストは完全オリジナル |
+| Princeton COS 226 / Nand2Tetris | Fenwick 木 / Segment 木・NAND→ALU 論理設計 | 各コース規定（参照のみ） | C | カリキュラム範囲・概念順序・演習テーマの参考のみ。本文・問題・コード・テストは完全オリジナル |
 | MIT OpenCourseWare | 講義ノート・課題 | CC BY-NC-SA 4.0 | B | Stage 2・4・7 の深掘り |
 | OSTEP | OS の教科書（章ごとに無料公開） | 無料で読めるが、改変・再配布のライセンスは明示されていない | C | Stage 4 の参照 |
 | Recursion | CS の日本語コース（初級は無料） | 商用サービス | C | 構成の参考と受講の対応表。本人がログインした画面で初級の形式を確認した（2026-11-27、[reference-platforms.md](reference-platforms.md)） |

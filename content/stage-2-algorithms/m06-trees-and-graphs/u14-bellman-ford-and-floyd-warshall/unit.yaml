@@ -1,0 +1,59 @@
+id: s2.m06.u14
+title: "Negative-Weight Shortest Paths: Bellman-Ford and Floyd-Warshall (MIT 6.006)"
+stage: 2
+module: "Trees and Graphs"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s2.m06.u04
+objectives:
+- Explain why negative-weight edges break Dijkstra's greedy settlement invariant.
+- Implement Bellman-Ford with V - 1 edge-relaxation rounds and detect reachable negative cycles on round V.
+- Apply the virtual super-source initialization (`dist = [0] * n`) to detect negative cycles in disconnected graphs.
+- Implement Floyd-Warshall all-pairs shortest paths with the correct `(k, i, j)` loop order and diagonal cycle check.
+- Compare Bellman-Ford, Dijkstra, and Floyd-Warshall time/space trade-offs across sparse and dense graphs.
+skills:
+- algorithms.graphs
+- algorithms.dynamic-programming
+- computing.complexity
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "MIT 6.006: Introduction to Algorithms (Bellman-Ford & Shortest Paths)"
+  url: https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/
+- kind: textbook
+  title: "Algorithms, 4th Edition (Robert Sedgewick & Kevin Wayne)"
+  url: https://algs4.cs.princeton.edu/home/
+vocab:
+- en: negative-weight edge
+  ja: 移動すると総コストが減る負の重みを持つ辺（負辺）
+- en: negative cycle
+  ja: 一周すると辺の重みの合計が負になる有向閉路（負閉路）
+- en: edge relaxation
+  ja: 辺 (u, v, w) を使って dist[v] をより小さく更新できるか試し更新する操作（辺の緩和）
+- en: Bellman-Ford algorithm
+  ja: 全辺を V-1 回緩和して負辺を含む単一始点最短路を求めるアルゴリズム（ベルマン-フォード法）
+- en: Floyd-Warshall algorithm
+  ja: 経由頂点 k を順に増やして全頂点対の最短路を求めるDPアルゴリズム（ワーシャル-フロイド法）
+- en: all-pairs shortest paths
+  ja: グラフ内のあらゆる2頂点間の最短距離を同時に求める問題（全点対最短路）
+- en: super-source
+  ja: 全頂点へ重み0の辺を持つ仮想的な始点（超始点）
+- en: disconnected component
+  ja: 他の部分から辺をたどって到達できない独立した連結成分（非連結成分）
+- en: intermediate vertex
+  ja: 始点と終点の途中で経由することを許す頂点 k（経由頂点）
+- en: adjacency matrix
+  ja: 頂点同士の辺の重みを V×V の2次元表で表すデータ構造（隣接行列）
+- en: parallel edges
+  ja: 同じ始点と終点を持つ複数の多重辺（平行辺）
+- en: self-loop
+  ja: ある頂点から自分自身へと戻る辺（自己ループ）

@@ -1,0 +1,4 @@
+- find: 'records = [12, 20]'
+  replace: 'records = [12, 20, 8]'
+- find: 'for length in [10, 10]:'
+  replace: 'for length in [10, 10, 10]:'

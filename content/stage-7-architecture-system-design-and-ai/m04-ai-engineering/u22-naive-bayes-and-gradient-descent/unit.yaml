@@ -1,0 +1,59 @@
+id: s7.m04.u22
+title: "Statistical ML from Scratch: Naive Bayes and Gradient Descent (Stanford CS229 / CS50 AI)"
+stage: 7
+module: "AI Engineering"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+  - s7.m04.u19
+objectives:
+  - Derive multinomial Naive Bayes class scores in log-space using class priors, token likelihoods, and Laplace smoothing to avoid zero probabilities and underflow.
+  - Implement naive_bayes_predict with deterministic alphabetical tie-breaking and empty-dataset validation.
+  - Compute exact batch gradients of mean squared error (MSE) with respect to slope w and intercept b and run multi-step gradient descent updates.
+  - Implement binary cross-entropy loss with probability clamping (eps=1e-12) to prevent log(0) domain errors and numerical instability.
+  - Diagnose learning-rate divergence, underflow in raw probability multiplication, and unsmoothed zero-count token traps through hands-on experiments.
+skills:
+  - ai.statistical-ml
+  - ai.probabilistic-classification
+  - ai.numerical-optimization
+  - english.explain-code
+parts:
+  - steps.yaml
+  - lesson.md
+  - handson.md
+  - exercises/
+  - tests/
+  - solutions/solutions.md
+references:
+  - kind: course_overview
+    title: "Stanford CS229: Machine Learning"
+    url: https://cs229.stanford.edu/
+  - kind: course_overview
+    title: "Harvard CS50's Introduction to Artificial Intelligence with Python"
+    url: https://cs50.harvard.edu/ai/
+vocab:
+  - en: prior probability
+    ja: 特徴を観測する前の各クラスの出現確率 P(y)（事前確率）
+  - en: likelihood
+    ja: あるクラスのもとで特徴が観測される確率 P(x|y)（尤度）
+  - en: posterior probability
+    ja: 特徴を観測した後に更新されたクラスの確率 P(y|x)（事後確率）
+  - en: conditional independence
+    ja: クラスが分かれば各単語の出現を互いに独立とみなす仮定（条件付き独立）
+  - en: laplace smoothing
+    ja: 未出現の単語に擬似カウント α を足して確率0を防ぐ平滑化（ラプラス平滑化）
+  - en: log-space
+    ja: 確率の掛け算を対数の足し算に変えてアンダーフローを防ぐ表現（対数空間）
+  - en: underflow
+    ja: 小さな小数を掛け続けた結果浮動小数点が0に潰れる現象（アンダーフロー）
+  - en: batch gradient descent
+    ja: 全訓練データの平均勾配を使って毎回パラメータを更新する方法（バッチ勾配降下法）
+  - en: partial derivative
+    ja: 他の変数を固定して1つのパラメータに対する傾きを取った微分（偏微分）
+  - en: divergence
+    ja: 学習率が大きすぎて損失が発散・増大し続ける現象（発散）
+  - en: binary cross-entropy
+    ja: 2値分類の予測確率のズレを対数で測る損失関数（バイナリ交差エントロピー）
+  - en: probability clamping
+    ja: 対数計算で log(0) を避けるため確率を [ε, 1-ε] に収める処理（確率クリッピング）

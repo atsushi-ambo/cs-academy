@@ -1,0 +1,62 @@
+id: s4.m03.u07
+title: "OS Internals: CPU Scheduling and Page Replacement (MIT 6.1810 / OSTEP / Berkeley CS 162)"
+stage: 4
+module: Operating Systems
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s4.m03.u02
+objectives:
+- Trace preemptive Round Robin scheduling with a time quantum and compute job completion times.
+- Explain the convoy effect and compute average turnaround time under non-preemptive Shortest Job First (SJF).
+- Compare FIFO, LRU, and Belady's optimal (OPT) page replacement policies on the same reference string.
+- Recognize why real operating systems approximate OPT with recency-based policies such as LRU.
+- Implement three self-contained Python simulations for Round Robin, SJF, and page fault counting.
+skills:
+- os.cpu-scheduling
+- os.page-replacement
+- python.collections
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "MIT 6.1810: Operating System Engineering"
+  url: https://pdos.csail.mit.edu/6.1810/
+- kind: textbook
+  title: "Operating Systems: Three Easy Pieces (OSTEP)"
+  url: https://pages.cs.wisc.edu/~remzi/OSTEP/
+- kind: course_overview
+  title: "UC Berkeley CS 162: Operating Systems and System Programming"
+  url: https://cs162.org/
+vocab:
+- en: time quantum
+  ja: タイムクォンタム（ラウンドロビンで1回に割り当てる連続実行時間の上限）
+- en: preemption
+  ja: プリエンプション（実行中プロセスからCPUを強制的に取り上げて切り替えること）
+- en: turnaround time
+  ja: ターンアラウンドタイム（ジョブ到着から完了までの総経過時間）
+- en: Round Robin
+  ja: ラウンドロビン（待機キューの先頭から一定時間ずつ順番に実行する方式）
+- en: Shortest Job First
+  ja: 最短ジョブ優先（実行時間が最も短いジョブから先に処理する方式）
+- en: convoy effect
+  ja: コンボイ効果（長いジョブの後ろに短いジョブが並んで待ち時間が悪化する現象）
+- en: burst time
+  ja: バースト時間（ジョブが必要とする合計CPU実行時間）
+- en: ready queue
+  ja: レディキュー（CPU割り当てを待っている実行可能プロセスの行列）
+- en: page replacement
+  ja: ページ置換（メモリ枠が満杯のとき追い出すページを選ぶ操作）
+- en: FIFO
+  ja: 先入れ先出し（最も古く読み込まれたページから追い出す方式）
+- en: LRU
+  ja: 最近最も使われていない順（最も長く参照されていないページを追い出す方式）
+- en: Belady's optimal
+  ja: ベラディの最適アルゴリズム（将来最も遅く参照されるページを追い出す理論上の下限）

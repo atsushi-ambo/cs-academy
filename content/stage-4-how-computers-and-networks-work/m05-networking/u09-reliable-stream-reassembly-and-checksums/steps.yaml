@@ -1,0 +1,400 @@
+unit: s4.m05.u09
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Detecting bit flips with RFC 1071 checksums
+  body: |
+    Before TCP trusts a segment, IP and TCP headers carry a 16-bit **Internet checksum** (RFC 1071).
+    To compute it:
+    1. If the byte sequence has odd length, append a single `0x00` padding byte.
+    2. Combine every pair of bytes into a big-endian 16-bit word: `(hi << 8) | lo`.
+    3. Add all words together, then apply **carry folding**: while the sum exceeds `0xFFFF`, add `total >> 16` back into `total & 0xFFFF`.
+    4. Bitwise invert the result with `(~total) & 0xFFFF` (**one's complement**).
+- id: st02
+  type: predict
+  title: Compute a checksum on two words
+  code: |
+    data = bytes([0x01, 0x02, 0x03, 0x04])
+    total = 0
+    for i in range(0, len(data), 2):
+        total += (data[i] << 8) | data[i + 1]
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    print(f"0x{(~total) & 0xFFFF:04x}")
+  choices:
+  - text: '0x0406'
+    why: "0x0406 is the raw sum before bitwise inversion."
+  - text: '0xfbf9'
+    why: "0x0102 + 0x0304 = 0x0406; inverting 16 bits gives 0xFFFF - 0x0406 = 0xfbf9."
+  - text: '0xfaf9'
+    why: "0x01 + 0x03 = 0x04 and 0x02 + 0x04 = 0x06, so the sum is 0x0406, not 0x0506."
+  - text: '0x0000'
+    why: "0x0000 only appears after appending the checksum itself to the original data."
+  answer: 1
+- id: st03
+  type: try
+  title: Verify the receiver checksum property
+  task: Change corrupt_byte from 0x01 to 0x00 so the verified checksum prints 0x0000.
+  starter: |
+    def csum(raw):
+        if len(raw) % 2 == 1:
+            raw += b"\x00"
+        total = sum((raw[i] << 8) | raw[i + 1] for i in range(0, len(raw), 2))
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        return (~total) & 0xFFFF
+
+    msg = bytes([0x12, 0x34, 0x56, 0x78])
+    tag = csum(msg)
+    corrupt_byte = 0x01
+    wire = msg + tag.to_bytes(2, "big")
+    wire = bytes([wire[0] ^ corrupt_byte]) + wire[1:]
+    print(f"0x{csum(wire):04x}")
+  check:
+    stdout_line: '0x0000'
+- id: st04
+  type: read
+  title: Why TCP needs stream reassembly
+  body: |
+    IP packets can arrive out of order, get duplicated, or partially overlap on retransmissions.
+    Applications, however, expect a clean, ordered **byte stream** — exactly what Stanford CS144's StreamReassembler builds.
+
+    Given segments `(index, text)` and a receiver **capacity window** `[0, capacity)`:
+    - Bytes before `0` or at/beyond `capacity` are clamped away.
+    - Bytes contiguous from index `0` become `contiguous_text`.
+    - Bytes sitting beyond the first missing gap stay buffered as **unassembled bytes**.
+- id: st05
+  type: predict
+  title: Spot carry folding in action
+  code: |
+    total = 0xFFFF + 0x0002
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    print(f"0x{total:04x}")
+  choices:
+  - text: '0x0001'
+    why: "0x0001 drops the carry instead of folding it back into the low 16 bits."
+  - text: '0x0002'
+    why: "0xFFFF + 0x0002 = 0x10001; folding the carry 1 into 0x0001 gives 0x0002."
+  - text: '0x10001'
+    why: "The while loop folds until total fits inside 16 bits."
+  - text: '0xffff'
+    why: "The carry wraps around with end-around carry, adding 1 to 0x0001."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Assemble a 16-bit big-endian word packer
+  task: Put the lines in order to pad odd-length bytes, sum big-endian words, and print 0x0402.
+  lines:
+  - 'raw = bytes([0x01, 0x02, 0x03])'
+  - 'if len(raw) % 2 == 1:'
+  - '    raw = raw + b"\x00"'
+  - total = 0
+  - 'for i in range(0, len(raw), 2):'
+  - '    total += (raw[i] << 8) | raw[i + 1]'
+  - 'print(f"0x{total:04x}")'
+  expected_stdout: |
+    0x0402
+  accepted_orders:
+  - - 3
+    - 0
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 3
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: Fix end-around carry folding
+  task: Return the RFC 1071 checksum. Currently a carry out of bit 15 is thrown away instead of folded back in.
+  starter: |
+    def rfc1071(data):
+        raw = bytes(data)
+        if len(raw) % 2 == 1:
+            raw += b"\x00"
+        total = 0
+        for i in range(0, len(raw), 2):
+            total += (raw[i] << 8) | raw[i + 1]
+        total = total & 0xFFFF
+        return (~total) & 0xFFFF
+  solution: |
+    def rfc1071(data):
+        raw = bytes(data)
+        if len(raw) % 2 == 1:
+            raw += b"\x00"
+        total = 0
+        for i in range(0, len(raw), 2):
+            total += (raw[i] << 8) | raw[i + 1]
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        return (~total) & 0xFFFF
+  tests: |
+    assert rfc1071(bytes([0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7])) == 0x220d
+    assert rfc1071(bytes([0xFF, 0xFF, 0x00, 0x02])) == 0xFFFD
+    assert rfc1071(b"") == 0xFFFF
+  hint_levels:
+  - Look at what happens when `total` becomes `0x10001` or larger.
+  - Masking with `total & 0xFFFF` discards the high carry bits `total >> 16`.
+  - "Replace `total = total & 0xFFFF` with `while total >> 16: total = (total & 0xFFFF) + (total >> 16)`."
+  explanation: One's complement arithmetic requires end-around carry. Discarding upper bits instead of adding `total >> 16` back produces the wrong checksum whenever word additions overflow 16 bits.
+- id: st08
+  type: read
+  title: Handling gaps and overlaps cleanly
+  body: |
+    Suppose the receiver buffer has `capacity = 6` and receives:
+    1. `(2, "cd")` -> gap at indices `0..1`, so `contiguous=""`, `unassembled=2`.
+    2. `(4, "ef")` -> still waiting for `0..1`, so `contiguous=""`, `unassembled=4`.
+    3. `(0, "abc")` -> overlaps index `2`! Filling `0..2` closes the gap and unlocks `"abcdef"`, leaving `unassembled=0`.
+
+    Using a dictionary keyed by byte offset (`buf[offset] = ch`) makes out-of-order insertion and overlapping slices automatic and bug-free.
+- id: st09
+  type: predict
+  title: Count contiguous text and unassembled bytes
+  code: |
+    segments = [(3, "de"), (0, "ab"), (4, "efg")]
+    cap = 6
+    buf = {}
+    for idx, text in segments:
+        start = max(0, idx)
+        end = min(cap, idx + len(text))
+        for pos in range(start, end):
+            buf[pos] = text[pos - idx]
+    prefix = []
+    i = 0
+    while i < cap and i in buf:
+        prefix.append(buf[i])
+        i += 1
+    unassembled = sum(1 for pos in buf if pos >= i)
+    print("".join(prefix), unassembled)
+  choices:
+  - text: ab 4
+    why: "Index 6 is clamped off by cap = 6, so only indices 3, 4, 5 remain unassembled (3 bytes)."
+  - text: ab 3
+    why: "Prefix is 'ab' (indices 0,1). Gap is at 2. Buffered beyond gap are 3:'d', 4:'e', 5:'f' -> 3."
+  - text: abdef 0
+    why: "Index 2 is missing, so 'def' cannot join the contiguous prefix yet."
+  - text: ab 2
+    why: "Segment (4, 'efg') contributes indices 4 and 5, adding index 5 alongside 3 and 4."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement internet_checksum
+  exercise: exercises/practice.py
+  function: internet_checksum
+  test_class: InternetChecksum
+  hint_levels:
+  - Convert `data` to `bytes` after checking every integer element is in `0..255` (raise `ValueError` otherwise).
+  - If `len(raw) % 2 == 1`, pad with a trailing `b"\x00"` byte, then sum `(raw[i] << 8) | raw[i + 1]`.
+  - "Fold carries with `while total >> 16: total = (total & 0xFFFF) + (total >> 16)` and return `(~total) & 0xFFFF`."
+- id: st11
+  type: read
+  title: Go-Back-N ARQ and cumulative ACKs
+  body: |
+    Checksum + reassembly handle corruption and reordering; **ARQ** (Automatic Repeat reQuest) recovers from **packet loss**.
+    In **Go-Back-N**, the sender keeps a sliding window of up to `window_size` packets starting at `base`:
+    - In one round, the sender transmits packets `base .. min(base + window_size, total_packets) - 1`.
+    - If every packet arrives, **cumulative ACK** advances `base` to the end of the window.
+    - If packet `k` is the *first* lost packet in the round, `base` advances only to `k`, and the next round retransmits starting from `k`!
+- id: st12
+  type: predict
+  title: Trace Go-Back-N retransmissions
+  code: |
+    total_packets = 5
+    window_size = 3
+    remaining_drops = {1}
+    base = 0
+    tx = 0
+    while base < total_packets:
+        end = min(base + window_size, total_packets)
+        tx += end - base
+        next_base = end
+        for pkt in range(base, end):
+            if pkt in remaining_drops:
+                remaining_drops.remove(pkt)
+                next_base = pkt
+                break
+        base = next_base
+    print(tx)
+  choices:
+  - text: '6'
+    why: "Round 1 sends 0,1,2 (3). Packet 1 drops, so round 2 resends 1,2,3 (3), and round 3 sends 4 (1)."
+  - text: '7'
+    why: "3 + 3 + 1 = 7 total transmissions: (0,1,2), (1,2,3), (4)."
+  - text: '8'
+    why: "After round 2 succeeds for 1,2,3, base jumps directly to 4, leaving only packet 4."
+  - text: '5'
+    why: "Dropping packet 1 forces Go-Back-N to retransmit both 1 and 2."
+  answer: 1
+- id: st13
+  type: fix
+  title: Clamp out-of-window stream segments properly
+  task: Return `(contiguous_text, unassembled_bytes)` within `[0, capacity)`. Currently segments extending past `capacity` are not clamped.
+  starter: |
+    def reassemble_basic(segments, capacity):
+        buf = {}
+        for idx, text in segments:
+            for offset, ch in enumerate(text):
+                pos = idx + offset
+                if pos >= 0:
+                    buf[pos] = ch
+        i = 0
+        while i < capacity and i in buf:
+            i += 1
+        return "".join(buf[k] for k in range(i)), sum(1 for k in buf if k >= i)
+  solution: |
+    def reassemble_basic(segments, capacity):
+        buf = {}
+        for idx, text in segments:
+            start = max(0, idx)
+            end = min(capacity, idx + len(text))
+            for pos in range(start, end):
+                buf[pos] = text[pos - idx]
+        i = 0
+        while i < capacity and i in buf:
+            i += 1
+        return "".join(buf[k] for k in range(i)), sum(1 for k in buf if k >= i)
+  tests: |
+    assert reassemble_basic([(0, "abcdef")], 4) == ("abcd", 0)
+    assert reassemble_basic([(2, "cdef")], 4) == ("", 2)
+    assert reassemble_basic([(-1, "xab"), (2, "c")], 3) == ("abc", 0)
+  hint_levels:
+  - Trace `reassemble_basic([(2, "cdef")], 4)` — which indices are stored in `buf`?
+  - Indices `4` and `5` lie outside `[0, capacity)`, yet they are counted in `unassembled`.
+  - Clamp `start = max(0, idx)` and `end = min(capacity, idx + len(text))` before storing into `buf`.
+  explanation: Without checking `pos < capacity`, bytes beyond the receiver window leak into `buf` and inflate `unassembled_bytes` (even violating flow-control capacity limits).
+- id: st14
+  type: predict
+  title: Predict Go-Back-N with two simultaneous drops
+  code: |
+    total_packets = 6
+    window_size = 4
+    remaining_drops = {1, 2}
+    base = 0
+    tx = 0
+    while base < total_packets:
+        end = min(base + window_size, total_packets)
+        tx += end - base
+        next_base = end
+        for pkt in range(base, end):
+            if pkt in remaining_drops:
+                remaining_drops.remove(pkt)
+                next_base = pkt
+                break
+        base = next_base
+    print(tx)
+  choices:
+  - text: '10'
+    why: "Only the FIRST dropped packet is removed per round; packet 2 stays in remaining_drops until round 2."
+  - text: '12'
+    why: "Round 1 sends 0..3 (4, drops 1). Round 2 sends 1..4 (4, drops 2). Round 3 sends 2..5 (4). Total 12."
+  - text: '11'
+    why: "All three rounds send a full window of 4 packets: 4 + 4 + 4 = 12."
+  - text: '8'
+    why: "Because break stops at packet 1, packet 2 is not cleared during round 1."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement reassemble_stream
+  exercise: exercises/practice.py
+  function: reassemble_stream
+  test_class: ReassembleStream
+  hint_levels:
+  - Raise `ValueError` if `capacity < 0`.
+  - Clamp each `(index, text)` to `start = max(0, index)` and `end = min(capacity, index + len(text))`, writing `buf[pos] = text[pos - index]` (later segments overwrite overlaps).
+  - Advance `i` from `0` while `i < capacity and i in buf`, then return `("".join(buf[k] for k in range(i)), sum(1 for k in buf if k >= i))`.
+- id: st16
+  type: try
+  title: Shrink the Go-Back-N window to reduce wasted resends
+  task: Change window_size from 5 to 2 so total transmissions drop from 11 to 8.
+  starter: |
+    total_packets = 6
+    window_size = 5
+    remaining_drops = {0}
+    base = 0
+    tx = 0
+    while base < total_packets:
+        end = min(base + window_size, total_packets)
+        tx += end - base
+        next_base = end
+        for pkt in range(base, end):
+            if pkt in remaining_drops:
+                remaining_drops.remove(pkt)
+                next_base = pkt
+                break
+        base = next_base
+    print(tx)
+  check:
+    stdout_line: '8'
+- id: st17
+  type: predict
+  title: Check negative segment offset clamping
+  code: |
+    idx, text, cap = -2, "xyhello", 4
+    start = max(0, idx)
+    end = min(cap, idx + len(text))
+    print(text[start - idx : end - idx])
+  choices:
+  - text: 'xyhe'
+    why: "start - idx is 0 - (-2) = 2, so the leading 'xy' before index 0 is skipped."
+  - text: 'hell'
+    why: "start=0 (slice index 2), end=4 (slice index 6), giving 'hell'."
+  - text: 'hello'
+    why: "cap=4 clamps end to 4, so 'o' at stream index 4 is dropped."
+  - text: 'el'
+    why: "The slice is text[2:6], which has length 4."
+  answer: 1
+- id: st18
+  type: code
+  title: Implement simulate_arq_window
+  exercise: exercises/practice.py
+  function: simulate_arq_window
+  test_class: SimulateArqWindow
+  hint_levels:
+  - Raise `ValueError` if `window_size <= 0`, and return `0` immediately if `total_packets <= 0`.
+  - Copy valid drop targets into a `set` (`remaining_drops = {p for p in drop_once if 0 <= p < total_packets}`).
+  - Each round sends `base..min(base + window_size, total_packets) - 1`; on the first dropped packet, discard it and reset `base` to that packet ID.
+- id: st19
+  type: explain
+  title: Explain why checksums and reassembly work together
+  prompt: Write 2–4 sentences in English. How does the Internet checksum verify packet integrity on the receiver side, and why does TCP still need a bounded stream reassembler even when checksums pass?
+  rubric:
+  - Explain that checksums use one's complement sum + carry folding so valid packet + checksum sums to 0x0000 (detecting bit corruption).
+  - Explain that intact packets can still arrive out of order, duplicated, or overlapping from IP routing.
+  - Explain that the reassembler orders valid segments into a contiguous prefix within the receiver capacity window.
+  model_answer: The Internet checksum sums 16-bit big-endian words with end-around carry folding and inverts the bits, so an uncorrupted packet plus its checksum evaluates to 0x0000 at the receiver. However, checksums only detect bit flips inside individual packets—they cannot prevent IP from reordering, duplicating, or overlapping packets in flight. TCP's stream reassembler buffers intact out-of-order segments within the receiver's capacity window and emits bytes only once every preceding gap has been filled.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Test RFC 1071 vectors, overlaps, and Go-Back-N loss'
+  guide: handson.md
+  check: Verify that your terminal prints the RFC 1071 checksum 0x220d, verification 0x0000, and Go-Back-N results, and complete the break-and-observe step.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Checksums, Reassembly, and Go-Back-N'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st07
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st07, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

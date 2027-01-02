@@ -1,0 +1,59 @@
+id: s4.m05.u09
+title: "Reliable Transport Lab: Internet Checksums and TCP Stream Reassembly (Stanford CS144)"
+stage: 4
+module: Networking
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s4.m05.u08
+objectives:
+- Compute the RFC 1071 16-bit one's complement Internet checksum, including odd-length padding and carry folding.
+- Verify why appending a message's checksum yields 0x0000 on an uncorrupted receiver check.
+- Reassemble out-of-order and overlapping byte-stream segments inside a bounded capacity window.
+- Simulate Go-Back-N ARQ retransmissions when packets are lost on their first attempt.
+- Implement three self-contained Python functions for checksums, stream reassembly, and Go-Back-N transport.
+skills:
+- networking.internet-checksum
+- networking.stream-reassembly
+- networking.arq-go-back-n
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "Stanford CS144: Introduction to Computer Networking"
+  url: https://cs144.github.io/
+- kind: official_doc
+  title: "Python struct — Interpret bytes as packed binary data"
+  url: https://docs.python.org/3/library/struct.html
+vocab:
+- en: Internet checksum
+  ja: インターネットチェックサム（RFC 1071に基づく16ビット1の補数和による誤り検出値）
+- en: one's complement
+  ja: 1の補数（全ビット反転と桁上がり折り返しを用いる算術表現）
+- en: carry folding
+  ja: キャリー折り返し（16ビットを超えた上位ビットを下位16ビットへ足し戻す処理）
+- en: byte stream
+  ja: バイトストリーム（メッセージ境界を持たない順序付きバイト列の抽象）
+- en: stream reassembly
+  ja: ストリーム再構成（順不同・重複セグメントを元の連続データに並べ直す処理）
+- en: out-of-order segment
+  ja: 順不同セグメント（欠けているバイトより先に到着した将来のデータ断片）
+- en: unassembled bytes
+  ja: 未結合バイト数（先頭ギャップより後ろでバッファに待機中のバイト数）
+- en: overlapping segment
+  ja: 重複セグメント（既に到着済みのオフセット範囲と重なるデータ断片）
+- en: capacity window
+  ja: 容量ウィンドウ（受信バッファが受け入れ可能なインデックス範囲の上限）
+- en: Go-Back-N
+  ja: Go-Back-N方式（欠損パケット以降ウィンドウ内をまとめて再送するARQ制御）
+- en: cumulative ACK
+  ja: 累積ACK（先頭から連続して受信できた末尾までを一括で確認応答する通知）
+- en: ARQ
+  ja: 自動再送要求（誤り・欠損検出時に再送で信頼性を確保する仕組み）

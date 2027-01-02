@@ -446,8 +446,9 @@ class MultiUnitHTTPTest(AcademyCase):
         today = self.api.get("/api/today")
         self.assertEqual(analytics["mastery"]["predict_accuracy"], 67)
         self.assertEqual(today["mastery"]["code_pass_rate"], 100)
-        self.assertEqual(len(today["tracks"]), 6)
+        self.assertEqual(len(today["tracks"]), 7)
         self.assertEqual(today["tracks"][0]["id"], "cs50-zero")
+        self.assertIn("university-cs", [t["id"] for t in today["tracks"]])
         self.assertTrue(any(w["unit_id"] == LISTS for w in today["weak_spots"]))
 
         # Mistake drill picks st04
@@ -461,7 +462,7 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertTrue(coding["problems"])
         sd = self.api.get("/api/mock/interview?kind=system_design")
         self.assertEqual(sd["time_limit_minutes"], 45)
-        self.assertEqual(len(sd["scenarios"]), 6)
+        self.assertEqual(len(sd["scenarios"]), 8)
         exp = self.api.get("/api/mock/interview?kind=explain&stage=1")
         self.assertTrue(exp["prompts"])
         mock_pid = coding["problems"][0]["id"]
@@ -475,9 +476,9 @@ class MultiUnitHTTPTest(AcademyCase):
 
         # Lab endpoints & validation
         lab = self.api.get("/api/lab")
-        self.assertEqual(len(lab["datasets"]), 3)
-        self.assertEqual(len(lab["quests"]), 8)
-        self.assertEqual(len(lab["python_presets"]), 6)
+        self.assertEqual(len(lab["datasets"]), 4)
+        self.assertEqual(len(lab["quests"]), 12)
+        self.assertEqual(len(lab["python_presets"]), 11)
         self.assertEqual(self.api.post("/api/lab/python", {"source": "print('hi')"})["execution"]["stdout"], "hi\n")
         self.assertEqual(self.api.post("/api/lab/trace", {"source": "x = 1"})["status"], "passed")
         sql_res = self.api.post("/api/lab/sql", {

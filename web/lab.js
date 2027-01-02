@@ -706,20 +706,22 @@ export async function renderLabPage(view, deps) {
   const {node, button, card, api} = deps;
   view._wide = true;
   const data = await api("lab");
+  const quests = data.quests ?? [];
+  const questCount = quests.length;
   const panel = card("インタラクティブ CS ラボ", "Lab & Playground");
   panel.append(node(
     "p",
-    "Python のステップ実行可視化（Python Tutor 相当）・隔離 SQLite SQL ラボ（8 クエスト付き）・アルゴリズム可視化をすべてローカル完結で利用できます。",
+    `Python のステップ実行可視化（Python Tutor 相当）・隔離 SQLite SQL ラボ（${questCount} クエスト付き）・アルゴリズム可視化をすべてローカル完結で利用できます。`,
     "meta",
   ));
   const tabs = node("div", undefined, "pane-tabs");
   const slot = node("div");
   const pyPane = buildPythonLab(data.python_presets ?? [], deps);
-  const sqlPane = buildSqlLab(data.datasets ?? [], data.quests ?? [], deps);
+  const sqlPane = buildSqlLab(data.datasets ?? [], quests, deps);
   const vizPane = buildVisualizers(deps);
   const defs = [
     ["python", "🐍 Python Playground & Tracer", pyPane],
-    ["sql", "🗄 SQLite SQL ラボ (8課題)", sqlPane],
+    ["sql", `🗄 SQLite SQL ラボ (${questCount}課題)`, sqlPane],
     ["viz", "📊 CS ビジュアライザ (5種)", vizPane],
   ];
   let active = "python";

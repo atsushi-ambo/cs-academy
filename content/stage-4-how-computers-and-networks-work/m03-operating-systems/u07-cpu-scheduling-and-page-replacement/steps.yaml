@@ -1,0 +1,463 @@
+unit: s4.m03.u07
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Sharing one CPU with time slices
+  body: |
+    An operating system creates the illusion that dozens of programs run at the same time on a single CPU core.
+    It does this by keeping a **ready queue** of runnable jobs and switching between them after a fixed **time quantum**.
+
+    **Round Robin** is a **preemptive** scheduler: it pops the front job from the queue, runs it for at most `quantum` time units,
+    and if the job still has remaining work, pushes it to the back of the queue.
+    When a job finishes, its **turnaround time** (since all jobs arrive at `t = 0` here) equals its completion time.
+- id: st02
+  type: predict
+  title: Trace a two-job Round Robin run
+  code: |
+    from collections import deque
+
+    q = deque([["A", 5], ["B", 2]])
+    quantum = 2
+    t = 0
+    done = []
+    while q:
+        name, rem = q.popleft()
+        run = min(rem, quantum)
+        t += run
+        rem -= run
+        if rem > 0:
+            q.append([name, rem])
+        else:
+            done.append((name, t))
+    print(done)
+  choices:
+  - text: "[('A', 5), ('B', 7)]"
+    why: Round Robin preempts A after 2 units, so B runs at t=2..4 and finishes before A.
+  - text: "[('B', 4), ('A', 7)]"
+    why: A runs 0..2 (rem=3), B runs 2..4 (done), A runs 4..6 (rem=1), A runs 6..7 (done).
+  - text: "[('B', 2), ('A', 7)]"
+    why: A runs first from t=0 to t=2, so B cannot finish until t=4.
+  - text: "[('B', 4), ('A', 6)]"
+    why: A needs 5 total units of CPU plus B's 2 units, so A finishes at t=7.
+  answer: 1
+- id: st03
+  type: try
+  title: Shrink the quantum to let B finish first
+  task: Change quantum from 5 to 2 so the output line is [('B', 4), ('A', 5)].
+  starter: |
+    from collections import deque
+
+    quantum = 5
+    q = deque([["A", 3], ["B", 2]])
+    t = 0
+    done = []
+    while q:
+        name, rem = q.popleft()
+        run = min(rem, quantum)
+        t += run
+        rem -= run
+        if rem > 0:
+            q.append([name, rem])
+        else:
+            done.append((name, t))
+    print(done)
+  check:
+    stdout_line: "[('B', 4), ('A', 5)]"
+- id: st04
+  type: read
+  title: The convoy effect and Shortest Job First
+  body: |
+    If jobs run strictly in arrival order (non-preemptive FIFO), one giant job at the front blocks every tiny job behind it.
+    OSTEP calls this the **convoy effect**: like a line of bicycles stuck behind a slow truck on a single-lane road.
+
+    **Shortest Job First (SJF)** avoids the convoy effect by running jobs in ascending order of **burst time**.
+    When all jobs arrive at `t = 0`, non-preemptive SJF is provably optimal for **average turnaround time**.
+    For example, running bursts `[2, 4, 10]` finishes at `2, 6, 16` (average `8.0`), whereas `[10, 2, 4]` finishes at `10, 12, 16` (average `12.67`).
+- id: st05
+  type: predict
+  title: Compute average turnaround under SJF
+  code: |
+    jobs = [("batch", 9), ("ui", 1), ("api", 2)]
+    ordered = sorted(jobs, key=lambda item: item[1])
+    t = 0
+    total = 0
+    for _, burst in ordered:
+        t += burst
+        total += t
+    print(round(total / len(ordered), 2))
+  choices:
+  - text: '5.67'
+    why: "Sorted bursts are 1, 2, 9; completion times are 1, 3, 12; sum is 16; 16 / 3 = 5.33."
+  - text: '10.33'
+    why: "10.33 is FIFO order (9, 10, 12 -> sum 31, 31 / 3 = 10.33), not sorted SJF."
+  - text: '5.33'
+    why: "Completion times are 1, 1+2=3, 3+9=12. (1 + 3 + 12) / 3 = 16 / 3 = 5.33."
+  - text: '4.0'
+    why: "4.0 is the average burst time, not the average turnaround time."
+  answer: 2
+- id: st06
+  type: parsons
+  title: Assemble an SJF turnaround calculator
+  task: Order the lines so it sorts the bursts, accumulates completion times, and prints 8.0.
+  lines:
+  - bursts = [10, 2, 4]
+  - bursts.sort()
+  - elapsed = 0
+  - total = 0
+  - 'for b in bursts:'
+  - '    elapsed += b'
+  - '    total += elapsed'
+  - print(total / len(bursts))
+  expected_stdout: |
+    8.0
+  accepted_orders:
+  - - 0
+    - 1
+    - 3
+    - 2
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+  - - 0
+    - 3
+    - 2
+    - 1
+    - 4
+    - 5
+    - 6
+    - 7
+- id: st07
+  type: fix
+  title: Stop charging unused time inside a Round Robin quantum
+  task: Return the completion order list for Round Robin. Currently the clock always advances by the full quantum even when a job finishes early.
+  starter: |
+    from collections import deque
+
+    def rr_order(jobs, quantum):
+        q = deque([[name, burst] for name, burst in jobs])
+        t = 0
+        done = []
+        while q:
+            name, rem = q.popleft()
+            run = min(rem, quantum)
+            t += quantum
+            rem -= run
+            if rem > 0:
+                q.append([name, rem])
+            else:
+                done.append((name, t))
+        return done
+  solution: |
+    from collections import deque
+
+    def rr_order(jobs, quantum):
+        q = deque([[name, burst] for name, burst in jobs])
+        t = 0
+        done = []
+        while q:
+            name, rem = q.popleft()
+            run = min(rem, quantum)
+            t += run
+            rem -= run
+            if rem > 0:
+                q.append([name, rem])
+            else:
+                done.append((name, t))
+        return done
+  tests: |
+    assert rr_order([("A", 3), ("B", 2)], 2) == [("B", 4), ("A", 5)]
+    assert rr_order([("X", 4)], 2) == [("X", 4)]
+    assert rr_order([("Y", 1)], 5) == [("Y", 1)]
+    assert rr_order([], 3) == []
+  hint_levels:
+  - Watch what happens to `t` when job `A` only has `1` unit left and `quantum` is `2`.
+  - Line `t += quantum` charges the full slice instead of `run = min(rem, quantum)`.
+  - Change `t += quantum` to `t += run`.
+  explanation: When a job finishes before its time quantum expires, it yields the CPU immediately. Advancing `t` by `run` rather than `quantum` records the true completion time.
+- id: st08
+  type: read
+  title: Choosing the Round Robin quantum
+  body: |
+    Round Robin trades **responsiveness** against **overhead**:
+    - A tiny quantum gives snappy interactive response, because every job touches the CPU quickly,
+      but wastes time on frequent context switches.
+    - A huge quantum avoids context-switch overhead, but turns Round Robin into FIFO (and brings back the convoy effect).
+
+    Notice the boundary condition when `quantum` equals or exceeds a job's remaining burst:
+    `run = min(rem, quantum)` prevents charging unused slice time to the clock `t`.
+- id: st09
+  type: predict
+  title: Check unused time inside a quantum
+  code: |
+    from collections import deque
+
+    q = deque([["A", 2], ["B", 4], ["C", 1]])
+    quantum = 3
+    t = 0
+    done = []
+    while q:
+        name, rem = q.popleft()
+        run = min(rem, quantum)
+        t += run
+        rem -= run
+        if rem > 0:
+            q.append([name, rem])
+        else:
+            done.append((name, t))
+    print(done)
+  choices:
+  - text: "[('A', 3), ('C', 9), ('B', 10)]"
+    why: "A yields immediately when it finishes at t=2; the clock does not wait until t=3."
+  - text: "[('A', 2), ('B', 6), ('C', 7)]"
+    why: "B has burst 4 > quantum 3, so B is preempted at t=5 and finishes after C."
+  - text: "[('A', 2), ('C', 6), ('B', 7)]"
+    why: "A runs 0..2 (done), B runs 2..5 (rem=1), C runs 5..6 (done), B runs 6..7 (done)."
+  - text: "[('C', 1), ('A', 3), ('B', 7)]"
+    why: "Round Robin serves jobs in initial queue order A, B, C, not shortest-first."
+  answer: 2
+- id: st10
+  type: code
+  title: Implement round_robin_schedule
+  exercise: exercises/practice.py
+  function: round_robin_schedule
+  test_class: RoundRobinSchedule
+  hint_levels:
+  - "Import `deque` from `collections` inside the function and validate `if quantum <= 0: raise ValueError(...)`."
+  - Initialize `queue = deque([name, burst] for name, burst in jobs)` and `elapsed = 0`.
+  - Pop from the left, run `step = min(remaining, quantum)`, update `elapsed` and `remaining`, then re-append if `remaining > 0` or record `(name, elapsed)`.
+- id: st11
+  type: read
+  title: When RAM fills up, page replacement begins
+  body: |
+    In virtual memory, physical RAM holds a limited number of frames (`capacity`).
+    When a program accesses a page already in RAM, it is a **hit**. Otherwise it triggers a **page fault** and the OS must load it.
+    Once all frames are full, a **page replacement** policy picks a victim to evict:
+
+    - **FIFO**: evicts the page that entered memory earliest, even if it was just used.
+    - **LRU**: evicts the page unused for the longest time (a practical recency guess).
+    - **Belady's optimal (OPT)**: evicts the page whose next use is farthest in the future (or never). It requires knowing the future, so real kernels use it only as a benchmark.
+- id: st12
+  type: predict
+  title: Trace FIFO page faults
+  code: |
+    from collections import deque
+
+    pages = [1, 2, 3, 1, 2]
+    capacity = 2
+    q = deque()
+    resident = set()
+    faults = 0
+    for p in pages:
+        if p in resident:
+            continue
+        faults += 1
+        if len(q) == capacity:
+            resident.remove(q.popleft())
+        q.append(p)
+        resident.add(p)
+    print(faults)
+  choices:
+  - text: '3'
+    why: "After 3 loads, page 1 and page 2 have both been evicted before they return."
+  - text: '4'
+    why: "On the final access to 2, frame contents are {3, 1}, so 2 faults too."
+  - text: '5'
+    why: "Every single access misses: [1], [1,2], [2,3], [3,1], [1,2]."
+  - text: '2'
+    why: "Capacity 2 can only hold two distinct pages at once, and 3 arrives in between."
+  answer: 2
+- id: st13
+  type: fix
+  title: Refresh recency on an LRU cache hit
+  task: Return the number of LRU page faults. Currently a cache hit forgets to mark the page as recently used.
+  starter: |
+    from collections import OrderedDict
+
+    def lru_faults(pages, capacity):
+        cache = OrderedDict()
+        faults = 0
+        for p in pages:
+            if p in cache:
+                continue
+            faults += 1
+            if len(cache) == capacity:
+                cache.popitem(last=False)
+            cache[p] = True
+        return faults
+  solution: |
+    from collections import OrderedDict
+
+    def lru_faults(pages, capacity):
+        cache = OrderedDict()
+        faults = 0
+        for p in pages:
+            if p in cache:
+                cache.move_to_end(p)
+                continue
+            faults += 1
+            if len(cache) == capacity:
+                cache.popitem(last=False)
+            cache[p] = True
+        return faults
+  tests: |
+    assert lru_faults([1, 2, 1, 3, 2], 2) == 4
+    assert lru_faults([1, 2, 1, 3, 1], 2) == 3
+    assert lru_faults([], 2) == 0
+  hint_levels:
+  - Trace `[1, 2, 1, 3, 1]` with capacity 2. Which page should stay when 3 arrives?
+  - Without updating order on hit, `OrderedDict` behaves just like FIFO and evicts 1!
+  - Call `cache.move_to_end(p)` inside `if p in cache:` before `continue`.
+  explanation: LRU must promote a hit page to the most-recently-used end. Skipping `cache.move_to_end(p)` leaves the oldest loaded page at the front, quietly downgrading LRU into FIFO.
+- id: st14
+  type: predict
+  title: Trace LRU on a repeated hot page
+  code: |
+    from collections import OrderedDict
+
+    pages = [1, 2, 1, 3, 1]
+    capacity = 2
+    cache = OrderedDict()
+    faults = 0
+    for p in pages:
+        if p in cache:
+            cache.move_to_end(p)
+            continue
+        faults += 1
+        if len(cache) == capacity:
+            cache.popitem(last=False)
+        cache[p] = True
+    print(faults, list(cache.keys()))
+  choices:
+  - text: '4 [3, 1]'
+    why: "The hit on 1 promotes 1 past 2, so 3 evicts 2 instead of 1; final access to 1 hits."
+  - text: '3 [3, 1]'
+    why: "Faults occur on 1, 2, and 3. The two returns to 1 are both hits, leaving [3, 1]."
+  - text: '3 [1, 3]'
+    why: "The last access is 1, so move_to_end(1) places 1 after 3."
+  - text: '4 [2, 1]'
+    why: "Page 2 is evicted when 3 arrives because 1 was used more recently."
+  answer: 1
+- id: st15
+  type: code
+  title: Implement average_turnaround_sjf
+  exercise: exercises/practice.py
+  function: average_turnaround_sjf
+  test_class: AverageTurnaroundSjf
+  hint_levels:
+  - Handle an empty `jobs` list immediately by returning `0.0`.
+  - Sort the bursts in ascending order using `sorted(burst for _, burst in jobs)`.
+  - Maintain `elapsed` and `total_turnaround`, and return `round(total_turnaround / len(jobs), 2)`.
+- id: st16
+  type: try
+  title: Switch FIFO to LRU and watch faults drop
+  task: Change policy from "fifo" to "lru" so the printed fault count drops from 7 to 6.
+  starter: |
+    from collections import OrderedDict, deque
+
+    policy = "fifo"
+    pages = [1, 2, 1, 3, 1, 2, 3, 1]
+    cap = 2
+    faults = 0
+    if policy == "fifo":
+        q, mem = deque(), set()
+        for p in pages:
+            if p not in mem:
+                faults += 1
+                if len(q) == cap:
+                    mem.remove(q.popleft())
+                q.append(p)
+                mem.add(p)
+    else:
+        cache = OrderedDict()
+        for p in pages:
+            if p in cache:
+                cache.move_to_end(p)
+            else:
+                faults += 1
+                if len(cache) == cap:
+                    cache.popitem(last=False)
+                cache[p] = True
+    print(faults)
+  check:
+    stdout_line: '6'
+- id: st17
+  type: predict
+  title: Pick the Belady OPT victim
+  code: |
+    pages = [1, 2, 3, 4, 1, 2]
+    frames = [1, 2, 3]
+    idx = 3
+    def next_use(p):
+        for j in range(idx + 1, len(pages)):
+            if pages[j] == p:
+                return j
+        return float("inf")
+    victim = max(frames, key=next_use)
+    print(victim)
+  choices:
+  - text: '1'
+    why: "Page 1 is needed right away at index 4, so evicting it would cause an immediate fault."
+  - text: '2'
+    why: "Page 2 is needed at index 5, whereas page 3 is never used again."
+  - text: '3'
+    why: "Page 3 has next use infinity (never appears again), so OPT evicts 3."
+  - text: '4'
+    why: "Page 4 is the incoming page being loaded, not currently inside frames."
+  answer: 2
+- id: st18
+  type: code
+  title: Implement count_page_faults
+  exercise: exercises/practice.py
+  function: count_page_faults
+  test_class: CountPageFaults
+  hint_levels:
+  - Import `OrderedDict` and `deque` inside the function and validate `capacity <= 0` and `policy not in ("fifo", "lru", "opt")` by raising `ValueError`.
+  - Use a `deque` + `set` for `fifo`, and an `OrderedDict` with `move_to_end` + `popitem(last=False)` for `lru`.
+  - For `opt`, when full, evict the resident page with the farthest future index in `pages[i + 1:]` (use `len(pages)` or `float("inf")` if never used again).
+- id: st19
+  type: explain
+  title: Contrast SJF with FIFO and LRU with OPT
+  prompt: Write 2–4 sentences in English. Why does Shortest Job First reduce average turnaround time compared to FIFO, and why do operating systems implement LRU-like policies instead of Belady's OPT?
+  rubric:
+  - Explain that SJF puts short jobs first to prevent long jobs from delaying every waiting job (convoy effect).
+  - Explain that Belady's OPT requires future knowledge of memory accesses, which the OS does not have.
+  - Explain that LRU approximates OPT using past recency.
+  model_answer: Shortest Job First runs short jobs before long ones, avoiding the convoy effect where a single long job inflates the completion time of every job waiting behind it. For page replacement, Belady's OPT achieves the fewest faults by evicting the page needed farthest in the future, but real operating systems cannot predict future memory accesses. Instead, they use recency-based policies like LRU (or approximations such as Clock) that assume recently used pages will be needed again soon.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Benchmark FIFO vs LRU vs OPT and inspect Belady''s anomaly'
+  guide: handson.md
+  check: Verify that your terminal prints FIFO, LRU, and OPT fault counts for capacities 3 and 4, and complete the break-and-observe step.
+- id: st21
+  type: boss
+  title: 'Unit challenge: CPU Scheduling and Page Replacement'
+  time_limit_minutes: 20
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st18
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st18.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

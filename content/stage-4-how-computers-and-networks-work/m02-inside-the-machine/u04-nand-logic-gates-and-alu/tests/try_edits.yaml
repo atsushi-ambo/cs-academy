@@ -1,0 +1,4 @@
+- find: 'a, b = 1, 0'
+  replace: 'a, b = 1, 1'
+- find: 'y = 10'
+  replace: 'y = 200'
