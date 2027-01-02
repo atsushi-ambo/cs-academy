@@ -732,12 +732,40 @@ test("Today renders career tracks, mastery KPIs, and weak spots", async () => {
       code_pass_rate: 60, code_attempts: 5,
       review_retention: 90, review_attempts: 10,
     },
-    tracks: [{id: "python-pro", title: "Python 実務マスター", subtitle: "Basics to CLI", completed: 2, total: 10, percent: 20, next_unit_id: uid}],
+    tracks: [
+      {
+        id: "cs-starter", group: "foundation_path", badge: "STEP 1",
+        prereq_note: "前提なし", next_track_id: "python-pro", next_track_title: "Python プログラミング",
+        title: "基礎①｜CS 入門と開発環境", subtitle: "Foundations",
+        completed: 2, total: 10, percent: 20, next_unit_id: uid,
+      },
+      {
+        id: "gpu-k8s-infra", group: "specialist", badge: "独立コース",
+        prereq_note: "単体スタート可", next_track_id: null, next_track_title: null,
+        title: "GPU の仕組み・CUDA・クラスター運用", subtitle: "GPU Ops",
+        completed: 0, total: 10, percent: 0, next_unit_id: uid,
+      },
+      {
+        id: "system-design-prep", group: "interview", badge: "面接対策",
+        prereq_note: "推奨前提: Web API", next_track_id: null, next_track_title: null,
+        title: "システムデザイン面接対策", subtitle: "System Design",
+        completed: 0, total: 14, percent: 0, next_unit_id: uid,
+      },
+    ],
     weak_spots: [{unit_id: uid, unit_title: "Lists", stage: 1, failures: 2, wrong_answers: 1, reason: "テスト失敗 2回 · 四択/復習ミス 1回"}],
   };
   const {main, load} = await boot((_, path) => path === "/api/today" ? data : {});
   await load("today");
   assert.ok(main.all("h2").some((h) => h.textContent.includes("学習コース一覧")));
+  assert.ok(main.all("h3").some((h) => h.textContent.includes("ステップアップ型")));
+  assert.ok(main.all("h3").some((h) => h.textContent.includes("独立・専門分野")));
+  assert.ok(main.all("h3").some((h) => h.textContent.includes("面接・試験対策")));
+  assert.ok(main.all("span").some((s) => s.textContent === "Python プログラミング"));
+  const specialistBtn = main.all("button").find((b) => b.textContent.includes("独立・専門分野 (1)"));
+  assert.ok(specialistBtn);
+  specialistBtn.events.click();
+  assert.ok(main.all("h3").some((h) => h.textContent.includes("独立・専門分野")));
+  assert.ok(!main.all("h3").some((h) => h.textContent.includes("面接・試験対策")));
   assert.ok(main.all("h2").some((h) => h.textContent.includes("学習分析 & 苦手克服")));
   assert.ok(main.all("strong").some((s) => s.textContent === "80%"));
   assert.ok(main.all("span").some((s) => s.textContent.includes("テスト失敗 2回")));

@@ -446,10 +446,17 @@ class MultiUnitHTTPTest(AcademyCase):
         today = self.api.get("/api/today")
         self.assertEqual(analytics["mastery"]["predict_accuracy"], 67)
         self.assertEqual(today["mastery"]["code_pass_rate"], 100)
-        self.assertEqual(len(today["tracks"]), 8)
+        self.assertEqual(len(today["tracks"]), 11)
         self.assertEqual(today["tracks"][0]["id"], "cs-starter")
-        self.assertIn("cs-core-deep-dive", [t["id"] for t in today["tracks"]])
-        self.assertIn("gpu-k8s-infra", [t["id"] for t in today["tracks"]])
+        self.assertEqual(today["tracks"][0]["group"], "foundation_path")
+        self.assertEqual(today["tracks"][0]["next_track_id"], "python-pro")
+        track_ids = [t["id"] for t in today["tracks"]]
+        self.assertIn("cs-core-deep-dive", track_ids)
+        self.assertIn("gpu-k8s-infra", track_ids)
+        self.assertIn("k8s-cloud-sre", track_ids)
+        self.assertIn("ai-llm-eng", track_ids)
+        self.assertIn("coding-interview-prep", track_ids)
+        self.assertIn("system-design-prep", track_ids)
         self.assertTrue(any(w["unit_id"] == LISTS for w in today["weak_spots"]))
 
         # Mistake drill picks st04
