@@ -1,0 +1,322 @@
+unit: s0.m00.u04
+python_min: '3.13'
+steps:
+- id: st01
+  type: read
+  title: Four calm steps before you code
+  body: |
+    Strong programmers rarely type Python the instant they read a problem. They follow a simple 4-step rhythm:
+
+    1. **Understand & list edge cases**: restate the input and output, and ask what happens for empty, zero, negative, or boundary inputs.
+    2. **Write pseudocode**: sketch the plan in plain English (no worrying about colons or quotes yet).
+    3. **Decompose**: split a big task into small, testable parts or helper steps.
+    4. **Verify & debug**: test normal and edge cases, then trace any surprise line by line.
+
+    A few minutes of **pseudocode** saves far more time than jumping straight into syntax and guessing!
+- id: st02
+  type: predict
+  title: Where does range() stop?
+  code: |
+    print(list(range(1, 5)))
+  choices:
+  - text: '[1, 2, 3, 4, 5]'
+    why: Python's range(start, stop) stops right before stop, so 5 is excluded.
+  - text: '[0, 1, 2, 3, 4]'
+    why: When a start argument is given, range(1, 5) begins at 1 rather than 0.
+  - text: '[1, 2, 3, 4]'
+    why: range(1, 5) includes 1 and stops before 5, producing four integers.
+  - text: '[1, 5]'
+    why: range() generates every integer in between, not just the two endpoints.
+  answer: 2
+- id: st03
+  type: try
+  title: Fix an off-by-one sum
+  task: Change range(1, 4) so the loop includes 4 and prints 10.
+  starter: |
+    total = 0
+    for n in range(1, 4):
+        total += n
+    print(total)
+  check:
+    stdout_line: '10'
+- id: st04
+  type: read
+  title: Correctness, Design, and Style
+  body: |
+    Once code exists, evaluate it through three lenses:
+
+    - **Correctness**: Does it return the right result for every input, including **edge cases**?
+    - **Design**: Is the logic cleanly decomposed, simple, and free of awkward surprises (like silently changing the caller's list)?
+    - **Style**: Are variable names clear, indentation consistent, and formatting easy for another human to read?
+
+    Start by making your solution correct. Then improve its design and style so future-you can understand it in five seconds.
+- id: st05
+  type: predict
+  title: The invisible return value
+  code: |
+    def add_one(n):
+        total = n + 1
+
+    print(add_one(4))
+  choices:
+  - text: 'None'
+    why: Without a return statement, a Python function always returns None.
+  - text: '5'
+    why: total is calculated inside the function, but it is never sent back with return.
+  - text: '4'
+    why: The function computes n + 1 locally and returns None, not the input n.
+  - text: total
+    why: Python never returns a variable name automatically; you must write return total.
+  answer: 0
+- id: st06
+  type: parsons
+  title: Assemble a small counting function
+  task: Put the lines in order so the function counts positive numbers and returns the count.
+  lines:
+  - 'def count_pos(nums):'
+  - '    count = 0'
+  - '    for n in nums:'
+  - '        if n > 0:'
+  - '            count += 1'
+  - '    return count'
+  - 'print(count_pos([-2, 3, 0, 5]))'
+  expected_stdout: |
+    2
+  accepted_orders: []
+- id: st07
+  type: fix
+  title: Return the doubled score
+  task: 'double_score(points) calculates the doubled value but forgets to return it, so callers get None. Fix the function.'
+  starter: |
+    def double_score(points):
+        doubled = points * 2
+  solution: |
+    def double_score(points):
+        doubled = points * 2
+        return doubled
+  tests: |
+    assert double_score(5) == 10
+    assert double_score(0) == 0
+    assert double_score(-3) == -6
+  hint_levels:
+  - Call double_score(5) in your head — what does a function with no return produce?
+  - Python returns None whenever execution reaches the end without a return statement.
+  - Add return doubled at the end of the function body.
+  explanation: Computing a value inside a local variable does not send it back to the caller until you explicitly return it.
+- id: st08
+  type: read
+  title: Rubber-duck and print debugging
+  body: |
+    When a **bug** hides in your code, resist changing random lines and hoping it passes. Use two calm habits instead:
+
+    1. **Rubber-duck debugging**: explain your code out loud, line by line, to a rubber duck (or a patient friend). You will often hear yourself say, "Wait — that loop never includes the last number!"
+    2. **Print / trace debugging**: print key variables before and inside a loop (or click `🔍 Trace`), and compare what Python *actually* holds with what you *expected*.
+
+    Debugging is simply finding the exact line where reality diverges from your mental model.
+- id: st09
+  type: predict
+  title: Protecting the caller's list
+  code: |
+    def add_copy(items, x):
+        out = items.copy()
+        out.append(x)
+        return out
+
+    nums = [1, 2]
+    result = add_copy(nums, 3)
+    print(len(nums), len(result))
+  choices:
+  - text: '3 3'
+    why: items.copy() creates a separate list, so appending to out leaves nums untouched.
+  - text: '3 2'
+    why: The new item is appended to out (which becomes result), not to nums.
+  - text: '2 2'
+    why: result receives out, which has the appended element 3, so len(result) is 3.
+  - text: '2 3'
+    why: Copying first keeps nums at length 2 while result has length 3.
+  answer: 3
+- id: st10
+  type: code
+  title: Sum an inclusive integer range
+  exercise: exercises/practice.py
+  function: sum_inclusive
+  test_class: SumInclusive
+  hint_levels:
+  - Check the edge case first — what should happen when start > stop?
+  - Remember range(start, stop) excludes stop, so use range(start, stop + 1).
+  - Return 0 if start > stop; otherwise accumulate n in a loop and return total.
+- id: st11
+  type: read
+  title: Four classic beginner bugs
+  body: |
+    Most early bugs come from the same four small traps. Learn to spot them on sight:
+
+    1. **Off-by-one `range`**: writing `range(start, stop)` when you wanted to include `stop` (use `stop + 1`).
+    2. **Missing `return`**: forgetting to return the computed result, silently giving `None`.
+    3. **Mutating the caller's list**: calling `.append()` or `.remove()` on an input list changes data the caller still relies on — build a **new** list instead.
+    4. **Wrong indentation**: putting `return` *inside* a `for` loop exits on the very first item instead of finishing the loop!
+- id: st12
+  type: predict
+  title: Indentation exits early
+  code: |
+    def count_even(nums):
+        count = 0
+        for n in nums:
+            if n % 2 == 0:
+                count += 1
+            return count
+
+    print(count_even([3, 2, 4, 6]))
+  choices:
+  - text: '3'
+    why: Because return count is indented inside the for loop, the function stops after checking only 3.
+  - text: '0'
+    why: On the first item (3), n % 2 == 0 is False, and the indented return immediately returns 0.
+  - text: '1'
+    why: It never reaches 2, 4, or 6 because it returns during the very first iteration.
+  - text: '4'
+    why: The loop stops on the first item and returns count, which is still 0.
+  answer: 1
+- id: st13
+  type: predict
+  title: Tracing a running total
+  code: |
+    total = 0
+    steps = []
+    for n in range(1, 4):
+        total += n
+        steps.append(total)
+    print(steps)
+  choices:
+  - text: '[1, 2, 3]'
+    why: steps records total after adding each n, not n itself.
+  - text: '[0, 1, 3]'
+    why: total += n happens before steps.append(total), so 1 is recorded first.
+  - text: '[1, 3, 6]'
+    why: range(1, 4) visits 1, 2, 3; running totals are 1, 1+2=3, and 3+3=6.
+  - text: '[1, 3, 6, 10]'
+    why: range(1, 4) stops before 4, so it never adds 4 to reach 10.
+  answer: 2
+- id: st14
+  type: fix
+  title: Stop mutating the caller's list
+  task: 'Return a NEW list keeping only words with len(w) >= 4. Right now the code mutates the caller''s list while looping, skipping items and corrupting the original list.'
+  starter: |
+    def keep_long_words(words):
+        for w in words:
+            if len(w) < 4:
+                words.remove(w)
+        return words
+  solution: |
+    def keep_long_words(words):
+        kept = []
+        for w in words:
+            if len(w) >= 4:
+                kept.append(w)
+        return kept
+  tests: |
+    src = ["hi", "cat", "code", "to", "python"]
+    assert keep_long_words(src) == ["code", "python"]
+    assert src == ["hi", "cat", "code", "to", "python"]
+    assert keep_long_words([]) == []
+    assert keep_long_words(["a", "bb"]) == []
+  hint_levels:
+  - Removing from a list while looping over it skips items AND mutates the caller's data.
+  - Start with a brand-new empty list kept = [] and only append the words you want to keep.
+  - 'Loop for w in words; if len(w) >= 4: kept.append(w); return kept.'
+  explanation: Building a new list avoids skipping elements during iteration and leaves the caller's list unchanged.
+- id: st15
+  type: predict
+  title: Checking letters and digits
+  code: |
+    def check_mix(text):
+        has_letter = any(ch.isalpha() for ch in text)
+        has_digit = any(ch.isdigit() for ch in text)
+        return f"{has_letter}-{has_digit}"
+
+    print(check_mix("2026!"))
+  choices:
+  - text: False-True
+    why: '"2026!" contains digits (True) and punctuation, but no letters (False).'
+  - text: True-True
+    why: Punctuation like "!" is neither a letter nor a digit, so ch.isalpha() is False for every character.
+  - text: True-False
+    why: '"2026!" has digits and zero letters, so has_letter is False and has_digit is True.'
+  - text: False-False
+    why: Digits '2', '0', '2', '6' make ch.isdigit() True.
+  answer: 0
+- id: st16
+  type: code
+  title: Filter valid scores without mutation
+  exercise: exercises/practice.py
+  function: clean_positive_scores
+  test_class: CleanPositiveScores
+  hint_levels:
+  - Do not modify scores in place — create a brand-new list first.
+  - Keep a value s only when 0 <= s <= 100.
+  - Append each matching s to cleaned and return cleaned.
+- id: st17
+  type: try
+  title: Unindent return out of the loop
+  task: Fix the indentation of return count so the function checks all items and prints 3.
+  starter: |
+    def count_big(nums):
+        count = 0
+        for n in nums:
+            if n >= 10:
+                count += 1
+            return count
+
+    print(count_big([5, 12, 10, 3, 99]))
+  check:
+    stdout_line: '3'
+- id: st18
+  type: code
+  title: Classify password strength
+  exercise: exercises/practice.py
+  function: password_strength
+  test_class: PasswordStrength
+  hint_levels:
+  - Check len(pw) < 8 first and return "weak" immediately.
+  - Track two booleans (has_letter, has_digit) while looping over each character ch in pw.
+  - Return "strong" if has_letter and has_digit are both True; otherwise return "medium".
+- id: st19
+  type: explain
+  title: Explain your debugging method
+  prompt: Write 2–4 sentences in English. What is rubber-duck debugging, and how do correctness, design, and style differ when reviewing a function that accidentally mutates its caller's list?
+  rubric:
+  - Explain rubber-duck debugging (explaining code step by step out loud to spot where reality differs from intent).
+  - Contrast correctness (right output), design (clean structure, no unwanted mutation), and style (clear names/formatting).
+  - Mention at least one classic bug (off-by-one, missing return, mutation, or indentation).
+  model_answer: |
+    Rubber-duck debugging means explaining your code aloud line by line until you spot where your assumption breaks.
+    Correctness asks whether the function returns the right value, design asks whether it is structured cleanly without unwanted side effects like mutating the caller's list, and style checks naming and formatting readability.
+    Watching for classic bugs like early indented returns or mutating inputs helps keep both correctness and design strong.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Spot and fix a buggy script with print debugging'
+  guide: handson.md
+  check: Check that you observed the wrong output first, read the loop trace, and fixed the bug to print the expected sum.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Problem solving and debugging'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st13
+  - st15
+  - st14
+  - st18
+  pass_rule: Get five of six predicts right. Pass the fix in st14 and the Code tests in st18.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st13
+  - st15
+  vocab: true

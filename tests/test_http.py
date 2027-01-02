@@ -446,7 +446,8 @@ class MultiUnitHTTPTest(AcademyCase):
         today = self.api.get("/api/today")
         self.assertEqual(analytics["mastery"]["predict_accuracy"], 67)
         self.assertEqual(today["mastery"]["code_pass_rate"], 100)
-        self.assertEqual(len(today["tracks"]), 4)
+        self.assertEqual(len(today["tracks"]), 6)
+        self.assertEqual(today["tracks"][0]["id"], "cs50-zero")
         self.assertTrue(any(w["unit_id"] == LISTS for w in today["weak_spots"]))
 
         # Mistake drill picks st04

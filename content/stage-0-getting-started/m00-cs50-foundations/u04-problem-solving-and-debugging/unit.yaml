@@ -1,0 +1,60 @@
+id: s0.m00.u04
+title: "Think Like a Programmer: Pseudocode, Decomposition, and Debugging"
+stage: 0
+module: "CS50-Style Foundations: Starting from Zero"
+version: 1
+status: draft
+estimated_minutes: 70
+prerequisites:
+- s0.m00.u03
+objectives:
+- Apply a 4-step problem-solving workflow from edge cases and pseudocode to verification.
+- Distinguish correctness, design, and style when reviewing small programs.
+- Use rubber-duck debugging and print/trace debugging to locate logic errors quickly.
+- Spot and fix four classic beginner bugs (off-by-one range, missing return, list mutation, wrong indentation).
+- Write clean, non-mutating functions verified by unit tests.
+skills:
+- thinking.pseudocode
+- thinking.decomposition
+- python.debugging
+- python.testing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course
+  title: CS50's Introduction to Programming with Python
+  url: https://cs50.harvard.edu/python/
+- kind: official_doc
+  title: Python Tutorial — Errors and Exceptions
+  url: https://docs.python.org/3/tutorial/errors.html
+vocab:
+- en: pseudocode
+  ja: 人の言葉で書く処理手順のメモ（擬似コード）
+- en: decomposition
+  ja: 大きな問題を小さな部品に分けること（分解）
+- en: edge case
+  ja: 空や上限などの境界にある入力（境界ケース）
+- en: correctness
+  ja: 仕様どおりの正しい結果を返すこと（正しさ）
+- en: design
+  ja: 構造がわかりやすく変更しやすいこと（設計）
+- en: style
+  ja: 命名や書式が読みやすく整っていること（スタイル）
+- en: off-by-one error
+  ja: 回数が1つ多い・少ないミス
+- en: mutation
+  ja: 元のリストなどの中身を書き換えること（破壊的変更）
+- en: indentation
+  ja: ブロックの範囲を表す字下げ（インデント）
+- en: rubber-duck debugging
+  ja: 声に出して手順を説明しバグを見つける方法
+- en: return value
+  ja: 関数が呼び出し元へ返す値（戻り値）
+- en: bug
+  ja: プログラムの意図しない誤動作（バグ）

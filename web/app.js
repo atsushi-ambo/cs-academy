@@ -405,8 +405,8 @@ async function today(view) {
   if (Array.isArray(data.tracks) && data.tracks.length) {
     const tCard = node("section", undefined, "card compact");
     tCard.append(
-      node("h2", "🗺 キャリアトラック（目的別ロードマップ）"),
-      node("p", "気になるトラックに沿って進めると、迷わず実務・面接レベルまで到達できます。", "meta"),
+      node("h2", "🗺 キャリアトラック（ゼロ→シニア Phase 0〜5）"),
+      node("p", "完全初学者（CS50流）から始めて、Phase 0 → Phase 5 の順に進めばシニアエンジニア水準まで迷わず到達できます。", "meta"),
     );
     const tGrid = node("div", undefined, "track-roadmap-grid");
     for (const tr of data.tracks) {
@@ -466,12 +466,12 @@ async function today(view) {
   explore.append(node("h2", "おすすめトラックからすぐ学ぶ"),
     node("p", "気になるテーマがあれば、前提ユニットの完了を待たずにすぐ開いて学習できます。", "meta"));
   const tracks = [
+    ["s0.m00.u01", "🌱 ゼロから始める CS50 入門", "未経験向け: 計算論的思考・文字/色・最初のPython"],
     ["s1.m03.u01", "🐍 Python 演習", "Lists: 基礎からテスト合格まで"],
     ["s2.m08.u01", "⚡ アルゴリズム解法", "Two Pointers（面接頻出パターン）"],
     ["s7.m03.u07", "🏛 システムデザイン面接", "分散 Rate Limiter を設計する"],
     ["s7.m02.u05", "📚 DDIA 分散データ基盤", "LSM-Tree / SSTable vs B-Tree"],
     ["s7.m04.u08", "🤖 AI Engineering", "Embedding & ハイブリッド検索 RAG"],
-    ["s6.m03.u02", "🐳 Kubernetes 実践", "Deployments と Pods"],
   ];
   const grid = node("div", undefined, "track-grid");
   for (const [uid, title, desc] of tracks) {
@@ -485,7 +485,7 @@ async function today(view) {
   links.append(
     link("🔤 英単語トレーニング", "vocab", "button secondary"),
     link("🧪 CS ラボ (Python/SQL)", "lab", "button secondary"),
-    link("📚 全 273 ユニットを見る", "path", "button secondary"),
+    link(`📚 全 ${data.playable_units ?? 277} ユニットを見る`, "path", "button secondary"),
   );
   explore.append(grid, links);
   mainCol.append(explore);
@@ -2757,7 +2757,7 @@ async function ai(view) {
   const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
   panel.append(node(
     "p",
-    "CS Academy は単体（オフライン）で全 273 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
+    "CS Academy は単体（オフライン）で全 277 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
     "meta",
   ));
 

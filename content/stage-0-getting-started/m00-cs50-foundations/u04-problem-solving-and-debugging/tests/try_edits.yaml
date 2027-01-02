@@ -1,0 +1,4 @@
+- find: 'range(1, 4)'
+  replace: 'range(1, 5)'
+- find: '        return count'
+  replace: '    return count'

@@ -1,0 +1,59 @@
+id: s0.m00.u02
+title: "How Computers Represent Text, Colors, and Media (ASCII, UTF-8, RGB)"
+stage: 0
+module: "CS50-Style Foundations: Starting from Zero"
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s0.m00.u01
+objectives:
+- Explain why the exact same byte (such as 65) means different things depending on context.
+- Convert between characters and integer codes using Python's ord() and chr().
+- Compare UTF-8 byte sizes across ASCII text, Japanese text, and emoji.
+- Map RGB channels (0..255) to uppercase #RRGGBB hexadecimal color codes with clamping.
+- Estimate the raw uncompressed byte size of simple images and audio clips.
+skills:
+- computing.data-representation
+- computing.text-encoding
+- computing.colors-media
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "CS50x: Introduction to Computer Science"
+  url: https://cs50.harvard.edu/x/
+- kind: official_doc
+  title: "Python Documentation: Unicode HOWTO"
+  url: https://docs.python.org/3/howto/unicode.html
+vocab:
+- en: bit
+  ja: 0か1かを表す情報の最小単位（ビット）
+- en: byte
+  ja: 8ビットをひとまとめにしたデータ単位（バイト）
+- en: context
+  ja: 同じバイト列をどう解釈するか決める前提（文脈）
+- en: ASCII
+  ja: 英数字と基本記号に番号を割り当てた文字表（アスキー）
+- en: Unicode
+  ja: 世界中の文字と絵文字に固有番号を与える規格（ユニコード）
+- en: UTF-8
+  ja: 文字に応じて1〜4バイトで保存する符号化方式
+- en: encoding
+  ja: 文字をバイト列に変換するためのルール（符号化）
+- en: code point
+  ja: Unicodeで各文字に割り振られた整数番号（コードポイント）
+- en: pixel
+  ja: デジタル画像を構成する最小の色付きの点（ピクセル）
+- en: RGB
+  ja: 赤・緑・青の3色の強さで色を作る表現方法
+- en: hexadecimal
+  ja: 0〜9とA〜Fの16種類を使う表記法（16進数）
+- en: clamping
+  ja: 値を最小値と最大値の範囲内に収める処理（クランプ）

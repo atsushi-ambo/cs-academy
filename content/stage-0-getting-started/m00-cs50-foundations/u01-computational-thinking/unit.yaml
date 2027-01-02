@@ -1,0 +1,58 @@
+id: s0.m00.u01
+title: "What is Computer Science? Computational Thinking and Algorithms"
+stage: 0
+module: "CS50-Style Foundations: Starting from Zero"
+version: 1
+status: draft
+estimated_minutes: 60
+prerequisites: []
+objectives:
+- Describe any program using the Input -> Algorithm -> Output model.
+- Compare linear scan and halving search and explain why halving shrinks work dramatically.
+- Write plain-language pseudocode before translating an idea into Python.
+- Recognize the four universal building blocks (functions, conditionals, loops, variables) in code.
+- Implement three small Python functions for step counting, tiered pricing, and countdown lists.
+skills:
+- computing.computational-thinking
+- computing.algorithms
+- python.control-flow
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course_overview
+  title: "CS50x: Introduction to Computer Science"
+  url: https://cs50.harvard.edu/x/
+- kind: official_doc
+  title: "Python Tutorial: An Informal Introduction"
+  url: https://docs.python.org/3/tutorial/introduction.html
+vocab:
+- en: input
+  ja: 処理に渡す元のデータ（入力）
+- en: output
+  ja: 処理の結果として得られるデータ（出力）
+- en: algorithm
+  ja: 問題を解くための明確な手順の集まり（アルゴリズム）
+- en: pseudocode
+  ja: 人間の言葉に近い形で書いた手順メモ（擬似コード）
+- en: linear scan
+  ja: 先頭から1つずつ順番に調べる探し方（線形探索）
+- en: halving search
+  ja: 毎回候補を半分に減らしながら探す方法（二分的な探索）
+- en: function
+  ja: 入力を受け取ってまとまった処理を実行する部品（関数）
+- en: conditional
+  ja: 条件の真偽に応じて動きを分ける仕組み（条件分岐）
+- en: loop
+  ja: 条件が満たされている間や回数ぶん繰り返す仕組み（繰り返し）
+- en: variable
+  ja: 値を覚えておくための名前付きの箱（変数）
+- en: abstraction
+  ja: 細部を隠して大事な本質だけに注目すること（抽象化）
+- en: step count
+  ja: 答えにたどり着くまでに必要な操作の回数（ステップ数）

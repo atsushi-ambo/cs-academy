@@ -1,0 +1,296 @@
+unit: s0.m00.u03
+python_min: '3.13'
+steps:
+- id: st01
+  type: read
+  title: Say hello from top to bottom
+  body: |
+    Every programmer starts with one small miracle: making text appear on the screen.
+    In Python, `print("Hello, world!")` displays **output** to the user.
+    Text wrapped in matching quotes (`"..."` or `'...'`) is a **string**.
+
+    Python reads your file from top to bottom, one line at a time.
+    A line starting with `#` is a **comment** — a helpful note for humans that Python completely ignores when running the program.
+
+    Comments are also handy when you want to temporarily turn off a line while experimenting, without deleting it.
+- id: st02
+  type: predict
+  title: Comments are skipped
+  code: |
+    # Welcome message
+    name = "Mina"
+    # name = "Ken"
+    print("Hi, " + name)
+  choices:
+  - text: Hi, Ken
+    why: That reassignment starts with #, so Python treats it as a comment and skips it.
+  - text: Hi, Mina
+    why: Python stores "Mina", skips the commented line, and prints "Hi, Mina".
+  - text: Hi, name
+    why: Without quotes, name is a variable, so Python substitutes its stored text.
+  - text: Welcome message
+    why: Lines starting with # are notes for humans and never print automatically.
+  answer: 1
+- id: st03
+  type: try
+  title: Print your own greeting
+  task: Change the printed message so it outputs Welcome, Aoi!
+  starter: |
+    # First output experiment
+    print("Welcome, friend!")
+  check:
+    stdout_line: Welcome, Aoi!
+- id: st04
+  type: read
+  title: Variables are labeled boxes
+  body: |
+    A **variable** gives a value a name so you can use it again later.
+    Picture a labeled storage box: `score = 10` puts the **integer** `10` inside a box labeled `score`.
+    The single `=` sign does not mean "is equal forever" — it means "put the value on the right into the box on the left."
+
+    When you assign a new value to the same name, Python replaces what was inside the box.
+    That is **reassignment**.
+    If you copy a variable first (`saved = score`), `saved` gets a copy of the number `10`.
+    Changing `score` later does not change `saved`.
+- id: st05
+  type: predict
+  title: Two boxes, not a link
+  code: |
+    score = 10
+    saved = score
+    score = 25
+    print(saved, score)
+  choices:
+  - text: '25 25'
+    why: saved received the value 10 earlier; reassigning score does not link the two boxes.
+  - text: '10 10'
+    why: Line 3 replaces the value inside score with 25 before printing.
+  - text: '10 25'
+    why: saved keeps 10 while score holds the new value 25.
+  - text: '25 10'
+    why: print(saved, score) prints saved first and score second.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Arrange a labeled greeting
+  task: Put the lines in order so both variables exist before print() uses them.
+  lines:
+  - city = "Osaka"
+  - guest = "Ren"
+  - print(guest + " in " + city)
+  expected_stdout: |
+    Ren in Osaka
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+- id: st07
+  type: fix
+  title: Fix joining text and a number
+  task: 'Return a badge label like "Aoi - Lv.3". Right now Python raises a TypeError because you cannot add a string and an int directly with +.'
+  starter: |
+    def badge_label(name, level):
+        return name + " - Lv." + level
+  solution: |
+    def badge_label(name, level):
+        return f"{name} - Lv.{level}"
+  tests: |
+    assert badge_label("Aoi", 3) == "Aoi - Lv.3"
+    assert badge_label("Ken", 12) == "Ken - Lv.12"
+    assert badge_label("Mina", 0) == "Mina - Lv.0"
+  hint_levels:
+  - Look at the types of " - Lv." and level.
+  - With +, Python refuses to join a str and an int.
+  - Use an f-string like f"{name} - Lv.{level}" (or convert level with str(level)).
+  explanation: An f-string formats integers into text cleanly without needing manual str() conversion or + signs.
+- id: st08
+  type: read
+  title: f-strings and input() always return text
+  body: |
+    Writing `name + " - Lv." + str(level)` works, but an **f-string** is cleaner and easier to read:
+    `f"{name} - Lv.{level}"`. Put an `f` right before the opening quote, and Python evaluates anything inside `{...}` and drops the result into the text.
+
+    Programs become interactive with `input("Your age: ")`, which reads user **input** from the keyboard.
+    Here is the number one surprise for beginners: **`input()` ALWAYS returns a string (`str`)**, even if the user types `42`!
+    Before doing arithmetic, perform a **type conversion** with `int(...)` (and often `.strip()` first to remove extra spaces around the digits).
+- id: st09
+  type: predict
+  title: Gluing text vs adding numbers
+  code: |
+    first = "20"
+    second = "5"
+    print(first + second, int(first) + int(second))
+  choices:
+  - text: '205 25'
+    why: Adding two strings glues them into "205", while int() converts them to numbers that sum to 25.
+  - text: '25 25'
+    why: Quotes around "20" and "5" make them strings, so + concatenates instead of adding.
+  - text: '25 205'
+    why: The first expression uses the string variables before int() is called.
+  - text: '205 205'
+    why: The second expression converts both values to integers, producing 25.
+  answer: 0
+- id: st10
+  type: code
+  title: Format a welcome greeting
+  exercise: exercises/practice.py
+  function: format_greeting
+  test_class: FormatGreeting
+  hint_levels:
+  - Check every character, space, comma, parenthesis, and period in the required text.
+  - An f-string lets you place {name} and {role} right inside the template.
+  - Return f"Hello, {name}! Welcome to CS Academy ({role})."
+- id: st11
+  type: read
+  title: Reading errors calmly and tracing step by step
+  body: |
+    Error messages are not Python scolding you — they are clues telling you what to check next!
+    As a beginner, you will meet three errors over and over:
+
+    - **SyntaxError**: a grammar typo (missing quote, unclosed parenthesis, missing colon). Python cannot even start reading the line.
+    - **NameError**: you used a variable name that does not exist yet (often a spelling typo or using it above the line that creates it).
+    - **TypeError**: the values are the wrong kinds to combine (like `"Lv." + 3`).
+
+    When code runs without crashing but prints the wrong answer, **trace** it one line at a time — just like clicking `🔍 Trace` in CS Academy — writing down every variable's box value after each line.
+- id: st12
+  type: predict
+  title: Math inside an f-string
+  code: |
+    item = "Tea"
+    price = 180
+    qty = 3
+    print(f"{item}: {price * qty} JPY")
+  choices:
+  - text: 'item: 540 JPY'
+    why: Inside curly braces, {item} is replaced with the value "Tea".
+  - text: 'Tea: price * qty JPY'
+    why: An f-string evaluates Python expressions inside {...} instead of printing them literally.
+  - text: 'Tea: 180 JPY'
+    why: The expression multiplies price by qty, not just price alone.
+  - text: 'Tea: 540 JPY'
+    why: Python replaces {item} with Tea and calculates 180 * 3 = 540.
+  answer: 3
+- id: st13
+  type: predict
+  title: Multiplying a string vs an integer
+  code: |
+    raw = " 4 "
+    print(raw.strip() * 2, int(raw.strip()) * 2)
+  choices:
+  - text: '8 8'
+    why: raw.strip() is still the string "4", so * 2 repeats the text instead of doubling a number.
+  - text: '4 4 8'
+    why: Repeating "4" twice produces "44" with no space between the digits.
+  - text: '44 8'
+    why: '"4" * 2 repeats the string into "44", while int("4") * 2 multiplies to 8.'
+  - text: '44 44'
+    why: int(raw.strip()) converts "4" to the integer 4, so multiplying by 2 gives 8.
+  answer: 2
+- id: st14
+  type: fix
+  title: Convert text scores before adding
+  task: 'Return the integer sum of two score strings that may have surrounding spaces. Right now it concatenates them as text.'
+  starter: |
+    def total_text_score(first, second):
+        return first + second
+  solution: |
+    def total_text_score(first, second):
+        return int(first.strip()) + int(second.strip())
+  tests: |
+    assert total_text_score("12", "8") == 20
+    assert total_text_score(" 5 ", " 15 ") == 20
+    assert total_text_score("-3", "10") == 7
+  hint_levels:
+  - Both arguments arrive as strings, just like input().
+  - Trim spaces with .strip() and convert each value with int().
+  - Return int(first.strip()) + int(second.strip()).
+  explanation: Converting both inputs to int after stripping whitespace turns string gluing into integer addition.
+- id: st15
+  type: predict
+  title: Trace a reassignment step by step
+  code: |
+    coins = 5
+    coins = coins + 4
+    bonus = coins - 2
+    print(coins, bonus)
+  choices:
+  - text: '9 7'
+    why: Line 2 updates coins to 9; line 3 uses that new 9 to compute bonus = 7.
+  - text: '5 7'
+    why: Line 2 replaces coins with 9, so printing coins shows 9.
+  - text: '9 3'
+    why: bonus uses the updated coins (9), not the old value (5).
+  - text: '5 3'
+    why: coins was reassigned on line 2 before bonus was computed.
+  answer: 0
+- id: st16
+  type: code
+  title: Add two text numbers
+  exercise: exercises/practice.py
+  function: add_text_numbers
+  test_class: AddTextNumbers
+  hint_levels:
+  - Remember that strings with spaces like " 42 " should be cleaned with .strip().
+  - Convert both cleaned strings using int(...) before adding.
+  - Return int(a_text.strip()) + int(b_text.strip()).
+- id: st17
+  type: try
+  title: Fix the cafe receipt total
+  task: Update the f-string expression so it prints Coffee x3 = 900 JPY
+  starter: |
+    item = "Coffee"
+    price = 300
+    qty = 3
+    print(f"{item} x{qty} = {price + qty} JPY")
+  check:
+    stdout_line: Coffee x3 = 900 JPY
+- id: st18
+  type: code
+  title: Build a receipt line
+  exercise: exercises/practice.py
+  function: receipt_line
+  test_class: ReceiptLine
+  hint_levels:
+  - Multiply price * qty to compute the line total.
+  - Put item, qty, and price * qty inside one f-string matching the exact spacing.
+  - Return f"{item} x{qty} = {price * qty} JPY"
+- id: st19
+  type: explain
+  title: Explain it like a tutor
+  prompt: Write 2–4 sentences in English. Why does `input()` surprise beginners when they try to add two numbers, and how is a `NameError` different from a `TypeError`?
+  rubric:
+  - State clearly that input() always returns a string (str).
+  - Explain that int() converts text digits to an integer so + adds numbers instead of gluing text.
+  - Distinguish NameError (unknown/misspelled name) from TypeError (incompatible types).
+  model_answer: |
+    `input()` always returns a string (`str`), even when the user types digits like `10`.
+    If you add two strings with `+`, Python glues them together (`"10" + "5"` becomes `"105"`), so you need `int()` to convert them into integers first.
+    A `NameError` means Python cannot find a variable name (such as a typo), while a `TypeError` means the values exist but their types cannot be combined with that operation.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Run your first interactive Python script'
+  guide: handson.md
+  check: Check that your script reads a name and two numbers, prints the sum, and that you observed a TypeError on purpose.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Your first Python program'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st13
+  - st15
+  - st14
+  - st18
+  pass_rule: Get five of six predicts right. Pass the fix in st14 and the Code tests in st18.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st13
+  - st15
+  vocab: true
