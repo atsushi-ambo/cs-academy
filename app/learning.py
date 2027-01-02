@@ -777,13 +777,25 @@ class Learning:
             for idx, sid in enumerate(sequence, 1)
         ]
         res = self.catalog.resources.get(uid, {})
+        module_info = self.catalog.modules[unit["module_id"]]
+        stage_num = module_info["stage"]
         result = {
-            "step": None, "unit": unit["title"], "completed_steps": completed,
-            "steps": steps_overview, "total": len(sequence),
+            "step": None,
+            "unit": unit["title"],
+            "stage": stage_num,
+            "stage_title": self.catalog.stages.get(stage_num, ""),
+            "module": module_info["title"],
+            "completed_steps": completed,
+            "steps": steps_overview,
+            "total": len(sequence),
             "resources": {
                 "lesson": res.get("lesson", ""),
                 "handson": res.get("handson", ""),
                 "vocab": res.get("vocab", []),
+                "objectives": res.get("objectives", []),
+                "estimated_minutes": res.get("estimated_minutes", unit.get("estimated_minutes", 0)),
+                "skills": res.get("skills", []),
+                "references": res.get("references", []),
             },
         }
         if key is None:

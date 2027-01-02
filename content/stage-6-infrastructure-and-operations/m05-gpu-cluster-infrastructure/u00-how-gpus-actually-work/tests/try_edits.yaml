@@ -1,0 +1,4 @@
+- find: 'block_idx = 0'
+  replace: 'block_idx = 2'
+- find: 'output_tokens = 1'
+  replace: 'output_tokens = 4'

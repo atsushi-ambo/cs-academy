@@ -5,9 +5,16 @@ steps:
   type: read
   title: Give a repeated job a name
   body: |
-    A server report adds up minutes of downtime every day.
-    Put the rule in a **function** so each report can use it.
-    You will give functions input, use their results, and stop a search when it finds a match.
+    Think of a **function** like a labeled recipe card in a kitchen.
+    Instead of rewriting the same steps every time a server report adds up downtime,
+    you write the rule once, give it a clear name, and reuse it whenever new numbers arrive.
+
+    In this unit you will learn:
+    - How to define a function with `def`, pass inputs (**parameters**), and send back results (**`return`**).
+    - Why `return` stops a function early—perfect for searching and exiting as soon as a match is found.
+    - The crucial difference between printing a value to the screen and returning it to the **caller**.
+
+    First we read the mental model, then we trace short quizzes before writing functions yourself.
 - id: st02
   type: read
   title: Define once, call when needed

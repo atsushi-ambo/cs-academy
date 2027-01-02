@@ -1,0 +1,62 @@
+id: s6.m05.u00
+title: "How GPUs Actually Work: Parallelism, CUDA, Memory Hierarchy, and LLMs"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 75
+prerequisites:
+- s6.m01.u01
+objectives:
+- Contrast CPU sequential state work with GPU data-parallel execution using the photo-brightness versus undo mental model.
+- Trace how a CUDA kernel maps grids, thread blocks, and threads onto streaming multiprocessors (SMs) and 32-thread warps with latency hiding.
+- Explain the GPU memory hierarchy (global VRAM, shared memory, and registers), memory bandwidth bottlenecks, and halo tiling with a neighbor-blur analogy.
+- Connect CNN batches, CUDA cores versus Tensor Cores, Attention, FlashAttention tiling, and why LLM decoding produces one token at a time while prefill runs in parallel.
+- Implement three Python simulation helpers for 2D thread-to-pixel mapping, tiled blur memory-load estimation, and LLM prefill/decode KV-read modeling.
+skills:
+- infra.gpu-fundamentals
+- infra.cuda-mental-model
+- infra.gpu-memory-tiling
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Modal GPU Glossary"
+  url: https://modal.com/gpu-glossary
+- kind: official_doc
+  title: "NVIDIA CUDA C++ Programming Guide"
+  url: https://docs.nvidia.com/cuda/cuda-c-programming-guide/
+- kind: official_doc
+  title: "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness"
+  url: https://arxiv.org/abs/2205.14135
+vocab:
+- en: parallel processing
+  ja: 互いに独立した大量の計算を多数の実行ユニットで同時に進める処理方式
+- en: kernel
+  ja: GPU上で大量のスレッドが一斉に実行する1つの計算関数
+- en: thread block
+  ja: 共有メモリを使って協調できるスレッドのまとまり（SM上で実行される単位）
+- en: streaming multiprocessor
+  ja: 複数のワープを管理・スケジューリングして計算を実行するGPU内部の計算クラスタ（SM）
+- en: warp
+  ja: GPUが同じ命令でまとめて実行する32スレッドの最小スケジューリング単位
+- en: latency hiding
+  ja: あるワープがメモリ待ちの間、別の準備済みワープへ切り替えて計算機を遊ばせない技術
+- en: shared memory
+  ja: 同一スレッドブロック内から高速にアクセスできるSM上の小さな共有領域
+- en: register
+  ja: 各スレッド専用の最も高速で小容量な一時変数メモリ
+- en: tiling
+  ja: 大きなデータや画像を小さな区画に分けて高速メモリに一度だけ読み込み再利用する手法
+- en: memory bandwidth
+  ja: 単位時間あたりにメモリから計算ユニットへ転送できるデータ量（実効速度の上限になりやすい）
+- en: tensor core
+  ja: 小さな行列の積和演算を1命令でまとめて高速処理する専用演算ユニット
+- en: flashattention
+  ja: Attentionの巨大な中間行列をVRAMへ書き戻さず、タイリングして高速メモリ上で計算し切る手法

@@ -5,9 +5,17 @@ steps:
   type: read
   title: Keep an expected failure from hiding a bug
   body: |
-    A server reads a port from a settings file.
-    The text may be wrong, or a separate line of code may have a bug.
-    You will tell these cases apart, clean up after a call, and retry a temporary failure.
+    Think of error handling like a hospital triage desk: expected issues get a specific, calm response,
+    while unexpected emergencies should never be quietly swept under the rug.
+    When a server reads a port from a config file, `"abc"` is an expected bad-input error,
+    whereas a typo in your own code is a real bug you must see immediately.
+
+    In this unit you will learn:
+    - How to catch only the specific **exception types** you know how to handle with `try` / `except`.
+    - Why broad `except:` blocks hide real bugs and how `finally` guarantees cleanup runs.
+    - How to raise clear errors with `raise` and safely retry temporary failures.
+
+    Start with the mental model, then trace how Python jumps when exceptions happen.
 - id: st02
   type: read
   title: Catch a known exception type

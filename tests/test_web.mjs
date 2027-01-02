@@ -888,3 +888,46 @@ test("Syntax editor disables Grammarly, highlights Python/SQL, handles IDE keys,
   placedBtn.events.click();
   assert.equal(firstPool.disabled, false);
 });
+
+test("Play shows lecture-first intro gate before step 1 and reopens from topbar", async () => {
+  const unitId = "s6.m05.u00";
+  const payload = {
+    unit: "How GPUs Actually Work",
+    stage: 6,
+    stage_title: "Linux・Kubernetes・GPU インフラ運用",
+    module: "GPU Cluster Infrastructure",
+    index: 1,
+    total: 2,
+    completed_steps: [],
+    steps: [
+      {id: `${unitId}/st01`, index: 1, type: "read", title: "Brightening a photo", complete: false, current: true},
+      {id: `${unitId}/st02`, index: 2, type: "predict", title: "Check parallelism", complete: false, current: false},
+    ],
+    step: {id: `${unitId}/st01`, type: "read", title: "Brightening a photo", body: "Pixels run in parallel.", complete: false},
+    resources: {
+      objectives: ["Explain why GPUs shine on parallel pixels.", "Describe shared memory tiling."],
+      estimated_minutes: 75,
+      vocab: [{en: "warp", ja: "32スレッドの実行単位"}],
+      lesson: "# Overview\nStart from an everyday group photo.\n## Memory\nKeep neighbor pixels on the table.",
+      handson: "",
+    },
+  };
+  const {main, session, load} = await boot((_, path) => path === "/api/today" ? summary : payload);
+  await load("play", unitId);
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("この単元で学ぶこと")));
+  assert.ok(main.all("li").some((li) => li.textContent.includes("Explain why GPUs shine")));
+  assert.ok(main.all("strong").some((s) => s.textContent === "warp"));
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("学習の流れ")));
+
+  const startBtn = main.all("button").find((b) => b.textContent.includes("ステップ 1（座学）から始める"));
+  assert.ok(startBtn);
+  await startBtn.events.click();
+  assert.equal(session.get(`academy-intro-${unitId}`), "1");
+  assert.ok(main.all("h1").some((h) => h.textContent === "Brightening a photo"));
+  assert.ok(main.all("p").some((p) => p.textContent.includes("クイズ（予測）：Check parallelism")));
+
+  const reopenBtn = main.all("a").find((a) => a.textContent === "📋 導入");
+  assert.ok(reopenBtn);
+  reopenBtn.events.click({preventDefault() {}});
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("この単元で学ぶこと")));
+});

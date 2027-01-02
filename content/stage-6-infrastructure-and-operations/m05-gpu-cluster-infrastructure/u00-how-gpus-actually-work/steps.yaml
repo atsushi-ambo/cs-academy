@@ -1,0 +1,329 @@
+unit: s6.m05.u00
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Everyday mental model: Brightening a group photo vs clicking Undo"
+  body: |
+    Before touching any hardware jargon, picture two everyday computer tasks:
+
+    - **Clicking Undo in a text editor**: Step 3 depends on Step 2, which depends on Step 1. You cannot finish all five undos at once because the *next* state depends on the *previous* state. A **CPU** excels here: a small number of fast, clever cores built to handle tricky branches, low latency, and sequential logic.
+    - **Brightening a 4K group photo**: Millions of pixels each need the exact same rule: "add +20 to your brightness." Pixel `(10, 40)` does not care what pixel `(900, 120)` is doing. Because every pixel is independent, you can hand different pixels to thousands of simple workers at the exact same moment. That is **parallel processing**, and it is what a **GPU** is built for.
+
+    **Roadmap for this unit**:
+    1. Inside a GPU: `kernel`, `thread`, `thread block`, `grid`, `SM`, `warp`, and `latency hiding`.
+    2. Memory hierarchy: why fast math still stalls without `shared memory`, `registers`, and `tiling`.
+    3. From image blur to modern AI: CNNs, batches, CUDA cores vs Tensor Cores, Attention, `FlashAttention`, and why LLMs read prompts in parallel (**prefill**) yet generate answers one token at a time (**decode**).
+    4. Three Python simulation helpers implementing 2D thread mapping, tiled blur memory savings, and prefill/decode KV-cache reads.
+- id: st02
+  type: read
+  title: "Inside the GPU: Grids, blocks, SMs, warps, and latency hiding"
+  body: |
+    When you launch work on a GPU, you write one function called a **kernel**—for example, "brighten one pixel." You do not write a slow `for` loop on the GPU; instead, you ask the GPU to run that same kernel across thousands or millions of lightweight workers called **threads**.
+
+    The GPU organizes threads in a three-level hierarchy:
+    - **Thread**: executes the kernel once for its own piece of data (e.g. one pixel).
+    - **Thread block**: a team of threads that live together on one compute unit and can cooperate via fast local memory.
+    - **Grid**: the full collection of thread blocks covering the entire job (e.g. the whole photo).
+
+    On the silicon itself, the GPU is packed with compute clusters called **Streaming Multiprocessors (SMs)**. Each thread block is assigned to an SM. Inside an SM, threads are scheduled in groups of **32** called a **warp**. A warp marches together executing the same instruction across 32 threads at once.
+
+    What happens when a warp asks slow main memory for a pixel? Instead of sitting idle for hundreds of clock cycles, the SM instantly switches to another ready warp—just like a chef chopping vegetables while waiting for pasta water to boil. Keeping many warps resident so the compute units stay busy is called **latency hiding**.
+- id: st03
+  type: predict
+  title: Map a 2D CUDA thread to a pixel coordinate
+  code: |
+    bx, by = 1, 2
+    bdx, bdy = 8, 4
+    tx, ty = 3, 1
+    x, y = bx * bdx + tx, by * bdy + ty
+    print(x, y, x < 16 and y < 12)
+  choices:
+  - text: '11 9 True'
+    why: "x = 1*8 + 3 = 11 (< 16) and y = 2*4 + 1 = 9 (< 12), so the pixel is inside the image bounds."
+  - text: '11 9 False'
+    why: "Both 11 < 16 and 9 < 12 evaluate to True."
+  - text: '12 10 True'
+    why: "Global coordinates multiply block index by block dimension and add thread index: bx*bdx + tx, by*bdy + ty."
+  - text: '9 11 True'
+    why: "x and y are computed separately; bx*bdx+tx is x (11) and by*bdy+ty is y (9)."
+  answer: 0
+- id: st04
+  type: try
+  title: Jump a thread into block 2
+  task: "Change block_idx from 0 to 2 so the global 1D index shifts by two full blocks (to 19)."
+  starter: |
+    block_idx = 0
+    block_dim = 8
+    thread_idx = 3
+    print(block_idx * block_dim + thread_idx)
+  check:
+    stdout_line: '19'
+- id: st05
+  type: predict
+  title: Count warps and wasted warp lanes
+  code: |
+    threads_per_block = 50
+    warp_size = 32
+    warps = (threads_per_block + warp_size - 1) // warp_size
+    wasted_lanes = warps * warp_size - threads_per_block
+    print(warps, wasted_lanes)
+  choices:
+  - text: '1 18'
+    why: "One warp only holds 32 threads, which cannot cover 50 threads."
+  - text: '2 14'
+    why: "50 threads require ceil(50 / 32) = 2 warps (64 lanes total), leaving 64 - 50 = 14 idle lanes."
+  - text: '2 0'
+    why: "Warps always schedule in multiples of 32, so 14 lanes remain unused in the second warp."
+  - text: '2 18'
+    why: "64 - 50 equals 14, not 18."
+  answer: 1
+- id: st06
+  type: parsons
+  title: Build a bounds-guarded 1D thread index check
+  task: "Order the lines to compute a thread's global x coordinate, guard against image width, and print the result."
+  lines:
+  - 'bx, bdx, tx, width = 1, 8, 3, 10'
+  - 'x = bx * bdx + tx'
+  - 'in_bounds = 0 <= x < width'
+  - 'print(x, in_bounds)'
+  expected_stdout: |
+    11 False
+- id: st07
+  type: fix
+  title: Guard padding threads against reading past the image edge
+  task: "Return x only when 0 <= x < width; otherwise return None. Currently out-of-range padding threads still return x."
+  starter: |
+    def map_pixel(bx, bdx, tx, width):
+        x = bx * bdx + tx
+        return x
+  solution: |
+    def map_pixel(bx, bdx, tx, width):
+        x = bx * bdx + tx
+        return x if 0 <= x < width else None
+  tests: |
+    assert map_pixel(0, 8, 3, 10) == 3
+    assert map_pixel(1, 8, 1, 10) == 9
+    assert map_pixel(1, 8, 2, 10) is None
+  hint_levels:
+  - "Because GPU grids launch whole blocks, edge threads often land past `width`."
+  - "Check whether `0 <= x < width` before returning `x`."
+  - "Replace `return x` with `return x if 0 <= x < width else None`."
+  explanation: "A GPU grid rounds up to full thread blocks, so extra padding threads must check bounds and exit safely instead of reading or writing out-of-range memory."
+- id: st08
+  type: read
+  title: "Memory hierarchy & tiling: Library stacks, your desk, and sticky notes"
+  body: |
+    Fast math cores are useless if they starve waiting for data. Picture researching in a library:
+
+    - **VRAM / Global memory** (the tall library stacks): huge capacity (tens of GB), readable by
+      every thread on the GPU, but a slow walk down the aisle every time you fetch a number.
+    - **Shared memory** (your study desk): small (tens to hundreds of KB per SM), shared only by
+      threads in the same **thread block**, and dramatically faster than walking to the stacks.
+    - **Registers** (a sticky note in your hand): tiny, private to a single **thread**, and
+      virtually instant.
+
+    Now imagine blurring a photo where each output pixel averages its `3 x 3` neighborhood
+    (`radius = 1`). In a **naive** kernel, every pixel walks to global VRAM to read all 9
+    neighbors—even though adjacent pixels overlap on most of those same numbers!
+
+    With **tiling**, a thread block cooperatively loads one rectangular patch *plus its 1-pixel
+    border (halo)* from VRAM onto its shared-memory desk **once**, and every thread in the block
+    reads neighbors cheaply from that desk. Cutting redundant VRAM traffic eases the **memory
+    bandwidth** bottleneck.
+- id: st09
+  type: predict
+  title: Count naive global memory reads for a blur filter
+  code: |
+    w, h, r = 4, 4, 1
+    side = 2 * r + 1
+    naive_reads = w * h * side * side
+    print(side, naive_reads)
+  choices:
+  - text: '2 64'
+    why: "With radius 1, a centered window includes left, center, and right: 2*1 + 1 = 3."
+  - text: '3 144'
+    why: "A 3x3 window needs 9 reads per pixel across 16 pixels: 16 * 9 = 144 global reads."
+  - text: '3 48'
+    why: "48 is 16 * 3 (a 1D window), missing the second dimension of the 3x3 blur."
+  - text: '9 1296'
+    why: "side is the window width (3), not its area (9)."
+  answer: 1
+- id: st10
+  type: code
+  title: Implement map_thread_to_pixel
+  exercise: exercises/practice.py
+  function: map_thread_to_pixel
+  test_class: MapThreadToPixel
+  hint_levels:
+  - "Validate `width > 0`, `height > 0`, and both components of `block_dim > 0`; raise `ValueError` otherwise."
+  - "Compute `x = bx * bdx + tx` and `y = by * bdy + ty` by unpacking each 2-tuple."
+  - "Return `(x, y)` only when `0 <= x < width and 0 <= y < height`; otherwise return `None`."
+- id: st11
+  type: read
+  title: "From blur to AI: Tensor Cores, FlashAttention, and token-by-token LLMs"
+  body: |
+    Blur filters are not a detour—neural networks use the exact same building blocks:
+    - A **CNN** slides small neighbor filters across images, just like our blur kernel, stacked
+      across many channels and packed into **batches** so every SM stays saturated.
+    - Regular **CUDA cores** compute one scalar math op at a time. **Tensor Cores** specialize in
+      small matrix multiply-accumulate tiles, crunching entire grids of weights and activations in
+      one instruction—turning matrix math into a rocket ship *provided memory keeps up*.
+    - In **Attention**, every token scores itself against every other token, forming an `N x N`
+      score matrix. A naive implementation writes that huge matrix out to slow global VRAM and
+      reads it back for softmax and weighting. **FlashAttention** applies the same **tiling**
+      idea from our blur kernel: keep small `Q/K/V` blocks inside fast SM shared memory and
+      registers, update a running softmax on the fly, and avoid the huge VRAM round-trip!
+
+    Finally, why do LLMs feel instant when *reading* a prompt yet print *answers* one word at a
+    time? During **prefill**, every prompt token is already known, so the GPU runs them in
+    parallel waves. During **decode**, token `k+1` depends on the choice made for token `k`, so
+    the GPU must step serially—one new token per wave—re-reading the saved **KV cache** of all
+    earlier tokens on every single step.
+- id: st12
+  type: predict
+  title: Compute a clamped right-edge halo span
+  code: |
+    x0, x1, radius, image_w = 8, 12, 1, 12
+    hx0 = max(0, x0 - radius)
+    hx1 = min(image_w, x1 + radius)
+    print(hx0, hx1, hx1 - hx0)
+  choices:
+  - text: '7 13 6'
+    why: "min(image_w, x1 + radius) clamps the right edge to 12, not 13."
+  - text: '8 12 4'
+    why: "The left halo extends 1 pixel back from x0=8 to 7, which is still inside the image."
+  - text: '7 12 5'
+    why: "The left halo reaches index 7 while the right edge clamps at image_w=12, giving width 5."
+  - text: '7 11 4'
+    why: "x1 is already the exclusive end (12), and min(12, 13) keeps it at 12."
+  answer: 2
+- id: st13
+  type: fix
+  title: Clamp halo boundaries inside the image
+  task: "Clamp the halo start at 0 and the halo end at limit so edge tiles do not count out-of-bounds pixels."
+  starter: |
+    def halo_span(start, end, radius, limit):
+        lo = start - radius
+        hi = end + radius
+        return hi - lo
+  solution: |
+    def halo_span(start, end, radius, limit):
+        lo = max(0, start - radius)
+        hi = min(limit, end + radius)
+        return hi - lo
+  tests: |
+    assert halo_span(0, 4, 1, 12) == 5
+    assert halo_span(4, 8, 1, 12) == 6
+    assert halo_span(8, 12, 1, 12) == 5
+  hint_levels:
+  - "An edge tile touching 0 cannot read index -1, and a tile touching `limit` cannot read past `limit`."
+  - "Clamp `lo` with `max(0, ...)` and clamp `hi` with `min(limit, ...)`."
+  - "Use `lo = max(0, start - radius)` and `hi = min(limit, end + radius)`."
+  explanation: "Only interior borders extend outside a tile; clamping halo coordinates to `[0, limit]` counts the exact in-bounds pixels loaded into shared memory."
+- id: st14
+  type: predict
+  title: Compare full Attention matrix vs tiled block footprint
+  code: |
+    seq_len = 16
+    tile = 4
+    full_scores = seq_len * seq_len
+    tile_scores = tile * tile
+    print(full_scores, tile_scores, full_scores // tile_scores)
+  choices:
+  - text: '256 16 16'
+    why: "A 16x16 matrix holds 256 scores, while one 4x4 tile holds 16 scores—16 times smaller in fast on-chip memory."
+  - text: '64 16 4'
+    why: "16 * 16 is 256, not 64."
+  - text: '256 64 4'
+    why: "tile is 4, so tile * tile is 16, not 64."
+  - text: '256 16 8'
+    why: "256 // 16 equals 16, matching (16 / 4) ** 2."
+  answer: 0
+- id: st15
+  type: code
+  title: Implement estimate_tiled_blur_loads
+  exercise: exercises/practice.py
+  function: estimate_tiled_blur_loads
+  test_class: EstimateTiledBlurLoads
+  hint_levels:
+  - "Validate positive image/tile sizes and `radius >= 0`. Naive reads are `image_w * image_h * (2 * radius + 1) ** 2`."
+  - "Loop `y0` by `tile_h` and `x0` by `tile_w`, clamping each tile end (`min`) and its halo box (`max(0, ...)` and `min(dim, ...)`)."
+  - "Accumulate `(hx1 - hx0) * (hy1 - hy0)` into `tiled_reads` and return `{\"naive_reads\": ..., \"tiled_reads\": ..., \"reduction_factor\": round(naive_reads / tiled_reads, 2)}`."
+- id: st16
+  type: try
+  title: Watch KV-cache reads grow across decode steps
+  task: "Change output_tokens from 1 to 4 to see total KV-cache reads jump from 8 to 38 (8 + 9 + 10 + 11)."
+  starter: |
+    prompt = 8
+    output_tokens = 1
+    kv_reads = sum(prompt + k - 1 for k in range(1, output_tokens + 1))
+    print(kv_reads)
+  check:
+    stdout_line: '38'
+- id: st17
+  type: predict
+  title: Trace LLM serial token steps and KV-cache reads
+  code: |
+    prompt = 4
+    out = 3
+    kv_reads = sum(prompt + k - 1 for k in range(1, out + 1))
+    serial_steps = 1 + out
+    print(serial_steps, kv_reads)
+  choices:
+  - text: '7 15'
+    why: "All 4 prompt tokens are processed together in 1 parallel prefill phase, so serial_steps is 1 + 3 = 4."
+  - text: '4 12'
+    why: "Each generated token grows the context: step 1 reads 4, step 2 reads 5, and step 3 reads 6 (total 15)."
+  - text: '4 15'
+    why: "There is 1 prefill phase plus 3 decode steps (4 serial steps) and 4 + 5 + 6 = 15 KV reads."
+  - text: '3 15'
+    why: "serial_steps includes the 1 prefill phase before the 3 sequential decode steps."
+  answer: 2
+- id: st18
+  type: code
+  title: Implement simulate_prefill_and_decode
+  exercise: exercises/practice.py
+  function: simulate_prefill_and_decode
+  test_class: SimulatePrefillAndDecode
+  hint_levels:
+  - "Raise `ValueError` if `prompt_tokens <= 0`, `output_tokens < 0`, or `attention_parallel_width <= 0`."
+  - "Compute `prefill_waves` with integer ceiling division: `(prompt_tokens + attention_parallel_width - 1) // attention_parallel_width`."
+  - "Compute `total_kv_reads = sum(prompt_tokens + k - 1 for k in range(1, output_tokens + 1))` and `serial_token_steps = 1 + output_tokens`."
+- id: st19
+  type: explain
+  title: Explain warps, tiling, and prefill vs decode
+  prompt: "Write 2-4 sentences in English. How do warps and latency hiding keep an SM busy, why does tiling into shared memory speed up both image blur and FlashAttention, and why does LLM decode generate one token at a time while prefill runs in parallel?"
+  rubric:
+  - "Explain that an SM schedules 32-thread warps and switches to another ready warp while one waits on slow memory (latency hiding)."
+  - "Explain that tiling loads a small block once into fast shared memory/registers to reuse data and cut global VRAM memory-bandwidth traffic (for blur halos or FlashAttention scores)."
+  - "Explain that prefill processes all known prompt tokens in parallel, whereas decode is autoregressive so each new token depends on the previous one and reads the growing KV cache."
+  model_answer: "Inside each SM, threads execute in 32-thread warps; whenever one warp stalls waiting for VRAM, the SM switches immediately to another ready warp to hide memory latency. Tiling speeds up both image blur and FlashAttention by loading a small patch once into fast on-chip shared memory and registers, cutting redundant global memory-bandwidth traffic. During LLM inference, prefill processes all known prompt tokens in parallel, whereas decode must generate one token at a time because each token depends on the previous token and scans the growing KV cache."
+- id: st20
+  type: terminal
+  title: "Hands-on: Run GPU mental-model simulations locally"
+  guide: handson.md
+  check: "Run the Python thread-mapping, tiled-blur, and prefill/decode scripts, check whether a GPU is attached safely, and complete the break-and-observe experiments."
+- id: st21
+  type: boss
+  title: "Unit challenge: How GPUs Actually Work"
+  time_limit_minutes: 20
+  draws_from:
+  - st03
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st03
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true
