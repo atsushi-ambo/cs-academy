@@ -1,0 +1,4 @@
+- find: 'batches = [2, 4]'
+  replace: 'batches = [1, 2]'
+- find: 'available = 8'
+  replace: 'available = 10'

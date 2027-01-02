@@ -1,0 +1,63 @@
+id: s6.m05.u05
+title: "GPU Cluster Automation: Idempotent Ansible, Serial Rollouts, and Python Ops"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m04.u02
+- s6.m05.u02
+objectives:
+- Explain how Ansible idempotency, check mode, and diff mode make GPU fleet changes safe to re-run.
+- Design canary and serial batch rollouts that halt immediately when a wave fails.
+- Implement Python operations helpers for rollout wave planning and desired-state convergence checks.
+- Describe how Slurm GRES and Kueue gang scheduling coordinate all-or-nothing multi-GPU allocations.
+- Write a priority-ordered skip-to-fit gang scheduler in Python without mutating input records.
+skills:
+- infra.ansible-idempotency
+- infra.rollout-safety
+- gpu.cluster-scheduling
+- python.ops-automation
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Ansible Documentation: Validating tasks with check mode and diff mode"
+  url: https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html
+- kind: official_doc
+  title: "Slurm Documentation: Generic Resource (GRES) Scheduling"
+  url: https://slurm.schedmd.com/gres.html
+- kind: official_doc
+  title: "Kueue Documentation: Overview"
+  url: https://kueue.sigs.k8s.io/docs/overview/
+vocab:
+- en: idempotency
+  ja: 何度実行しても最終状態が同じになる性質（冪等性）
+- en: check mode
+  ja: 変更を適用せずに差分を確認する実行モード（ドライラン）
+- en: diff mode
+  ja: 変更前と変更後の具体的な差分を表示するモード（差分表示）
+- en: configuration drift
+  ja: 期待する構成と実機の状態がずれていく現象（構成ドリフト）
+- en: canary rollout
+  ja: 少数のノードで先に変更を試してから全体へ広げる展開手法（カナリア展開）
+- en: serial batch
+  ja: 一度に処理するノード数を制限して順番に実行する単位（逐次バッチ）
+- en: blast radius
+  ja: 障害や設定ミスが波及する範囲（影響範囲）
+- en: convergence
+  ja: 現在の状態を望ましい状態へ一致させること（収束）
+- en: gang scheduling
+  ja: ジョブに必要な全GPUを同時に確保するか待機させる方式（ギャングスケジューリング）
+- en: head-of-line blocking
+  ja: 先頭の大きな待機ジョブが後続の小規模ジョブを詰まらせる現象（先頭ブロッキング）
+- en: gres
+  ja: SlurmでGPUなどの汎用リソースを管理・割当する仕組み（Generic Resource）
+- en: preemption
+  ja: 高優先度ジョブのために低優先度ジョブから資源を譲らせる仕組み（プリエンプション）

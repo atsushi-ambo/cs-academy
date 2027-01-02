@@ -1,0 +1,4 @@
+- find: 'desired = 2'
+  replace: 'desired = 5'
+- find: 'waiting_reason = None'
+  replace: 'waiting_reason = "ImagePullBackOff"'

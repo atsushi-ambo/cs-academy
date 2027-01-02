@@ -1,0 +1,62 @@
+id: s6.m05.u02
+title: "Linux GPU Node Setup: PCIe, NUMA, NVIDIA Driver, CUDA, and Container Toolkit"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m05.u01
+objectives:
+- Explain how PCIe enumeration, IOMMU, and NUMA locality affect multi-GPU node performance.
+- Distinguish the Linux kernel driver layer, CUDA runtime, forward compatibility, and NVIDIA Container Toolkit / CDI.
+- Diagnose missing GPU symptoms systematically across hardware, kernel module, Secure Boot, driver, runtime, and CUDA layers.
+- Pair GPUs with same-NUMA NICs deterministically to avoid cross-socket PCIe traffic.
+- Implement three Python helpers for CUDA compatibility checks, layered GPU triage, and GPU-to-NIC NUMA matching.
+skills:
+- infra.linux-gpu
+- infra.nvidia-cuda
+- infra.container-runtime
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "NVIDIA Driver Installation Guide"
+  url: https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/
+- kind: official_doc
+  title: "NVIDIA CUDA Compatibility Guide"
+  url: https://docs.nvidia.com/deploy/cuda-compatibility/
+- kind: official_doc
+  title: "NVIDIA Container Toolkit Architecture Overview"
+  url: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/arch-overview.html
+vocab:
+- en: pcie
+  ja: GPUやNICをCPUへ接続する高速シリアル拡張バス規格
+- en: numa
+  ja: CPUソケットごとにローカルメモリを持つ不均一メモリアクセス構造
+- en: iommu
+  ja: デバイスのDMAアクセスを仮想化・隔離するメモリ管理ユニット
+- en: kernel module
+  ja: Linuxカーネルへ動的に読み込むデバイスドライバ等の拡張単位
+- en: secure boot
+  ja: 署名済みのブートローダーとカーネルモジュールのみ起動を許可する仕組み
+- en: dkms
+  ja: カーネル更新時にドライバモジュールを自動で再ビルドする枠組み
+- en: nvidia driver
+  ja: GPUハードウェアを制御しAPIを提供するホスト側ドライバ層
+- en: cuda toolkit
+  ja: GPU向け並列計算ライブラリとコンパイラ群の開発キット
+- en: forward compatibility
+  ja: 旧ドライバ上で新しいCUDAマイナー版を動かす互換機構
+- en: container toolkit
+  ja: コンテナ内へGPUデバイスとドライバライブラリを安全に渡す連携層
+- en: cdi
+  ja: コンテナランタイム間でデバイス公開手順を標準化する仕様（Container Device Interface）
+- en: persistence mode
+  ja: GPUドライバ状態をメモリに保持して初期化遅延を抑える動作モード

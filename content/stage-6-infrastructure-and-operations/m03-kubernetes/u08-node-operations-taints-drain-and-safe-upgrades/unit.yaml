@@ -1,0 +1,59 @@
+id: s6.m03.u08
+title: "Kubernetes Node Operations: Taints, Tolerations, Drain, and Safe Rolling Upgrades"
+stage: 6
+module: "Kubernetes"
+version: 1
+status: draft
+estimated_minutes: 80
+prerequisites:
+- s6.m03.u06
+objectives:
+- Explain how taints and tolerations control Pod placement across NoSchedule, NoExecute, and PreferNoSchedule effects.
+- Distinguish cordon, drain, and uncordon steps during planned worker node maintenance.
+- Verify whether a Pod eviction is permitted under a PodDisruptionBudget minAvailable guardrail.
+- Trace a safe one-by-one rolling node upgrade that halts immediately on the first failed acceptance gate.
+- Implement three self-contained Python functions for taint matching, PDB eviction checks, and rolling node upgrade planning.
+skills:
+- ops.k8s-node-ops
+- ops.k8s-reliability
+- python.data-processing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Taints and Tolerations"
+  url: https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+- kind: official_doc
+  title: "Safely Drain a Node"
+  url: https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/
+vocab:
+- en: taint
+  ja: 特定のPodの配置を拒否または追い出すためにノードへ付ける印
+- en: toleration
+  ja: ノードのtaintを許容して配置を可能にするPod側の設定
+- en: cordon
+  ja: 既存Podを止めずに新規Podのスケジュールだけを停止する操作
+- en: drain
+  ja: メンテナンス前にノード上のPodを安全に他ノードへ退避させる操作
+- en: uncordon
+  ja: メンテナンス完了後にノードを再びスケジュール可能へ戻す操作
+- en: eviction
+  ja: PodDisruptionBudgetを守りながらPodを安全に終了・退避させる処理
+- en: pod disruption budget
+  ja: 計画メンテナンス中に維持すべき最小Pod数や最大停止数を定める制約
+- en: rolling node upgrade
+  ja: サービスを止めずにノードを1台ずつ順番にアップグレードする手順
+- en: no schedule effect
+  ja: 一致するtolerationがない新規Podの配置を禁止するtaint効果
+- en: no execute effect
+  ja: 未許容の新規Pod配置を防ぎ既存Podも退避させるtaint効果
+- en: acceptance gate
+  ja: ノード更新後に次ノードへ進んでよいかを判定する検証関門
+- en: graceful termination
+  ja: 処理中のリクエストを終えてからコンテナを安全に停止させる終了手順

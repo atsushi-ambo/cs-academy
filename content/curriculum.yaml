@@ -388,6 +388,7 @@ stages:
       - id: s6.m03
         title: Kubernetes
         units:
+          - {id: s6.m03.u00, title: "What is Kubernetes? Control Plane, Worker Nodes, and Reconciliation"}
           - {id: s6.m03.u01, title: "Create a cluster with kind", lab: ["k8s:kubernetes-basics/create-cluster"]}
           - {id: s6.m03.u02, title: "Deployments and Pods", lab: ["k8s:kubernetes-basics/deploy-app", "k8s:kubernetes-basics/explore"]}
           - {id: s6.m03.u03, title: "Services and Ingress", lab: ["k8s:kubernetes-basics/expose"]}
@@ -395,6 +396,7 @@ stages:
           - {id: s6.m03.u05, title: "ConfigMaps and Secrets", lab: ["k8s:configuration"]}
           - {id: s6.m03.u06, title: "Probes, resources, and failures", read: [Kubernetes Up and Running (C)]}
           - {id: s6.m03.u07, title: "Stateful apps and volumes", lab: ["k8s:stateful-application"]}
+          - {id: s6.m03.u08, title: "Kubernetes Node Operations: Taints, Tolerations, Drain, and Safe Rolling Upgrades"}
       - id: s6.m04
         title: Cloud and Infrastructure as Code
         units:
@@ -402,6 +404,15 @@ stages:
           - {id: s6.m04.u02, title: "Infrastructure as code: the idea", read: [Ansible Up and Running (C)]}
           - {id: s6.m04.u03, title: "Monitoring, metrics, and alerts"}
           - {id: s6.m04.u04, title: "Incident drill: find and fix a broken deployment"}
+      - id: s6.m05
+        title: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+        units:
+          - {id: s6.m05.u01, title: "GPU Datacenter Foundations: Racks, Liquid Cooling, BMC/Redfish, and PXE Provisioning"}
+          - {id: s6.m05.u02, title: "Linux GPU Node Setup: PCIe, NUMA, NVIDIA Driver, CUDA, and Container Toolkit"}
+          - {id: s6.m05.u03, title: "GPU on Kubernetes: Device Plugin, NVIDIA GPU Operator, MIG, and DRA"}
+          - {id: s6.m05.u04, title: "GPU Cluster Interconnects & Storage: NVLink, InfiniBand, RoCEv2, and Parallel FS"}
+          - {id: s6.m05.u05, title: "GPU Cluster Automation: Idempotent Ansible, Serial Rollouts, and Python Ops"}
+          - {id: s6.m05.u06, title: "GPU Cluster Operations: Acceptance Testing, DCGM/Xid Triage, RMA, and Ops Improvement"}
 
   - stage: 7
     title: Architecture, System Design, and AI

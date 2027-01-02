@@ -1,0 +1,4 @@
+- find: 'node4 = 10.0'
+  replace: 'node4 = 6.0'
+- find: 'idx = 0'
+  replace: 'idx = 2'

@@ -1,0 +1,4 @@
+- find: 'target_vendor = "102b"'
+  replace: 'target_vendor = "10de"'
+- find: '"container_toolkit_ok": False,'
+  replace: '"container_toolkit_ok": True,'

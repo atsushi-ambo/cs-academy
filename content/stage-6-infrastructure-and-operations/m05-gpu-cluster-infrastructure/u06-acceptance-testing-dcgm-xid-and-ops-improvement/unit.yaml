@@ -1,0 +1,64 @@
+id: s6.m05.u06
+title: "GPU Cluster Operations: Acceptance Testing, DCGM/Xid Triage, RMA, and Ops Improvement"
+stage: 6
+module: "GPU Cluster Infrastructure, NVIDIA Stack, and Operations"
+version: 1
+status: draft
+estimated_minutes: 90
+prerequisites:
+- s6.m05.u03
+- s6.m05.u04
+- s6.m05.u05
+objectives:
+- Explain the stages of GPU node acceptance testing from BOM checks through DCGM diagnostics, NCCL benchmarks, and smoke jobs.
+- Implement a deterministic acceptance gate that reports every failed check in fixed order.
+- Classify NVIDIA Xid error codes into RMA quarantine, drain/reset/retest, app/driver check, healthy, or manual investigation actions.
+- Describe the RMA quarantine workflow and how evidence bundles speed up hardware replacement.
+- Compute and interpret fleet operations KPIs including allocation rate, utilization, goodput, and mean MTTR.
+skills:
+- gpu.acceptance-testing
+- gpu.dcgm-xid-triage
+- infra.rma-lifecycle
+- infra.ops-metrics
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "NVIDIA DCGM Documentation: Diagnostics"
+  url: https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/dcgm-diagnostics.html
+- kind: official_doc
+  title: "NVIDIA Documentation: Xid Errors"
+  url: https://docs.nvidia.com/deploy/xid-errors/
+- kind: official_doc
+  title: "NVIDIA Documentation: GPU Debug Guidelines"
+  url: https://docs.nvidia.com/deploy/gpu-debug-guidelines/
+vocab:
+- en: acceptance testing
+  ja: 本番投入前にハードウェアと性能基準を満たすか検証する受け入れ試験（検収テスト）
+- en: bill of materials
+  ja: 搭載される部品構成や型番・数量の一覧（BOM）
+- en: dcgm
+  ja: NVIDIA GPUの監視・診断・健全性チェックを行う統合ツール群（Data Center GPU Manager）
+- en: xid error
+  ja: NVIDIAドライバがカーネルログへ出力するGPU障害イベント番号（Xidエラー）
+- en: uncorrectable ecc
+  ja: 自動訂正できないメモリビット誤り（訂正不能ECCエラー）
+- en: nccl bus bandwidth
+  ja: 集団通信テストで測定される実効バス帯域幅（NCCL busbw）
+- en: quarantine
+  ja: 障害疑いのノードを本番スケジューラから切り離す隔離措置（隔離・クアランティン）
+- en: rma
+  ja: 不良ハードウェアをベンダーへ返品・交換依頼する手続き（Return Merchandise Authorization）
+- en: allocation rate
+  ja: 提供可能GPU時間に対してジョブへ割り当てられた時間の割合（割当率）
+- en: gpu utilization
+  ja: 割当済みGPU時間に対して実際に演算が稼働した時間の割合（稼働率）
+- en: goodput
+  ja: 失敗やリトライを除き実際に有効な学習進捗へ繋がった計算時間の割合（グッドプット）
+- en: mttr
+  ja: 障害発生から復旧完了までにかかる平均時間（平均復旧時間）

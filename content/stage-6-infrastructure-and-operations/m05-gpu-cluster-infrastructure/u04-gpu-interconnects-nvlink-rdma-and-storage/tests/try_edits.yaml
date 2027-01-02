@@ -1,0 +1,4 @@
+- find: 'num_ranks = 2'
+  replace: 'num_ranks = 8'
+- find: 'writers = 4'
+  replace: 'writers = 16'
