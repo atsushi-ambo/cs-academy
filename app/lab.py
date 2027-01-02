@@ -896,6 +896,81 @@ PYTHON_PRESETS = [
             "print('passed:', len(reasons) == 0, 'reasons:', reasons)\n"
         ),
     },
+    {
+        "id": "edmonds-karp",
+        "title": "MIT 6.046: Edmonds-Karp 最大フロー（BFS 増加道）",
+        "source": (
+            "from collections import deque\n"
+            "n = 4\n"
+            "cap = [[0] * n for _ in range(n)]\n"
+            "for u, v, c in [(0, 1, 3), (0, 2, 2), (1, 2, 1), (1, 3, 2), (2, 3, 3)]:\n"
+            "    cap[u][v] += c\n"
+            "flow = 0\n"
+            "while True:\n"
+            "    parent = [-1] * n\n"
+            "    parent[0] = 0\n"
+            "    q = deque([0])\n"
+            "    while q and parent[3] == -1:\n"
+            "        u = q.popleft()\n"
+            "        for v in range(n):\n"
+            "            if parent[v] == -1 and cap[u][v] > 0:\n"
+            "                parent[v] = u\n"
+            "                q.append(v)\n"
+            "    if parent[3] == -1:\n"
+            "        break\n"
+            "    add = 10**9\n"
+            "    v = 3\n"
+            "    while v != 0:\n"
+            "        u = parent[v]\n"
+            "        add = min(add, cap[u][v])\n"
+            "        v = u\n"
+            "    v = 3\n"
+            "    while v != 0:\n"
+            "        u = parent[v]\n"
+            "        cap[u][v] -= add\n"
+            "        cap[v][u] += add\n"
+            "        v = u\n"
+            "    flow += add\n"
+            "print('max_flow:', flow)\n"
+        ),
+    },
+    {
+        "id": "vdom-diff",
+        "title": "Frontend: Virtual DOM 差分 & Keyed List 再調整",
+        "source": (
+            "old_keys = ['a', 'b', 'c', 'd']\n"
+            "new_keys = ['c', 'a', 'e', 'd']\n"
+            "old_set, new_set = set(old_keys), set(new_keys)\n"
+            "added = [k for k in new_keys if k not in old_set]\n"
+            "removed = [k for k in old_keys if k not in new_set]\n"
+            "reused = [k for k in new_keys if k in old_set]\n"
+            "print('added:', added, 'removed:', removed, 'reused:', reused)\n"
+        ),
+    },
+    {
+        "id": "paged-attention-batch",
+        "title": "LLM Serving: Continuous Batching スロット回転",
+        "source": (
+            "queue = [('r1', 3), ('r2', 1), ('r3', 2)]\n"
+            "max_batch = 2\n"
+            "active = []\n"
+            "done = {}\n"
+            "tick = 0\n"
+            "while queue or active:\n"
+            "    while len(active) < max_batch and queue:\n"
+            "        active.append(list(queue.pop(0)))\n"
+            "    tick += 1\n"
+            "    nxt = []\n"
+            "    for req in active:\n"
+            "        req[1] -= 1\n"
+            "        if req[1] == 0:\n"
+            "            done[req[0]] = tick\n"
+            "        else:\n"
+            "            nxt.append(req)\n"
+            "    active = nxt\n"
+            "print('ticks:', tick, 'done:', done)\n"
+        ),
+    },
 ]
 
 
@@ -927,7 +1002,7 @@ CAREER_TRACKS = [
         "units": [
             "s2.m02.u01", "s2.m03.u03", "s2.m03.u04", "s2.m04.u01",
             "s2.m05.u01", "s2.m06.u01", "s2.m06.u03", "s2.m07.u01",
-            "s2.m08.u01", "s2.m08.u02", "s2.m08.u03", "s2.m08.u04",
+            "s2.m08.u01", "s2.m08.u02", "s2.m08.u03", "s2.m08.u04", "s2.m06.u16",
         ],
     },
     {
@@ -935,8 +1010,8 @@ CAREER_TRACKS = [
         "title": "🌐 Phase 3: Web・SQL・セキュリティ実践（フルスタック）",
         "subtitle": "HTTP・TypeScript・SQL・インデックス・FastAPI・OWASP 脆弱性対策",
         "units": [
-            "s3.m01.u01", "s3.m01.u06", "s3.m02.u01", "s3.m02.u02",
-            "s3.m02.u04", "s3.m02.u05", "s3.m03.u01", "s3.m03.u02",
+            "s3.m01.u01", "s3.m01.u06", "s3.m01.u07", "s3.m02.u01", "s3.m02.u02",
+            "s3.m02.u04", "s3.m02.u05", "s3.m03.u01", "s3.m03.u02", "s3.m03.u10",
             "s3.m04.u02", "s3.m04.u03", "s3.m04.u05",
         ],
     },
@@ -957,7 +1032,7 @@ CAREER_TRACKS = [
         "units": [
             "s7.m02.u01", "s7.m02.u05", "s7.m02.u08", "s7.m03.u01",
             "s7.m03.u02", "s7.m03.u07", "s7.m04.u03", "s7.m04.u08",
-            "s7.m04.u18", "s7.m04.u19", "s7.m04.u20",
+            "s7.m04.u18", "s7.m04.u19", "s7.m04.u20", "s7.m04.u23", "s7.m04.u24",
             "s7.capstone.u01", "s7.capstone.u05",
         ],
     },
@@ -980,7 +1055,7 @@ CAREER_TRACKS = [
             "s6.m01.u01", "s6.m02.u01", "s6.m03.u00", "s6.m03.u01",
             "s6.m03.u06", "s6.m03.u08", "s6.m04.u02", "s6.m05.u01",
             "s6.m05.u02", "s6.m05.u03", "s6.m05.u04", "s6.m05.u05",
-            "s6.m05.u06", "s6.m04.u04",
+            "s6.m05.u06", "s6.m04.u04", "s6.m01.u09", "s6.m04.u05", "s6.m04.u06",
         ],
     },
 ]
@@ -1115,6 +1190,32 @@ SYSTEM_DESIGN_PROMPTS = [
             "Ansible の check/diff・冪等性・serial / max_fail_percentage=0 による爆風半径制御がある",
             "失敗ノードの隔離・証跡保存・原因解消後の限定再実行（--limit）手順が設計されている",
             "Goodput・ノード復旧時間（MTTR）・BOM ドリフト率など運用改善 KPI を定義している",
+        ],
+    },
+    {
+        "id": "sd-llm-serving-vllm",
+        "title": "高スループット LLM 推論サービング基盤の設計（PagedAttention / Disaggregated）",
+        "unit_id": "s7.m04.u24",
+        "prompt": "同時 1,000 リクエスト、p95 TTFT <= 400ms・p95 TPOT <= 35ms を満たす LLM 推論サービング基盤を設計してください。Continuous Batching、PagedAttention（KV キャッシュの断片化解消）、Prefill/Decode 分離（Disaggregated Serving）、オートスケール指標とモデルフォールバックを説明しましょう。",
+        "rubric": [
+            "Prefill（compute-bound）と Decode（memory-bandwidth-bound）の特性差を説明している",
+            "PagedAttention による KV キャッシュのブロック管理と断片化削減が明確",
+            "Continuous Batching によるスロット即時再利用と Tail Latency 改善を述べている",
+            "TTFT / TPOT / KV キャッシュ使用率を SLO およびオートスケール指標に置いている",
+            "過負荷時のアドミッション制御・キューイング・モデルフォールバックを考慮している",
+        ],
+    },
+    {
+        "id": "sd-observability-otel",
+        "title": "大規模マイクロサービス可観測性 & SLO アラート基盤の設計（OpenTelemetry）",
+        "unit_id": "s6.m04.u06",
+        "prompt": "100 サービス・毎秒 50 万スパンを生成する本番環境向けに、OpenTelemetry ベースの可観測性基盤と SLI/SLO アラート設計を行ってください。テールベースサンプリング、Trace/Metric/Log の相関（trace_id）、エラーバジェット管理とマルチウィンドウ Burn Rate アラートを説明しましょう。",
+        "rubric": [
+            "Collector・サンプリング（head vs tail）・バックエンドストレージの負荷とコストを見積もっている",
+            "Metric → Trace → Log の相関（exemplars / trace_id）による原因調査導線がある",
+            "SLO とエラーバジェットを定量定義し、リリース凍結・運用改善判断に接続している",
+            "マルチウィンドウ Burn Rate アラートでページ疲れ（false positive）と検知遅延を両立している",
+            "高カーディナリティラベルの抑制などメトリクス設計のガードレールに触れている",
         ],
     },
 ]

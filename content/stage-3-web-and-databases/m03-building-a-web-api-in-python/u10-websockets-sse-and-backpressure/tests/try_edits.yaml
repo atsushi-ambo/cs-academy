@@ -1,0 +1,4 @@
+- find: 'sep = " "'
+  replace: 'sep = ","'
+- find: 'policy = "invalid"'
+  replace: 'policy = "reject"'

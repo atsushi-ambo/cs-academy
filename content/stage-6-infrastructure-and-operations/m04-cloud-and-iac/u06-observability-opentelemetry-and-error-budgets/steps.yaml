@@ -1,0 +1,389 @@
+unit: s6.m04.u06
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "From isolated logs to OpenTelemetry distributed traces"
+  body: |
+    In a microservice architecture, a single user click may traverse an API gateway, an auth
+    service, a payment worker, and a database. Reading separate log files on four machines is
+    slow and error-prone. **OpenTelemetry traces** tie those hops together into one tree of
+    **spans**.
+
+    Each span records:
+    - `id`: unique span identifier
+    - `parent`: parent span ID, or `None` for the **root span**
+    - `service`: name of the service that executed the work
+    - `duration_ms`: elapsed duration of this single span
+    - `error`: boolean indicating whether the span failed
+
+    When summarizing a trace, finding the slowest single span pinpoints which service spent the
+    most time. Using `min(spans, key=lambda s: (-s["duration_ms"], s["service"]))` picks the
+    longest duration and breaks ties alphabetically by service name.
+- id: st02
+  type: predict
+  title: "Trace slowest service tie-breaking"
+  code: |
+    spans = [
+        {"id": "s1", "parent": None, "service": "api", "duration_ms": 120.0, "error": False},
+        {"id": "s2", "parent": "s1", "service": "db", "duration_ms": 85.0, "error": True},
+        {"id": "s3", "parent": "s1", "service": "auth", "duration_ms": 120.0, "error": False},
+    ]
+    slowest = min(spans, key=lambda s: (-s["duration_ms"], s["service"]))["service"]
+    print(slowest)
+  choices:
+  - text: "api"
+    why: "Negating duration puts 120.0 ms first, and \"api\" < \"auth\" breaks the tie in ascending order."
+  - text: "db"
+    why: "db is only 85.0 ms, shorter than both api and auth."
+  - text: "auth"
+    why: "api and auth tie at 120.0 ms, and alphabetically \"api\" comes before \"auth\"."
+  - text: "s3"
+    why: "The expression indexes [\"service\"], so it prints the service name, not the span ID."
+  answer: 0
+- id: st03
+  type: try
+  title: "Locate the root span in the list"
+  task: "Change the parent of span s1 from \"orphan\" to None so root_id prints s1."
+  starter: |
+    spans = [
+        {"id": "s1", "parent": "orphan", "service": "gateway"},
+        {"id": "s2", "parent": "s1", "service": "worker"},
+    ]
+    root_id = next((s["id"] for s in spans if s["parent"] is None), None)
+    print(root_id)
+  check:
+    stdout_line: "s1"
+- id: st04
+  type: read
+  title: "SLIs, SLOs, and the Error Budget"
+  body: |
+    Observability is only useful if it tells you when users are actually hurting.
+    - A **Service Level Indicator (SLI)** measures actual quality—for example,
+      `(total_req - bad_req) / total_req * 100`.
+    - A **Service Level Objective (SLO)** is the target you agree to meet, such as `99.9%`.
+    - The **Error Budget** is the room left for failures:
+      `allowed = total_req * (1 - slo_pct / 100.0)`.
+
+    At `99.9%` SLO over `10,000` requests, you may lose at most `10` requests.
+    Once `bad_req > allowed`, the error budget is **exhausted**—a signal to pause risky
+    feature launches and invest in reliability work instead.
+- id: st05
+  type: predict
+  title: "Calculate consumed error budget percentage"
+  code: |
+    total_req, bad_req, slo_pct = 10000, 5, 99.9
+    allowed = total_req * (1 - slo_pct / 100.0)
+    consumed = round(100.0 * bad_req / allowed, 2)
+    print(consumed)
+  choices:
+  - text: "0.05"
+    why: "0.05% is the raw error rate, not the fraction of the 10-error budget consumed."
+  - text: "50.0"
+    why: "A 99.9% SLO on 10,000 requests allows 10 errors; 5 bad requests consume 50.0% of it."
+  - text: "99.95"
+    why: "99.95% is the SLI success rate, not the consumed budget percentage."
+  - text: "5.0"
+    why: "5 is the raw count of bad requests; dividing by allowed (10) and multiplying by 100 gives 50.0."
+  answer: 1
+- id: st06
+  type: parsons
+  title: "Assemble the multi-window burn-rate check"
+  task: "Put the lines in order so the script computes burn rates for a 99.9% SLO and prints True."
+  lines:
+  - "slo_pct = 99.9"
+  - "threshold = 14.4"
+  - "allowed_rate = 1 - slo_pct / 100.0"
+  - "short_burn = 0.02 / allowed_rate"
+  - "long_burn = 0.015 / allowed_rate"
+  - "alert = short_burn >= threshold and long_burn >= threshold"
+  - "print(alert)"
+  expected_stdout: |
+    True
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+    - 5
+    - 6
+  - - 1
+    - 0
+    - 2
+    - 4
+    - 3
+    - 5
+    - 6
+- id: st07
+  type: fix
+  title: "Fix empty-trace handling in summarize_spans"
+  task: "summarize_spans must return {\"root_id\": None, \"span_count\": 0, \"error_count\": 0, \"slowest_service\": None} for an empty list. Currently it crashes with ValueError."
+  starter: |
+    def summarize_spans(spans):
+        root_id = next((s["id"] for s in spans if s["parent"] is None), None)
+        error_count = sum(1 for s in spans if s["error"])
+        slowest_service = min(spans, key=lambda s: (-s["duration_ms"], s["service"]))["service"]
+        return {
+            "root_id": root_id,
+            "span_count": len(spans),
+            "error_count": error_count,
+            "slowest_service": slowest_service,
+        }
+  solution: |
+    def summarize_spans(spans):
+        if not spans:
+            return {
+                "root_id": None,
+                "span_count": 0,
+                "error_count": 0,
+                "slowest_service": None,
+            }
+        root_id = next((s["id"] for s in spans if s["parent"] is None), None)
+        error_count = sum(1 for s in spans if s["error"])
+        slowest_service = min(spans, key=lambda s: (-s["duration_ms"], s["service"]))["service"]
+        return {
+            "root_id": root_id,
+            "span_count": len(spans),
+            "error_count": error_count,
+            "slowest_service": slowest_service,
+        }
+  tests: |
+    assert summarize_spans([]) == {
+        "root_id": None,
+        "span_count": 0,
+        "error_count": 0,
+        "slowest_service": None,
+    }
+    sample = [
+        {"id": "a", "parent": None, "service": "web", "duration_ms": 50.0, "error": False},
+        {"id": "b", "parent": "a", "service": "db", "duration_ms": 80.0, "error": True},
+    ]
+    assert summarize_spans(sample) == {
+        "root_id": "a",
+        "span_count": 2,
+        "error_count": 1,
+        "slowest_service": "db",
+    }
+  hint_levels:
+  - "What happens when `min(spans, ...)` runs on an empty list `[]`?"
+  - "Python raises `ValueError: min() arg is an empty sequence` when `spans` has zero elements."
+  - "Add an early guard `if not spans: return {\"root_id\": None, \"span_count\": 0, \"error_count\": 0, \"slowest_service\": None}` at the top."
+  explanation: "Calling `min()` on an empty sequence raises `ValueError`. Adding an early return when `not spans` handles empty traces cleanly without special-casing later lines."
+- id: st08
+  type: read
+  title: "Multi-window burn-rate alerting from Google SRE"
+  body: |
+    Alerting on a single short spike wakes engineers up for transient blips. Alerting only on a
+    long window delays paging during a real outage. Google SRE's **multi-window burn-rate alert**
+    solves both problems at once.
+
+    The **burn rate** measures how fast errors consume the budget relative to the SLO:
+    `burn_rate = error_rate / (1 - slo_pct / 100.0)`
+
+    At a `99.9%` SLO (allowed error rate `0.001`), a `14.4x` burn rate burns **2%** of a 30-day
+    budget in just **1 hour** (or 100% in ~50 hours). Firing a page **only when both** the short
+    window and the long window are `>= threshold` keeps alerts fast *and* low-noise.
+- id: st09
+  type: predict
+  title: "Compute a single window burn rate"
+  code: |
+    slo_pct = 99.9
+    allowed_rate = 1 - slo_pct / 100.0
+    short_burn = round(0.02 / allowed_rate, 2)
+    print(short_burn)
+  choices:
+  - text: "2.0"
+    why: "allowed_rate is 0.001, not 0.01; dividing 0.02 by 0.001 gives 20.0."
+  - text: "20.0"
+    why: "0.02 divided by 0.001 equals 20.0 times the allowed error rate."
+  - text: "200.0"
+    why: "0.02 / 0.001 is 20.0, not 200.0."
+  - text: "0.02"
+    why: "0.02 is the raw error rate before dividing by the allowed error rate."
+  answer: 1
+- id: st10
+  type: code
+  title: "Implement build_trace_summary"
+  exercise: exercises/practice.py
+  function: build_trace_summary
+  test_class: BuildTraceSummary
+  hint_levels:
+  - "Return `{\"root_id\": None, \"span_count\": 0, \"error_count\": 0, \"slowest_service\": None}` immediately when `spans` is empty."
+  - "Find `root_id` as the first span with `s[\"parent\"] is None` (or `None` if absent) and count spans where `s[\"error\"]` is True."
+  - "Use `min(spans, key=lambda s: (-s[\"duration_ms\"], s[\"service\"]))[\"service\"]` to pick the slowest service with ascending tie-break."
+- id: st11
+  type: read
+  title: "Input validation guards against silent math bugs"
+  body: |
+    SLO math divides by `allowed = total_req * (1 - slo_pct / 100.0)`. If someone passes
+    `slo_pct = 100`, `allowed` becomes `0` and Python throws a confusing `ZeroDivisionError`.
+    If someone passes `bad_req > total_req`, the SLI turns negative.
+
+    Validate invariants explicitly with `ValueError`:
+    - In `compute_error_budget`: reject `total_req <= 0`, `bad_req < 0`, `bad_req > total_req`,
+      or `not (0 < slo_pct < 100)`.
+    - In `burn_rate_alert`: reject `not (0 < slo_pct < 100)`, `short_err_rate < 0`, or
+      `long_err_rate < 0`.
+
+    Strict boundaries keep dashboards and paging pipelines from silently publishing nonsense.
+- id: st12
+  type: predict
+  title: "Predict exhaustion and negative remaining errors"
+  code: |
+    total_req, bad_req, slo_pct = 1000, 2, 99.9
+    allowed = total_req * (1 - slo_pct / 100.0)
+    print(bad_req > allowed, round(allowed - bad_req, 2))
+  choices:
+  - text: "False 1.0"
+    why: "allowed is 1.0 and bad_req is 2, so bad_req > allowed is True and remaining is -1.0."
+  - text: "True 0.0"
+    why: "remaining_errors is not clamped to zero; it equals round(allowed - bad_req, 2)."
+  - text: "True -1.0"
+    why: "Only 1 error is allowed, so 2 bad requests exhaust the budget and leave -1.0 remaining."
+  - text: "False -1.0"
+    why: "Since 2 > 1.0, exhausted is True."
+  answer: 2
+- id: st13
+  type: fix
+  title: "Fix single-window vs multi-window alert logic"
+  task: "check_burn must fire (return True) only when BOTH short_burn and long_burn are >= threshold. Currently it uses or and wakes on-call on brief spikes."
+  starter: |
+    def check_burn(short_err_rate, long_err_rate, slo_pct, threshold=14.4):
+        if not (0 < slo_pct < 100) or short_err_rate < 0 or long_err_rate < 0:
+            raise ValueError("invalid inputs")
+        allowed = 1 - slo_pct / 100.0
+        sb = short_err_rate / allowed
+        lb = long_err_rate / allowed
+        return sb >= threshold or lb >= threshold
+  solution: |
+    def check_burn(short_err_rate, long_err_rate, slo_pct, threshold=14.4):
+        if not (0 < slo_pct < 100) or short_err_rate < 0 or long_err_rate < 0:
+            raise ValueError("invalid inputs")
+        allowed = 1 - slo_pct / 100.0
+        sb = short_err_rate / allowed
+        lb = long_err_rate / allowed
+        return sb >= threshold and lb >= threshold
+  tests: |
+    assert check_burn(0.02, 0.005, 99.9) is False
+    assert check_burn(0.005, 0.02, 99.9) is False
+    assert check_burn(0.0144, 0.0144, 99.9) is True
+    assert check_burn(0.02, 0.02, 99.9) is True
+  hint_levels:
+  - "Test `short_err_rate=0.02, long_err_rate=0.005, slo_pct=99.9`—only one window is burning fast."
+  - "With `or`, the short spike alone triggers an alert even though the long window burn rate is only 5.0."
+  - "Change `return sb >= threshold or lb >= threshold` to `return sb >= threshold and lb >= threshold`."
+  explanation: "Multi-window alerting requires BOTH windows to reach the threshold (`and`). Using `or` causes noisy pages on transient spikes or slow-to-clear alerts after an incident has already recovered."
+- id: st14
+  type: predict
+  title: "Evaluate a brief spike under multi-window alerting"
+  code: |
+    short_burn, long_burn, threshold = 18.0, 6.5, 14.4
+    print(short_burn >= threshold and long_burn >= threshold)
+  choices:
+  - text: "True"
+    why: "long_burn (6.5) is below 14.4, so the combined and condition is False."
+  - text: "False"
+    why: "Both windows must meet or exceed 14.4 to fire a multi-window burn-rate alert."
+  - text: "18.0"
+    why: "The boolean expression evaluates to True or False, not a numeric burn rate."
+  - text: "14.4"
+    why: "and returns a boolean here because both comparisons yield booleans."
+  answer: 1
+- id: st15
+  type: code
+  title: "Implement compute_error_budget"
+  exercise: exercises/practice.py
+  function: compute_error_budget
+  test_class: ComputeErrorBudget
+  hint_levels:
+  - "Validate `total_req <= 0`, `bad_req < 0`, `bad_req > total_req`, and `not (0 < slo_pct < 100)` first, raising `ValueError`."
+  - "Compute `allowed = total_req * (1 - slo_pct / 100.0)` and `sli_pct = round(100.0 * (total_req - bad_req) / total_req, 3)`."
+  - "Return `sli_pct`, `consumed_pct = round(100.0 * bad_req / allowed, 2)`, `remaining_errors = round(allowed - bad_req, 2)`, and `exhausted = bad_req > allowed`."
+- id: st16
+  type: try
+  title: "Trigger the burn-rate alert across both windows"
+  task: "Change long_err_rate from 0.005 to 0.02 so both burn rates reach >= 14.4 and print True."
+  starter: |
+    slo_pct = 99.9
+    allowed = 1 - slo_pct / 100.0
+    short_err_rate = 0.02
+    long_err_rate = 0.005
+    print(short_err_rate / allowed >= 14.4 and long_err_rate / allowed >= 14.4)
+  check:
+    stdout_line: "True"
+- id: st17
+  type: predict
+  title: "Find root span even when it is not first"
+  code: |
+    spans = [
+        {"id": "s1", "parent": "s0", "service": "svc-b", "duration_ms": 10.0, "error": True},
+        {"id": "s0", "parent": None, "service": "svc-a", "duration_ms": 40.0, "error": False},
+    ]
+    root = next((s["id"] for s in spans if s["parent"] is None), None)
+    errors = sum(1 for s in spans if s["error"])
+    print(root, errors)
+  choices:
+  - text: "s1 1"
+    why: "s1 has parent s0, so it is a child span rather than the root span."
+  - text: "s0 0"
+    why: "s1 has error set to True, so error_count is 1."
+  - text: "s0 1"
+    why: "next scans until parent is None (s0), and exactly one span (s1) has error=True."
+  - text: "None 1"
+    why: "s0 has parent None and is found even though it appears second in the list."
+  answer: 2
+- id: st18
+  type: code
+  title: "Implement burn_rate_alert"
+  exercise: exercises/practice.py
+  function: burn_rate_alert
+  test_class: BurnRateAlert
+  hint_levels:
+  - "Raise `ValueError` if `not (0 < slo_pct < 100)` or either error rate is negative."
+  - "Compute `allowed_rate = 1 - slo_pct / 100.0`, `sb = short_err_rate / allowed_rate`, and `lb = long_err_rate / allowed_rate`."
+  - "Return `{\"alert\": sb >= threshold and lb >= threshold, \"short_burn\": round(sb, 2), \"long_burn\": round(lb, 2)}`."
+- id: st19
+  type: explain
+  title: "Explain error budgets and multi-window burn-rate alerts"
+  prompt: "Write 2–4 sentences in English. Why do SRE teams pair a short window and a long window in burn-rate alerting instead of alerting on a single window alone?"
+  rubric:
+  - "Explain that a single short window triggers false pages on brief, self-recovering spikes."
+  - "Explain that a single long window reacts too slowly during a severe outage or stays firing after recovery."
+  - "Explain that requiring both windows to exceed the threshold detects real sustained burn quickly while reducing alert noise."
+  model_answer: "A single short window detects sudden outages quickly, but it wakes on-call engineers for brief spikes that recover on their own. A single long window suppresses transient noise, but it detects severe incidents slowly and keeps firing even after traffic recovers. Requiring both the short and long window burn rates to meet the threshold combines fast detection with high precision, protecting both the error budget and on-call focus."
+- id: st20
+  type: terminal
+  title: "Hands-on: Summarize an OpenTelemetry trace and evaluate SLO alerts"
+  guide: handson.md
+  check: "Verify that your terminal prints the trace summary, error budget dict, burn-rate alert result, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: OpenTelemetry Traces, SLOs, and Error Budgets"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

@@ -1,0 +1,4 @@
+- find: "cap[0][1] = 3"
+  replace: "cap[0][1] = 6"
+- find: "pairs = [(0, 0), (1, 0)]"
+  replace: "pairs = [(0, 0), (1, 1)]"

@@ -1,0 +1,60 @@
+id: s6.m01.u09
+title: "Linux Network & Performance Diagnostics: Sockets, ethtool Drops, and Profiling"
+stage: 6
+module: "Linux Operations"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m01.u02
+- s6.m01.u08
+objectives:
+- "Distinguish cumulative NIC counter snapshots from positive deltas to spot `rx_dropped`, `rx_missed_errors`, and `tx_dropped` events."
+- "Interpret Linux socket states (`ESTAB`, `LISTEN`, `TIME-WAIT`, `CLOSE-WAIT`) and `Recv-Q`/`Send-Q` backlogs reported by `ss`."
+- "Read semicolon-separated folded CPU stack samples to identify leaf (on-CPU) hotspots for flame graph triage."
+- "Build a reproducible diagnostic workflow linking packet drops, socket queue congestion, and on-CPU bottlenecks."
+- "Implement and test three self-contained Python functions for NIC drop detection, socket summarization, and hot-frame profiling."
+skills:
+- ops.network-diagnostics
+- ops.socket-queues
+- ops.cpu-profiling
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Linux Performance Tools Reference"
+  url: https://www.brendangregg.com/linuxperf.html
+- kind: official_doc
+  title: "ss(8) Linux Manual Page"
+  url: https://man7.org/linux/man-pages/man8/ss.8.html
+vocab:
+- en: ring buffer
+  ja: "NICとカーネル間でパケットを一時保持する循環メモリ領域（リングバッファ）"
+- en: ethtool
+  ja: "LinuxのNIC設定やドロップ・エラー統計を確認するコマンド"
+- en: softirq
+  ja: "割り込み後のネットワーク受信処理などを遅延実行するカーネル機構（ソフトIRQ）"
+- en: socket state
+  ja: "TCP接続の現在状態（LISTEN・ESTAB・TIME-WAITなど）"
+- en: recv-q
+  ja: "ソケット受信バッファに溜まり、アプリがまだ読んでいないバイト数や接続数"
+- en: send-q
+  ja: "ソケット送信バッファに残り、送信またはACK待ちになっているデータ量"
+- en: close-wait
+  ja: "相手からFINを受け取った後、自アプリのclose待ちで滞留しているTCP状態"
+- en: time-wait
+  ja: "接続終了後に遅延パケット吸収とポート再利用保護のため待機するTCP状態"
+- en: folded stack
+  ja: "呼び出し経路をセミコロン区切り1行で表したプロファイル形式"
+- en: leaf frame
+  ja: "呼び出しスタックの末尾にあり、サンプリング時にCPU上で実行中だった関数"
+- en: flame graph
+  ja: "折りたたんだスタックサンプルを横幅＝頻度で可視化するグラフ"
+- en: packet drop
+  ja: "バッファ不足やCRCエラーなどでパケットが破棄される現象"

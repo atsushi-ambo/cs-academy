@@ -1,0 +1,4 @@
+- find: 'dp_size = 1'
+  replace: 'dp_size = 4'
+- find: 'microbatches = 4'
+  replace: 'microbatches = 12'

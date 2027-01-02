@@ -1,0 +1,428 @@
+unit: s3.m03.u10
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Choosing between polling, SSE, and WebSockets"
+  body: |
+    Standard HTTP works like a postcard: the client asks, the server answers, and the exchange ends.
+    When an app needs live updates—stock ticks, build logs, chat messages—repeatedly mailing new
+    postcards (**short polling**) wastes requests and adds delay.
+
+    Two browser-friendly protocols keep a connection open for real-time delivery:
+    - **Server-Sent Events (SSE)** stream UTF-8 text from server to client over plain HTTP
+      (`Content-Type: text/event-stream`). It is one-way, easy to proxy, and browsers automatically
+      reconnect with the `Last-Event-ID` header.
+    - **WebSockets** upgrade an HTTP connection to a persistent **full-duplex** channel where both
+      sides can send text or binary frames simultaneously—ideal for chat, games, or collaborative editors.
+- id: st02
+  type: predict
+  title: "Strip one optional leading space in SSE"
+  code: |
+    line = "data:  two spaces"
+    field, value = line.split(":", 1)
+    if value.startswith(" "):
+        value = value[1:]
+    print(f"{field}=|{value}|")
+  choices:
+  - text: "data=|two spaces|"
+    why: "The SSE specification strips at most one leading space after the colon, not all leading spaces."
+  - text: "data=| two spaces|"
+    why: "`split(':', 1)` leaves two spaces before 'two', and `value[1:]` removes only the first one."
+  - text: "data=|  two spaces|"
+    why: "Because `value.startswith(' ')` is True, one space is sliced off."
+  - text: "data: | two spaces|"
+    why: "`field` is the substring before the first colon, so it does not include the colon."
+  answer: 1
+- id: st03
+  type: try
+  title: "Join multiple SSE data lines"
+  task: "Change `sep` from `' '` to `','` so the output line is `line1,line2`."
+  starter: |
+    data_lines = ["line1", "line2"]
+    sep = " "
+    print(sep.join(data_lines))
+  check:
+    stdout_line: "line1,line2"
+- id: st04
+  type: read
+  title: "How SSE frames messages on the wire"
+  body: |
+    An **event stream** is plain text divided into blocks separated by a blank line (`\n\n` after
+    normalizing `\r\n` to `\n`). Inside one block, each line is `field: value`:
+
+    - Lines starting with `:` are **comments** (often sent as **heartbeats** to keep proxies open)
+      and are ignored by the parser.
+    - Multiple `data:` lines inside one block are joined with `\n`.
+    - `event:` overrides the default event name `"message"`.
+    - `id:` sets the event identifier (default `None`), which clients echo back in `Last-Event-ID`
+      when reconnecting.
+    - Blocks with no `data:` lines dispatch nothing and are skipped.
+- id: st05
+  type: predict
+  title: "Normalize CRLF and skip comment-only blocks"
+  code: |
+    raw = ": heartbeat\r\n\r\nevent: ping\r\ndata: ok\r\n\r\n"
+    blocks = raw.replace("\r\n", "\n").split("\n\n")
+    kept = []
+    for block in blocks:
+        lines = [ln for ln in block.split("\n") if ln and not ln.startswith(":")]
+        if any(ln.startswith("data:") for ln in lines):
+            kept.append(len(lines))
+    print(kept)
+  choices:
+  - text: "[1, 2]"
+    why: "The first block only contains a comment line starting with `:`, so it has no `data:` line."
+  - text: "[2, 0]"
+    why: "The trailing empty string after `\\n\\n` is skipped because it has no `data:` lines."
+  - text: "[2]"
+    why: "Only the second block has a `data:` line, and it contains two non-comment lines (`event:` and `data:`)."
+  - text: "[1]"
+    why: "Both `event: ping` and `data: ok` remain in `lines`, so `len(lines)` is 2."
+  answer: 2
+- id: st06
+  type: parsons
+  title: "Order the SSE block parser steps"
+  task: "Put the lines in order so the snippet extracts the event name and prints `alert:down`."
+  lines:
+  - "block = 'event: alert\\ndata: down'"
+  - "event, data_lines = 'message', []"
+  - "for line in block.split('\\n'):"
+  - "    field, value = line.split(':', 1)"
+  - "    if field == 'event': event = value.lstrip(' ')"
+  - "    if field == 'data': data_lines.append(value.lstrip(' '))"
+  - "print(f'{event}:' + '\\n'.join(data_lines))"
+  expected_stdout: |
+    alert:down
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+  - - 0
+    - 1
+    - 2
+    - 3
+    - 5
+    - 4
+    - 6
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 5
+    - 4
+    - 6
+- id: st07
+  type: fix
+  title: "Fix the SSE parser that keeps empty data blocks"
+  task: "Parse an SSE block list into event dicts, skipping blocks that have no `data:` lines and defaulting `event` to `'message'` and `id` to `None`. Currently comment-only blocks leak through with empty data."
+  starter: |
+    def parse_blocks(raw_text):
+        events = []
+        for block in raw_text.replace("\r\n", "\n").split("\n\n"):
+            event = "message"
+            event_id = None
+            data_lines = []
+            for line in block.split("\n"):
+                if not line or line.startswith(":"):
+                    continue
+                if ":" in line:
+                    field, value = line.split(":", 1)
+                    if value.startswith(" "):
+                        value = value[1:]
+                else:
+                    field, value = line, ""
+                if field == "event":
+                    event = value
+                elif field == "id":
+                    event_id = value
+                elif field == "data":
+                    data_lines.append(value)
+            events.append({"event": event, "data": "\n".join(data_lines), "id": event_id})
+        return events
+  solution: |
+    def parse_blocks(raw_text):
+        events = []
+        for block in raw_text.replace("\r\n", "\n").split("\n\n"):
+            event = "message"
+            event_id = None
+            data_lines = []
+            for line in block.split("\n"):
+                if not line or line.startswith(":"):
+                    continue
+                if ":" in line:
+                    field, value = line.split(":", 1)
+                    if value.startswith(" "):
+                        value = value[1:]
+                else:
+                    field, value = line, ""
+                if field == "event":
+                    event = value
+                elif field == "id":
+                    event_id = value
+                elif field == "data":
+                    data_lines.append(value)
+            if data_lines:
+                events.append({"event": event, "data": "\n".join(data_lines), "id": event_id})
+        return events
+  tests: |
+    assert parse_blocks(": ping\n\ndata: hello\n\n") == [{"event": "message", "data": "hello", "id": None}]
+    assert parse_blocks("event: only\n\n") == []
+    assert parse_blocks("id: 7\ndata: a\ndata: b\n\n") == [{"event": "message", "data": "a\nb", "id": "7"}]
+  hint_levels:
+  - "Trace what happens on the `: ping` block and the trailing empty block after `split('\\n\\n')`."
+  - "`data_lines` stays empty (`[]`) when a block has no `data:` field, yet `events.append(...)` still runs."
+  - "Guard the append with `if data_lines:` so only blocks with at least one `data:` line are emitted."
+  explanation: "Comment-only blocks, metadata-only blocks, and trailing empty strings after `\\n\\n` produce `data_lines == []`. Checking `if data_lines:` ensures only valid SSE events are returned."
+- id: st08
+  type: read
+  title: "Bounded queues and backpressure policies"
+  body: |
+    In any real-time stream, a fast producer can easily outrun a slow consumer. An unbounded queue
+    absorbs bursts silently until memory runs out and the server crashes.
+
+    The cure is **backpressure** backed by a **bounded queue** with an explicit overflow policy:
+    - **`drop_newest`**: keep what is already queued and discard the incoming item (good when earlier
+      ordered events must stay intact).
+    - **`drop_oldest`**: evict index `0` and append the newest item (ideal for live dashboards or
+      sensor readings where freshness beats history).
+    - **`reject`**: refuse the incoming item and count it as dropped so callers know to slow down
+      or shed load.
+- id: st09
+  type: predict
+  title: "Trace drop_oldest on a full bounded queue"
+  code: |
+    q = ["a", "b"]
+    max_size = 2
+    accepted = 0
+    dropped = 0
+    for item in ["c", "d"]:
+        if len(q) < max_size:
+            q.append(item)
+            accepted += 1
+        else:
+            q.pop(0)
+            q.append(item)
+            accepted += 1
+            dropped += 1
+    print(q, accepted, dropped)
+  choices:
+  - text: "['c', 'd'] 2 0"
+    why: "Each evicted item increments `dropped`, so `dropped` cannot be 0."
+  - text: "['a', 'b'] 0 2"
+    why: "That is the outcome of `drop_newest` or `reject`, not `drop_oldest`."
+  - text: "['c', 'd'] 2 2"
+    why: "Both 'c' and 'd' evict an older item ('a' then 'b'), so 2 items are accepted and 2 are dropped."
+  - text: "['b', 'd'] 2 2"
+    why: "The first pop removes 'a' (leaving ['b', 'c']), and the second removes 'b' (leaving ['c', 'd'])."
+  answer: 2
+- id: st10
+  type: code
+  title: "Implement parse_sse_stream"
+  exercise: exercises/practice.py
+  function: parse_sse_stream
+  test_class: ParseSseStream
+  hint_levels:
+  - "Start by normalizing line endings with `raw_text.replace('\\r\\n', '\\n')` and splitting on `'\\n\\n'`."
+  - "Inside each block, skip empty lines and lines starting with `:`, split on the first `:`, and remove at most one leading space from `value`."
+  - "Default `event` to `'message'` and `id` to `None`, join `data_lines` with `'\\n'`, and only append when `data_lines` is non-empty."
+- id: st11
+  type: read
+  title: "Fan-out routing in publish-subscribe systems"
+  body: |
+    Once events are parsed and queued safely, servers must deliver each event to every interested
+    client. In a **publish-subscribe** (Pub/Sub) design, publishers emit `{topic, payload}` messages
+    without knowing who is listening, and subscribers declare the topics they want.
+
+    One subtle bug in **fan-out** routing is **duplicate delivery**: if a client subscribes to
+    `["alerts", "alerts"]` (for instance, after a UI re-mounts twice), iterating over a raw list
+    would send the same alert twice. Converting each client's topic list into a `set` prevents
+    duplicates and gives O(1) topic membership checks.
+- id: st12
+  type: predict
+  title: "Prevent duplicate fan-out with sets"
+  code: |
+    subs = {"c1": ["ops", "ops"], "c2": ["sales"]}
+    events = [{"topic": "ops", "payload": "up"}]
+    out = {cid: [] for cid in subs}
+    for ev in events:
+        for cid, topics in subs.items():
+            if ev["topic"] in set(topics):
+                out[cid].append(ev["payload"])
+    print(out)
+  choices:
+  - text: "{'c1': ['up', 'up'], 'c2': []}"
+    why: "Because we check `ev['topic'] in set(topics)` once per client, 'c1' receives 'up' only once."
+  - text: "{'c1': ['up'], 'c2': []}"
+    why: "Client 'c1' matches 'ops' once even though it appeared twice, and 'c2' stays in the dict with an empty list."
+  - text: "{'c1': ['up']}"
+    why: "`out` was initialized for every client key in `subs`, so 'c2': [] is preserved."
+  - text: "{'c1': [], 'c2': ['up']}"
+    why: "The event topic is 'ops', which matches 'c1', not 'c2'."
+  answer: 1
+- id: st13
+  type: fix
+  title: "Fix queue mutation in backpressure helper"
+  task: "Copy the incoming `queue` before applying `drop_oldest` so the caller's list is never mutated. Currently the function mutates `queue` in place."
+  starter: |
+    def apply_oldest(queue, incoming, max_size):
+        q = queue
+        accepted = 0
+        dropped = 0
+        for item in incoming:
+            if len(q) < max_size:
+                q.append(item)
+                accepted += 1
+            else:
+                q.pop(0)
+                q.append(item)
+                accepted += 1
+                dropped += 1
+        return {"queue": q, "accepted": accepted, "dropped": dropped}
+  solution: |
+    def apply_oldest(queue, incoming, max_size):
+        q = list(queue)
+        accepted = 0
+        dropped = 0
+        for item in incoming:
+            if len(q) < max_size:
+                q.append(item)
+                accepted += 1
+            else:
+                q.pop(0)
+                q.append(item)
+                accepted += 1
+                dropped += 1
+        return {"queue": q, "accepted": accepted, "dropped": dropped}
+  tests: |
+    original = [1, 2]
+    res = apply_oldest(original, [3], 2)
+    assert original == [1, 2]
+    assert res == {"queue": [2, 3], "accepted": 1, "dropped": 1}
+  hint_levels:
+  - "Check whether `q` and `queue` point to the exact same list object in memory."
+  - "Assigning `q = queue` creates an alias, not a copy, so `q.pop(0)` and `q.append(item)` mutate `original`."
+  - "Change `q = queue` to `q = list(queue)` to work on a shallow copy."
+  explanation: "In Python, `q = queue` binds a second name to the same list object. Replacing it with `q = list(queue)` leaves the caller's list untouched."
+- id: st14
+  type: predict
+  title: "Check drop_newest counter values"
+  code: |
+    q = [10]
+    max_size = 2
+    accepted = 0
+    dropped = 0
+    for item in [20, 30, 40]:
+        if len(q) < max_size:
+            q.append(item)
+            accepted += 1
+        else:
+            dropped += 1
+    print(f"q={q} a={accepted} d={dropped}")
+  choices:
+  - text: "q=[10, 20] a=1 d=2"
+    why: "20 fills the second slot (`accepted=1`), then 30 and 40 are dropped (`dropped=2`)."
+  - text: "q=[10, 20] a=2 d=1"
+    why: "Only 20 fits in the queue; both 30 and 40 overflow `max_size = 2`."
+  - text: "q=[30, 40] a=3 d=2"
+    why: "The `else` branch does not evict existing items, so `[10, 20]` stays put."
+  - text: "q=[10, 20, 30] a=2 d=1"
+    why: "The guard `len(q) < max_size` prevents the queue from growing past 2."
+  answer: 0
+- id: st15
+  type: code
+  title: "Implement apply_backpressure"
+  exercise: exercises/practice.py
+  function: apply_backpressure
+  test_class: ApplyBackpressure
+  hint_levels:
+  - "Validate inputs first: raise `ValueError` if `max_size <= 0` or `policy` is not in `('drop_newest', 'drop_oldest', 'reject')`."
+  - "Work on `q = list(queue)` so the original list passed by the caller is never modified."
+  - "When `len(q) < max_size`, append and increment `accepted`; otherwise increment `dropped`, and for `'drop_oldest'` also `pop(0)`, append the new item, and increment `accepted`."
+- id: st16
+  type: try
+  title: "Validate policy names"
+  task: "Change `policy` from `'invalid'` to `'reject'` so the output line is `ok:reject`."
+  starter: |
+    valid = ("drop_newest", "drop_oldest", "reject")
+    policy = "invalid"
+    print(f"ok:{policy}" if policy in valid else "bad")
+  check:
+    stdout_line: "ok:reject"
+- id: st17
+  type: predict
+  title: "Preserve event order across multiple clients"
+  code: |
+    subs = {"a": ["x", "y"], "b": ["y"]}
+    events = [
+        {"topic": "x", "payload": "1"},
+        {"topic": "y", "payload": "2"},
+        {"topic": "x", "payload": "3"},
+    ]
+    out = {c: [] for c in subs}
+    for e in events:
+        for c, ts in subs.items():
+            if e["topic"] in set(ts):
+                out[c].append(e["payload"])
+    print(out["a"], out["b"])
+  choices:
+  - text: "['1', '3', '2'] ['2']"
+    why: "Events are processed in arrival order, not grouped by topic."
+  - text: "['1', '2', '3'] ['2']"
+    why: "Client 'a' subscribes to both 'x' and 'y', so it receives '1', '2', '3' in event order; 'b' gets only '2'."
+  - text: "['1', '2', '3'] []"
+    why: "Client 'b' subscribes to 'y', so it receives payload '2'."
+  - text: "['2'] ['1', '2', '3']"
+    why: "The output prints `out['a']` first and `out['b']` second."
+  answer: 1
+- id: st18
+  type: code
+  title: "Implement route_pubsub_messages"
+  exercise: exercises/practice.py
+  function: route_pubsub_messages
+  test_class: RoutePubsubMessages
+  hint_levels:
+  - "Pre-build `topic_sets = {cid: set(topics) for cid, topics in subscriptions.items()}` and `routed = {cid: [] for cid in subscriptions}`."
+  - "Iterate over `events` in the outer loop so every client receives matching payloads in exact event order."
+  - "For each client whose topic set contains `event['topic']`, append `event['payload']` once to `routed[cid]`."
+- id: st19
+  type: explain
+  title: "Explain SSE vs WebSockets and backpressure"
+  prompt: "Write 2–4 sentences in English. When would you pick SSE instead of WebSockets for a live dashboard, and why must a streaming server define a backpressure policy such as `drop_oldest` or `drop_newest`?"
+  rubric:
+  - "Explain that SSE is one-way server-to-client over plain HTTP with built-in browser reconnection."
+  - "Contrast with WebSockets as full-duplex two-way communication."
+  - "Explain that without a bounded queue and backpressure policy, slow consumers cause unbounded memory growth."
+  model_answer: "For a live dashboard where only the server pushes updates, SSE is simpler than WebSockets because it runs over ordinary HTTP, works cleanly through standard proxies, and reconnects automatically using `Last-Event-ID`. WebSockets are better when the client also sends frequent messages over a full-duplex channel. Either protocol needs a bounded queue and explicit backpressure policy such as `drop_oldest` or `drop_newest`, because slow consumers otherwise pile up messages until server memory is exhausted."
+- id: st20
+  type: terminal
+  title: "Hands-on: Parse SSE frames and simulate slow consumers"
+  guide: handson.md
+  check: "Verify that your terminal parses multi-line SSE frames, prints backpressure counts for all three policies, and completes the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: Real-Time APIs and Backpressure"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

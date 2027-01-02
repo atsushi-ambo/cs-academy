@@ -1,0 +1,322 @@
+unit: s7.m04.u23
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: "Why a single GPU cannot hold large-model training state"
+  body: |
+    Training a large language model consumes far more memory than serving it.
+    During mixed-precision AdamW training, each parameter stores three pieces of **model state**:
+
+    - **Weights** in FP16 or BF16: **2 bytes/param**
+    - **Gradients** in FP16 or BF16: **2 bytes/param**
+    - **Optimizer states** (FP32 **master weights**, momentum `m`, variance `v`): **12 bytes/param**
+
+    Total before any sharding: `2 + 2 + 12 = 16` bytes per parameter.
+    Because `10^9` parameters × `1` byte equals `1` decimal GB (`10^9` bytes), a `P`-billion-parameter model takes `16 * P` GB of model state alone—before even counting activations!
+- id: st02
+  type: predict
+  title: "Compute baseline model state for a 7B model"
+  code: |
+    param_b = 7
+    bytes_per_param = 2 + 2 + 12
+    print(param_b * bytes_per_param)
+  choices:
+  - text: "112"
+    why: "7 billion parameters times 16 bytes per parameter equals 112 decimal GB."
+  - text: "28"
+    why: "28 GB only counts weights and gradients (4 bytes/param), omitting the 12-byte FP32 AdamW optimizer state."
+  - text: "84"
+    why: "84 GB is only the 12-byte optimizer state (12 * 7), leaving out weights and gradients."
+  - text: "14"
+    why: "14 GB is only the FP16/BF16 model weights (2 bytes/param) used for basic inference."
+  answer: 0
+- id: st03
+  type: try
+  title: "Shard ZeRO Stage 1 optimizer states across 4 GPUs"
+  task: "Change dp_size from 1 to 4 so the script prints 49.0."
+  starter: |
+    param_b = 7
+    dp_size = 1
+    mem_gb = (4 + 12 / dp_size) * param_b
+    print(round(mem_gb, 2))
+  check:
+    stdout_line: "49.0"
+- id: st04
+  type: read
+  title: "How ZeRO eliminates redundant memory across DP ranks"
+  body: |
+    In standard **data parallelism** (ZeRO Stage 0), every GPU holds a full copy of the model state and synchronizes gradients with **all-reduce**.
+    With `dp_size` GPUs, the **Zero Redundancy Optimizer** (ZeRO) partitions model state without changing mathematical updates:
+
+    - **ZeRO Stage 0**: replicated everywhere → `16 * P` GB/GPU
+    - **ZeRO Stage 1**: shard optimizer states (12B) → `(4 + 12 / dp) * P` GB/GPU
+    - **ZeRO Stage 2**: shard optimizer states + gradients (14B) → `(2 + 14 / dp) * P` GB/GPU
+    - **ZeRO Stage 3**: shard weights + gradients + optimizer states (16B) → `(16 / dp) * P` GB/GPU
+
+    Stage 3 saves the most memory, but it must call **all-gather** to reconstruct weights during forward/backward passes and **reduce-scatter** to partition gradients.
+- id: st05
+  type: predict
+  title: "Compare ZeRO Stages 1, 2, and 3 on a 10B model"
+  code: |
+    param_b = 10
+    dp = 4
+    s1 = (4 + 12 / dp) * param_b
+    s2 = (2 + 14 / dp) * param_b
+    s3 = (16 / dp) * param_b
+    print(s1, s2, s3)
+  choices:
+  - text: "70.0 55.0 40.0"
+    why: "At dp=4, bytes/param are 4+3=7 (Stage 1), 2+3.5=5.5 (Stage 2), and 4 (Stage 3), times 10."
+  - text: "160.0 70.0 55.0"
+    why: "160.0 is Stage 0 (no sharding); the code prints Stages 1, 2, and 3."
+  - text: "40.0 55.0 70.0"
+    why: "Each higher ZeRO stage shards more bytes, so memory shrinks rather than grows."
+  - text: "70.0 60.0 40.0"
+    why: "Stage 2 shards 14 bytes (12 optimizer + 2 grad): 2 + 14 / 4 = 5.5, so 5.5 * 10 = 55.0."
+  answer: 0
+- id: st06
+  type: parsons
+  title: "Derive DP width from a 3D parallelism mesh"
+  task: "Arrange the lines so the script computes replica GPU count and DP width for 64 GPUs with TP=4 and PP=2, printing 8."
+  lines:
+  - total_gpus = 64
+  - tp = 4
+  - pp = 2
+  - replica_gpus = tp * pp
+  - dp = total_gpus // replica_gpus
+  - print(dp)
+  expected_stdout: |
+    8
+  accepted_orders:
+  - - 0
+    - 2
+    - 1
+    - 3
+    - 4
+    - 5
+  - - 1
+    - 2
+    - 0
+    - 3
+    - 4
+    - 5
+  - - 2
+    - 1
+    - 0
+    - 3
+    - 4
+    - 5
+- id: st07
+  type: fix
+  title: "Fix the ZeRO Stage 1 memory formula"
+  task: "Return the per-GPU model state memory (GB) for ZeRO Stage 1. Currently the function uses the Stage 2 formula by mistake."
+  starter: |
+    def zero_stage1_gb(param_b, dp_size):
+        return round((2 + 14 / dp_size) * param_b, 2)
+  solution: |
+    def zero_stage1_gb(param_b, dp_size):
+        return round((4 + 12 / dp_size) * param_b, 2)
+  tests: |
+    assert zero_stage1_gb(7, 1) == 112.0
+    assert zero_stage1_gb(7, 4) == 49.0
+    assert zero_stage1_gb(10, 4) == 70.0
+  hint_levels:
+  - "Check which parts of the 16 bytes/param are replicated in ZeRO Stage 1."
+  - "Stage 1 keeps weights (2B) and gradients (2B) replicated (= 4B) and only shards the 12B optimizer state."
+  - "Replace `(2 + 14 / dp_size)` with `(4 + 12 / dp_size)`."
+  explanation: "ZeRO Stage 1 only shards the 12-byte AdamW optimizer states, leaving 4 bytes/param (2B weights + 2B gradients) replicated on every DP rank. Using `(2 + 14 / dp_size)` corresponds to Stage 2, which also shards gradients."
+- id: st08
+  type: read
+  title: "3D Parallelism: TP inside the node, PP and DP across nodes"
+  body: |
+    When a single model replica no longer fits inside one GPU—even with **activation checkpointing**—teams combine three dimensions of parallelism:
+
+    1. **Tensor parallelism (TP)**: splits individual matrix multiplications inside each layer across GPUs. Because every layer requires tight synchronization, TP is kept within high-bandwidth intra-node interconnects.
+    2. **Pipeline parallelism (PP)**: assigns consecutive groups of layers to different stages. Only activations at stage boundaries cross links, so PP tolerates slower inter-node links better than TP.
+    3. **Data parallelism (DP)**: replicates the `(TP × PP)` model replica `dp = total_gpus // (TP * PP)` times to scale throughput across batches.
+
+    The cluster size must divide evenly: `total_gpus % (tp_size * pp_size) == 0`.
+- id: st09
+  type: predict
+  title: "Compute GPipe bubble fraction with 4 stages and 12 microbatches"
+  code: |
+    p = 4
+    m = 12
+    bubble = (p - 1) / (m + p - 1)
+    print(round(bubble, 4))
+  choices:
+  - text: "0.25"
+    why: "0.25 is (p - 1) / m (3 / 12), which leaves out the + (p - 1) term in the denominator."
+  - text: "0.2"
+    why: "(4 - 1) / (12 + 4 - 1) = 3 / 15 = 0.2, meaning 20% of total stage-slots are idle."
+  - text: "0.3333"
+    why: "3 / 9 would use (m - p + 1) in the denominator instead of (m + p - 1)."
+  - text: "0.8"
+    why: "0.8 is the active utilization fraction (1 - 0.2), not the idle bubble fraction."
+  answer: 1
+- id: st10
+  type: code
+  title: "Implement zero_memory_per_gpu_gb"
+  exercise: exercises/practice.py
+  function: zero_memory_per_gpu_gb
+  test_class: ZeroMemoryPerGpuGb
+  hint_levels:
+  - "Import `math` inside the function and validate all three arguments (rejecting `bool` since `bool` is a subclass of `int` in Python)."
+  - "Map `zero_stage` 0, 1, 2, and 3 to effective bytes/param: `16.0`, `4.0 + 12.0 / dp_size`, `2.0 + 14.0 / dp_size`, and `16.0 / dp_size`."
+  - "Multiply `param_billions * bytes_per_param` and return `round(float(...), 2)`."
+- id: st11
+  type: read
+  title: "Pipeline bubbles and why microbatch count matters"
+  body: |
+    In **pipeline parallelism**, a **microbatch** enters stage 0, then stage 1, and so on down to stage `p - 1`.
+    While the pipeline fills up and drains at the end of a step, some stages sit idle. That wasted time is the **pipeline bubble**.
+
+    For both GPipe and 1F1B (one-forward-one-backward) schedules with `p` stages and `m` microbatches, the bubble fraction is:
+
+    `bubble = (p - 1) / (m + p - 1)`
+
+    If `p = 1`, there are no stage handoffs and the bubble is `0.0`.
+    If `m = p = 4`, nearly half (`42.86%`) of GPU time is wasted. Pushing `m` well above `p` (for example `m = 32` for `p = 8`) shrinks the bubble toward zero, though 1F1B keeps far fewer in-flight activations than GPipe.
+- id: st12
+  type: predict
+  title: "Check bubble fraction when m equals p"
+  code: |
+    p = 4
+    m = 4
+    print(round((p - 1) / (m + p - 1), 4))
+  choices:
+  - text: "0.75"
+    why: "0.75 occurs when m = 1 (3 / 4), not when m = 4."
+  - text: "0.5"
+    why: "0.5 would be p / (m + p), ignoring the - 1 in numerator and denominator."
+  - text: "0.4286"
+    why: "(4 - 1) / (4 + 4 - 1) = 3 / 7 = 0.428571..., rounded to 4 decimals is 0.4286."
+  - text: "0.2"
+    why: "0.2 requires 12 microbatches across 4 stages (3 / 15)."
+  answer: 2
+- id: st13
+  type: fix
+  title: "Fix the pipeline bubble denominator"
+  task: "Fix `bubble_1f1b(p, m)` so it returns the exact GPipe / 1F1B bubble fraction rounded to 4 decimals."
+  starter: |
+    def bubble_1f1b(p, m):
+        return round((p - 1) / m, 4)
+  solution: |
+    def bubble_1f1b(p, m):
+        return round((p - 1) / (m + p - 1), 4)
+  tests: |
+    assert bubble_1f1b(1, 8) == 0.0
+    assert bubble_1f1b(4, 1) == 0.75
+    assert bubble_1f1b(4, 4) == 0.4286
+    assert bubble_1f1b(4, 12) == 0.2
+  hint_levels:
+  - "Test `p = 4, m = 1` mentally: a fraction cannot be greater than 1.0!"
+  - "Total timeline slots per stage equal `m` compute slots plus `p - 1` bubble slots."
+  - "Change the denominator from `m` to `m + p - 1`."
+  explanation: "Each stage executes `m` microbatches while waiting through `p - 1` startup/drain bubble slots, giving `m + p - 1` total slots. Dividing `(p - 1)` by `m` alone overstates the bubble and even exceeds `1.0` when `m < p - 1`."
+- id: st14
+  type: predict
+  title: "Read replica size and DP count from a 32-GPU cluster"
+  code: |
+    total_gpus = 32
+    tp = 4
+    pp = 2
+    dp = total_gpus // (tp * pp)
+    print(tp * pp, dp)
+  choices:
+  - text: "6 5"
+    why: "Model replica size is tp * pp (4 * 2 = 8), not tp + pp (6)."
+  - text: "8 4"
+    why: "Each replica uses 4 * 2 = 8 GPUs, so 32 // 8 = 4 data-parallel replicas."
+  - text: "4 8"
+    why: "The print order is `tp * pp` first (8), then `dp` second (4)."
+  - text: "8 32"
+    why: "DP divides total_gpus by the replica size (32 // 8 = 4)."
+  answer: 1
+- id: st15
+  type: code
+  title: "Implement pipeline_bubble_fraction"
+  exercise: exercises/practice.py
+  function: pipeline_bubble_fraction
+  test_class: PipelineBubbleFraction
+  hint_levels:
+  - "Validate that both `num_stages` and `microbatches` are ints >= 1 and not booleans; raise `ValueError` otherwise."
+  - "Apply `(num_stages - 1) / (microbatches + num_stages - 1)`."
+  - "Return `round(float(bubble), 4)`."
+- id: st16
+  type: try
+  title: "Triple microbatches to shrink the pipeline bubble"
+  task: "Change microbatches from 4 to 12 so the output line is 0.2."
+  starter: |
+    num_stages = 4
+    microbatches = 4
+    bubble = (num_stages - 1) / (microbatches + num_stages - 1)
+    print(round(bubble, 4))
+  check:
+    stdout_line: "0.2"
+- id: st17
+  type: predict
+  title: "Check cluster divisibility for 3D parallelism"
+  code: |
+    def valid_mesh(total, tp, pp):
+        return total % (tp * pp) == 0
+
+    print(valid_mesh(24, 4, 2), valid_mesh(24, 4, 4))
+  choices:
+  - text: "True True"
+    why: "24 is not evenly divisible by 4 * 4 = 16."
+  - text: "False False"
+    why: "24 % (4 * 2) == 24 % 8 == 0, so the first call returns True."
+  - text: "True False"
+    why: "24 % 8 == 0 is True, while 24 % 16 == 8 != 0 is False."
+  - text: "False True"
+    why: "The first call checks replica size 8 (divides 24), the second checks 16 (does not)."
+  answer: 2
+- id: st18
+  type: code
+  title: "Implement choose_parallelism_plan"
+  exercise: exercises/practice.py
+  function: choose_parallelism_plan
+  test_class: ChooseParallelismPlan
+  hint_levels:
+  - "Loop over `(total_gpus, tp_size, pp_size)` and raise `ValueError` if any is a `bool`, not an `int`, or `< 1`."
+  - "Compute `model_replica_gpus = tp_size * pp_size` and raise `ValueError` if `total_gpus % model_replica_gpus != 0`."
+  - "Return a dict with keys `\"tp\"`, `\"pp\"`, `\"dp\"`, and `\"model_replica_gpus\"`."
+- id: st19
+  type: explain
+  title: "Explain ZeRO sharding and 3D parallelism placement"
+  prompt: "Write 3-5 sentences in English. Contrast ZeRO Stage 1 vs Stage 3 in terms of per-GPU memory and communication overhead, and explain why tensor parallelism is placed inside a single node while pipeline and data parallelism span across nodes."
+  rubric:
+  - "State that ZeRO Stage 1 shards only the 12-byte AdamW optimizer states while Stage 3 shards weights, gradients, and optimizer states (16 bytes total)."
+  - "Mention that Stage 3 adds extra communication (all-gather for weights and reduce-scatter for gradients)."
+  - "Explain that TP requires frequent intra-layer synchronization needing high intra-node bandwidth, whereas PP/DP communicate less frequently at stage boundaries or step ends."
+  model_answer: "ZeRO Stage 1 only shards the 12-byte FP32 AdamW optimizer states across data-parallel ranks, keeping weights and gradients replicated at 4 bytes per parameter. ZeRO Stage 3 shards all 16 bytes of model state (weights, gradients, and optimizer states), cutting memory further at the cost of extra all-gather calls to reconstruct weights and reduce-scatter calls for gradients. In 3D parallelism, tensor parallelism splits every layer's matrix multiplications and synchronizes frequently, so it must stay on fast intra-node links. Pipeline parallelism passes activations only between stage boundaries and data parallelism synchronizes gradients once per step, so both tolerate lower-bandwidth inter-node fabrics."
+- id: st20
+  type: terminal
+  title: "Hands-on: Compare ZeRO stages, pipeline bubbles, and 3D meshes"
+  guide: handson.md
+  check: "Verify that your terminal prints the ZeRO memory table for 7B and 70B models, the bubble curve across microbatches, and that you complete the break-and-observe edits."
+- id: st21
+  type: boss
+  title: "Unit challenge: Distributed LLM Training and ZeRO"
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: "Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15."
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

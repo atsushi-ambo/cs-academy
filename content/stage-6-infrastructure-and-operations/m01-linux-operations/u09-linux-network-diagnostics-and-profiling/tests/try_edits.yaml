@@ -1,0 +1,4 @@
+- find: 'after = {"rx_crc_errors": 0}'
+  replace: 'after = {"rx_crc_errors": 3}'
+- find: 'top_k = 0'
+  replace: 'top_k = 2'

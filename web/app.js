@@ -1,3 +1,4 @@
+import {createCodeEditor, handleEditorKeydown} from "/editor.js";
 import {renderLabPage, renderTraceViewer} from "/lab.js";
 import {inline, markdown} from "/markdown.js";
 
@@ -14,6 +15,17 @@ let pendingReferenceSlide = null;
 let suppressNextHash = "";
 let activePredictButtons = null;
 let activeSlideKeyHandler = null;
+let activeNextAction = null;
+
+function showToast(message) {
+  const region = document.querySelector?.("#toast-region");
+  if (!region) return;
+  const item = node("div", message, "toast-item");
+  region.append(item);
+  if (typeof setTimeout === "function") {
+    setTimeout(() => item.remove?.(), 2400);
+  }
+}
 
 function canSpeak() {
   return typeof window !== "undefined" && typeof window.speechSynthesis !== "undefined"
@@ -88,44 +100,7 @@ function clearDraft(key) {
 }
 
 function handleCodeKeydown(event, area, onChange) {
-  if (event.key === "Tab") {
-    event.preventDefault();
-    if (event.shiftKey) {
-      const start = area.selectionStart ?? 0;
-      const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-      const line = area.value.slice(lineStart, start);
-      const remove = Math.min(4, line.match(/^ */)?.[0].length ?? 0);
-      if (remove > 0) {
-        area.value = area.value.slice(0, lineStart) + area.value.slice(lineStart + remove);
-        area.setSelectionRange?.(start - remove, start - remove);
-        onChange?.();
-      }
-    } else {
-      insertSnippet(area, "    ", 4);
-      onChange?.();
-    }
-    return true;
-  }
-  if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-    const start = area.selectionStart;
-    const end = area.selectionEnd ?? start;
-    if (typeof start === "number") {
-      const lineStart = area.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-      const before = area.value.slice(lineStart, start);
-      const indent = before.match(/^ */)?.[0] ?? "";
-      const extra = before.trimEnd().endsWith(":") ? "    " : "";
-      if (indent || extra) {
-        event.preventDefault();
-        const insert = `\n${indent}${extra}`;
-        area.value = area.value.slice(0, start) + insert + area.value.slice(end);
-        const pos = start + insert.length;
-        area.setSelectionRange?.(pos, pos);
-        onChange?.();
-        return true;
-      }
-    }
-  }
-  return false;
+  return handleEditorKeydown(event, area, {lang: "python", onChange});
 }
 
 function makeDeps() {
@@ -489,7 +464,7 @@ async function today(view) {
   links.append(
     link("🔤 英単語トレーニング", "vocab", "button secondary"),
     link("🧪 CS ラボ (Python/SQL)", "lab", "button secondary"),
-    link(`📚 全 ${data.playable_units ?? 298} ユニットを見る`, "path", "button secondary"),
+    link(`📚 全 ${data.playable_units ?? 306} ユニットを見る`, "path", "button secondary"),
   );
   explore.append(grid, links);
   mainCol.append(explore);
@@ -502,7 +477,7 @@ async function path(view) {
   view._macWide = true;
   const {stages} = await api("path");
   const panel = card("Path");
-  const labels = {outline: "目次のみ", draft: "下書き", published: "公開済み", completed: "修了"};
+  const labels = {outline: "目次のみ", draft: "未着手", published: "学習可", completed: "修了"};
   const controls = node("div", undefined, "path-controls");
   const search = node("input", undefined, "path-search");
   search.type = "search";
@@ -562,7 +537,42 @@ async function path(view) {
   });
 
   const stageList = node("div");
-  panel.append(controls, stageTabs, stageList);
+  const sidebar = node("aside", undefined, "path-sidebar");
+  sidebar.setAttribute("aria-label", "Stage 目次");
+  sidebar.append(node("p", "コース目次", "kind"));
+  const sidebarBtns = stageDefs.map(([key, text]) => {
+    const stageObj = stages.find((st) => String(st.number) === key);
+    const meta = stageObj
+      ? ` ${stageObj.completed_units ?? 0}/${stageObj.playable_units ?? 0}`
+      : "";
+    const btn = button("", () => {
+      activeStage = key;
+      for (const [k, el] of stageButtons) el.setAttribute("aria-pressed", k === activeStage ? "true" : "false");
+      for (const [k, el] of sidebarBtns) el.setAttribute("aria-current", k === activeStage ? "true" : "false");
+      renderStages();
+    }, "sidebar-stage-btn");
+    const row = node("span", undefined, "sidebar-stage-row");
+    row.append(
+      node("span", stageObj ? `Stage ${stageObj.number}` : "全 Stage", "sidebar-stage-name"),
+      node("span", meta.trim(), "meta"),
+    );
+    btn.append(row);
+    if (stageObj) btn.append(node("span", stageObj.title, "sidebar-stage-title"));
+    btn.setAttribute("aria-current", key === activeStage ? "true" : "false");
+    sidebar.append(btn);
+    return [key, btn];
+  });
+  const syncStageButtons = () => {
+    for (const [k, el] of sidebarBtns) el.setAttribute("aria-current", k === activeStage ? "true" : "false");
+  };
+  for (const [, el] of stageButtons) {
+    el.addEventListener("click", syncStageButtons);
+  }
+  const pathLayout = node("div", undefined, "path-layout");
+  const pathMain = node("div", undefined, "path-main");
+  pathMain.append(controls, stageTabs, stageList);
+  pathLayout.append(sidebar, pathMain);
+  panel.append(pathLayout);
 
   function matchesUnit(unit, moduleTitle, query) {
     if (activeFilter === "unfinished" && unit.status === "completed") return false;
@@ -673,6 +683,7 @@ function choices(parent, values, select) {
   const group = node("div", undefined, "choices");
   const buttons = values.map((value, i) => {
     const item = button(value, () => select(i, item), "choice");
+    item.setAttribute("data-key", String(i + 1));
     group.append(item);
     return item;
   });
@@ -692,6 +703,7 @@ function feedback(buttons, chosen, result) {
 
 function nextButton(view, resume) {
   const next = button("次のステップ", resume, "button button-mobile-full");
+  activeNextAction = resume;
   view.append(next);
   next.focus?.();
 }
@@ -719,17 +731,44 @@ function parsons(panel, step, send, message, resume) {
   const hint = hints(panel, step, message, send);
   const placed = node("ol", undefined, "placed");
   const order = [];
-  const buttons = choices(panel, step.lines, (index, item) => {
+  const poolButtons = choices(panel, step.lines, (index, item) => {
     order.push(index);
     item.disabled = true;
-    placed.append(node("li", step.lines[index]));
-    check.disabled = order.length !== step.lines.length;
+    renderPlaced();
   });
+  function removeAt(pos) {
+    const [removed] = order.splice(pos, 1);
+    if (poolButtons[removed]) poolButtons[removed].disabled = false;
+    renderPlaced();
+  }
+  function swapAt(pos, target) {
+    if (target < 0 || target >= order.length) return;
+    [order[pos], order[target]] = [order[target], order[pos]];
+    renderPlaced();
+  }
+  function renderPlaced() {
+    const items = order.map((idx, pos) => {
+      const li = node("li", undefined, "placed-row");
+      const lineBtn = button(step.lines[idx], () => removeAt(pos), "placed-code");
+      lineBtn.setAttribute("title", "クリックして戻す");
+      const tools = node("span", undefined, "placed-tools");
+      const up = button("↑", () => swapAt(pos, pos - 1), "placed-move");
+      up.disabled = pos === 0;
+      up.setAttribute("aria-label", "1つ上へ");
+      const down = button("↓", () => swapAt(pos, pos + 1), "placed-move");
+      down.disabled = pos === order.length - 1;
+      down.setAttribute("aria-label", "1つ下へ");
+      tools.append(up, down);
+      li.append(lineBtn, tools);
+      return li;
+    });
+    placed.replaceChildren(...items);
+    check.disabled = order.length !== step.lines.length;
+  }
   const reset = button("やり直す", () => {
     order.length = 0;
-    placed.replaceChildren();
-    buttons.forEach((item) => { item.disabled = false; });
-    check.disabled = true;
+    poolButtons.forEach((item) => { item.disabled = false; });
+    renderPlaced();
     message.textContent = "";
   }, "button secondary");
   const check = button("順序を確認", () => act(check, message, async () => {
@@ -861,32 +900,19 @@ function output(result, context = {}) {
   return container;
 }
 
-function numberedEditor(label, value, rows) {
-  const box = node("div");
-  const head = node("div", undefined, "ide-editor-head");
-  head.append(node("span", label, "editor-label"));
-  const area = node("textarea", undefined, "editor");
-  area.rows = rows;
-  area.spellcheck = false;
-  area.autocomplete = "off";
-  area.setAttribute("autocapitalize", "off");
-  area.value = value;
-  const gutter = node("pre", "", "line-numbers");
-  gutter.setAttribute("aria-hidden", "true");
-  function syncLines() {
-    const count = Math.max(rows, (area.value ?? "").split("\n").length);
-    gutter.textContent = Array.from({length: count}, (_, i) => i + 1).join("\n");
-  }
-  area.addEventListener("input", syncLines);
-  area.addEventListener("scroll", () => { gutter.scrollTop = area.scrollTop; });
-  area.addEventListener("keydown", (event) => {
-    handleCodeKeydown(event, area, syncLines);
+function numberedEditor(label, value, rows, options = {}) {
+  return createCodeEditor({
+    label,
+    value,
+    rows,
+    lang: options.lang ?? "python",
+    node,
+    button,
+    onRun: options.onRun,
+    onTest: options.onTest,
+    onChange: options.onChange,
+    onCopy: showToast,
   });
-  syncLines();
-  const shell = node("div", undefined, "editor-shell");
-  shell.append(gutter, area);
-  box.append(head, codeToolbar(area), shell);
-  return [box, area, head, syncLines];
 }
 
 function renderStepDrawer(steps, uid, activeId) {
@@ -986,41 +1012,63 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   left.append(tabs, bodySlot);
 
   // Right pane: Actions in top bar + Code editor + Collapsible Stdin + Result
-  const right = node("section", undefined, "ide-pane");
+  const right = node("section", undefined, "ide-pane ide-right");
   right.append(message);
   const draft = `academy-draft-${step.id}`;
+  let runBtn = null;
+  let testBtn = null;
   const [editorBox, source, editorHead, syncLines] = numberedEditor(
-    "Python 3", readDraft(draft, step.starter), 12,
+    "Python 3",
+    readDraft(draft, step.starter),
+    12,
+    {
+      lang: "python",
+      onRun: () => runBtn?.click(),
+      onTest: () => (testBtn ?? runBtn)?.click(),
+      onChange: (val) => writeDraft(draft, val),
+    },
   );
   getEditorSource = () => source.value;
-  source.addEventListener("input", () => writeDraft(draft, source.value));
 
   const [, stdin] = textarea("標準入力（Run 用）", "", 2);
   const stdinDrawer = node("details", undefined, "stdin-drawer");
   stdinDrawer.append(node("summary", "標準入力（Run 用）"), stdin);
 
   const fields = node("fieldset");
-  const resultBox = node("div");
+  const resultBox = node("div", undefined, "ide-console");
   resultBox.setAttribute("aria-live", "polite");
+  resultBox.append(node(
+    "p",
+    step.tests
+      ? "▶ Run（自由実行）または ✓ Run tests（採点）を押すと、ここに結果が表示されます。"
+      : "▶ Run を押すと、ここに実行結果 (stdout) が表示されます。",
+    "meta lab-placeholder",
+  ));
 
   function runButton(title, name) {
     const trigger = button(title, () => act(trigger, message, async () => {
       message.textContent = "Docker で実行中…";
-      const payload = {source: source.value};
-      if (name === "run") payload.stdin = stdin.value;
-      const result = await send(name, payload);
-      resultBox.replaceChildren(output(result, {stepType: step.type, complete: result.complete, check: step.check}));
-      message.textContent = name === "tests"
-        ? (result.complete ? "すべてのテストに合格しました！" : `Run tests の失敗回数 ${result.failures}`)
-        : step.type === "try" && result.status === "passed" && !result.complete
-          ? "課題の指示どおりに編集して、もう一度 Run を押してください。" : "";
-      if (result.can_open_solution) showSolution.hidden = false;
-      if (result.complete) {
-        fields.disabled = true;
-        if (showHint) showHint.hidden = true;
-        clearDraft(draft);
-        nextButton(right, resume);
-        await hud();
+      resultBox.classList?.add("is-running");
+      try {
+        const payload = {source: source.value};
+        if (name === "run") payload.stdin = stdin.value;
+        const result = await send(name, payload);
+        resultBox.replaceChildren(output(result, {stepType: step.type, complete: result.complete, check: step.check}));
+        message.textContent = name === "tests"
+          ? (result.complete ? "すべてのテストに合格しました！" : `Run tests の失敗回数 ${result.failures}`)
+          : step.type === "try" && result.status === "passed" && !result.complete
+            ? "課題の指示どおりに編集して、もう一度 Run を押してください。" : "";
+        if (result.complete) showToast("✓ クリア！次のステップへ進めます");
+        if (result.can_open_solution) showSolution.hidden = false;
+        if (result.complete) {
+          fields.disabled = true;
+          if (showHint) showHint.hidden = true;
+          clearDraft(draft);
+          nextButton(right, resume);
+          await hud();
+        }
+      } finally {
+        resultBox.classList?.remove("is-running");
       }
     }), name === "run" && step.tests ? "button button-sm secondary" : "button button-sm");
     return trigger;
@@ -1031,18 +1079,23 @@ function codingWorkspace(view, step, resources, send, message, resume) {
     source.value = step.starter;
     clearDraft(draft);
     syncLines();
+    showToast("初期コードに戻しました");
   }, "filter-btn");
   const traceBtn = button("🔍 Trace", () => act(traceBtn, message, async () => {
     message.textContent = "Docker でステップ実行をトレース中…";
-    const res = await api("lab/trace", {source: source.value, stdin: stdin.value, step: step.id});
-    resultBox.replaceChildren(renderTraceViewer(res, source.value, makeDeps()));
-    message.textContent = "";
+    resultBox.classList?.add("is-running");
+    try {
+      const res = await api("lab/trace", {source: source.value, stdin: stdin.value, step: step.id});
+      resultBox.replaceChildren(renderTraceViewer(res, source.value, makeDeps()));
+      message.textContent = "";
+    } finally {
+      resultBox.classList?.remove("is-running");
+    }
   }), "button button-sm secondary");
   traceBtn.setAttribute("title", "変数・コールスタックを1行ずつ可視化（Python Tutor 相当）");
-  const runBtn = runButton("▶ Run", "run");
+  runBtn = runButton("▶ Run", "run");
   runBtn.setAttribute("title", "自分の入力でコードを実行（採点はしません）");
   headActions.append(resetBtn, traceBtn, runBtn);
-  let testBtn = null;
   if (step.tests) {
     testBtn = runButton("✓ Run tests", "tests");
     testBtn.setAttribute("title", "自動テストで採点してクリア");
@@ -1050,20 +1103,44 @@ function codingWorkspace(view, step, resources, send, message, resume) {
   }
   editorHead.append(headActions);
 
-  source.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      if (event.shiftKey && testBtn) testBtn.click();
-      else runBtn.click();
-    }
-  });
   fields.append(editorBox, stdinDrawer);
   right.append(
     fields,
-    node("span", step.tests ? "⌘Enter: Run · ⌘⇧Enter: Tests · ⌥S: スライド · ⌘K: 検索" : "⌘Enter: Run · ⌥S: スライド · ⌘K: 検索", "shortcut-hint"),
     resultBox,
   );
-  split.append(left, right);
+
+  // Draggable split-pane divider (persisted in localStorage)
+  const savedSplit = Number(localStorage.getItem("academy-ide-split"));
+  if (Number.isFinite(savedSplit) && savedSplit >= 28 && savedSplit <= 68 && split.style) {
+    split.style.setProperty("--ide-left", `${savedSplit}%`);
+  }
+  const resizer = node("div", undefined, "ide-resizer");
+  resizer.setAttribute("role", "separator");
+  resizer.setAttribute("aria-orientation", "vertical");
+  resizer.setAttribute("aria-label", "左右ペインの幅を調整");
+  resizer.setAttribute("title", "ドラッグして幅を調整（ダブルクリックでリセット）");
+  resizer.addEventListener("dblclick", () => {
+    split.style?.removeProperty("--ide-left");
+    try { localStorage.removeItem?.("academy-ide-split"); } catch {}
+  });
+  resizer.addEventListener("pointerdown", (downEvent) => {
+    if (!split.getBoundingClientRect || !split.style) return;
+    downEvent.preventDefault();
+    const rect = split.getBoundingClientRect();
+    const onMove = (moveEvent) => {
+      const pct = Math.max(28, Math.min(68, ((moveEvent.clientX - rect.left) / rect.width) * 100));
+      split.style.setProperty("--ide-left", `${pct.toFixed(1)}%`);
+      try { localStorage.setItem("academy-ide-split", pct.toFixed(1)); } catch {}
+    };
+    const onUp = () => {
+      window.removeEventListener?.("pointermove", onMove);
+      window.removeEventListener?.("pointerup", onUp);
+    };
+    window.addEventListener?.("pointermove", onMove);
+    window.addEventListener?.("pointerup", onUp);
+  });
+
+  split.append(left, resizer, right);
   view._getAiContext = () => ({
     step: step.id,
     code: source.value,
@@ -1354,7 +1431,31 @@ async function play(view, uid, selected, open) {
   topbar.append(link("教材", `reference/${uid}`, "topbar-link"), link("🧪 Lab", "lab", "topbar-link"), aiBtn);
   const drawer = renderStepDrawer(steps, uid, step?.id);
   if (drawer) topbar.append(drawer);
-  view.append(topbar, aiSlot, slideSlot);
+  activeNextAction = null;
+  let stepRail = null;
+  if (Array.isArray(steps) && steps.length) {
+    stepRail = node("div", undefined, "step-rail");
+    stepRail.setAttribute("aria-label", "ステップ進捗バー");
+    for (const item of steps) {
+      const cls = ["rail-dot"];
+      if (item.complete) cls.push("done");
+      else if (item.current) cls.push("current");
+      if (item.id === step?.id) cls.push("active");
+      const kind = kinds[item.type] ?? item.type;
+      const dot = node("a", "", cls.join(" "));
+      dot.setAttribute("title", `${item.index}. [${kind}] ${item.title}`);
+      dot.setAttribute("aria-label", `ステップ ${item.index}: ${item.title}`);
+      if (item.complete) {
+        dot.href = `#play/${uid}`;
+        dot.addEventListener("click", (event) => { event?.preventDefault?.(); load("play", uid, item.id); });
+      } else if (item.current) {
+        dot.href = `#play/${uid}`;
+        dot.addEventListener("click", (event) => { event?.preventDefault?.(); load("play", uid); });
+      }
+      stepRail.append(dot);
+    }
+  }
+  view.append(topbar, ...(stepRail ? [stepRail] : []), aiSlot, slideSlot);
 
   if (!step) {
     const done = card(`🎉 ${unit}`, "Unit 修了！");
@@ -1399,10 +1500,12 @@ async function play(view, uid, selected, open) {
     }
     if (step.can_open_solution) solutionButton(panel, step, send, message, () => shownCode);
   } else if (step.type === "read") {
-    const next = button("次のステップ", () => act(next, message, async () => {
+    const proceed = () => act(next, message, async () => {
       await send("continue");
       await resume();
-    }), "button button-mobile-full");
+    });
+    const next = button("次のステップ", proceed, "button button-mobile-full");
+    activeNextAction = () => next.click();
     panel.append(next);
   } else if (step.type === "predict") {
     const hint = hints(panel, step, message, send);
@@ -2761,7 +2864,7 @@ async function ai(view) {
   const panel = card("AI アシスタント連携 & 教材生成スタジオ", "AI Studio");
   panel.append(node(
     "p",
-    "CS Academy は単体（オフライン）で全 298 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
+    "CS Academy は単体（オフライン）で全 306 ユニットを学習できます。さらに必要なときだけ、ご契約中の Antigravity CLI・Gemini CLI・Codex CLI・Claude CLI・Ollama・各種 API を接続して質問・補足作成・追加問題生成に使えます。",
     "meta",
   ));
 
@@ -2984,13 +3087,22 @@ window.addEventListener("keydown", (event) => {
     activeSlideKeyHandler(event);
     return;
   }
-  if (!activePredictButtons || event.metaKey || event.ctrlKey || event.altKey) return;
   const tag = event.target?.tagName;
   if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
-  const idx = Number(event.key) - 1;
-  if (idx >= 0 && idx < activePredictButtons.length) {
-    const btn = activePredictButtons[idx];
-    if (btn && !btn.disabled) btn.click();
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (event.key === "Enter" && activeNextAction) {
+      event.preventDefault();
+      const fn = activeNextAction;
+      activeNextAction = null;
+      fn();
+      return;
+    }
+    if (!activePredictButtons) return;
+    const idx = Number(event.key) - 1;
+    if (idx >= 0 && idx < activePredictButtons.length) {
+      const btn = activePredictButtons[idx];
+      if (btn && !btn.disabled) btn.click();
+    }
   }
 });
 
@@ -3158,7 +3270,28 @@ function initQuickSearch() {
   });
 }
 
+function initTheme() {
+  const toggle = document.querySelector?.("#theme-toggle");
+  const apply = (theme) => {
+    const resolved = theme === "light" ? "light" : "dark";
+    document.documentElement?.setAttribute?.("data-theme", resolved);
+    try { localStorage.setItem("academy-theme", resolved); } catch {}
+    if (toggle) {
+      toggle.textContent = resolved === "light" ? "🌙" : "☀️";
+      toggle.setAttribute("aria-pressed", resolved === "light" ? "true" : "false");
+    }
+  };
+  let saved = "dark";
+  try { saved = localStorage.getItem("academy-theme") || "dark"; } catch {}
+  apply(saved);
+  toggle?.addEventListener("click", () => {
+    const cur = document.documentElement?.getAttribute?.("data-theme") === "light" ? "light" : "dark";
+    apply(cur === "light" ? "dark" : "light");
+  });
+}
+
 initFontSize();
+initTheme();
 initQuickSearch();
 window.addEventListener("hashchange", route);
 route();

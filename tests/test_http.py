@@ -463,7 +463,7 @@ class MultiUnitHTTPTest(AcademyCase):
         self.assertTrue(coding["problems"])
         sd = self.api.get("/api/mock/interview?kind=system_design")
         self.assertEqual(sd["time_limit_minutes"], 45)
-        self.assertEqual(len(sd["scenarios"]), 10)
+        self.assertEqual(len(sd["scenarios"]), 12)
         exp = self.api.get("/api/mock/interview?kind=explain&stage=1")
         self.assertTrue(exp["prompts"])
         mock_pid = coding["problems"][0]["id"]
@@ -479,7 +479,7 @@ class MultiUnitHTTPTest(AcademyCase):
         lab = self.api.get("/api/lab")
         self.assertEqual(len(lab["datasets"]), 5)
         self.assertEqual(len(lab["quests"]), 16)
-        self.assertEqual(len(lab["python_presets"]), 15)
+        self.assertEqual(len(lab["python_presets"]), 18)
         self.assertEqual(self.api.post("/api/lab/python", {"source": "print('hi')"})["execution"]["stdout"], "hi\n")
         self.assertEqual(self.api.post("/api/lab/trace", {"source": "x = 1"})["status"], "passed")
         sql_res = self.api.post("/api/lab/sql", {

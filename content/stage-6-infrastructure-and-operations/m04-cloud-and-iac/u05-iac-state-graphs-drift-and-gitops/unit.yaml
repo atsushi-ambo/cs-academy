@@ -1,0 +1,59 @@
+id: s6.m04.u05
+title: "Infrastructure as Code & GitOps: DAG Planning, Drift Detection, and Policy Guards"
+stage: 6
+module: "Cloud and Infrastructure as Code"
+version: 1
+status: draft
+estimated_minutes: 85
+prerequisites:
+- s6.m04.u02
+objectives:
+- "Model infrastructure dependencies as a directed acyclic graph (DAG) and compute a deterministic apply order with Kahn's algorithm and heapq."
+- "Reject missing dependencies and circular resource graphs before executing any cloud changes."
+- "Classify resources across state, live, and desired maps into in_sync, external_drift, and pending_apply using a sentinel for missing keys."
+- "Enforce GitOps policy guards that block delete and replace actions on protected resource types."
+- "Implement three self-contained Python functions for DAG ordering, drift classification, and plan policy enforcement."
+skills:
+- ops.iac-state
+- ops.gitops-policy
+- python.algorithms
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: official_doc
+  title: "Terraform State Documentation"
+  url: https://developer.hashicorp.com/terraform/cli/state
+- kind: official_doc
+  title: "OpenGitOps Principles"
+  url: https://opengitops.dev/
+vocab:
+- en: directed acyclic graph
+  ja: 閉路（サイクル）を持たない有向グラフでリソースの依存関係を表す構造（DAG）
+- en: topological sort
+  ja: 依存元が必ず先に来るようにグラフの頂点を一直線に並べる手法
+- en: in-degree
+  ja: あるリソースが作成前に完了を待つ必要のある依存先の数（入次数）
+- en: dependency cycle
+  ja: AがBに依存しBもAに依存するような解決不能な循環依存
+- en: state file
+  ja: IaCツールが管理対象リソースの前回記録された状態を保持するファイル
+- en: drift detection
+  ja: 記録済みstateと実環境の差分を検出して予期せぬ変更を見つける仕組み
+- en: external drift
+  ja: IaC管理外のコンソール操作や手動変更によりliveとstateが乖離した状態
+- en: pending apply
+  ja: 実環境とstateは一致しているがdesiredとの差分が未適用の状態
+- en: desired state
+  ja: Gitリポジトリなどで宣言的に定義されたあるべきインフラ構成
+- en: gitops
+  ja: Gitを唯一の信頼できる情報源として継続的に宣言的状態へ収束させる運用手法
+- en: policy guard
+  ja: 破壊的変更や保護対象リソースの削除を適用前に自動で遮断するルール
+- en: reconciliation
+  ja: 実環境を観測してdesired stateとの差分を継続的に解消する制御プロセス
