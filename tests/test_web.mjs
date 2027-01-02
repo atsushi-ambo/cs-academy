@@ -737,7 +737,7 @@ test("Today renders career tracks, mastery KPIs, and weak spots", async () => {
   };
   const {main, load} = await boot((_, path) => path === "/api/today" ? data : {});
   await load("today");
-  assert.ok(main.all("h2").some((h) => h.textContent.includes("キャリアトラック")));
+  assert.ok(main.all("h2").some((h) => h.textContent.includes("学習コース一覧")));
   assert.ok(main.all("h2").some((h) => h.textContent.includes("学習分析 & 苦手克服")));
   assert.ok(main.all("strong").some((s) => s.textContent === "80%"));
   assert.ok(main.all("span").some((s) => s.textContent.includes("テスト失敗 2回")));

@@ -1,4 +1,4 @@
-# Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut (MIT 6.046)
+# Network Flow and Bipartite Matching: Edmonds-Karp and Min-Cut
 
 How do logistics planners maximize cargo moving through a rail network, or how do scheduling systems pair applicants with open shifts? Both questions reduce to one classic idea from MIT 6.046: **maximum flow** on a directed **flow network**.
 

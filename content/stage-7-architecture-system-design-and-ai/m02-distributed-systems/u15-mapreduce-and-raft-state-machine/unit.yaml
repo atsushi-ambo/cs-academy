@@ -1,5 +1,5 @@
 id: s7.m02.u15
-title: "Distributed Systems Labs: MapReduce Shuffle and Raft Elections (MIT 6.5840 / 6.824)"
+title: "Distributed Systems Labs: MapReduce Shuffle and Raft Elections"
 stage: 7
 module: Distributed Systems
 version: 1

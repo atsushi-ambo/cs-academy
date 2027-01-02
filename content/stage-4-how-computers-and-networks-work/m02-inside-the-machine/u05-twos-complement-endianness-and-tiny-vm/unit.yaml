@@ -1,5 +1,5 @@
 id: s4.m02.u05
-title: "Two's Complement, Endianness, and a Tiny Stack VM (CMU 15-213 / CS 61C)"
+title: "Two's Complement, Endianness, and a Tiny Stack VM"
 stage: 4
 module: "Inside the Machine"
 version: 1
