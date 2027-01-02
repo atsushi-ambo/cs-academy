@@ -441,8 +441,18 @@ PYTHON_PRESETS = [
 
 CAREER_TRACKS = [
     {
+        "id": "cs50-zero",
+        "title": "🌱 Phase 0: 完全初学者スタート（CS50 流ゼロから入門）",
+        "subtitle": "未経験から計算論的思考・文字/色・最初のPython・デバッグ・Git・エラーの読み方まで",
+        "units": [
+            "s0.m00.u01", "s0.m00.u02", "s0.m00.u03", "s0.m00.u04",
+            "s0.m01.u03", "s0.m02.u01", "s0.m04.u01", "s0.m05.u01",
+            "s1.m01.u01", "s1.m01.u03", "s1.m02.u01", "s1.m02.u02",
+        ],
+    },
+    {
         "id": "python-pro",
-        "title": "🐍 Python 実務マスター",
+        "title": "🐍 Phase 1: Python 実務マスター（ジュニア基礎）",
         "subtitle": "基本文法から collections・ジェネレータ・型ヒント・pytest・CLI ツールまで",
         "units": [
             "s1.m03.u01", "s1.m03.u03", "s1.m03.u05", "s1.m03.u06",
@@ -452,7 +462,7 @@ CAREER_TRACKS = [
     },
     {
         "id": "algo-interview",
-        "title": "⚡ アルゴリズム面接対策（Recursion / LeetCode 相当）",
+        "title": "⚡ Phase 2: アルゴリズム & データ構造（Recursion / LeetCode 相当）",
         "subtitle": "計算量・ハッシュ・再帰・木・グラフ・DP・頻出 5 パターン",
         "units": [
             "s2.m02.u01", "s2.m03.u03", "s2.m03.u04", "s2.m04.u01",
@@ -462,7 +472,7 @@ CAREER_TRACKS = [
     },
     {
         "id": "web-db-sec",
-        "title": "🌐 Web・DB・セキュリティ実践",
+        "title": "🌐 Phase 3: Web・SQL・セキュリティ実践（フルスタック）",
         "subtitle": "HTTP・TypeScript・SQL・インデックス・FastAPI・OWASP 脆弱性対策",
         "units": [
             "s3.m01.u01", "s3.m01.u06", "s3.m02.u01", "s3.m02.u02",
@@ -471,13 +481,24 @@ CAREER_TRACKS = [
         ],
     },
     {
+        "id": "systems-infra",
+        "title": "🖥 Phase 4: OS・ネットワーク・設計・Docker/K8s（ミドル→シニア）",
+        "subtitle": "Cポインタ・プロセス/スレッド・TCP/UDP・設計書/SOLID・CI・デザインパターン・K8s",
+        "units": [
+            "s4.m01.u01", "s4.m01.u03", "s4.m03.u01", "s4.m04.u01",
+            "s4.m05.u03", "s5.m02.u01", "s5.m03.u03", "s5.m04.u01",
+            "s5.m05.u06", "s6.m02.u01", "s6.m03.u02",
+        ],
+    },
+    {
         "id": "sysdesign-ai",
-        "title": "🏛 システムデザイン & AI エンジニア",
-        "subtitle": "DDIA ストレージ/レプリケーション・分散設計・RAG・A/Bテスト・ML・AI ハーネス",
+        "title": "🏛 Phase 5: システムデザイン & AI エンジニアリング（シニア到達）",
+        "subtitle": "DDIA 分散基盤・大規模設計・RAG・A/Bテスト・ML・AI ハーネス・Capstone",
         "units": [
             "s7.m02.u01", "s7.m02.u05", "s7.m02.u08", "s7.m03.u01",
             "s7.m03.u02", "s7.m03.u07", "s7.m04.u03", "s7.m04.u08",
             "s7.m04.u18", "s7.m04.u19", "s7.m04.u20",
+            "s7.capstone.u01", "s7.capstone.u05",
         ],
     },
 ]

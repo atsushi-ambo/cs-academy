@@ -1,0 +1,4 @@
+- find: 'guests = 2'
+  replace: 'guests = 5'
+- find: 'start = 5'
+  replace: 'start = 3'

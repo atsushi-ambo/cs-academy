@@ -1,0 +1,60 @@
+id: s0.m00.u03
+title: "Your Very First Python Program: Output, Input, Variables, and Tracing"
+stage: 0
+module: "CS50-Style Foundations: Starting from Zero"
+version: 1
+status: draft
+estimated_minutes: 65
+prerequisites:
+- s0.m00.u02
+objectives:
+- Print messages cleanly with print(), quotes, and # comments.
+- Store and update values in variables and trace reassignment line by line.
+- Format readable output with f-strings.
+- Convert string input from input() into integers with int() before doing math.
+- Read SyntaxError, NameError, and TypeError messages calmly to fix small bugs.
+skills:
+- python.basics
+- python.io
+- python.variables
+- python.tracing
+- english.explain-code
+parts:
+- steps.yaml
+- lesson.md
+- handson.md
+- exercises/
+- tests/
+- solutions/solutions.md
+references:
+- kind: course
+  title: CS50's Introduction to Programming with Python
+  url: https://cs50.harvard.edu/python/
+- kind: official_doc
+  title: Python Tutorial — An Informal Introduction to Python
+  url: https://docs.python.org/3/tutorial/introduction.html
+vocab:
+- en: output
+  ja: 画面などに表示される結果（出力）
+- en: input
+  ja: プログラムへ渡す値（入力）
+- en: string
+  ja: 引用符で囲んだ文字データ（文字列）
+- en: integer
+  ja: 小数点のない数値（整数）
+- en: variable
+  ja: 値を保存するラベル付きの箱（変数）
+- en: reassignment
+  ja: 変数に別の値を入れ直すこと（再代入）
+- en: comment
+  ja: 実行されない説明メモ（コメント）
+- en: f-string
+  ja: 変数や式を埋め込める文字列
+- en: type conversion
+  ja: あるデータ型を別の型へ変えること（型変換）
+- en: trace
+  ja: コードを1行ずつ追って値を確認すること（トレース）
+- en: SyntaxError
+  ja: 書き方の文法ミスを示すエラー
+- en: TypeError
+  ja: 値の型が合わないときのエラー

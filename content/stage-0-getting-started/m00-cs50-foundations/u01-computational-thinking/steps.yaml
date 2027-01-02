@@ -1,0 +1,364 @@
+unit: s0.m00.u01
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: Start with a box, not with syntax
+  body: |
+    Before writing a single line of code, step back and ask: what *is* computer science?
+    It is the craft of turning a messy question into clear, repeatable steps that a machine can run.
+
+    Every program—from a tiny calculator to a map app—fits one simple picture:
+    **input** goes in, an **algorithm** transforms it, and **output** comes out.
+    You already do this in daily life when you follow a recipe or check a train schedule.
+
+    In Python, `print(...)` shows output on screen. A **variable** like `cups = 2` holds a value
+    so the next step can use it.
+- id: st02
+  type: predict
+  title: Trace Input -> Algorithm -> Output
+  code: |
+    cups = 3
+    spoons_per_cup = 2
+    total_spoons = cups * spoons_per_cup
+    print(total_spoons)
+  choices:
+  - text: '6'
+    why: The input 3 is multiplied by 2 inside the algorithm, producing 6 as output.
+  - text: '5'
+    why: The operator is * (multiply), not + (add).
+  - text: '32'
+    why: Both values are numbers, so Python multiplies them instead of joining digits.
+  - text: total_spoons
+    why: Without quotes, print evaluates the variable name and prints its value.
+  answer: 0
+- id: st03
+  type: try
+  title: Change the input to brew for 5 guests
+  task: Change guests from 2 to 5 so the program prints 10.
+  starter: |
+    guests = 2
+    slices_per_guest = 2
+    print(guests * slices_per_guest)
+  check:
+    stdout_line: '10'
+- id: st04
+  type: read
+  title: One page at a time vs cutting in half
+  body: |
+    Suppose you are looking up a song title in a sorted 1,024-page binder.
+    A **linear scan** checks page 1, page 2, page 3… In the worst case it takes 1,024 checks.
+
+    A **halving search** opens right in the middle, checks whether your target is before or after,
+    and throws away the useless half immediately.
+    1,024 -> 512 -> 256 -> 128 -> 64 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1.
+    Just **10 steps** to conquer over a thousand pages!
+
+    In Python, `//` is integer division (floor division). It drops any remainder, so `1024 // 2` is `512`
+    and `5 // 2` is `2`.
+- id: st05
+  type: predict
+  title: Count halvings for 16 pages
+  code: |
+    pages = 16
+    steps = 0
+    while pages > 1:
+        pages = pages // 2
+        steps = steps + 1
+    print(steps)
+  choices:
+  - text: '3'
+    why: After 3 halvings pages is still 2, so the loop runs one more time.
+  - text: '8'
+    why: Dividing by 2 repeatedly shrinks far faster than subtracting 2.
+  - text: '4'
+    why: '16 -> 8 -> 4 -> 2 -> 1: the loop body runs exactly 4 times.'
+  - text: '5'
+    why: The loop stops as soon as pages reaches 1, because 1 > 1 is False.
+  answer: 2
+- id: st06
+  type: parsons
+  title: Arrange a halving counter
+  task: Put the lines in order so the loop halves 64 down to 1 and prints 6.
+  lines:
+  - pages = 64
+  - steps = 0
+  - 'while pages > 1:'
+  - '    pages = pages // 2'
+  - '    steps = steps + 1'
+  - print(steps)
+  expected_stdout: |
+    6
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+    - 5
+  - - 0
+    - 1
+    - 2
+    - 4
+    - 3
+    - 5
+  - - 1
+    - 0
+    - 2
+    - 4
+    - 3
+    - 5
+- id: st07
+  type: fix
+  title: Fix the infinite halving loop
+  task: 'Return how many times pages is halved with integer division until it is 1 or less.
+    For pages <= 1 return 0. Currently the loop never shrinks pages fast enough or never stops.'
+  starter: |
+    def count_halves(pages):
+        steps = 0
+        while pages >= 1:
+            pages = pages // 2
+            steps = steps + 1
+        return steps
+  solution: |
+    def count_halves(pages):
+        steps = 0
+        while pages > 1:
+            pages = pages // 2
+            steps = steps + 1
+        return steps
+  tests: |
+    assert count_halves(0) == 0
+    assert count_halves(1) == 0
+    assert count_halves(2) == 1
+    assert count_halves(1024) == 10
+  hint_levels:
+  - Trace what happens when pages equals 1.
+  - 'Look at the comparison: when pages is 1, 1 // 2 becomes 0, and 0 >= 1 stops, adding 1 extra step.'
+  - Change `while pages >= 1:` to `while pages > 1:`.
+  explanation: Using `>= 1` executes an extra iteration when `pages` is already `1`, overcounting by 1. Changing the condition to `pages > 1` stops right when a single page remains.
+- id: st08
+  type: read
+  title: Four building blocks behind almost every program
+  body: |
+    Before worrying about punctuation, think in **pseudocode**—plain steps a friend could follow.
+    Whether you snap puzzle blocks together visually or type Python, you keep reaching for the
+    same four universal tools:
+
+    1. **Variables** store values (`score = 0`).
+    2. **Functions** bundle steps under a name (`print(...)`, `def ticket_price(age):`).
+    3. **Conditionals** choose a path (`if`, `elif`, `else`).
+    4. **Loops** repeat work (`while`, `for`).
+
+    Notice **abstraction**: once you trust a function like `ticket_price(age)`, you can think
+    about *what* it answers without re-reading every `if` inside it.
+- id: st09
+  type: predict
+  title: Which branch wins first?
+  code: |
+    age = 5
+    if age < 6:
+        price = 0
+    elif age < 18:
+        price = 800
+    elif age >= 65:
+        price = 1000
+    else:
+        price = 1500
+    print(price)
+  choices:
+  - text: '800'
+    why: Even though 5 < 18 is True, Python already matched the earlier `age < 6` branch and skips the rest.
+  - text: '1000'
+    why: 5 is not greater than or equal to 65.
+  - text: '1500'
+    why: The else branch only runs if every earlier condition is False.
+  - text: '0'
+    why: Python checks `if` and `elif` top to bottom and stops at the first match, `age < 6`.
+  answer: 3
+- id: st10
+  type: code
+  title: Implement halving_steps
+  exercise: exercises/practice.py
+  function: halving_steps
+  test_class: HalvingSteps
+  hint_levels:
+  - Start a counter `steps = 0`. When `pages` is 1 or smaller, the loop should not run at all.
+  - Inside a `while pages > 1:` loop, halve `pages` with integer division `pages //= 2`.
+  - Add `steps += 1` inside the loop and `return steps` after the loop ends.
+- id: st11
+  type: read
+  title: Watch variables change one turn at a time
+  body: |
+    A loop can feel mysterious until you trace it like a scoreboard.
+    Write down every variable before the loop, then update a new row each turn.
+
+    Suppose we build a countdown list starting at `3`:
+    `result = []`, `current = 3`.
+    - Turn 1: append `3` -> `result` is `[3]`, `current` becomes `2`.
+    - Turn 2: append `2` -> `result` is `[3, 2]`, `current` becomes `1`.
+    - Turn 3: append `1` -> `result` is `[3, 2, 1]`, `current` becomes `0`.
+    Now `current > 0` is `False`, so the loop stops cleanly.
+- id: st12
+  type: predict
+  title: Trace the countdown list
+  code: |
+    result = []
+    n = 4
+    while n > 0:
+        result.append(n)
+        n = n - 1
+    print(result)
+  choices:
+  - text: '[4, 3, 2, 1, 0]'
+    why: The loop stops when n reaches 0, because 0 > 0 is False, so 0 is never appended.
+  - text: '[4, 3, 2, 1]'
+    why: Each turn appends n first (4, 3, 2, 1) and then subtracts 1 until n becomes 0.
+  - text: '[1, 2, 3, 4]'
+    why: Starting at 4 and subtracting 1 adds the largest number first.
+  - text: '[3, 2, 1]'
+    why: Because append happens before `n = n - 1`, 4 is included.
+  answer: 1
+- id: st13
+  type: fix
+  title: Fix the wrong order of ticket checks
+  task: 'Return 0 for age < 6, 800 for age < 18, 1000 for age >= 65, and 1500 otherwise.
+    Right now young children are charged 800.'
+  starter: |
+    def check_fare(age):
+        if age < 18:
+            return 800
+        elif age < 6:
+            return 0
+        elif age >= 65:
+            return 1000
+        else:
+            return 1500
+  solution: |
+    def check_fare(age):
+        if age < 6:
+            return 0
+        elif age < 18:
+            return 800
+        elif age >= 65:
+            return 1000
+        else:
+            return 1500
+  tests: |
+    assert check_fare(4) == 0
+    assert check_fare(12) == 800
+    assert check_fare(30) == 1500
+    assert check_fare(65) == 1000
+  hint_levels:
+  - Think about what happens when `age = 4` hits `if age < 18:`.
+  - Because 4 is less than 18, the `age < 6` check below it is never reached.
+  - Move the narrower condition `if age < 6:` above `elif age < 18:`.
+  explanation: Conditionals run from top to bottom and stop at the first True check. Checking the narrower rule (`age < 6`) before the broader rule (`age < 18`) ensures children under 6 get 0.
+- id: st14
+  type: predict
+  title: Test the exact boundary at 65
+  code: |
+    def senior_discount(age):
+        if age >= 65:
+            return "discount"
+        return "regular"
+
+    print(senior_discount(65), senior_discount(64))
+  choices:
+  - text: discount regular
+    why: '`>=` includes 65 itself, while 64 falls through to the regular return.'
+  - text: regular regular
+    why: That would only happen with `>`, not `>=`.
+  - text: discount discount
+    why: 64 is less than 65, so it does not match the `if` condition.
+  - text: regular discount
+    why: The calls print age 65 first and age 64 second.
+  answer: 0
+- id: st15
+  type: code
+  title: Implement ticket_price
+  exercise: exercises/practice.py
+  function: ticket_price
+  test_class: TicketPrice
+  hint_levels:
+  - Check the smallest age range first so it is not swallowed by a wider range.
+  - Use `if age < 6:`, `elif age < 18:`, `elif age >= 65:`, and `else:`.
+  - Return `0`, `800`, `1000`, and `1500` in those four branches respectively.
+- id: st16
+  type: try
+  title: Print a countdown starting at 3
+  task: Change start from 5 to 3 so the output line is [3, 2, 1].
+  starter: |
+    start = 5
+    items = []
+    while start > 0:
+        items.append(start)
+        start -= 1
+    print(items)
+  check:
+    stdout_line: '[3, 2, 1]'
+- id: st17
+  type: predict
+  title: Spot the variable update pattern
+  code: |
+    total = 0
+    for step in [1, 2, 3]:
+        total = total + step
+    print(total)
+  choices:
+  - text: '3'
+    why: Only keeping the last item would give 3, but `total + step` accumulates all values.
+  - text: '123'
+    why: The items are integers, so `+` adds them arithmetically instead of joining text.
+  - text: '6'
+    why: '0 + 1 = 1, 1 + 2 = 3, 3 + 3 = 6.'
+  - text: '0'
+    why: total is reassigned on every turn of the loop.
+  answer: 2
+- id: st18
+  type: code
+  title: Implement count_countdown
+  exercise: exercises/practice.py
+  function: count_countdown
+  test_class: CountCountdown
+  hint_levels:
+  - Create an empty list `numbers = []` before the loop starts.
+  - While `start > 0`, append `start` to `numbers` and decrease `start` by 1.
+  - Return `numbers` (if `start <= 0` at the start, the loop is skipped and `[]` is returned).
+- id: st19
+  type: explain
+  title: Explain halving search in your own words
+  prompt: Write 2–4 sentences in English. Suppose a sorted directory has 1,024 pages. Why is halving search so much faster than a linear scan, and roughly how many steps does each take in the worst case?
+  rubric:
+  - State the worst-case step count for a linear scan (about 1,024).
+  - State the worst-case step count for halving search (about 10).
+  - Explain that halving discards half of the remaining pages on every step.
+  model_answer: A linear scan checks pages one by one, so in the worst case it can take 1,024 steps. A halving search jumps to the middle and throws away half of the remaining pages after each check. Because 1,024 can only be halved 10 times before reaching 1, it needs at most about 10 steps.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Race linear scan vs halving in Python'
+  guide: handson.md
+  check: Verify that your terminal prints the step counts for 1,024 and 1,000,000 pages and that you complete the break-and-observe edit.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Computational Thinking and Algorithms'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

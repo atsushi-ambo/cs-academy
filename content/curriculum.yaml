@@ -20,6 +20,13 @@ stages:
     title: Getting Started
     hours: 40
     modules:
+      - id: s0.m00
+        title: "CS50-Style Foundations: Starting from Zero"
+        units:
+          - {id: s0.m00.u01, title: "What is Computer Science? Computational Thinking and Algorithms"}
+          - {id: s0.m00.u02, title: "How Computers Represent Text, Colors, and Media (ASCII, UTF-8, RGB)"}
+          - {id: s0.m00.u03, title: "Your Very First Python Program: Output, Input, Variables, and Tracing"}
+          - {id: s0.m00.u04, title: "Think Like a Programmer: Pseudocode, Decomposition, and Debugging"}
       - id: s0.m01
         title: How a Computer Runs Your Code
         units:

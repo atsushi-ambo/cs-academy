@@ -1,0 +1,4 @@
+- find: '"Welcome, friend!"'
+  replace: '"Welcome, Aoi!"'
+- find: '{price + qty}'
+  replace: '{price * qty}'

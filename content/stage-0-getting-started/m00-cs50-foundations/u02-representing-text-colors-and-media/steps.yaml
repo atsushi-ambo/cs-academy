@@ -1,0 +1,300 @@
+unit: s0.m00.u02
+python_min: '3.9'
+steps:
+- id: st01
+  type: read
+  title: One byte, three completely different meanings
+  body: |
+    Inside memory, a computer only stores **bits** (`0` or `1`), grouped into 8-bit **bytes**
+    (values `0` through `255`). It does not tag a byte with a sticky note saying "I am a letter!"
+
+    Instead, **context** decides what the byte `65` means:
+    - In a calculator app: the number `65`.
+    - In a text editor: the capital letter `'A'`.
+    - In a grayscale image: a dark-gray **pixel** brightness (`65` out of `255`).
+
+    In Python, `ord("A")` returns `65`, and `chr(65)` returns `"A"`.
+- id: st02
+  type: predict
+  title: Jump between characters and numbers
+  code: |
+    print(ord("A"), chr(66))
+  choices:
+  - text: A 66
+    why: '`ord` turns a character into a number, and `chr` turns a number into a character.'
+  - text: 65 B
+    why: '`ord("A")` is 65 and `chr(66)` is the next uppercase letter, B.'
+  - text: 65 A
+    why: 66 is one after 65, so it maps to B instead of A.
+  - text: 66 B
+    why: '`ord("A")` equals 65, not 66.'
+  answer: 1
+- id: st03
+  type: try
+  title: Change the byte to reveal letter A
+  task: Change code from 66 to 65 so Python prints A.
+  starter: |
+    code = 66
+    print(chr(code))
+  check:
+    stdout_line: A
+- id: st04
+  type: read
+  title: ASCII maps English text to integers
+  body: |
+    **ASCII** is an early, agreed-upon lookup table assigning numbers `0` to `127` to basic English
+    letters, digits, punctuation, and control codes.
+    For example, `"A"` is `65`, `"a"` is `97`, `"0"` is `48`, and space `" "` is `32`.
+
+    Because letters sit right next to each other in number order, adding `1` moves `"A"` (`65`)
+    to `"B"` (`66`). That is how simple ciphers and sorting work under the hood.
+- id: st05
+  type: predict
+  title: Shift a letter by 2
+  code: |
+    code = ord("C")
+    print(chr(code + 2))
+  choices:
+  - text: D
+    why: Adding 2 skips over D and lands one letter further.
+  - text: '69'
+    why: '`chr(...)` converts the integer 69 back into a letter.'
+  - text: C2
+    why: '`code` is an integer, so `+ 2` performs arithmetic before `chr` runs.'
+  - text: E
+    why: '`ord("C")` is 67, `67 + 2` is 69, and `chr(69)` is `"E"`.'
+  answer: 3
+- id: st06
+  type: parsons
+  title: Rebuild a word from ASCII numbers
+  task: Arrange the lines so Python decodes [79, 75] and prints OK.
+  lines:
+  - codes = [79, 75]
+  - word = ""
+  - 'for code in codes:'
+  - '    word = word + chr(code)'
+  - print(word)
+  expected_stdout: |
+    OK
+  accepted_orders:
+  - - 1
+    - 0
+    - 2
+    - 3
+    - 4
+- id: st07
+  type: fix
+  title: Decode numbers into letters, not digit text
+  task: 'Return a string built by decoding each integer ASCII code into its character.
+    Right now the function returns "72105" instead of "Hi" for [72, 105].'
+  starter: |
+    def decode_codes(codes):
+        parts = []
+        for code in codes:
+            parts.append(str(code))
+        return "".join(parts)
+  solution: |
+    def decode_codes(codes):
+        parts = []
+        for code in codes:
+            parts.append(chr(code))
+        return "".join(parts)
+  tests: |
+    assert decode_codes([72, 105]) == "Hi"
+    assert decode_codes([]) == ""
+    assert decode_codes([65, 66, 67]) == "ABC"
+  hint_levels:
+  - Look at what `str(72)` returns compared to what the test expects.
+  - '`str()` turns a number into digit characters like `"72"`, not the ASCII letter.'
+  - Replace `str(code)` with `chr(code)`.
+  explanation: '`str(code)` formats the digits themselves (`"72"`). Using `chr(code)` looks up the character for that code point (`"H"`).'
+- id: st08
+  type: read
+  title: From ASCII to the whole world with UTF-8
+  body: |
+    ASCII only fits 128 characters—nowhere near enough for Japanese, Korean, Arabic, or emoji.
+    **Unicode** fixes that by giving every character on Earth its own unique **code point**.
+
+    **UTF-8** is the most common **encoding** that saves Unicode code points as bytes:
+    - Basic English letters (ASCII): **1 byte** each (e.g. `"A"` -> `1` byte).
+    - Japanese kana and kanji: **3 bytes** each (e.g. `"あ"` -> `3` bytes).
+    - Most emoji: **4 bytes** each (e.g. a rocket emoji -> `4` bytes).
+
+    In Python, `len(text)` counts *characters*, while `len(text.encode("utf-8"))` counts *bytes*.
+- id: st09
+  type: predict
+  title: Characters vs UTF-8 bytes
+  code: |
+    word = "あ"
+    print(len(word), len(word.encode("utf-8")))
+  choices:
+  - text: 1 3
+    why: '`word` holds 1 character, and in UTF-8 Japanese hiragana uses 3 bytes.'
+  - text: 1 1
+    why: ASCII letters take 1 byte in UTF-8, but Japanese characters take 3 bytes.
+  - text: 3 3
+    why: '`len(word)` counts Unicode characters (1), not encoded bytes (3).'
+  - text: 1 4
+    why: 4 bytes is typical for emoji, while hiragana like "あ" uses 3 bytes.
+  answer: 0
+- id: st10
+  type: code
+  title: Implement decode_ascii_codes
+  exercise: exercises/practice.py
+  function: decode_ascii_codes
+  test_class: DecodeAsciiCodes
+  hint_levels:
+  - Start with an empty string or an empty list of characters.
+  - Loop over each `code` in `codes` and convert it with `chr(code)`.
+  - Return the combined string (`"".join(chr(code) for code in codes)`). An empty list returns `""`.
+- id: st11
+  type: read
+  title: Painting screens with RGB and hex
+  body: |
+    Every digital photo is a grid of tiny colored dots called **pixels**.
+    Each pixel mixes three lights: **Red, Green, and Blue (RGB)**, each from `0` (off) to `255` (full).
+
+    Web colors write those three bytes side by side in **hexadecimal** (base 16, digits `0-9` and `A-F`),
+    using two digits per color: `#RRGGBB`.
+    - `0` -> `00`
+    - `128` -> `80`
+    - `255` -> `FF`
+
+    In Python, `f"{value:02X}"` formats an integer as 2 uppercase hex digits, adding a leading zero if needed.
+- id: st12
+  type: predict
+  title: Format an RGB triple as hex
+  code: |
+    r, g, b = 255, 128, 0
+    print(f"#{r:02X}{g:02X}{b:02X}")
+  choices:
+  - text: '#FF800'
+    why: The `02` width specifier pads `0` with a leading zero to make `00`.
+  - text: '#ff8000'
+    why: Uppercase `X` outputs uppercase hex letters (`FF`), whereas lowercase `x` gives `ff`.
+  - text: '#FF8000'
+    why: '`255` is `FF`, `128` is `80`, and `0` is zero-padded to `00`.'
+  - text: '#2551280'
+    why: The `X` format specifier converts each number to hexadecimal instead of decimal.
+  answer: 2
+- id: st13
+  type: fix
+  title: Keep both hex digits for small values
+  task: 'Format a single channel value (0..255) as exactly 2 uppercase hex digits.
+    Currently format_channel(15) returns "F" instead of "0F".'
+  starter: |
+    def format_channel(value):
+        return f"{value:X}"
+  solution: |
+    def format_channel(value):
+        return f"{value:02X}"
+  tests: |
+    assert format_channel(0) == "00"
+    assert format_channel(15) == "0F"
+    assert format_channel(255) == "FF"
+  hint_levels:
+  - Test what `f"{0:X}"` produces—it is only one character wide.
+  - A `#RRGGBB` color string requires every channel to have exactly two digits.
+  - Change `:X` to `:02X` to pad single-digit hex values with a leading `0`.
+  explanation: Without `02`, values below `16` print a single hex digit (`"0"` or `"F"`), breaking the 6-digit `#RRGGBB` format. `:02X` zero-pads to width 2 in uppercase.
+- id: st14
+  type: predict
+  title: Clamp an out-of-range channel
+  code: |
+    value = 300
+    clamped = max(0, min(255, value))
+    print(clamped)
+  choices:
+  - text: '300'
+    why: '`min(255, 300)` caps the value at 255 before `max` checks the lower bound.'
+  - text: '255'
+    why: '`min(255, 300)` is `255`, and `max(0, 255)` keeps it at `255`.'
+  - text: '0'
+    why: '`max(0, 255)` chooses the larger number, which is `255`.'
+  - text: '45'
+    why: Clamping stops at the edge (`255`) rather than wrapping around.
+  answer: 1
+- id: st15
+  type: code
+  title: Implement rgb_to_hex
+  exercise: exercises/practice.py
+  function: rgb_to_hex
+  test_class: RgbToHex
+  hint_levels:
+  - Clamp each channel separately into the valid byte range `0..255`.
+  - A neat helper expression is `max(0, min(255, value))`.
+  - Return `f"#{rc:02X}{gc:02X}{bc:02X}"` using the clamped red, green, and blue values.
+- id: st16
+  type: try
+  title: Mix pure cyan in hex
+  task: Change g from 0 to 255 so the RGB mix (0, 255, 255) prints #00FFFF.
+  starter: |
+    r = 0
+    g = 0
+    b = 255
+    print(f"#{r:02X}{g:02X}{b:02X}")
+  check:
+    stdout_line: '#00FFFF'
+- id: st17
+  type: predict
+  title: Estimate raw image bytes
+  code: |
+    width, height, channels = 10, 10, 3
+    print(width * height * channels)
+  choices:
+  - text: '100'
+    why: 100 is the number of pixels, before multiplying by 3 bytes per RGB pixel.
+  - text: '30'
+    why: Area is width multiplied by height (10 * 10 = 100), not added.
+  - text: '103'
+    why: Each of the 100 pixels needs 3 bytes, so we multiply instead of adding 3.
+  - text: '300'
+    why: 10 x 10 = 100 pixels, and 3 bytes per pixel (R, G, B) takes 300 bytes raw.
+  answer: 3
+- id: st18
+  type: code
+  title: Implement utf8_byte_size
+  exercise: exercises/practice.py
+  function: utf8_byte_size
+  test_class: Utf8ByteSize
+  hint_levels:
+  - Remember `len(text)` counts characters, not bytes.
+  - Convert the string to raw UTF-8 bytes with `text.encode("utf-8")`.
+  - Return `len(text.encode("utf-8"))`.
+- id: st19
+  type: explain
+  title: Explain bits, context, and UTF-8
+  prompt: Write 2–4 sentences in English. Give two different meanings the byte 65 can represent, and explain why a Japanese character usually takes more bytes than an English letter in UTF-8.
+  rubric:
+  - Mention at least two valid interpretations of byte 65 (number, ASCII 'A', pixel brightness).
+  - State that context determines which meaning applies.
+  - Contrast 1-byte ASCII/English characters with 3-byte Japanese characters in UTF-8.
+  model_answer: The same byte value 65 can mean the number 65, the ASCII letter 'A', or a dark-gray pixel brightness depending on the program's context. In UTF-8, basic English letters fit in 1 byte to stay compact and compatible with ASCII. Japanese characters have far higher Unicode code points, so UTF-8 encodes each one in 3 bytes.
+- id: st20
+  type: terminal
+  title: 'Hands-on: Inspect bytes, colors, and raw media sizes'
+  guide: handson.md
+  check: Verify that your terminal prints UTF-8 byte lengths, #FF8000, and raw photo/audio byte estimates, and that you try the break-and-observe step.
+- id: st21
+  type: boss
+  title: 'Unit challenge: Text, Colors, and Media'
+  time_limit_minutes: 15
+  draws_from:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  - st13
+  - st15
+  pass_rule: Answer at least 5 of 6 predicts correctly, pass the fix in st13, and pass the Code tests in st15.
+review_cards:
+  from_steps:
+  - st02
+  - st05
+  - st09
+  - st12
+  - st14
+  - st17
+  vocab: true

@@ -1,0 +1,4 @@
+- find: 'code = 66'
+  replace: 'code = 65'
+- find: 'g = 0'
+  replace: 'g = 255'
